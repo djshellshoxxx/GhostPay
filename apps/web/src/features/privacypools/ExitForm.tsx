@@ -4,12 +4,14 @@ import { DEFAULT_RELAY_FEE_CAP_BPS, RelayFeeAboveCapError, decodeNoteData } from
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { getAddress, isAddress } from 'viem';
 import { Field } from '../../components/Common';
+import type { MessageKey } from '../../i18n/catalog';
 import { isOwnOneTimeAddress } from '../../lib/destinationReuse';
 import { UserFacingError } from '../../lib/errors';
 import { formatUnits } from '../../lib/format';
 import { useServices } from '../../lib/services';
 import { captureSessionGuard, getSessionPublic } from '../../lib/session';
 import { useApp } from '../../state';
+import { ExitWarnings, exitWarnings } from './ExitWarnings';
 import { usePoolText, type Task } from './hooks';
 import { assetInfo, percent } from './terms';
 import { useWorkspace } from './workspace';
@@ -26,6 +28,7 @@ export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; read
   const [destination, setDestination] = useState('');
   const [cap, setCap] = useState(DEFAULT_RELAY_FEE_CAP_BPS);
   const [quote, setQuote] = useState<ExitQuote>();
+  const [warnings, setWarnings] = useState<readonly MessageKey[]>([]);
   const [aboveCap, setAboveCap] = useState<number>();
   const { symbol, decimals } = assetInfo(note.asset);
 
@@ -60,7 +63,10 @@ export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; read
       const asked = version.current;
       try {
         const answer = await ws.engine.session(ws.vault, relayer).quoteExit(note.noteId, { destination: getAddress(to), maxFeeBps: limit });
+        // Ready before the quote is shown, so the warnings are never missing next to the Withdraw button.
+        const found = await exitWarnings(note, answer, ws.rpc, services);
         if (version.current !== asked) return;
+        setWarnings(found);
         setQuote(answer);
         setCap(limit);
       } catch (e) {
@@ -121,6 +127,7 @@ export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; read
             })}
           </p>
           <p>{t('privacyPools.exit.to')} <code className="mono" dir="ltr" data-testid="quote-destination">{quote.destination}</code></p>
+          <ExitWarnings keys={warnings} />
           <button type="button" className="btn btn-primary" disabled={task.busy} onClick={withdraw}>{t('privacyPools.exit.confirm')}</button>
         </>
       )}

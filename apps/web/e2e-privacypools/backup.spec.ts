@@ -1,8 +1,6 @@
 /** The encrypted pool backup, saved and restored through the UI (acceptance 7, 8). */
-import { readFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
 import { parseEther } from 'viem';
-import { createPoolVault, note, openPools, restorePoolBackup } from './app';
+import { checkSavedBackup, createPoolVault, note, openPools, restorePoolBackup, savePoolBackup } from './app';
 import { expect, openApp, test, watch } from './harness';
 import { POOL_PASSWORD, poolFixture } from './pool-fixture';
 import { routeProviders } from './providers';
@@ -27,15 +25,6 @@ const alteredRecord = (backup: string): string => rewrite(backup, (entries, key)
 });
 const removedRecord = (backup: string): string => rewrite(backup, (entries, key) => { delete entries[key]; });
 
-const save = async (page: Page): Promise<string> => {
-  await page.getByLabel('Backup password').fill(POOL_PASSWORD);
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save encrypted backup' }).click();
-  const saved = await download;
-  expect(saved.suggestedFilename()).toBe('ghostpay-pool-backup.json');
-  return readFile(await saved.path(), 'utf8');
-};
-
 test('a saved backup is encrypted, is checked by reading it back and restores the notes in a new browser', async ({ page, browser, browserName, chain, site }) => {
   const fixture = await poolFixture(chain, [parseEther('0.25')]);
   const deposit = fixture.notes[0]!;
@@ -44,10 +33,7 @@ test('a saved backup is encrypted, is checked by reading it back and restores th
   await createPoolVault(page);
   await expect(page.getByText(/Deposits are off until you save an encrypted backup/)).toBeVisible();
 
-  const empty = await save(page);
-  await page.getByLabel('Saved backup file').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(empty) });
-  await page.getByRole('button', { name: 'Check saved backup' }).click();
-  await expect(page.getByText(/A saved backup was checked/)).toBeVisible();
+  await checkSavedBackup(page, await savePoolBackup(page));
 
   // A second browser profile with the fixture's notes saves its own file, which a third one restores.
   const second = await browser.newContext({ baseURL: site.origin, serviceWorkers: 'block' });
@@ -64,7 +50,7 @@ test('a saved backup is encrypted, is checked by reading it back and restores th
     const source = await open(second);
     await restorePoolBackup(source.tab, fixture.backup);
     await expect(note(source.tab, deposit.depositor)).toContainText('In the pool');
-    const saved = await save(source.tab);
+    const saved = await savePoolBackup(source.tab);
     const lower = saved.toLowerCase();
     expect(lower).not.toContain(deposit.depositor.slice(2).toLowerCase());
     expect(saved).not.toContain(String(deposit.label));

@@ -26,7 +26,7 @@ function fakeWorker(answer?: ProverReply | 'error') {
   return { worker, jobs };
 }
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); factory.create.mockReset(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); factory.create.mockReset(); });
 
 describe('prover client', () => {
   it('keeps hashing on the page and proves in a fresh worker that it then terminates', async () => {
@@ -48,13 +48,18 @@ describe('prover client', () => {
 });
 
 describe('prover worker', () => {
-  async function run(job: ProverJob): Promise<ProverReply> {
+  async function start(job: ProverJob) {
     let reply: ((r: ProverReply) => void) | undefined;
     const done = new Promise<ProverReply>((resolve) => { reply = resolve; });
     const scope = { Worker: class {}, onmessage: null as ((e: { data: ProverJob }) => void) | null, postMessage: (r: ProverReply) => { reply!(r); } };
     vi.stubGlobal('self', scope);
     await import('./prover.worker');
     scope.onmessage!({ data: job });
+    return { done, scope };
+  }
+
+  async function run(job: ProverJob): Promise<ProverReply> {
+    const { done, scope } = await start(job);
     const result = await done;
     expect(scope.Worker).toBeUndefined();
     return result;
@@ -74,5 +79,20 @@ describe('prover worker', () => {
   it('reports failure without any detail, which could carry note secrets', async () => {
     factory.create.mockRejectedValue(new Error('secret=123'));
     await expect(run({ op: 'proveRagequit', input: {}, artifacts: {} })).resolves.toEqual({ ok: false });
+  });
+
+  it.each([['success', true], ['failure', false]])('keeps a timer running only while the job is pending, through %s', async (_n, ok) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let settle: (() => void) | undefined;
+    const pending = new Promise((resolve, reject) => { settle = () => { if (ok) resolve(bundle); else reject(new Error('no')); }; });
+    factory.create.mockResolvedValue({ proveRagequit: () => pending });
+    expect(vi.getTimerCount()).toBe(0);
+    const { done } = await start({ op: 'proveRagequit', input: {}, artifacts: {} });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(vi.getTimerCount()).toBe(1);
+    settle!();
+    await expect(done).resolves.toMatchObject({ ok });
+    await new Promise((resolve) => { setTimeout(resolve); });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

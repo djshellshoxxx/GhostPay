@@ -4,7 +4,7 @@
  * upstream HTTP shapes). Nothing is forwarded to a public service; any other origin is refused and recorded.
  */
 import type { BrowserContext, Request, Route } from '@playwright/test';
-import { DEFAULT_ASP_BASE_URL, NATIVE_ASSET, encodeRelayData, entrypointAbi, formatProof, readStateLeaves, createViemPpChainReader } from '@ghostpay/external-pools-privacypools';
+import { DEFAULT_ASP_BASE_URL, NATIVE_ASSET, encodeRelayData, entrypointAbi, formatProof, poolAbi, readStateLeaves, createViemPpChainReader } from '@ghostpay/external-pools-privacypools';
 import { encodeFunctionData, getAddress, type Address, type Hex } from 'viem';
 import { SEPOLIA, type Chain } from './chain';
 import { nodeCrypto } from './pool-fixture';
@@ -55,10 +55,18 @@ export async function routeProviders(context: BrowserContext, siteOrigin: string
     return reply;
   };
 
-  const approvalList = async (route: Route, url: URL): Promise<void> => {
+  /** The list serves one pool per request, named by its scope. */
+  const poolOf = async (scope: string | undefined): Promise<Address> => {
+    for (const [name, address] of Object.entries(chain.entry.contracts)) {
+      if (name.startsWith('pool:') && String(await chain.client.readContract({ address, abi: poolAbi, functionName: 'SCOPE' }).catch(() => '')) === scope) return address;
+    }
+    throw new Error('The approval list was asked about an unknown pool.');
+  };
+
+  const approvalList = async (route: Route, request: Request, url: URL): Promise<void> => {
     if (state.aspUnusable) return json(route, {});
     if (url.pathname.endsWith('/mt-leaves')) {
-      const { leaves } = await readStateLeaves(reader, SEPOLIA, chain.entry.contracts['pool:native']!, 0n);
+      const { leaves } = await readStateLeaves(reader, SEPOLIA, await poolOf(request.headers()['x-pool-scope']), 0n);
       return json(route, { aspLeaves: chain.approved().map(String), stateTreeLeaves: leaves.map(String) });
     }
     if (url.pathname.endsWith('/events')) return json(route, { page: 1, perPage: 500, total: 0, events: [] });
@@ -104,7 +112,7 @@ export async function routeProviders(context: BrowserContext, siteOrigin: string
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     if (url.origin !== new URL(RPC_URL).origin) state.serviceRequests.push(`${url.origin}${url.pathname}`);
     if (url.origin === RELAYER_URL) return relayer(route, request, url);
-    if (url.origin === new URL(DEFAULT_ASP_BASE_URL).origin) return approvalList(route, url);
+    if (url.origin === new URL(DEFAULT_ASP_BASE_URL).origin) return approvalList(route, request, url);
     const calls = JSON.parse(request.postData() ?? 'null') as RpcCall | RpcCall[];
     return json(route, Array.isArray(calls) ? await Promise.all(calls.map(rpc)) : await rpc(calls));
   });

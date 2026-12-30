@@ -17,7 +17,7 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { sepolia } from 'viem/chains';
 
 export const SEPOLIA = 11155111;
-const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
+export const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
 
 export const manifestEntry = (): ManifestEntry => {
   const entry = findEntry(TESTNET_MANIFEST, 'privacy-pools', SEPOLIA);
@@ -145,6 +145,8 @@ export async function startChain() {
     return {
       url, client, test, entry, relayer, send, stop,
       mine: (blocks: number) => test.mine({ blocks }),
+      /** Lists the USDC pool on the public deployment's terms. A token's code must already be at the USDC address. */
+      registerUsdcPool: () => entrypointCall('registerPool', [USDC, at(usdcPool), 10_000_000n, 100n, 3000n]),
       fund: (address: Address, value: bigint) => test.setBalance({ address, value }),
       /** The approval list's leaves; `Entrypoint.latestRoot` is kept equal to their root. */
       approved: (): readonly bigint[] => approved,

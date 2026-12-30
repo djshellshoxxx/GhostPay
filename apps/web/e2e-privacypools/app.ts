@@ -1,4 +1,5 @@
 /** UI steps shared by the specs. */
+import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { KEYSTORE_V1, KEYSTORE_V1_PASSPHRASE } from '../../../packages/ux-vault/src/keystore-portable.vectors.testutil';
 import { POOL_PASSWORD } from './pool-fixture';
@@ -34,6 +35,23 @@ export async function restorePoolBackup(page: Page, backup: string, password: st
   await page.getByLabel('Backup file', { exact: true }).setInputFiles(file('ghostpay-pool-backup.json', backup));
   await page.getByLabel('Backup password').fill(password);
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
+}
+
+/** Downloads the encrypted pool backup and returns the file's text. */
+export async function savePoolBackup(page: Page): Promise<string> {
+  await page.getByLabel('Backup password').fill(POOL_PASSWORD);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save encrypted backup' }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe('ghostpay-pool-backup.json');
+  return readFile(await saved.path(), 'utf8');
+}
+
+/** D5: hands a saved file back to the app; deposits stay off until it has been read and compared. */
+export async function checkSavedBackup(page: Page, backup: string): Promise<void> {
+  await page.getByLabel('Saved backup file').setInputFiles(file('b.json', backup));
+  await page.getByRole('button', { name: 'Check saved backup' }).click();
+  await expect(page.getByText(/A saved backup was checked/)).toBeVisible();
 }
 
 /** The list item of the note deposited from `depositor`. */

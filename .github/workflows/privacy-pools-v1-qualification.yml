@@ -29,6 +29,13 @@ on:
       - scripts/integration/prepare-external-fixtures.mjs
       - scripts/privacy-pools/**
       - scripts/tests/privacy-pools-*.test.mjs
+      # The deposit spec builds and deploys this repository's own checkout contracts, with a test manifest.
+      - packages/contracts/src/**
+      - packages/contracts/test/mocks/MockERC20.sol
+      - packages/contracts/test/utils/ERC5564Announcer.sol
+      - packages/contracts/foundry.toml
+      - packages/contracts/remappings.txt
+      - apps/web/scripts/validate-deployments.mjs
   push:
     branches: [main]
     paths:
@@ -55,6 +62,13 @@ on:
       - scripts/integration/prepare-external-fixtures.mjs
       - scripts/privacy-pools/**
       - scripts/tests/privacy-pools-*.test.mjs
+      # The deposit spec builds and deploys this repository's own checkout contracts, with a test manifest.
+      - packages/contracts/src/**
+      - packages/contracts/test/mocks/MockERC20.sol
+      - packages/contracts/test/utils/ERC5564Announcer.sol
+      - packages/contracts/foundry.toml
+      - packages/contracts/remappings.txt
+      - apps/web/scripts/validate-deployments.mjs
 
 permissions:
   contents: read

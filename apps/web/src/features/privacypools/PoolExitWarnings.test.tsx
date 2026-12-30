@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { Vault, type ExitQuote, type PoolNote } from '@ghostpay/external-pools';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ManifestState } from '../../lib/manifest';
+import type { Services } from '../../lib/services';
+import { exitWarnings } from './ExitWarnings';
+import { setup } from './view.testutil';
+import { PASS, approve, button, deposit, find, installBrowser, removeBrowser, type Setup, type User } from './viewSteps.testutil';
+
+beforeEach(installBrowser);
+afterEach(removeBrowser);
+
+const A = '0x9999999999999999999999999999999999999999';
+const OTHER = '0x7777777777777777777777777777777777777777';
+const AMOUNT = /The whole note is withdrawn, so the amount on chain matches the amount deposited/;
+const SOON = /The deposit is less than an hour old/;
+const UNKNOWN = /The deposit time could not be read/;
+const GHOSTPAY = /The destination is a known GhostPay address/;
+const REUSE = /Earlier withdrawal destinations are not stored/;
+
+const loaded: ManifestState = {
+  status: 'loaded',
+  manifest: { router: A, sweepRelayer: OTHER, feeRecipient: OTHER } as unknown as Extract<ManifestState, { status: 'loaded' }>['manifest'],
+};
+
+async function quote(user: User): Promise<HTMLButtonElement> {
+  await user.type(screen.getByLabelText('Destination address'), A);
+  await user.click(screen.getByRole('button', { name: 'Get quote' }));
+  return await button('Withdraw') as HTMLButtonElement;
+}
+
+async function quoted(user: User, s: Setup): Promise<HTMLButtonElement> {
+  await deposit(user, s);
+  await approve(s);
+  return quote(user);
+}
+
+describe('what a relayed withdrawal quote warns about', () => {
+  it('warns about amount and timing before the Withdraw button, and still withdraws', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    const inner = s.rpc.request.bind(s.rpc);
+    const asked: { method: string; params: readonly unknown[] }[] = [];
+    (s.rpc as { request: typeof inner }).request = (method, params) => { asked.push({ method, params }); return inner(method, params); };
+    const withdraw = await quoted(user, s);
+    for (const text of [AMOUNT, SOON, REUSE]) {
+      expect(screen.getByText(text).compareDocumentPosition(withdraw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(screen.queryByText(GHOSTPAY)).toBeNull();
+    const vault = await Vault.open(s.storage, PASS);
+    const [note] = await vault.listNotes();
+    vault.lock();
+    // Timing is judged without asking the node about the deposit's own block.
+    const block = `0x${note!.depositBlock.toString(16)}`;
+    expect(asked.filter((r) => r.method === 'eth_getBlockByNumber' && r.params[0] === block)).toEqual([]);
+    expect(withdraw.disabled).toBe(false);
+    await user.click(withdraw);
+    await find('Withdrawn');
+  }, 60_000);
+
+  it('keeps the amount warning for an old deposit and flags a GhostPay destination', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    (s.services as { loadManifest: Services['loadManifest'] }).loadManifest = () => Promise.resolve(loaded);
+    await deposit(user, s);
+    await approve(s);
+    s.env.block += 14_400n;
+    const withdraw = await quote(user);
+    screen.getByText(AMOUNT);
+    screen.getByText(GHOSTPAY);
+    expect(screen.queryByText(SOON)).toBeNull();
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(withdraw.disabled).toBe(false);
+  }, 60_000);
+});
+
+describe('exitWarnings', () => {
+  const NOW = 1_800_000_000;
+  const note = (depositBlock: bigint) => ({ depositedAmount: 1000n, depositBlock }) as unknown as PoolNote;
+  // The relayer's fee does not change what leaves the pool.
+  const quote = { grossAmount: 1000n, netAmount: 900n, destination: A } as unknown as ExitQuote;
+  const services = { nowMs: () => NOW * 1000, loadManifest: () => Promise.reject(new Error('unreadable')) };
+  const keys = (block: bigint, head: () => unknown) =>
+    exitWarnings(note(block), quote, { request: () => Promise.resolve().then(head) }, services);
+  const head = (n: bigint) => () => `0x${n.toString(16)}`;
+
+  it.each([
+    ['just under an hour', 1000n, head(1299n), ['warnAmount', 'warnSoon', 'warnReuse']],
+    ['an hour', 1000n, head(1300n), ['warnAmount', 'warnReuse']],
+    ['no known block', 0n, head(5000n), ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+    ['a head behind the deposit', 1000n, head(999n), ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+    ['an answer that is no number', 1000n, () => null, ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+    ['a failed read', 1000n, () => { throw new Error('rpc fault'); }, ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+  ])('judges %s', async (_name, block, answer, expected) => {
+    expect(await keys(block, answer)).toEqual(expected.map((k) => `privacyPools.exit.${k}`));
+  });
+});
