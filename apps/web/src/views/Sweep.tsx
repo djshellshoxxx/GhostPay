@@ -17,7 +17,7 @@ import { checkDestination, DIRECT_SWEEP_REVIEW_TTL_SECONDS, directSweep, DirectS
 import { RelayerRefusedError } from '../lib/relayerClient';
 import { authorizeEncryptedVault, readEncryptedVault } from '../lib/keyVault';
 import { captureSessionGuard, captureSessionVersionGuard, getSessionBackup, subscribeSessionBackup } from '../lib/session';
-import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { browserStorage, loadScanPrivacy, privatePathForbidsDirect, privatePathSkipsSecondRpc } from '../lib/scanPrivacy';
 import { loadEffectiveSettings, loadSettings } from '../lib/settings';
 import { useServices } from '../lib/services';
 import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, holdSweepStatusCheck, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
@@ -26,7 +26,10 @@ import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
 
 /** The saved RPCs (plus this tab's session-only ones) and scan privacy settings. Another tab can change them meanwhile. */
-const savedRoute = (): string => JSON.stringify([loadEffectiveSettings().rpcUrls, loadScanPrivacy(browserStorage())]);
+const savedRoute = (): string => {
+  const { rpcUrls, rpcUrlsSecondary } = loadEffectiveSettings();
+  return JSON.stringify([rpcUrls, rpcUrlsSecondary, loadScanPrivacy(browserStorage())]);
+};
 
 const ATTEMPT_TITLES: Partial<Record<string, MessageKey>> = {
   'unknown-after-handoff': 'sweep.attempt.unknown',
@@ -83,6 +86,7 @@ function SweepPanel(): ReactNode {
   const [balance, setBalance] = useState<bigint | undefined>(undefined);
   // Every balance lookup names this one-time address to the Settings RPC and needs its own click.
   const [privatePathRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
+  const [skipsSecondRpc] = useState(() => privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage())));
   // A balance read names this one-time address to the Settings RPC. It is consented to for the settings this page was
   // opened with: when another tab has changed them, nothing is sent until Sweep is reopened with the current ones.
   const [routeAtOpen] = useState(savedRoute);
@@ -330,8 +334,8 @@ function SweepPanel(): ReactNode {
   const verified = async (rpc: Awaited<ReturnType<typeof app.getRpc>>): Promise<void> => {
     if (manifest === undefined) throw new Error('state');
     // A configured second RPC must agree (L2-I4); an unusable one blocks instead of falling back to one provider. It is
-    // not opened without a primary (nothing to cross-check) nor behind a required private path (never contacted directly).
-    const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+    // not opened without a primary (nothing to cross-check) nor beside a required local proxy (it would go directly).
+    const secondary = rpc === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))
       ? NO_SECONDARY
       : await openSecondaryReadback(() => app.getSecondaryRpc(chainId));
     const checked = await verifyManifestForFlow(manifest, rpc, secondary, { sleep: services.sleep });
@@ -719,6 +723,8 @@ function SweepPanel(): ReactNode {
         <br />
         <button type="button" className="btn" disabled={busy} onClick={onReadBalance}>{t('sweep.balanceRead.button')}</button>
       </Notice>
+      {privatePathRequired && !skipsSecondRpc && app.settings.rpcUrlsSecondary[String(chainId)] !== undefined &&
+        <Notice kind="warn">{t('sweep.secondRpc.warning')}</Notice>}
       {balanceNoRpc && <NeedsRpcNotice>{t('sweep.balanceRead.noRpc')}</NeedsRpcNotice>}
       <ManifestBanner manifest={manifest} />
       {manifest !== undefined && loaded === undefined && <Notice kind="warn">{t('sweep.noManifest')}</Notice>}

@@ -8749,3 +8749,8 @@ Acceptance: a temporary session with a pending or unreadable sweep journal can s
 - Paths: `apps/web/src/views/Pay{,.privacy.test}.tsx`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json`.
 - Acceptance: after the click, both named providers must agree; a route the warning did not describe is never contacted; a required local proxy still never contacts the second RPC.
 - Not here: the same rule in Sweep (after the sweep fee review PR); refusal of one RPC in both fields (needs held #1139).
+
+## GP-1230-S2-SWEEPSECOND · Sweep keeps the second RPC cross-check behind a required private path · 2026-12-30
+- Branch `fix/sweep-second-rpc-1230`, on top of #1298 and #1299 (main `43937dc76`). Sweep part of #1090.
+- Paths: `apps/web/src/views/Sweep{,.revocation.test}.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json` (`sweep.secondRpc.warning` only).
+- Acceptance: with Direct transport the second RPC is named on the page, then must agree before a quote, review or signature; beside a required local proxy it is never contacted.

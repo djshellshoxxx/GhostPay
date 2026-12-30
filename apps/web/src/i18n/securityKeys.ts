@@ -1503,6 +1503,7 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.balanceRead.note',
     'sweep.balanceRead.noRpc',
     'sweep.balanceRead.settingsChanged',
+    'sweep.secondRpc.warning',
     'sweep.relayer.privatePathWarning',
     'sweep.balanceNotRead',
     'sweep.reviewChanged',
