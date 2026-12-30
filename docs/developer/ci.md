@@ -18,13 +18,15 @@ A new push to a PR cancels the superseded run; runs on `main` are never cancelle
 | `ts-check` | `npm ls --all --omit=dev` (dependency-integrity gate), `npm run build`, chain-matrix/build-profile/merchant-amount/i18n checks, `npm audit --omit=dev` | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run build && npm audit --omit=dev --audit-level=high` |
 | `ts-test` (7 shards) | Unit tests per workspace group, with anvil | `npm test -w <workspace>` (anvil on PATH, `REQUIRE_ANVIL=1`) |
 | `ts-test-relayer` | Relayer tests with the anvil e2e required | `cd packages/contracts && forge build`, then `REQUIRE_ANVIL=1 npm test -w apps/relayer` |
-| `e2e` | Playwright against the built web app | `npx playwright install chromium && npm run test:e2e -w @ghostpay/web` |
+| `e2e` (full and lean) | Playwright and build identity. Lean checks both standalone readers, full checks native reconciliation in IndexedDB | Set `GHOSTPAY_LOCAL_BUILD_PROFILE` to the target profile and run `npm run test:e2e -w @ghostpay/web` with Chromium installed |
+| `ghostid-native` | Offline profile gating in three configurations | Use the scenario-specific build flags in CI and run `e2e/future-ghostid.spec.ts` on desktop |
+| `lean-candidate` | Reproducible unsigned build | `bash scripts/qualify-lean.sh <empty-output-dir>` |
 | `contracts-test` | `forge build --sizes`, `forge test` | `cd packages/contracts && forge test` |
 | `contracts-coverage` | `forge coverage --ir-minimum` (lcov artifact) | as in the workflow |
 | `contracts-static` | `forge fmt --check`, NatSpec check, gas snapshot check | `forge fmt --check; bash scripts/check-natspec.sh; forge snapshot --check --no-match-test "testFuzz\|invariant"` |
 | `contracts-slither` | Slither 0.11.6 with solc 0.8.28, Python 3.12 | `pip install slither-analyzer==0.11.6 solc-select==1.2.0; slither . --filter-paths "lib\|test\|script" --fail-medium --exclude-informational --exclude-low` |
 | `contracts-extra` | `pool-contracts` and `payer-hiding-contracts` build, test, fmt, NatSpec, static | per project directory |
-| `secrets-and-egress` | Secret scan, action pin check | `bash scripts/scan-secrets.sh; bash scripts/check-actions-pinned.sh` |
+| `secrets-and-egress` | Secrets, action pins, privacy retention, Solidity origin checks, proxy headers, self-host and audit CLI fixtures | Run the checks in the job, including `node scripts/release/verify-core-privacy-retention.mjs` and `bash scripts/check-tx-origin.sh` |
 
 ### Required gates
 
@@ -32,7 +34,7 @@ Use these stable names as the required status checks:
 
 - `typescript` aggregates `ts-typecheck`, `ts-lint`, `ts-check`, `ts-test`, `ts-test-relayer`.
 - `contracts` aggregates `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither`, `contracts-extra`.
-- `e2e` and `secrets-and-egress` are standalone.
+- `e2e (full)`, `e2e (lean)`, the `ghostid-native` scenarios, `lean-candidate` and `secrets-and-egress` report separately.
 
 The aggregate gates run with `if: always()` and accept only `success` or `skipped` from every needed job (the `changes`
 job included). `failure`, `cancelled`, or any unknown result fails the gate. Skipped passes only for the docs-only case,
@@ -46,8 +48,10 @@ every result is useful. Locally: `bash scripts/integration/run-all.sh up && bash
 
 ## Pages mirror (`pages.yml`)
 
-`workflow_dispatch` only, main ref only, behind the `github-pages` environment. Nothing deploys automatically. The build
-job rebuilds `apps/web`, runs the bundle scan, and checks the CSP meta and the absence of source maps before upload.
+Matching pull requests and manual runs build the lean site, run local smoke checks, verify the uploaded archive
+and exercise the Pages build with Anvil. The path filter excludes Markdown. Only a manual dispatch on `main` with
+`deploy` enabled can run the additional release gates and publish through the `github-pages` environment. The
+post-deployment smoke job depends on deployment. A passing PR run supplies local artifact evidence only.
 
 ## Contract analysis (`contract-analysis.yml`)
 

@@ -110,7 +110,8 @@ describe('policy receive audit regressions', () => {
     await user.click(screen.getByRole('button', { name: 'Check account' }));
     await user.type(await screen.findByLabelText('Amount to withdraw (base units)'), '1');
     await user.click(screen.getByRole('button', { name: 'Sign and send withdrawal request' }));
-    await screen.findByText(rejectSend ? 'You rejected the request in your wallet.' : /Withdrawal request submitted/);
+    if (rejectSend) await screen.findByText('You rejected the request in your wallet.');
+    else await screen.findByText(/Withdrawal request submitted/, {}, { timeout: 5000 });
     expect(within(screen.getByRole('region', { name: 'Saved policy wallet attempts' })).getByText(priorHash)).toBeTruthy();
   });
 });

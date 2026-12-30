@@ -8678,3 +8678,6 @@ Session 1 worker, branch `integration/s1-dec24-1229`, base `b7fe4e72a`. Ported o
 Session 1 triage worker on `integration/s1-stack1225-1229` from `b7fe4e72a`. Residual check of #1133 #1152 #1155 #1156 #1159 #1164 #1165 #1168 #1207 #1232.
 Owned paths: `apps/web/src/features/btc/{BtcView.tsx,BtcView.amount.test.tsx,requestAmount.ts,requestAmount.test.ts,sweep.test.ts}`, the additive `btc.request.amountInvalid` key in `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`, and one note in `packages/btc-silent-payments/DEVIATIONS.md`.
 Acceptance: an unusable typed BTC amount shows an error and no payment link. Fuzz, stress and mutation runs are deferred.
+## GP-1229-S1-1252REST: unheld remainder of #1252
+
+Session 1 worker, 2026-12-29. Branch `integration/s1-1252rest-1229` from `b7fe4e72a`. Paths: `apps/web/src/views/SellerPairing{,.test}.tsx` (preview layout), `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx` and `apps/web/src/views/Pay.revokeReapprove.test.ts` (waits only), `docs/INDEX.md`, `docs/developer/ci.md` (not the `ts-*` rows) and one `docs/user/troubleshooting.md` row. Nothing from held #1134, #1135, #1137 or #1139.
