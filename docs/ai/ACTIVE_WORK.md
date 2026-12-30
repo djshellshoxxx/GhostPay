@@ -8697,3 +8697,8 @@ Acceptance: an unusable typed BTC amount shows an error and no payment link. Fuz
 ## GP-1229-S1-1252REST: unheld remainder of #1252
 
 Session 1 worker, 2026-12-29. Branch `integration/s1-1252rest-1229` from `b7fe4e72a`. Paths: `apps/web/src/views/SellerPairing{,.test}.tsx` (preview layout), `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx` and `apps/web/src/views/Pay.revokeReapprove.test.ts` (waits only), `docs/INDEX.md`, `docs/developer/ci.md` (not the `ts-*` rows) and one `docs/user/troubleshooting.md` row. Nothing from held #1134, #1135, #1137 or #1139.
+## GP-1229-S6-RELAYERFEE · Relayer OP Stack fee floor and in-flight duplicate guard · 2026-12-29
+
+S6 on `claude/s6-relayer-fee-floor-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-relayer`. Port of donor commits `0a7b6e78`, `a5aff95e3`, `a59fe81a`, `cab59607e`, `76d1cce9d` and `c24c51e61` from #906 (`integration/consolidation-batch3-20261209`). Own only `apps/relayer/**` and this additive claim.
+
+Acceptance requires OP Stack quotes, cost checks, budget and loss reservations and settlement to include the L1 data fee and Jovian operator fee, an unreadable fee to refuse, and the same order to be refused with 409 `nonce_used` while its earlier transaction is unmined. Keep main's restored-reservation day binding. Verify the donor tests fail on main and pass after the port, plus relayer typecheck, lint and the full vitest suite with coverage. No contract, workflow, dependency, lockfile or web changes.
