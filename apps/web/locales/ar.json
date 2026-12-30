@@ -3124,6 +3124,11 @@
     "privacyPools.allowance.title": "سماحية متبقية",
     "privacyPools.allowance.text": "لا يزال بإمكان عقد Entrypoint الخاص بالمجمّع سحب {symbol} من {address}. إذا لم تكن ستودعها، فأعد ضبط السماحية إلى صفر. يتطلب ذلك رسوم شبكة.",
     "privacyPools.allowance.reset": "إعادة ضبط السماحية",
-    "privacyPools.allowance.done": "أُعيد ضبط السماحية."
+    "privacyPools.allowance.done": "أُعيد ضبط السماحية.",
+    "privacyPools.review.chain": "الشبكة",
+    "privacyPools.review.maxFee": "أقصى رسوم لكل وحدة غاز",
+    "privacyPools.review.vetting": "رسوم الفحص التي يحتفظ بها المجمّع",
+    "privacyPools.review.credited": "المبلغ المقيّد في المجمّع",
+    "privacyPools.error.feeBound": "رسوم الشبكة الآن أعلى من الحد المعروض في المراجعة، لذا لم يُوقَّع شيء. راجع مرة أخرى."
   }
 }

@@ -48,7 +48,7 @@ function setup(o: NodeOptions = {}) {
   const tx = { from: owner, to: ENTRY, data: '0x1234' as Hex, value: 7n, chainId: 11155111, description: 'd', kind: 'deposit' as const };
   const rpc = node(o);
   const hashes: Hex[] = [];
-  const send = depositorSender({ rpc, owner, announcement, reviewed: [tx], sleep: noSleep, maxPolls: 5 });
+  const send = depositorSender({ rpc, owner, announcement, reviewed: [tx], sleep: noSleep, maxFeePerGas: 10n ** 12n, maxPolls: 5 });
   const run = () => send(tx, (h) => { hashes.push(h); return Promise.resolve(); });
   return { tx, rpc, hashes, send, run, owner, announcement };
 }
@@ -90,7 +90,7 @@ describe('depositing-address sender', () => {
 
   it('refuses when the vault authorization or the seller keys changed', async () => {
     const s = setup();
-    const send = depositorSender({ rpc: s.rpc, owner: s.owner, announcement: s.announcement, reviewed: [s.tx], sleep: noSleep, assertAuthorized: () => { throw new Error('locked'); } });
+    const send = depositorSender({ rpc: s.rpc, owner: s.owner, announcement: s.announcement, reviewed: [s.tx], sleep: noSleep, maxFeePerGas: 10n ** 12n, assertAuthorized: () => { throw new Error('locked'); } });
     await expect(failure(send(s.tx, noSleep))).resolves.toBeInstanceOf(TxNotSentError);
     const t = setup();
     clearSession();
@@ -100,7 +100,7 @@ describe('depositing-address sender', () => {
   it('refuses when the announcement does not derive the depositing address', async () => {
     const s = setup();
     const other = receivedPayment();
-    const send = depositorSender({ rpc: s.rpc, owner: other.owner, announcement: s.announcement, reviewed: [{ ...s.tx, from: other.owner }], sleep: noSleep });
+    const send = depositorSender({ rpc: s.rpc, owner: other.owner, announcement: s.announcement, reviewed: [{ ...s.tx, from: other.owner }], sleep: noSleep, maxFeePerGas: 10n ** 12n });
     await expect(failure(send({ ...s.tx, from: other.owner }, noSleep))).resolves.toBeInstanceOf(TxNotSentError);
   });
 

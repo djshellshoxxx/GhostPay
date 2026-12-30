@@ -31,6 +31,8 @@ export interface SenderOptions {
   readonly announcement: PublicAnnouncement;
   /** Exactly what the user approved, in send order. */
   readonly reviewed: readonly TxFields[];
+  /** The fee per gas the review showed as the maximum. Nothing that offers more is signed. */
+  readonly maxFeePerGas: bigint;
   /** Seller vault step-up, when the loaded keys require it. */
   readonly assertAuthorized?: () => void;
   /** Called right before a transaction goes to the node: from here on it may be mined. */
@@ -57,6 +59,12 @@ interface RawReceipt {
   readonly logs: readonly { address: Address; topics: Hex[]; data: Hex; logIndex: Hex; blockNumber: Hex; transactionHash: Hex }[];
 }
 
+/** The bound a review shows: what a signature would offer now, and half as much again for the price to move. */
+export async function feeCeiling(rpc: Pick<RpcClient, 'request' | 'chainId'>): Promise<bigint> {
+  const price = BigInt(await rpc.request('eth_gasPrice', []) as Hex);
+  return (sweepFeeFields(price, rpc.chainId).maxFeePerGas * 3n) / 2n;
+}
+
 export function depositorSender(o: SenderOptions): TxSender {
   const assertSession = captureSessionGuard();
   const assertCurrent = (): void => { assertSession(); o.assertAuthorized?.(); };
@@ -79,6 +87,7 @@ export function depositorSender(o: SenderOptions): TxSender {
     const call = { from: o.owner, to: tx.to, data: tx.data, value: `0x${tx.value.toString(16)}` };
     const gas = (await quantity('eth_estimateGas', [call]) * 12n) / 10n;
     const { maxFeePerGas, maxPriorityFeePerGas } = sweepFeeFields(await quantity('eth_gasPrice', []), chainId);
+    if (maxFeePerGas > o.maxFeePerGas) throw new NotSentError({ key: 'privacyPools.error.feeBound' });
     const unsigned = {
       type: 'eip1559' as const, chainId, nonce: Number(pending), maxFeePerGas, maxPriorityFeePerGas, gas, to: tx.to, value: tx.value, data: tx.data,
     };

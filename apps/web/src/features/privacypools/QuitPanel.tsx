@@ -8,7 +8,7 @@ import { useApp } from '../../state';
 import { ReviewPanel } from './ReviewPanel';
 import { usePoolText, useStepUp, type Task } from './hooks';
 import { assertRagequitTx } from './review';
-import { depositorSender, signerAnnouncement } from './sender';
+import { depositorSender, feeCeiling, signerAnnouncement } from './sender';
 import { useWorkspace } from './workspace';
 
 /** Its error is shown by the parent: the panel is gone once the return is an open attempt. */
@@ -19,7 +19,7 @@ export function QuitPanel({ note, task }: { readonly note: PoolNote; readonly ta
   const ws = useWorkspace();
   const stepUp = useStepUp();
   const title = useId();
-  const [tx, setTx] = useState<PreparedTx>();
+  const [review, setReview] = useState<{ readonly tx: PreparedTx; readonly maxFeePerGas: bigint }>();
 
   /** @throws UserFacingError with what to load when S1 cannot be derived now. */
   const announcement = async () => {
@@ -33,19 +33,20 @@ export function QuitPanel({ note, task }: { readonly note: PoolNote; readonly ta
       const prepared = await ws.session.prepareRagequit(note.noteId);
       const { pool, commitment, value, label } = decodeNoteData(note.adapterData);
       assertRagequitTx(ws.entry, { pool, commitment, value, label }, note.depositor, prepared);
-      setTx(prepared);
+      setReview({ tx: prepared, maxFeePerGas: await feeCeiling(ws.rpc) });
     });
   };
   const sign = (): void => {
     void task.run(async () => {
       const assertAuthorized = await stepUp.authorize();
+      const { tx, maxFeePerGas } = review!;
       const send = depositorSender({
-        rpc: ws.rpc, owner: note.depositor, announcement: await announcement(), reviewed: [tx!], assertAuthorized, sleep: services.sleep,
+        rpc: ws.rpc, owner: note.depositor, announcement: await announcement(), reviewed: [tx], maxFeePerGas, assertAuthorized, sleep: services.sleep,
       });
       try {
-        await ws.session.ragequit(note.noteId, tx!, send);
+        await ws.session.ragequit(note.noteId, tx, send);
       } finally {
-        setTx(undefined);
+        setReview(undefined);
         await ws.refresh();
       }
     });
@@ -55,9 +56,9 @@ export function QuitPanel({ note, task }: { readonly note: PoolNote; readonly ta
     <section className="stack" aria-labelledby={title}>
       <h4 id={title}>{t('privacyPools.quit.title')}</h4>
       <p>{t('privacyPools.quit.intro')}</p>
-      {tx === undefined
+      {review === undefined
         ? <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={prepare}>{t('privacyPools.quit.prepare')}</button>
-        : <ReviewPanel txs={[tx]} needsAck={false} busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setTx(undefined); }} />}
+        : <ReviewPanel txs={[review.tx]} maxFeePerGas={review.maxFeePerGas} needsAck={false} busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setReview(undefined); }} />}
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
     </section>
   );

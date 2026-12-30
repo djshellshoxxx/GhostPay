@@ -9,7 +9,7 @@ import { ReviewPanel } from './ReviewPanel';
 import { TaskError } from './common';
 import { usePoolText, useStepUp, useTask } from './hooks';
 import { SEPOLIA, assertAllowanceResetTx } from './review';
-import { depositorSender } from './sender';
+import { depositorSender, feeCeiling } from './sender';
 import { assetInfo } from './terms';
 import { useWorkspace } from './workspace';
 
@@ -26,7 +26,7 @@ export function AllowanceReset({ leftover, onDone }: { readonly leftover: Leftov
   const task = useTask();
   const stepUp = useStepUp();
   const title = useId();
-  const [tx, setTx] = useState<PreparedTx>();
+  const [review, setReview] = useState<{ readonly tx: PreparedTx; readonly maxFeePerGas: bigint }>();
   const { asset, depositor, announcement } = leftover;
 
   const prepare = (): void => {
@@ -37,19 +37,20 @@ export function AllowanceReset({ leftover, onDone }: { readonly leftover: Leftov
         return;
       }
       assertAllowanceResetTx(ws.entry, asset, depositor, prepared);
-      setTx(prepared);
+      setReview({ tx: prepared, maxFeePerGas: await feeCeiling(ws.rpc) });
     });
   };
   const sign = (): void => {
     void task.run(async () => {
       const assertAuthorized = await stepUp.authorize();
-      const send = depositorSender({ rpc: ws.rpc, owner: depositor, announcement, reviewed: [tx!], assertAuthorized, sleep: services.sleep });
+      const { tx, maxFeePerGas } = review!;
+      const send = depositorSender({ rpc: ws.rpc, owner: depositor, announcement, reviewed: [tx], maxFeePerGas, assertAuthorized, sleep: services.sleep });
       try {
-        const receipt = await send(tx!, () => Promise.resolve());
+        const receipt = await send(tx, () => Promise.resolve());
         if (receipt.status !== 'success') throw new UserFacingError({ key: 'privacyPools.error.generic' });
         onDone();
       } finally {
-        setTx(undefined);
+        setReview(undefined);
       }
     });
   };
@@ -58,9 +59,9 @@ export function AllowanceReset({ leftover, onDone }: { readonly leftover: Leftov
     <section className="stack" aria-labelledby={title}>
       <h4 id={title}>{t('privacyPools.allowance.title')}</h4>
       <p>{t('privacyPools.allowance.text', { symbol: assetInfo(asset).symbol, address: depositor })}</p>
-      {tx === undefined
+      {review === undefined
         ? <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={prepare}>{t('privacyPools.allowance.reset')}</button>
-        : <ReviewPanel txs={[tx]} needsAck={false} busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setTx(undefined); }} />}
+        : <ReviewPanel txs={[review.tx]} maxFeePerGas={review.maxFeePerGas} needsAck={false} busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setReview(undefined); }} />}
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
       <TaskError error={task.error} />
     </section>

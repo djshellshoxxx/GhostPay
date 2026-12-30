@@ -3124,6 +3124,11 @@
     "privacyPools.allowance.title": "Autorización pendiente",
     "privacyPools.allowance.text": "El contrato Entrypoint del fondo común todavía puede tomar {symbol} de {address}. Si no vas a depositarlo, restablece la autorización a cero. Esto cuesta una comisión de red.",
     "privacyPools.allowance.reset": "Restablecer la autorización",
-    "privacyPools.allowance.done": "Se restableció la autorización."
+    "privacyPools.allowance.done": "Se restableció la autorización.",
+    "privacyPools.review.chain": "Red",
+    "privacyPools.review.maxFee": "Comisión máxima por unidad de gas",
+    "privacyPools.review.vetting": "Comisión de revisión que retiene el fondo común",
+    "privacyPools.review.credited": "Acreditado en el fondo común",
+    "privacyPools.error.feeBound": "La comisión de red supera ahora el máximo que mostraba la revisión, así que no se firmó nada. Revisa de nuevo."
   }
 }

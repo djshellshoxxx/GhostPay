@@ -2639,6 +2639,10 @@ export const SECURITY_KEY_GROUPS = {
     'privacyPools.allowance.text',
     'privacyPools.allowance.reset',
     'privacyPools.allowance.done',
+    'privacyPools.review.maxFee',
+    'privacyPools.review.vetting',
+    'privacyPools.review.credited',
+    'privacyPools.error.feeBound',
     'privacyPools.unavailable.locks',
   ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
@@ -3198,6 +3202,7 @@ export const NEUTRAL_KEY_LIST = [
   'settings.scanLanes.errFlood',
   'app.nav.privacypools',
   'privacyPools.title',
+  'privacyPools.review.chain',
   'privacyPools.checking',
   'privacyPools.retry',
   'privacyPools.working',

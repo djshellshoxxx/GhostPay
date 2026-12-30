@@ -15,7 +15,7 @@ import { TaskError } from './common';
 import { usePoolText, useStepUp, useTask } from './hooks';
 import { linkInvoice, readBalances, type PoolPayment } from './invoices';
 import { SEPOLIA, USDC_SEPOLIA, assertPlanTxs } from './review';
-import { depositorSender, encodeSignerRef } from './sender';
+import { depositorSender, encodeSignerRef, feeCeiling } from './sender';
 import { ASSETS, assetInfo, poolTerms, type PoolTerms } from './terms';
 import { useWorkspace } from './workspace';
 
@@ -33,7 +33,8 @@ export function DepositSection(): ReactNode {
   const [balances, setBalances] = useState<ReadonlyMap<Address, bigint>>();
   const [chosen, setChosen] = useState<Address>();
   const [amountText, setAmountText] = useState('');
-  const [plan, setPlan] = useState<DepositPlan>();
+  /** The prepared deposit and the fee bound shown with it. */
+  const [prepared, setPlan] = useState<{ readonly plan: DepositPlan; readonly maxFeePerGas: bigint }>();
   const [done, setDone] = useState(false);
   const [leftover, setLeftover] = useState<Leftover>();
   const [resetDone, setResetDone] = useState(false);
@@ -82,21 +83,22 @@ export function DepositSection(): ReactNode {
     void task.run(async () => {
       const depositor = chosen!;
       const value = amount!;
-      const prepared = await ws.session.prepareDeposit({ chainId: SEPOLIA, asset, amount: value, depositor });
-      assertPlanTxs(ws.entry, { asset, amount: value, depositor, precommitment: BigInt(prepared.quote.adapterData['precommitment']!) }, prepared.txs);
-      setPlan(prepared);
+      const plan = await ws.session.prepareDeposit({ chainId: SEPOLIA, asset, amount: value, depositor });
+      assertPlanTxs(ws.entry, { asset, amount: value, depositor, precommitment: BigInt(plan.quote.adapterData['precommitment']!) }, plan.txs);
+      setPlan({ plan, maxFeePerGas: await feeCeiling(ws.rpc) });
     });
   };
   const sign = (): void => {
     void task.run(async () => {
-      const reviewed = plan!;
+      const { plan: reviewed, maxFeePerGas } = prepared!;
       const from = payment(reviewed.depositor)!;
       const assertAuthorized = await stepUp.authorize();
       await linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx });
       let approved = false;
       let deposited = false;
       const send = depositorSender({
-        rpc: ws.rpc, owner: reviewed.depositor, announcement: from.announcement, reviewed: reviewed.txs, assertAuthorized, sleep: services.sleep,
+        rpc: ws.rpc, owner: reviewed.depositor, announcement: from.announcement, reviewed: reviewed.txs, maxFeePerGas,
+        assertAuthorized, sleep: services.sleep,
         onSending: (tx) => { if (tx.kind === 'approve') approved = true; else deposited = true; },
       });
       try {
@@ -176,8 +178,8 @@ export function DepositSection(): ReactNode {
           <button type="button" className="btn btn-primary" disabled={task.busy || !amountOk} onClick={review}>{t('privacyPools.deposit.review')}</button>
         </>
       )}
-      {plan !== undefined && (
-        <ReviewPanel txs={plan.txs} needsAck busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setPlan(undefined); }} />
+      {prepared !== undefined && (
+        <ReviewPanel txs={prepared.plan.txs} maxFeePerGas={prepared.maxFeePerGas} quote={prepared.plan.quote} needsAck busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setPlan(undefined); }} />
       )}
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
       {done && <p role="status">{t('privacyPools.deposit.done')}</p>}

@@ -3124,6 +3124,11 @@
     "privacyPools.allowance.title": "Leftover allowance",
     "privacyPools.allowance.text": "The pool's Entrypoint contract may still take {symbol} from {address}. If you will not deposit it, reset the allowance to zero. This costs a network fee.",
     "privacyPools.allowance.reset": "Reset the allowance",
-    "privacyPools.allowance.done": "The allowance was reset."
+    "privacyPools.allowance.done": "The allowance was reset.",
+    "privacyPools.review.chain": "Network",
+    "privacyPools.review.maxFee": "Maximum fee per gas",
+    "privacyPools.review.vetting": "Vetting fee kept by the pool",
+    "privacyPools.review.credited": "Credited to the pool",
+    "privacyPools.error.feeBound": "The network fee is now above the maximum shown in the review, so nothing was signed. Review again."
   }
 }

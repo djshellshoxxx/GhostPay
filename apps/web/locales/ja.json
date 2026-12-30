@@ -3124,6 +3124,11 @@
     "privacyPools.allowance.title": "残っている許可額",
     "privacyPools.allowance.text": "プールの Entrypoint コントラクトは、まだ {address} から {symbol} を引き出せます。預け入れない場合は、許可額をゼロにリセットしてください。ネットワーク手数料がかかります。",
     "privacyPools.allowance.reset": "許可額をリセット",
-    "privacyPools.allowance.done": "許可額をリセットしました。"
+    "privacyPools.allowance.done": "許可額をリセットしました。",
+    "privacyPools.review.chain": "ネットワーク",
+    "privacyPools.review.maxFee": "ガス 1 単位あたりの手数料の上限",
+    "privacyPools.review.vetting": "プールが受け取る審査手数料",
+    "privacyPools.review.credited": "プールに入金される額",
+    "privacyPools.error.feeBound": "ネットワーク手数料が確認画面の上限を超えたため、何も署名していません。もう一度確認してください。"
   }
 }
