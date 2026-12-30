@@ -1,6 +1,6 @@
-# Release readiness, main `6a70ba65e`
+# Release readiness, main `8b0e0c462`
 
-Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2). The blocker evidence below was not re-run after batch 2. This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
+Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). The blocker evidence below was not re-run after those two. This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
 
 ## Verdict
 
@@ -48,8 +48,12 @@ The completion gate files the professional audit under "mainnet or public launch
 - Full `npm audit` showed a high `parse5` advisory, dev only through `jsdom`. Batch 2 bumped it. A moderate `minimatch` advisory, also dev only, remains. `npm audit --omit=dev` finds 0.
 - Batch 2 merged fixes for the scan network check (#1297), the direct sweep review (#1298) and the second RPC after
   direct consent (#1299, #1302).
-- `ts-test (web)` took 25 minutes on the batch 2 head against a 30 minute limit, and slower runners have cut it off on
-  other heads. Batch 3 carries #1311, which moves more key derivation tests out of the coverage pass.
+- `ts-test (web)` was close to its 30 minute limit and slow runners cut it off. #1311 (batch 3) moved more key
+  derivation tests out of the coverage pass.
+- Open, being fixed (HD-1): if the RPC starts serving another chain during a saved block's re-check, the saved payment
+  can be marked invalidated and its invoice link stays gone after a clean rescan. The window is narrow. It was rated
+  high when first reported on #1126 and medium by the session that reproduced it on `6a70ba65e`. Treat it as needed
+  before a beta.
 
 ## Records that are out of date
 
@@ -60,6 +64,9 @@ The completion gate files the professional audit under "mainnet or public launch
 
 ## What did pass
 
+- On the batch 3 head `b61dbb34c` (same tree as `8b0e0c462`): 41 checks passed, 3 deploy or release jobs skipped, 1
+  neutral, none failing. One Tor Browser job needed its one re-run. The `main` run after this merge had not finished when
+  this was written.
 - On the batch 2 head `9c80c59a5` (same tree as `6a70ba65e`): 40 checks passed, 3 deploy or release jobs skipped, 1
   neutral, none failed. The macOS P13 Chrome job did not run (no runner). The `main` run after this merge had not
   finished when this was written.
