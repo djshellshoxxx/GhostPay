@@ -30,18 +30,24 @@ export function shieldCalldata(token: Address, value: bigint, npk: Hex = NPK, ex
 }
 
 const zeroG1 = { x: 0n, y: 0n };
-export function transactCalldata(o: { token: Address; dest: Address; value: bigint; chainId?: number; unshield?: number; tokenType?: number; count?: number; npk?: Hex }): Hex {
+export function transactCalldata(o: {
+  token: Address; dest: Address; value: bigint; chainId?: number; unshield?: number; tokenType?: number; count?: number; npk?: Hex;
+  subId?: bigint; adaptContract?: Address; minGasPrice?: bigint;
+  /** Adds a second `Transaction` without an unshield (a private transfer nobody asked for). */
+  extraPrivate?: boolean;
+}): Hex {
   const mk = (unshield: number) => ({
     proof: { a: zeroG1, b: { x: [0n, 0n] as const, y: [0n, 0n] as const }, c: zeroG1 },
     merkleRoot: `0x${'00'.repeat(32)}`,
     nullifiers: [] as Hex[],
     commitments: [] as Hex[],
-    boundParams: { treeNumber: 0, minGasPrice: 0n, unshield, chainID: BigInt(o.chainId ?? 31337), adaptContract: '0x0000000000000000000000000000000000000000' as Address, adaptParams: `0x${'00'.repeat(32)}`, commitmentCiphertext: [] as never[] },
-    unshieldPreimage: { npk: o.npk ?? pad(asHex(o.dest.toLowerCase()), { size: 32 }), token: { tokenType: o.tokenType ?? 0, tokenAddress: o.token, tokenSubID: 0n }, value: o.value },
+    boundParams: { treeNumber: 0, minGasPrice: o.minGasPrice ?? 0n, unshield, chainID: BigInt(o.chainId ?? 31337), adaptContract: o.adaptContract ?? '0x0000000000000000000000000000000000000000', adaptParams: `0x${'00'.repeat(32)}`, commitmentCiphertext: [] as never[] },
+    unshieldPreimage: { npk: o.npk ?? pad(asHex(o.dest.toLowerCase()), { size: 32 }), token: { tokenType: o.tokenType ?? 0, tokenAddress: o.token, tokenSubID: o.subId ?? 0n }, value: o.value },
   });
   const list = [mk(o.unshield ?? 1)];
   if (o.count === 2) list.push(mk(1));
   if (o.count === 0) list.length = 0;
+  if (o.extraPrivate === true) list.push(mk(0));
   return encodeFunctionData({ abi: railgunAbi, functionName: 'transact', args: [list as never] });
 }
 

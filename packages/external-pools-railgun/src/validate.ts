@@ -90,6 +90,15 @@ export function isNonZeroAddress(value: unknown): value is Address {
   return value.toLowerCase() !== zeroAddress;
 }
 
+/**
+ * Checksummed form of an address the app already uses (a depositor, one of its stealth addresses). The checksum of the
+ * input is not checked, so an address stored in another letter case never blocks an exit.
+ */
+export function normalizedAddress(value: unknown, what: string): Address {
+  if (!isNonZeroAddress(value)) return fail('INVALID_INPUT', `${what} is not a valid address`);
+  return getAddress(value.toLowerCase());
+}
+
 export function canonicalDec(value: unknown, what: string, max: bigint): bigint {
   if (typeof value !== 'string' || !CANONICAL_DEC_RE.test(value)) {
     return fail('INVALID_INPUT', `${what} must be a canonical decimal string`);

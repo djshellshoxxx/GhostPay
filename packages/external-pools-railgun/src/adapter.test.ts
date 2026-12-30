@@ -180,7 +180,8 @@ describe('exit through a broadcaster (EP-RG-5)', () => {
     expect(q.netAmount + q.feeAmount).toBe(997_500n);
     expect(q.adapterData).toMatchObject({ ppoiStatus: 'valid', walletId: 'wallet-1' });
     const res = await t.adapter.executeExit(note, q, t.transport);
-    expect(res).toMatchObject({ newState: 'exited', destination: D1, exitedAmount: q.netAmount });
+    // EP-RG-R08: a broadcaster hash is not a receipt, so the note is `exiting`, not `exited`.
+    expect(res).toMatchObject({ newState: 'exiting', destination: D1, exitedAmount: q.netAmount });
     expect(t.wallet.broadcasts).toHaveLength(1);
     expect(t.wallet.unshieldCalls[0]).toMatchObject({ sendWithPublicWallet: false, recipient: D1, amount: 997_500n });
   });
@@ -293,7 +294,8 @@ describe('recovery and derivation', () => {
     expect((await vault.listNotes()).map((n) => n.state).sort()).toEqual(['confirmed', 'exited']);
     w.scanError = new Error('engine offline');
     const bad = await recoverNotes([t.adapter], t.req.rootSeed, { chainId: 31337, chain: t.chain, stealthAddresses: [S1], fromBlock: 0n }, vault);
-    expect(bad.errors[0]?.message).toBe('engine offline');
+    // EP-RG-R10: the failure is reported, the SDK error text is not.
+    expect(bad.errors[0]?.message).toBe('the Railgun scanShields call failed');
     expect(() => vault.assertDepositAllowed('railgun:31337')).toThrow(/incomplete/);
   });
 

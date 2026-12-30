@@ -100,8 +100,8 @@ export const railgunAbi = [
 
 export const erc20Abi = parseAbi(['function approve(address spender, uint256 value) returns (bool)']);
 
-/** `UnshieldType` of `Globals.sol`. */
-export const UNSHIELD_NONE = 0;
+/** `UnshieldType.NORMAL` of `Globals.sol` (0 is NONE, 2 is REDIRECT). */
+export const UNSHIELD_NORMAL = 1;
 /** `TokenType.ERC20`. */
 export const TOKEN_ERC20 = 0;
 /** `SNARK_SCALAR_FIELD` of `Globals.sol`. */
