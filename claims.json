@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T09:28:01Z",
+  "updated_at": "2026-12-30T10:15:09Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3457,6 +3457,39 @@
       ],
       "claimed_at": "2026-12-30T09:11:21Z",
       "heartbeat_at": "2026-12-30T09:11:21Z"
+    },
+    {
+      "id": "GP-1230-S2-REPLAYCHECK",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "ready_for_review",
+      "base_sha": "641ce7efaf32a870f6c82f76933fa33847ed8f2e",
+      "branch": "fix/scan-replay-network-check-1230",
+      "scope": "On top of #1297 (review note of Session 8): a failed eth_chainId read on the page of a saved block leaves that block unchecked and the scan goes on. Another network still stops the scan.",
+      "paths": [
+        "apps/web/src/lib/scanClient.ts (confirmNetwork and its callers)",
+        "apps/web/src/lib/scanClient.savedTail.test.ts"
+      ],
+      "claimed_at": "2026-12-30T10:15:09Z",
+      "heartbeat_at": "2026-12-30T10:15:09Z"
+    },
+    {
+      "id": "GP-1230-S2-HTTPSONLY",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "ready_for_review",
+      "base_sha": "43937dc76",
+      "branch": "fix/https-only-rpc-leftovers-1230",
+      "scope": "Follow-up of #1288: the input QA script and the docs still used or allowed wss RPC URLs, which the app refuses.",
+      "paths": [
+        "packages/qr-exchange/qualification/stress-input-qa.mjs (one URL)",
+        "docs/qr/DEVELOPER_REFERENCE.md",
+        "docs/operators/{hosting,local-scanner-and-rpc,mirror-hosting}.md (RPC URL lines)",
+        "packages/chain-adapters/DEVIATIONS.md (item 19)",
+        "apps/web/DEVIATIONS.md (item 20)"
+      ],
+      "claimed_at": "2026-12-30T10:15:09Z",
+      "heartbeat_at": "2026-12-30T10:15:09Z"
     }
   ],
   "observed_external": [
