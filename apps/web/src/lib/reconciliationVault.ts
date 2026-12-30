@@ -67,6 +67,17 @@ export function subscribeReconciliationChanges(refresh: () => void): () => void 
 }
 
 
+const OPEN_TIMEOUT_MS = 10_000;
+
+function readwriteTx(db: IDBDatabase): IDBTransaction {
+  try {
+    return db.transaction('vaults', 'readwrite', { durability: 'strict' });
+  } catch (error) {
+    if (error instanceof TypeError) return db.transaction('vaults', 'readwrite');
+    throw error;
+  }
+}
+
 /** Browser storage never sees plaintext; request success is not treated as transaction commit. */
 export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
   private dbPromise: Promise<IDBDatabase> | undefined;
@@ -80,8 +91,11 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
       const fail = (message: MessageDescriptor): void => {
         if (settled) return;
         settled = true;
+        clearTimeout(timer);
         reject(new UserFacingError(message));
       };
+      // An open that never settles must not wedge all reconciliation operations or vault-delete cleanup.
+      const timer = setTimeout(() => { fail({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' }); }, OPEN_TIMEOUT_MS);
       let request: IDBOpenDBRequest;
       try {
         request = indexedDB.open('ghostpay-reconciliation-encrypted', 1);
@@ -102,6 +116,7 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
           return;
         }
         settled = true;
+        clearTimeout(timer);
         db.onversionchange = () => {
           db.close();
           if (this.dbPromise === pending) this.dbPromise = undefined;
@@ -182,7 +197,7 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
     }
     return this.withDb((db) => new Promise((resolve, reject) => {
       guard();
-      const tx = db.transaction('vaults', 'readwrite');
+      const tx = readwriteTx(db);
       const store = tx.objectStore('vaults');
       const request = store.get(key);
       let swapped = false;
@@ -224,7 +239,7 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
   /** Replace a bounded namespace atomically, retaining tombstones so previously opened handles cannot revive it. */
   public replacePrefix(prefix: string, replacement: () => string): Promise<void> {
     return this.withDb((db) => new Promise((resolve, reject) => {
-      const tx = db.transaction('vaults', 'readwrite');
+      const tx = readwriteTx(db);
       const request = tx.objectStore('vaults').openCursor(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
       let count = 0;
       request.onsuccess = () => {

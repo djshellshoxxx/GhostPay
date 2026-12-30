@@ -52,6 +52,7 @@ function chainWith(head: number, logs: RpcLog[], hashOf: (n: number) => string =
     }];
   });
   return mockRpc(CHAIN_ID, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${head.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = Number(params[0]);
