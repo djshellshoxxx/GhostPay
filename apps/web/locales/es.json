@@ -3139,6 +3139,7 @@
     "privacyPools.error.notSent": "No se envió nada.",
     "privacyPools.error.unknownOutcome": "No se sabe si la transacción se envió. No la envíes de nuevo. Comprueba primero la cadena.",
     "privacyPools.error.relayUnknown": "El repetidor no lo confirmó, así que la retirada puede haberse enviado o no. No lo reintentes. Comprueba primero la cadena.",
+    "privacyPools.error.privatePath": "Tus ajustes de escaneo exigen la ruta privada, así que esa solicitud no se envió. Elige Conectar directamente en esta visita o cambia el ajuste.",
     "privacyPools.error.relayer": "El repetidor rechazó la solicitud. No se envió nada.",
     "privacyPools.error.relayerMinimum": "El mínimo del repetidor es mayor que esta nota.",
     "privacyPools.error.asp": "No se pudo leer la lista de aprobación, o este depósito aún no está en ella. Inténtalo más tarde o devuelve los fondos a la dirección depositante.",

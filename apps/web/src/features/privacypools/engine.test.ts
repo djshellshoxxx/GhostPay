@@ -1,12 +1,36 @@
-import { TESTNET_MANIFEST, parseManifest, ExternalPoolError } from '@ghostpay/external-pools';
+import { TESTNET_MANIFEST, parseManifest, ExternalPoolError, MemoryVaultStorage, Vault } from '@ghostpay/external-pools';
 import { RelayOutcomeUnknownError, RelayerHttpError } from '@ghostpay/external-pools-privacypools';
 import { describe, expect, it } from 'vitest';
 import { UserFacingError } from '../../lib/errors';
 import { poolAvailability } from './availability';
-import { poolMessage } from './messages';
+import { poolEngine } from './engine';
+import { PrivatePathError, poolMessage } from './messages';
 import { SEPOLIA } from './review';
+import { setup } from './view.testutil';
 
 const health = (lifecycle: string) => ({ health: () => Promise.resolve({ lifecycle } as never) });
+
+describe('direct connections that are not allowed', () => {
+  it('does not ask the approval list while blocked, and reports the search as incomplete', async () => {
+    const s = setup();
+    const asked: string[] = [];
+    let blocked = true;
+    const engine = poolEngine({
+      manifest: s.runtime.manifest, rpc: s.rpc, crypto: await s.runtime.createCrypto(s.services.fetchFn, 'http://localhost/'), nowMs: () => 0,
+      fetchFn: (url) => { asked.push(url); return Promise.reject(new Error('offline')); },
+      assertMayConnect: () => { if (blocked) throw new PrivatePathError(); },
+    });
+    const vault = await Vault.create(new MemoryVaultStorage(), 'violet comet maple lantern', { N: 1 << 14, r: 8, p: 1 });
+    // Saving a backup gives the vault the seed a search for notes needs.
+    await engine.session(vault).exportBackup('violet comet maple lantern');
+    await expect(engine.session(vault).recover(SEPOLIA)).resolves.toMatchObject({ complete: false });
+    expect(asked).toEqual([]);
+
+    blocked = false;
+    await engine.session(vault).recover(SEPOLIA);
+    expect(asked[0]).toMatch(/^https:\/\/dw\.0xbow\.io\//);
+  });
+});
 
 describe('availability fails closed', () => {
   const ok = { manifest: TESTNET_MANIFEST, chains: [{ chainId: SEPOLIA }], adapter: health('active') };
@@ -37,6 +61,7 @@ describe('error messages', () => {
     [new ExternalPoolError('ASP_UNAVAILABLE', 'x'), 'privacyPools.error.asp'],
     [new ExternalPoolError('INVALID_INPUT', 'x'), 'privacyPools.error.generic'],
     [new RelayOutcomeUnknownError('timeout'), 'privacyPools.error.relayUnknown'],
+    [new PrivatePathError(), 'privacyPools.error.privatePath'],
     [new RelayerHttpError(400, 'X', 5n), 'privacyPools.error.relayerMinimum'],
     [new RelayerHttpError(500), 'privacyPools.error.relayer'],
     [new UserFacingError({ key: 'privacyPools.error.funds' }), 'privacyPools.error.funds'],

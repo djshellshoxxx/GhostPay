@@ -3139,6 +3139,7 @@
     "privacyPools.error.notSent": "何も送信していません。",
     "privacyPools.error.unknownOutcome": "トランザクションが送信されたか分かりません。もう一度送らないでください。先にチェーンを確認してください。",
     "privacyPools.error.relayUnknown": "リレイヤーから確認が返らないため、引き出しが送信されたかどうか分かりません。再試行せず、先にチェーンを確認してください。",
+    "privacyPools.error.privatePath": "スキャン設定ではプライベート経路が必須のため、そのリクエストは送信していません。「この訪問に限り直接接続する」を選ぶか、設定を変更してください。",
     "privacyPools.error.relayer": "リレイヤーがリクエストを拒否しました。何も送信していません。",
     "privacyPools.error.relayerMinimum": "このノートはリレイヤーの最低額を下回っています。",
     "privacyPools.error.asp": "承認リストを読み取れないか、この預け入れはまだ載っていません。後でもう一度試すか、預け入れ元へ返却してください。",

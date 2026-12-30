@@ -1,6 +1,6 @@
 /** The opt-in Privacy Pools V1 view (D1). Testnet only, experimental. Fails closed with the reason shown. */
 import type { RpcClient } from '@ghostpay/chain-adapters';
-import { fail, type Vault } from '@ghostpay/external-pools';
+import type { Vault } from '@ghostpay/external-pools';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Notice } from '../../components/Common';
 import { subscribeAppLock } from '../../lib/appLock';
@@ -15,7 +15,7 @@ import { poolAvailability, type Availability } from './availability';
 import { TaskError } from './common';
 import { poolEngine, type PoolEngine } from './engine';
 import { usePoolText } from './hooks';
-import { poolMessage } from './messages';
+import { PrivatePathError, poolMessage } from './messages';
 import { SEPOLIA } from './review';
 import { PoolRuntimeContext } from './runtime';
 import { useTabLock } from './useTabLock';
@@ -39,7 +39,7 @@ export default function PrivacyPoolsView(): ReactNode {
   const consentGiven = useRef(false);
   /** Read at each request: another tab can require the private path while the workspace stays open. */
   const assertMayConnect = useCallback(() => {
-    if (requiresPrivatePath() && !consentGiven.current) fail('ROUTE_NOT_AVAILABLE', 'Settings require the private path');
+    if (requiresPrivatePath() && !consentGiven.current) throw new PrivatePathError();
   }, []);
   const storage = useMemo(() => runtime.storage(), [runtime]);
   const [attempt, setAttempt] = useState(0);

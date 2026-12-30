@@ -3136,6 +3136,7 @@
     "privacyPools.error.notSent": "Nothing was sent.",
     "privacyPools.error.unknownOutcome": "It is not known whether the transaction was sent. Do not send it again. Check the chain first.",
     "privacyPools.error.relayUnknown": "The relayer did not confirm, so the withdrawal may or may not be sent. Do not retry. Check the chain first.",
+    "privacyPools.error.privatePath": "Your scan settings require the private path, so that request was not sent. Choose Connect directly for this visit, or change the setting.",
     "privacyPools.error.relayer": "The relayer refused the request. Nothing was sent.",
     "privacyPools.error.relayerMinimum": "The relayer's minimum is higher than this note.",
     "privacyPools.error.asp": "The approval list could not be read, or this deposit is not in it yet. Try again later, or return the funds to the depositing address.",

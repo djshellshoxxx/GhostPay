@@ -60,6 +60,18 @@ describe('received payments that can be deposited', () => {
     expect(invoiceStatuses(links, payments, notes)).toEqual([{ invoice: DIGEST, depositor: S1, state: 'confirmed' }]);
   });
 
+  it('labels a deposit by its own payment only, preferring what that payment resolves to now', () => {
+    const notes = [{ depositor: S1, state: 'confirmed' }] as PoolNote[];
+    const payment = poolPayments([match(S1)], 'native')[0]!;
+    // Matched again after the deposit: the new invoice counts, the stored one only while the payment is not known.
+    const links = new Map([[S1, { invoice: DIGEST, paymentTx: TX }]]);
+    expect(invoiceStatuses(links, [{ ...payment, invoice: TX }], notes)).toEqual([{ invoice: TX, depositor: S1, state: 'confirmed' }]);
+    expect(invoiceStatuses(links, [payment], notes)).toEqual([{ invoice: DIGEST, depositor: S1, state: 'confirmed' }]);
+    // Another payment to the same address is not what was deposited.
+    const other = { ...payment, paymentTx: `0x${'ef'.repeat(32)}` as const, invoice: DIGEST };
+    expect(invoiceStatuses(new Map([[S1, { paymentTx: TX }]]), [other], notes)).toEqual([]);
+  });
+
   it('reports the note still in the pool when one payment made several', () => {
     const links = new Map([[S1, { invoice: DIGEST, paymentTx: TX }]]);
     const notes = [{ depositor: S1, state: 'ragequit' }, { depositor: S1, state: 'confirmed' }] as PoolNote[];

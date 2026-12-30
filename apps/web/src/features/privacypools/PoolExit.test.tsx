@@ -175,6 +175,8 @@ describe('a withdrawal that is still being proved', () => {
 });
 
 describe('another tab requires the private path while the workspace is open', () => {
+  const NOT_SENT = /require the private path, so that request was not sent/;
+
   it('asks no relayer until the visit is allowed to connect directly', async () => {
     const user = userEvent.setup();
     const s = setup();
@@ -185,6 +187,7 @@ describe('another tab requires the private path while the workspace is open', ()
     await find(/require the private path/);
     const before = s.relayerCalls.length;
     await user.click(await enabled('Get quote'));
+    await find(NOT_SENT);
     await enabled('Get quote');
     expect(s.relayerCalls).toHaveLength(before);
     expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
@@ -206,6 +209,7 @@ describe('another tab requires the private path while the workspace is open', ()
     release();
     // Refused before it left, so the outcome is known: not the "may or may not be sent" of a failed post.
     await expect(running).rejects.toMatchObject({ code: 'ROUTE_NOT_AVAILABLE' });
+    await find(NOT_SENT);
     expect(posted(s)).toEqual([]);
   }, 60_000);
 });

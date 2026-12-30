@@ -2648,6 +2648,7 @@ export const SECURITY_KEY_GROUPS = {
     'privacyPools.error.sweepBusy',
     'privacyPools.error.notSent',
     'privacyPools.error.unknownOutcome',
+    'privacyPools.error.privatePath',
     'privacyPools.error.relayUnknown',
     'privacyPools.error.relayer',
     'privacyPools.error.relayerMinimum',

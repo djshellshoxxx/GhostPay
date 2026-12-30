@@ -123,9 +123,12 @@ export interface InvoiceStatus {
   readonly state: NoteState | undefined;
 }
 
-/** A link stored before the seller matched the payment has no invoice yet: the one the payment has now counts. */
+/**
+ * The invoice of the payment a deposit came from: the one that payment has now, since the seller may match it later or
+ * match it again. The one stored with the deposit is for when this browser no longer knows it.
+ */
 export function linkedInvoice(link: InvoiceLink, depositor: Address, payments: readonly PoolPayment[]): Hex | undefined {
-  return link.invoice ?? payments.find((p) => same(p.paymentTx, link.paymentTx) && same(p.stealthAddress, depositor))?.invoice;
+  return payments.find((p) => same(p.paymentTx, link.paymentTx) && same(p.stealthAddress, depositor))?.invoice ?? link.invoice;
 }
 
 export function invoiceStatuses(links: ReadonlyMap<Address, InvoiceLink>, payments: readonly PoolPayment[], notes: readonly PoolNote[]): InvoiceStatus[] {
@@ -134,9 +137,12 @@ export function invoiceStatuses(links: ReadonlyMap<Address, InvoiceLink>, paymen
     const own = notes.filter((n) => same(n.depositor, depositor));
     return (own.find((n) => n.state !== 'exited' && n.state !== 'ragequit') ?? own[0])?.state;
   };
-  const linked = [...links].flatMap(([depositor, l]) => (l.invoice === undefined ? [] : [{ invoice: l.invoice, depositor, state: stateOf(depositor) }]));
-  // A link stored before the invoice was resolved does not hide the one the payment has now.
-  const open = payments.flatMap((p) => (p.invoice === undefined || linked.some((l) => same(l.depositor, p.stealthAddress))
+  const linked = [...links].flatMap(([depositor, l]) => {
+    const invoice = linkedInvoice(l, depositor, payments);
+    return invoice === undefined ? [] : [{ invoice, depositor, state: stateOf(depositor) }];
+  });
+  // A deposit's link says which payment was deposited: another payment to that address is not in the pool.
+  const open = payments.flatMap((p) => (p.invoice === undefined || [...links.keys()].some((d) => same(d, p.stealthAddress))
     ? [] : [{ invoice: p.invoice, depositor: p.stealthAddress, state: stateOf(p.stealthAddress) }]));
   return [...linked, ...open];
 }

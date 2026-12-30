@@ -5,6 +5,13 @@ import type { MessageKey } from '../../i18n/catalog';
 import { UserFacingError, type MessageDescriptor } from '../../lib/errors';
 import { NotSentError } from './sender';
 
+/** The pool services may not be contacted directly. Thrown before the request it refuses leaves. */
+export class PrivatePathError extends ExternalPoolError {
+  public constructor() {
+    super('ROUTE_NOT_AVAILABLE', 'Settings require the private path');
+  }
+}
+
 const BY_CODE: Partial<Record<ExternalPoolErrorCode, MessageKey>> = {
   VAULT_BAD_PASSPHRASE: 'privacyPools.error.password',
   VAULT_CORRUPT: 'privacyPools.error.vault',
@@ -47,6 +54,7 @@ export function poolMessage(e: unknown): MessageDescriptor {
   if (e instanceof UserFacingError && e.translation !== undefined) return e.translation;
   if (e instanceof TxNotSentError) return { key: 'privacyPools.error.notSent' };
   if (e instanceof RelayOutcomeUnknownError) return { key: 'privacyPools.error.relayUnknown' };
+  if (e instanceof PrivatePathError) return { key: 'privacyPools.error.privatePath' };
   if (e instanceof RelayerHttpError && e.suggestedMinAmount !== undefined) return { key: 'privacyPools.error.relayerMinimum' };
   if (e instanceof ExternalPoolError) return { key: BY_CODE[e.code] ?? 'privacyPools.error.generic' };
   return { key: 'privacyPools.error.generic' };
