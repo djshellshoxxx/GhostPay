@@ -79,6 +79,16 @@ describe('transaction outcomes retain meaning and exact references across locale
     expect(displayMessage(later.message)).not.toMatch(/nothing was sent|no payment was sent/i);
   });
 
+  it('keeps a funds refusal after an approval: its amounts before a request, the neutral detail after one', () => {
+    const short = new UserFacingError({ key: 'error.pay.fundsGasShort', values: { have: '0.001', need: '0.002', short: '0.001', symbol: 'ETH' } });
+    const before = approvedPaymentOutcome(short, false, HASH);
+    expect(before.phase).toBe('prepared');
+    expect(displayMessage(before.message)).toContain('0.002 ETH');
+    const after = approvedPaymentOutcome(short, true, HASH);
+    expect(after.message.values?.['detail']).toEqual({ key: 'transaction.detail.insufficientFunds' });
+    expect(displayMessage(after.message)).not.toMatch(/nothing was sent|no payment was sent/i);
+  });
+
   it('uses a context-specific refusal before a payment request without string manipulation', () => {
     const expired = new UserFacingError({ key: 'error.pay.thisInvoiceHasExpiredNothingWasSent' });
     const result = approvedPaymentOutcome(expired, false, HASH);

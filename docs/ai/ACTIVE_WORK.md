@@ -8586,6 +8586,18 @@ S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
 
+
+## GP-1229-S2-SCANID · Confirm the scan network before showing or saving payments · 2026-12-29
+
+Branch `fix/scan-identity-tail-1229` from `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`. Source: `transfer/s2-scan-identity-1228` `3f2d5dc27` and `transfer/s2-scan-tail-1228` `429e9a6bc`, without the change of #1134.
+Paths: `apps/web/src/lib/scanClient.ts`, `apps/web/src/views/Scan.tsx`, the late-check refusal part of `apps/web/src/components/ReconciliationLedger.tsx`, their focused tests, and network replies in the scan test fixtures.
+Acceptance: a scan shows and saves nothing from a provider that changed networks, a saved payment that was not seen again stays listed as unverified, and a disputed payment offers no accept or receipt action.
+## GP-1229-S2-SWEEPFEE · Direct sweep review: fee cap and one-use, time-limited review · 2026-12-29
+
+- Branch: `fix/sweep-fee-review-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`.
+- Paths: `apps/web/src/lib/sweep.ts` (review lifetime only), `apps/web/src/views/Sweep.tsx`, their tests, new `apps/web/src/lib/sweep.opStackFee.anvil.test.ts`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/user/sweep-and-gas-privacy.md`.
+- Acceptance: the direct sweep review shows the gas limit, the price cap, the most to pay and where unused fees stay; a review expires after 120 s on the device clock and on a clock that cannot be set back, counted from its first read, and works for one confirmation only.
+- No change to fee math, quote margins, relayer path, sweep journal or the gas shortfall errors.
 ## GP-1229-S2-CITIME · Run key-derivation-heavy tests in the pass without coverage · 2026-12-29
 
 Session 2 on `fix/test-time-key-derivation-1229` from main `6deec10b0d` (contains #1254). Own only `apps/web/vite.config.ts` (test settings), `apps/web/vitest.nocov.config.ts`, `apps/web/DEVIATIONS.md` (coverage section), `packages/cli/{package.json,tsconfig.json,vitest.config.ts,vitest.nocov.config.ts}`, `scripts/tests/test-passes.test.mjs` and this claim.
@@ -8749,3 +8761,19 @@ Acceptance: testnet-only and default-off; Sepolia manifest entry promoted to `ve
 Worker: Claude Code on `nodata/compassionate-galileo-fpwnz5`, from `origin/main` `6deec10b0d89909f70e57fc72a2728a711217a92` plus `claude/s6-sup-ppv1-1229` `1eb62c0efb0f3aaaafd73ebaa2b67111cf9f602b` by ancestry. Authority: the owner's request of 2026-12-30, recorded in `OWNER_SCOPE_20261230_PPV1.md`.
 Owned paths: `packages/external-pools-privacypools/**`; only the `privacy-pools` entry of `packages/external-pools/src/manifest-data.ts`; new `apps/web/src/features/privacypools/**` and its build flag, its wiring lines in `apps/web` (`App.tsx`, `state.tsx`, `vite.config.ts`, `package.json`, `locales/*.json`, `i18n/securityKeys.ts`, claims fingerprints) and its exclusion-gate and exclusion-test lines; new `docs/qualification/privacy-pools-v1/**`; new `scripts/privacy-pools/**`; a path-filtered V1 qualification workflow; the web unit-test jobs of `.github/workflows/ci.yml` (split into two shards with a merged coverage gate because the web suite hit its 30 min limit); this claim. Not owned: other `packages/external-pools/**` files, `external-pools-railgun`, `pool-*`, core pay, scan and sweep logic.
 Acceptance: testnet only and off by default; absent from the lean beta artifact; Sepolia deployment provenance from on-chain evidence; ASP root must equal `Entrypoint.latestRoot()` before any proof; no relayed withdrawal without ASP inclusion and a locally verified proof; ragequit works without ASP or relayer; no new contracts, custom cryptography, backend, relayer, database or mainnet; package tests, typecheck, lint and release exclusion gates pass.
+
+## GP-1230-S7-FUNDS · Payer affordability checks before wallet requests · 2026-12-30
+
+Worker S7 on `nodata/magical-davinci-lcdekq` from `6deec10b0d89909f70e57fc72a2728a711217a92`. Own this append and only `apps/web/src/lib/payFunds*.ts`, the funds call sites in `apps/web/src/lib/payExec.ts`, the retry map in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.funds.test.tsx`, `apps/web/e2e/pay-funds.spec.ts`, `erc20Funds.anvil.test.ts`, the locale keys `error.pay.funds*`, `transaction.status.{fundsUnverified,feesUnverified,feesShortUnlessSponsored}` and `transaction.detail.insufficientFunds`.
+
+Acceptance requires a read-only lower-bound check through the selected RPC before each permit, approval, revocation and payment request, and again after disclosure. A refusal makes no wallet sign, approve or send request. Unreadable balances or fees are reported as unverified, never guessed upward. Preserve journal locks, transaction identity, consent, duplicate-payment refusal and the wallet's final fee authority. No contracts, backend, dependency, mainnet or release-gate changes.
+## GP-1229-S2-CONSENT · Direct checkout consent keeps the second RPC cross-check · 2026-12-30
+- Branch `fix/direct-consent-cross-check-1229`, base main `43937dc76`. Checkout part of #1090.
+- Paths: `apps/web/src/views/Pay{,.privacy.test}.tsx`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json`.
+- Acceptance: after the click, both named providers must agree; a route the warning did not describe is never contacted; a required local proxy still never contacts the second RPC.
+- Not here: the same rule in Sweep (after the sweep fee review PR); refusal of one RPC in both fields (needs held #1139).
+
+## GP-1230-S2-SWEEPSECOND · Sweep keeps the second RPC cross-check behind a required private path · 2026-12-30
+- Branch `fix/sweep-second-rpc-1230`, on top of #1298 and #1299 (main `43937dc76`). Sweep part of #1090.
+- Paths: `apps/web/src/views/Sweep{,.revocation.test}.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json` (`sweep.secondRpc.warning` only).
+- Acceptance: with Direct transport the second RPC is named on the page, then must agree before a quote, review or signature; beside a required local proxy it is never contacted.

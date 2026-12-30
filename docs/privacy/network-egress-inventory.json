@@ -441,13 +441,15 @@
         "apps/web/src/views/Pay.tsx",
         "apps/web/src/lib/pay.ts",
         "apps/web/src/lib/payExec.ts",
+        "apps/web/src/lib/payFunds.ts",
         "apps/web/src/lib/txGuard.ts"
       ],
       "symbols": [
         "refreshContext",
         "createPayContext",
         "readAllowance",
-        "simulateCall"
+        "simulateCall",
+        "assertFundsSufficient"
       ],
       "trigger": "Invoice context refresh, wallet-connected preparation, fee/permit/allowance and simulation checks.",
       "destination": "Selected EVM RPC.",
@@ -458,12 +460,15 @@
         "token and amount",
         "permit nonce",
         "transaction calldata",
-        "fee/timing interest"
+        "fee/timing interest",
+        "native and token balance interest",
+        "gas-estimate interest",
+        "payer account code interest (eth_getCode on the payer account, read only before a fee-only refusal to tell a plain account from a smart or EIP-7702 account)"
       ],
       "automatic": true,
       "authorization": "Some context/readback runs after invoice input; signing and sending still require user action. Manual initiation alone is not proof of action-specific privacy consent.",
       "privatePath": "At the pinned baseline only EVM scan-private-path choices are enforced by scanPrivacy. Ordinary Settings RPC remains a separate path. Incoming own-node guard #228 checks every EVM dispatch but does not implement universal scan-private-path policy.",
-      "failureBehavior": "Failed verification/simulation blocks sending; no automatic alternative RPC should be introduced.",
+      "failureBehavior": "Failed verification/simulation blocks sending; a proven balance shortfall blocks the wallet request, while an unreadable balance or fee is shown as unverified rather than guessed; once the balances alone decide a refusal (token or value short) no gas price, gas estimate or fee oracle is read, so the payment calldata is not sent for an estimate; a payment that depends on an approval not yet mined is priced at its intrinsic gas instead of estimated; a fee-only shortfall refuses only when eth_getCode reports no code for the payer account, and a smart or EIP-7702 account (or unreadable code) is reported as possibly sponsored (fees short unless sponsored) instead, with the wallet still asked; no automatic alternative RPC should be introduced.",
       "profile": [
         "full",
         "lean"

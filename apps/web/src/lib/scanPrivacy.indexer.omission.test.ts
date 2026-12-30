@@ -51,6 +51,7 @@ function indexerFetch(head: number, anns: readonly Record<string, unknown>[], ta
 /** RPC that serves block hashes only; announcer logs must come from the indexer, receipts and transactions do not exist. */
 function rpcAt(head: number, hashOverride: (n: bigint) => `0x${string}` | undefined = () => undefined) {
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${head.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = BigInt(params[0] as bigint);

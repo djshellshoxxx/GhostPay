@@ -17,7 +17,7 @@ import { checkDestination, DIRECT_SWEEP_REVIEW_TTL_SECONDS, directSweep, DirectS
 import { RelayerRefusedError } from '../lib/relayerClient';
 import { authorizeEncryptedVault, readEncryptedVault } from '../lib/keyVault';
 import { captureSessionGuard, captureSessionVersionGuard, getSessionBackup, subscribeSessionBackup } from '../lib/session';
-import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { browserStorage, loadScanPrivacy, privatePathForbidsDirect, privatePathSkipsSecondRpc } from '../lib/scanPrivacy';
 import { loadEffectiveSettings, loadSettings } from '../lib/settings';
 import { useServices } from '../lib/services';
 import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, holdSweepStatusCheck, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
@@ -26,7 +26,10 @@ import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
 
 /** The saved RPCs (plus this tab's session-only ones) and scan privacy settings. Another tab can change them meanwhile. */
-const savedRoute = (): string => JSON.stringify([loadEffectiveSettings().rpcUrls, loadScanPrivacy(browserStorage())]);
+const savedRoute = (): string => {
+  const { rpcUrls, rpcUrlsSecondary } = loadEffectiveSettings();
+  return JSON.stringify([rpcUrls, rpcUrlsSecondary, loadScanPrivacy(browserStorage())]);
+};
 
 const ATTEMPT_TITLES: Partial<Record<string, MessageKey>> = {
   'unknown-after-handoff': 'sweep.attempt.unknown',
@@ -83,6 +86,7 @@ function SweepPanel(): ReactNode {
   const [balance, setBalance] = useState<bigint | undefined>(undefined);
   // Every balance lookup names this one-time address to the Settings RPC and needs its own click.
   const [privatePathRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
+  const [skipsSecondRpc] = useState(() => privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage())));
   // A balance read names this one-time address to the Settings RPC. It is consented to for the settings this page was
   // opened with: when another tab has changed them, nothing is sent until Sweep is reopened with the current ones.
   const [routeAtOpen] = useState(savedRoute);
@@ -108,6 +112,8 @@ function SweepPanel(): ReactNode {
   const quoteOperation = useRef(0);
   const [quote, setQuote] = useState<SweepQuoteView | undefined>(undefined);
   const [directReview, setDirectReview] = useState<{ terms: DirectSweepReview; replaces?: SweepLock }>();
+  /** The last confirmation used up its review without sending anything, and its error does not say what to do next. */
+  const [reviewUsedUp, setReviewUsedUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage | undefined>(undefined);
   // A late relay response can lose the journal compare-and-swap. Keep its evidence only on the matching order.
@@ -213,6 +219,7 @@ function SweepPanel(): ReactNode {
   useEffect(() => {
     setQuote(undefined);
     setDirectReview(undefined);
+    setReviewUsedUp(false);
     return () => { quoteOperation.current += 1; };
   }, [quoteScope]);
 
@@ -297,6 +304,7 @@ function SweepPanel(): ReactNode {
     setBusy(true);
     setVaultPhase('authorizing');
     setError(undefined);
+    setReviewUsedUp(false);
     try {
       const liveSession = captureSessionGuard();
       const assertCurrent = (): void => {
@@ -326,8 +334,8 @@ function SweepPanel(): ReactNode {
   const verified = async (rpc: Awaited<ReturnType<typeof app.getRpc>>): Promise<void> => {
     if (manifest === undefined) throw new Error('state');
     // A configured second RPC must agree (L2-I4); an unusable one blocks instead of falling back to one provider. It is
-    // not opened without a primary (nothing to cross-check) nor behind a required private path (never contacted directly).
-    const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+    // not opened without a primary (nothing to cross-check) nor beside a required local proxy (it would go directly).
+    const secondary = rpc === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))
       ? NO_SECONDARY
       : await openSecondaryReadback(() => app.getSecondaryRpc(chainId));
     const checked = await verifyManifestForFlow(manifest, rpc, secondary, { sleep: services.sleep });
@@ -435,6 +443,7 @@ function SweepPanel(): ReactNode {
     };
     setDirectReview(undefined);
     setError(undefined);
+    setReviewUsedUp(false);
     setBusy(true);
     void (async () => {
       try {
@@ -494,7 +503,7 @@ function SweepPanel(): ReactNode {
       // The lock is persisted before handoff; on an uncertain outcome it simply stays as begun (unknown-after-handoff).
       // A replacement takes over the recorded lock only by compare-and-swap and only with the same nonce, and the lock
       // as recorded keeps the replaced hashes.
-      const handoff: { lock?: SweepLock } = {};
+      const handoff: { lock?: SweepLock; begun?: true } = {};
       let res: DirectSweepResult;
       try {
         res = await directSweep({
@@ -502,6 +511,7 @@ function SweepPanel(): ReactNode {
           ...(replaces === undefined ? {} : { replaceNonce: replaces.nonce }),
           onBeforeHandoff: async (a) => {
             assertReviewCurrent();
+            handoff.begun = true;
             handoff.lock = await beginSweepAttempt(a, replaces);
             rememberDestination(dest);
           },
@@ -513,6 +523,12 @@ function SweepPanel(): ReactNode {
         if (e instanceof DirectSweepOutcomeUnknownError) {
           setDryRunSkipped(e.simulation === 'unavailable');
           setFocusAttemptNonce((n) => n + 1);
+        } else {
+          // Advise a fresh review only where no other sweep from this address is involved: a replacement, a pending
+          // sweep or a refused record needs a status check first, and its own message says so.
+          const key = e instanceof UserFacingError ? e.translation?.key : undefined;
+          setReviewUsedUp(replaces === undefined && handoff.begun === undefined && key !== 'sweep.reviewChanged' &&
+            key !== 'error.sweep.directReviewExpired' && key !== 'error.sweepState.pending');
         }
         throw e;
       }
@@ -581,6 +597,8 @@ function SweepPanel(): ReactNode {
             <dt>{t('sweep.destination.label')}</dt><dd><Mono>{terms.destination}</Mono></dd>
             <dt>{t('sweep.asset')}</dt><dd>{symbol} {tokenAddr !== 'native' && <Mono>{tokenAddr}</Mono>}</dd>
             <dt>{t('sweep.balanceOnChain')}</dt><dd>{formatUnits(terms.sent + (tokenAddr === 'native' ? terms.feeBudget : 0n), decimals)} {symbol}</dd>
+            <dt>{t('sweep.gasLimit')}</dt><dd>{terms.gas.toString()}</dd>
+            <dt>{t('sweep.gasPriceCap')}</dt><dd>{formatUnits(terms.maxFeePerGas, 9)} gwei</dd>
             <dt>{t('sweep.maximumGasFee')}</dt><dd>{formatUnits(terms.maxGasCost, 18)} {feeSymbol}</dd>
             {terms.feeBudget > terms.maxGasCost && <>
               <dt>{t('sweep.opReserve')}</dt><dd>{formatUnits(terms.feeBudget - terms.maxGasCost, 18)} {feeSymbol}</dd>
@@ -588,6 +606,9 @@ function SweepPanel(): ReactNode {
             <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
           </dl>
           <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
+          {/* Only the gas part is capped by the signature. A native sweep leaves no more than the budget behind, but a
+              token sweep on OP Stack may leave native coin that a risen L1 fee can still take. */}
+          <p>{t(tokenAddr !== 'native' && terms.feeBudget > terms.maxGasCost ? 'sweep.feeExpectedCap' : 'sweep.feeCap', { fee: `${formatUnits(terms.feeBudget, 18)} ${feeSymbol}` })}</p>
           {disclosure}
           {terms.simulation === 'unavailable'
             ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
@@ -706,6 +727,8 @@ function SweepPanel(): ReactNode {
         <br />
         <button type="button" className="btn" disabled={busy} onClick={onReadBalance}>{t('sweep.balanceRead.button')}</button>
       </Notice>
+      {privatePathRequired && !skipsSecondRpc && app.settings.rpcUrlsSecondary[String(chainId)] !== undefined &&
+        <Notice kind="warn">{t('sweep.secondRpc.warning')}</Notice>}
       {balanceNoRpc && <NeedsRpcNotice>{t('sweep.balanceRead.noRpc')}</NeedsRpcNotice>}
       <ManifestBanner manifest={manifest} />
       {manifest !== undefined && loaded === undefined && <Notice kind="warn">{t('sweep.noManifest')}</Notice>}
@@ -775,7 +798,7 @@ function SweepPanel(): ReactNode {
 
       {busy && <p role="status">{t('sweep.working')}</p>}
       {busy && vaultPhase === 'authorizing' && <button type="button" className="btn" onClick={cancelVaultCheck}>{t('sweep.cancelVault')}</button>}
-      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
+      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}{reviewUsedUp && <p>{t('sweep.direct.reviewAgain')}</p>}</Notice>)}
       {dryRunSkipped && <Notice kind="warn">{t('sweep.dryRunUnavailable')}</Notice>}
       {journalBroken && (
         <Notice kind="warn" title={t('sweep.journalBroken.title')}>
@@ -851,4 +874,4 @@ function SweepPanel(): ReactNode {
   );
 }
 
-// i18n-use: sweep.relayer.privatePathWarning sweep.reviewDirect sweep.reviewReplacement sweep.feeBudget sweep.previewDryRunUnavailable sweep.maximumGasFee sweep.opReserve sweep.simulationOk sweep.directReviewWindow sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.bodyWrite sweep.journalBroken.retry sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.checkNotRecorded sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive
+// i18n-use: sweep.relayer.privatePathWarning sweep.reviewDirect sweep.reviewReplacement sweep.feeBudget sweep.previewDryRunUnavailable sweep.direct.reviewAgain sweep.gasLimit sweep.gasPriceCap sweep.feeCap sweep.feeExpectedCap sweep.maximumGasFee sweep.opReserve sweep.simulationOk sweep.directReviewWindow sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.bodyWrite sweep.journalBroken.retry sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.checkNotRecorded sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive
