@@ -62,6 +62,7 @@ h3 { font-size: var(--font-size-lg); line-height: var(--line-height-tight); marg
 .header-tools > .lock-now { flex: 0 1 auto; }
 /* The status line and its Reveal/Hide button share a row when they fit, so Privacy mode adds one short row. */
 .privacy-controls > [role='status'] { display: inline-block; margin-block: var(--space-1); margin-inline: 0 var(--space-3); }
+.privacy-controls > .actions { display: inline-flex; margin: 0; }
 .privacy-controls > label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); font-weight: var(--font-weight-semibold); }
 .privacy-controls input[type='checkbox'] { width: 22px; height: 22px; margin: 0; flex: none; }
 .privacy-controls .hint, .lock-now .hint { font-size: var(--font-size-sm); max-inline-size: var(--measure); }
