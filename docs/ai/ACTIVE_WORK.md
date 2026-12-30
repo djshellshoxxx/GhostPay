@@ -8767,6 +8767,13 @@ Acceptance: a temporary session with a pending or unreadable sweep journal can s
 Session 2 on `fix/approval-recheck-1230` from `43937dc76`. Takes over GP-1229-S6-APPROVALRESUME (`claude/s6-pay-resume-1229` `23b0b61c0`) after 24 hours without a push or post. Owns `followBroadcast` and `recheckApproval` in `apps/web/src/lib/payExec.ts`, the submitted-approval panel in `apps/web/src/views/Pay.tsx`, their two test files, three `pay.approval.recheck*` strings and one paragraph in `docs/user/review-and-pay-an-invoice.md`.
 
 Acceptance: after an approval whose receipt took too long, the payer can read its result again without any wallet request. Only a compared transaction, a success receipt and the allowance read back lead to the payment step, and the payer still has to press Send. Focus stays on the button while it checks and moves to the payment step when it is confirmed.
+Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
+
+## GP-1230-S2-TORREASON · Tor check says why a control was blocked · 2026-12-30
+
+Session 2 on `fix/tor-control-reason-1230`, on top of #1313 (`d1b8236c6`). Owns a new `controls.mjs` section at the end of `scripts/qa/tor-driver-probe.patch`.
+
+Acceptance: a blocked control prints its error in the job log. What passes, blocks or fails does not change.
 ## GP-1230-S7-FUNDS · Payer affordability checks before wallet requests · 2026-12-30
 
 Worker S7 on `nodata/magical-davinci-lcdekq` from `6deec10b0d89909f70e57fc72a2728a711217a92`. Own this append and only `apps/web/src/lib/payFunds*.ts`, the funds call sites in `apps/web/src/lib/payExec.ts`, the retry map in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.funds.test.tsx`, `apps/web/e2e/pay-funds.spec.ts`, `erc20Funds.anvil.test.ts`, the locale keys `error.pay.funds*`, `transaction.status.{fundsUnverified,feesUnverified,feesShortUnlessSponsored}` and `transaction.detail.insufficientFunds`.
