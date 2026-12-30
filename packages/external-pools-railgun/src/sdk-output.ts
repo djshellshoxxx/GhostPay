@@ -113,8 +113,10 @@ export interface UnshieldRules {
  *   the destination (RailgunLogic.sol `validateTransaction`). A second transaction is refused because its private outputs
  *   cannot be checked here. Private outputs of the one transaction (change, broadcaster fee) are not checked either:
  *   `@ghostpay/settlement-railgun` does that against the note preimages.
+ * @returns `exactCoin` is false when the wallet spends more than one coin or makes a private output that nobody asked for,
+ *   which is change. Then it did not use a coin of exactly the note amount.
  */
-export function checkUnshieldTx(raw: PopulatedTx, r: UnshieldRules): { readonly tx: PopulatedTx; readonly value: bigint } {
+export function checkUnshieldTx(raw: PopulatedTx, r: UnshieldRules): { readonly tx: PopulatedTx; readonly value: bigint; readonly exactCoin: boolean } {
   const tx = snapshotTx(raw, r.proxy, 'unshield');
   const txs = decodeCanonical(tx.data, 'transact').args[0];
   const u = txs[0];
@@ -130,7 +132,10 @@ export function checkUnshieldTx(raw: PopulatedTx, r: UnshieldRules): { readonly 
     return sdkReject('the unshield token differs from the note token');
   }
   if (p.value > r.maxValue || p.value === 0n) return sdkReject('the unshield value is outside the note amount');
-  return { tx, value: p.value };
+  // One nullifier per spent coin, one commitment per output. The unshield is the last output (RailgunLogic.sol).
+  const [coins, outputs] = [u.nullifiers.length, u.commitments.length];
+  if (coins === 0 || outputs === 0) return sdkReject('the transaction spends nothing or has no output');
+  return { tx, value: p.value, exactCoin: coins === 1 && outputs <= (r.selfSent ? 1 : 2) };
 }
 
 /** EP-RG-7: a status this adapter does not know is refused, never read as "fine". */

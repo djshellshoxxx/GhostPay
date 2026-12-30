@@ -1,5 +1,7 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { describe, expect, it } from 'vitest';
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 import { MockPoolAdapter, MockPoolLedger } from './adapters/mock/index.js';
 import { ExternalPoolError } from './errors.js';
 import { TESTNET_MANIFEST } from './manifest-data.js';
@@ -11,7 +13,7 @@ import {
 import { recoverNotes, type RecoveryReport } from './recovery.js';
 import { AdapterRegistry } from './registry.js';
 import { S1, fakeChainReader, makeRequest } from './testkit.js';
-import type { ExternalPoolAdapter, NoteState, PoolNote, PreparedTx } from './types.js';
+import type { ChainReader, ExternalPoolAdapter, NoteState, PoolNote, PreparedTx } from './types.js';
 import { MemoryVaultStorage, Vault } from './vault.js';
 
 /** Regressions of the GP-1230-S8 lane EP review. Each test name carries its finding id. */
@@ -200,14 +202,289 @@ describe('recovery (EP-VAULT-2)', () => {
     // A waiting note whose coin was taken stands for the coin that is left.
     expect(await run([['pending', 'exited'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exited']);
     expect(await run([['pending', 'exited'], ['exiting', 'pending']])).toEqual(['pending', 'exited']);
-    // Another amount is another coin, and a note new to the vault keeps what the chain shows.
+    // Another amount is another coin.
     expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { amounts: [500n, 501n] })).toEqual(['exited', 'exiting']);
-    expect(await run([[null, 'exited'], ['exiting', 'confirmed']])).toEqual(['exited', 'exiting']);
+    // EP-W02: a note new to the vault does not use up the coin that the exit spent.
+    expect(await run([[null, 'exited'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exited']);
+    expect(await run([[null, 'exited'], ['confirmed', 'confirmed']])).toEqual(['exited', 'confirmed']);
+    expect(await run([[null, 'exited'], [null, 'confirmed']])).toEqual(['exited', 'confirmed']);
     // An equal note is being exited but is missing from this scan: undecided.
     expect(await run([['confirmed', 'exited']], { unseen: 'exiting' })).toEqual(['confirmed']);
+    expect(await run([[null, 'exited']], { unseen: 'exiting' })).toEqual(['pending']);
+    // EP-W01: the same for a finished one, because its coin may be the one that is spent here.
+    expect(await run([['confirmed', 'exited']], { unseen: 'exited' })).toEqual(['confirmed']);
     expect(await run([['confirmed', 'exited']], { unseen: 'confirmed' })).toEqual(['exited']);
     // Routes with one secret per note are not paired.
     expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { byAmount: false })).toEqual(['exited', 'exiting']);
+  });
+
+  /** Two equal notes of two addresses. The coin of `a` is spent, the coin of `b` is not. */
+  const S2 = '0x4444444444444444444444444444444444444444';
+  const [a, b] = [NOTE, { ...NOTE, noteId: 'n2', depositor: S2 } as PoolNote];
+  const swapped = async (o: { a?: NoteState; b: NoteState; dropAfter?: number; bSpent?: boolean; bSpentAt?: bigint; /** Row that the wallet leaves out without an error. */ omit?: number }) => {
+    const live = { ...o };
+    const adapter = Object.assign(adapterYielding(), { spendsByAmount: true });
+    adapter.recover = async function* (_seed, scan) {
+      const rows: PoolNote[] = [{ ...a, state: 'exited' as const }, { ...b, state: live.bSpent === true && (live.bSpentAt ?? 0n) <= (scan.toBlock ?? 100n) ? 'exited' as const : 'confirmed' as const }].filter((_, i) => i !== live.omit);
+      for (const [i, row] of rows.filter((n) => scan.stealthAddresses.includes(n.depositor)).entries()) {
+        if (i === live.dropAfter) throw await Promise.resolve(new Error('fetch failed'));
+        yield row;
+      }
+    };
+    const storage = new MemoryVaultStorage();
+    const vault = await Vault.create(storage, 'correct horse battery', KDF);
+    if (o.a !== undefined) await vault.putNote({ ...a, state: o.a });
+    await vault.putNote({ ...b, state: o.b });
+    const report = (over: { stealthAddresses?: Address[]; toBlock?: bigint; chain?: ChainReader } = {}): Promise<RecoveryReport> =>
+      recoverNotes([adapter], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1, S2], fromBlock: 0n, ...over }, vault);
+    const rescan = async (over: Parameters<typeof report>[0] = {}): Promise<{ states: (NoteState | undefined)[]; errors: string[] }> => {
+      const rep = await report(over);
+      return { states: [(await vault.getNote('n1'))?.state, (await vault.getNote('n2'))?.state], errors: rep.errors.map((e) => e.message) };
+    };
+    const deposit = (v = vault): string => codeOf(() => { v.assertDepositAllowed('mock-pool:31337'); });
+    return { live, storage, vault, report, rescan, deposit };
+  };
+
+  it('EP-W01: an interrupted scan after a swap of equal notes does not finish the note that still has a coin', async () => {
+    const t = await swapped({ a: 'confirmed', b: 'exiting' });
+    const right = { states: ['confirmed', 'exited'], errors: [] };
+    expect(await t.rescan()).toEqual(right);
+    t.live.dropAfter = 1; // the connection drops after the first row
+    expect(await t.rescan()).toEqual({ ...right, errors: ['scan failed (PROVIDER_NETWORK_ERROR)'] });
+    delete t.live.dropAfter;
+    expect(await t.rescan()).toEqual(right);
+    expect(await codeOfAsync(t.vault.purgeSigner(S1))).toBe('KEY_REQUIRED_FOR_NOTE');
+  });
+
+  it('EP-W01: a scan of only one of the addresses after a swap does not finish the note that still has a coin', async () => {
+    const t = await swapped({ a: 'confirmed', b: 'exiting' });
+    const right = { states: ['confirmed', 'exited'], errors: [] };
+    expect(await t.rescan()).toEqual(right);
+    expect(await t.rescan({ stealthAddresses: [S1] })).toEqual(right);
+    expect(await t.rescan({ stealthAddresses: [S2] })).toEqual(right);
+    expect(await t.rescan()).toEqual(right);
+  });
+
+  it('EP-W01: a full scan that shows more unspent coins of an amount than open notes is reported and blocks deposits', async () => {
+    const t = await swapped({ a: 'exited', b: 'exited' }); // a vault that an earlier version left behind
+    const both = ['exited', 'exited'];
+    // Nothing can be said while a stored note is missing from the scan or the scan ends before the newest settled block.
+    t.live.omit = 0;
+    expect(await t.rescan()).toEqual({ states: both, errors: [] });
+    delete t.live.omit;
+    expect(await t.rescan({ toBlock: 50n })).toEqual({ states: both, errors: [] });
+    t.vault.assertDepositAllowed('mock-pool:31337');
+    for (const over of [{}, { toBlock: 100n }, { stealthAddresses: [S2] }] as Parameters<typeof t.rescan>[0][]) {
+      const { states, errors } = await t.rescan(over);
+      expect(states).toEqual(both);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatch(/more unspent coins .* emergency exit/);
+      expect(codeOf(() => { t.vault.assertDepositAllowed('mock-pool:31337'); })).toBe('SCOPE_INCOMPLETE');
+    }
+    t.live.dropAfter = 1;
+    expect((await t.rescan()).errors).toEqual(['scan failed (PROVIDER_NETWORK_ERROR)']);
+    delete t.live.dropAfter;
+    t.live.bSpent = true; // the emergency exit took the coin out
+    expect(await t.rescan()).toEqual({ states: both, errors: [] });
+    t.vault.assertDepositAllowed('mock-pool:31337');
+  });
+
+  it('EP-W07: known limit: an exit that is paid with coins of other amounts leaves its note exiting, and nothing else is lost', async () => {
+    const amounts: [bigint, NoteState, NoteState][] = [[400n, 'confirmed', 'exited'], [600n, 'confirmed', 'exited'], [1_000n, 'exiting', 'confirmed']]; // stored, on chain
+    const notes = amounts.map(([depositedAmount], i): PoolNote => ({ ...NOTE, noteId: `n${String(i)}`, depositedAmount }));
+    const adapter = Object.assign(adapterYielding(...notes.map((n, i) => ({ ...n, state: amounts[i]![2] }))), { spendsByAmount: true });
+    const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+    for (const [i, n] of notes.entries()) await vault.putNote({ ...n, state: amounts[i]![1] });
+    const rep = await recoverNotes([adapter], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1], fromBlock: 0n }, vault);
+    expect(rep.errors).toEqual([]);
+    expect(rep.recovered.map((n) => n.state)).toEqual(['exited', 'exited', 'exiting']);
+  });
+
+  it('EP-W02: an unknown note whose coin was spent does not keep the exiting note open', async () => {
+    const t = await swapped({ b: 'exiting' });
+    // The scan leaves the exiting note out: the unknown one is stored, but undecided until both are seen.
+    t.live.omit = 1;
+    expect(await t.rescan()).toEqual({ states: ['pending', 'exiting'], errors: [] });
+    delete t.live.omit;
+    expect(await t.rescan()).toEqual({ states: ['confirmed', 'exited'], errors: [] });
+    expect(await t.rescan()).toEqual({ states: ['confirmed', 'exited'], errors: [] });
+  });
+
+  it('EP-W02: a spend without enough confirmations does not finish a note through an unknown one, also on the local chain', async () => {
+    const adapter = Object.assign(adapterYielding(), { spendsByAmount: true });
+    adapter.recover = async function* (_seed, scan) {
+      yield await Promise.resolve<PoolNote>({ ...a, state: (scan.toBlock ?? 100n) >= 100n ? 'exited' : 'confirmed' }); // spent in the head block
+      yield { ...NOTE, noteId: 'n2', state: 'confirmed' };
+    };
+    const { rep, vault } = await recoverWith(adapter, { stored: { ...NOTE, noteId: 'n2', state: 'exiting' } });
+    expect(rep.errors).toEqual([]);
+    expect((await vault.getNote('n1'))?.state).toBe('pending');
+    expect((await vault.getNote('n2'))?.state).toBe('exiting');
+  });
+
+  const LEFT = /more unspent coins .* Keep the key .* emergency exit/;
+
+  it('EP-X01: only a scan that can decide the amount again takes back the report of a left coin', async () => {
+    const t = await swapped({ a: 'exited', b: 'exited' });
+    expect((await t.rescan()).errors).toEqual([expect.stringMatching(LEFT)]);
+    const silentHead: ChainReader = { ...fakeChainReader(), getBlockNumber: () => Promise.reject(new Error('offline')) };
+    const weak: [name: string, live: { omit?: number; dropAfter?: number }, over: Parameters<typeof t.rescan>[0]][] = [
+      ['one address', {}, { stealthAddresses: [S1] }], ['no address', {}, { stealthAddresses: [] }], ['old range', {}, { toBlock: 50n }], ['row left out', { omit: 1 }, {}],
+      ['other row left out', { omit: 0 }, {}], ['interrupted', { dropAfter: 1 }, {}], ['row left out after an interrupted scan', { omit: 1 }, {}], ['unknown head', {}, { chain: silentHead }],
+    ];
+    for (const [name, live, over] of weak) {
+      Object.assign(t.live, live);
+      expect((await t.rescan(over)).errors, name).toHaveLength(1);
+      delete t.live.omit;
+      delete t.live.dropAfter;
+      expect(t.deposit(), name).toBe('SCOPE_INCOMPLETE');
+      expect(await codeOfAsync(t.vault.purgeSigner(S1)), name).toBe('KEY_REQUIRED_FOR_NOTE');
+      expect(t.deposit(await Vault.open(t.storage, 'correct horse battery')), name).toBe('SCOPE_INCOMPLETE');
+    }
+    // A spend in the newest block can still be undone, so it does not take the report back either.
+    Object.assign(t.live, { bSpent: true, bSpentAt: 100n });
+    expect((await t.rescan()).errors).toEqual([expect.stringMatching(LEFT)]);
+    t.live.bSpentAt = 99n;
+    expect(await t.rescan()).toEqual({ states: ['exited', 'exited'], errors: [] });
+    expect(t.deposit()).toBe('none');
+  });
+
+  it('EP-X01: a scan that leaves out an open equal note does not report a left coin', async () => {
+    const t = await swapped({ a: 'confirmed', b: 'exited' }); // the exit of b spent the coin of a
+    const right = { states: ['confirmed', 'exited'], errors: [] };
+    t.live.omit = 0;
+    expect(await t.rescan()).toEqual(right);
+    delete t.live.omit;
+    expect(await t.rescan()).toEqual(right);
+    expect(t.vault.heldNotes('mock-pool:31337')).toEqual([]);
+    expect(t.deposit()).toBe('none');
+  });
+
+  it('EP-X01: each amount is decided for itself', async () => {
+    const rows: PoolNote[] = [500n, 700n].map((depositedAmount, i) => ({ ...NOTE, noteId: `n${String(i)}`, depositedAmount, state: 'confirmed' }));
+    let shown = rows;
+    const adapter = Object.assign(adapterYielding(), { spendsByAmount: true });
+    adapter.recover = async function* () { await Promise.resolve(); yield* shown; };
+    const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+    for (const n of rows) await vault.putNote({ ...n, state: 'exited' });
+    const left = async (): Promise<unknown> => {
+      const rep = await recoverNotes([adapter], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [], fromBlock: 0n }, vault);
+      return rep.errors.map((e) => e.noteIds);
+    };
+    expect(await left()).toEqual([['n0', 'n1']]);
+    shown = [{ ...rows[0]!, state: 'exited' }]; // the first coin has left; nothing is known about the second one
+    expect(await left()).toEqual([['n1']]);
+    shown = rows.map((n) => ({ ...n, state: 'exited' }));
+    expect(await left()).toEqual([]);
+    vault.assertDepositAllowed('mock-pool:31337');
+  });
+
+  it('EP-X02: the key of a finished note is kept while its amount still has a coin', async () => {
+    const t = await swapped({ a: 'exited', b: 'exited' });
+    const D3 = '0x5555555555555555555555555555555555555555';
+    await t.vault.putNote({ ...NOTE, noteId: 'n3', depositor: D3, chainId: 11155111, state: 'exited' }); // same amount, other chain
+    for (const x of [S1, S2, D3] as const) await t.vault.registerSigner(x, `idx-${x.slice(2, 4)}`);
+    const rep = await t.report();
+    expect(rep.errors).toEqual([{ routeId: 'mock-pool', message: expect.stringMatching(LEFT) as string, noteIds: ['n1', 'n2'] }]);
+    const again = await Vault.open(t.storage, 'correct horse battery');
+    const copy = await Vault.importBundle(new MemoryVaultStorage(), await t.vault.exportBundle(), 'correct horse battery');
+    for (const v of [t.vault, again, copy]) {
+      for (const x of [S1, S2] as const) expect(await codeOfAsync(v.purgeSigner(x))).toBe('KEY_REQUIRED_FOR_NOTE');
+      expect(await v.getSignerRef(S2)).toBe('idx-44');
+    }
+    expect(await codeOfAsync(t.vault.purgeSigner(D3))).toBe('none');
+    // An app that marks the scope as complete by hand does not lose the key.
+    await t.vault.setScope('mock-pool:31337', 'complete');
+    expect(await codeOfAsync(t.vault.purgeSigner(S2))).toBe('KEY_REQUIRED_FOR_NOTE');
+    t.live.bSpent = true;
+    expect((await t.report()).errors).toEqual([]);
+    for (const x of [S1, S2] as const) expect(await codeOfAsync(t.vault.purgeSigner(x))).toBe('none');
+    expect(await t.vault.getSignerRef(S2)).toBeUndefined();
+  });
+
+  it('EP-X02: the list of held notes is checked when it is written and when it is read', async () => {
+    const storage = new MemoryVaultStorage();
+    const vault = await Vault.create(storage, 'correct horse battery', KDF);
+    for (const bad of [[''], [1], 'n1', null]) expect(await codeOfAsync(vault.setScope('x:1', 'incomplete', '', bad as never)), JSON.stringify(bad)).toBe('INVALID_INPUT');
+    expect(vault.heldNotes('x:1')).toEqual([]);
+    const ids = ['n1'];
+    await vault.setScope('x:1', 'incomplete', 'r', ids);
+    ids.push('n2');
+    expect(vault.heldNotes('x:1')).toEqual(['n1']);
+    await vault.setScope('x:1', 'incomplete', 'other reason');
+    expect(vault.heldNotes('x:1')).toEqual(['n1']);
+    vault.lock();
+    expect(codeOf(() => vault.heldNotes('x:1'))).toBe('VAULT_LOCKED');
+  });
+
+  it('EP-X02 EP-X03: records of an earlier version are read, and changed records are refused', async () => {
+    const at = async (slotKey: string, logicalKey: string, value: unknown): Promise<string> => {
+      const storage = new MemoryVaultStorage();
+      const vault = await Vault.create(storage, 'correct horse battery', KDF);
+      await (vault as unknown as { putJson(slot: string, key: string, value: unknown): Promise<void> }).putJson(slotKey, logicalKey, value);
+      return codeOfAsync(Vault.open(storage, 'correct horse battery').then((v) => v.getNote('n1')));
+    };
+    const scopes = (entry: object): Promise<string> => at('scopes', 'scopes', { 'x:1': { status: 'complete', reason: '', ...entry } });
+    expect(await scopes({})).toBe('none');
+    expect(await scopes({ held: ['n1'] })).toBe('none');
+    for (const held of ['n1', [''], [1], { 0: 'n1' }]) expect(await scopes({ held }), JSON.stringify(held)).toBe('VAULT_CORRUPT');
+
+    const slotKey = `note:${bytesToHex(sha256(utf8ToBytes('n1'))).slice(0, 40)}`;
+    expect(await at(slotKey, 'note:n1', NOTE)).toBe('none');
+    expect(await at(slotKey, 'note:n1', { ...NOTE, state: 'exiting', selfSent: true })).toBe('none');
+    for (const bad of [{ state: 'exiting', selfSent: false }, { state: 'exiting', selfSent: 1 }, { state: 'confirmed', selfSent: true }, { state: 'exited', selfSent: true }, { state: 'exiting', selfSent: true, more: 1 }]) {
+      expect(await at(slotKey, 'note:n1', { ...NOTE, ...bad }), JSON.stringify(bad)).toBe('VAULT_CORRUPT');
+    }
+  });
+
+  it('EP-X07: a store that cannot list the notes is reported, and nothing is scanned or finished', async () => {
+    const t = await swapped({ a: 'exited', b: 'exited' });
+    expect((await t.report()).errors[0]?.noteIds).toEqual(['n1', 'n2']);
+    const get = t.storage.get.bind(t.storage);
+    t.storage.get = (key) => (key === 'idx:notes' ? Promise.reject(new Error('disk key=SECRET')) : get(key));
+    expect(await t.report()).toEqual({ recovered: [], errors: [{ routeId: 'mock-pool', message: 'scan failed' }], notices: [] });
+    t.storage.get = get;
+    expect(t.vault.heldNotes('mock-pool:31337')).toEqual(['n1', 'n2']);
+    expect(t.deposit()).toBe('SCOPE_INCOMPLETE');
+  });
+
+  it('EP-X07: the addresses of stored notes are scanned even if the caller leaves them out', async () => {
+    const t = await swapped({ a: 'exited', b: 'exiting', bSpent: true });
+    expect(await t.rescan({ stealthAddresses: [S2] })).toEqual({ states: ['exited', 'exited'], errors: [] });
+    const u = await swapped({ a: 'exited', b: 'exiting', bSpent: true });
+    expect(await u.rescan({ stealthAddresses: [] })).toEqual({ states: ['exited', 'exited'], errors: [] });
+    // Only for routes that settle by amount, and only notes of the same route and chain.
+    const seen: string[][] = [];
+    const adapter = adapterYielding();
+    adapter.recover = async function* (_seed, scan) { await Promise.resolve(); seen.push([...scan.stealthAddresses]); yield* []; };
+    const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+    await vault.putNote({ ...NOTE, state: 'exited' });
+    await vault.putNote({ ...b, chainId: 11155111 });
+    await vault.putNote({ ...b, noteId: 'n9', routeId: 'railgun' });
+    for (const byAmount of [false, true]) {
+      await recoverNotes([Object.assign(adapter, { spendsByAmount: byAmount })], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S2], fromBlock: 0n }, vault);
+    }
+    expect(seen).toEqual([[S2], [S2, S1]]);
+  });
+
+  it('EP-X07: an exit that a scan without errors cannot decide is named in a notice, and deposits stay allowed', async () => {
+    const t = await swapped({ a: 'exited', b: 'exiting', bSpent: true, omit: 0 }); // the chain no longer returns the finished note
+    const notice = { routeId: 'mock-pool', message: expect.stringMatching(/exit stays open/) as string, noteIds: ['n2'] };
+    for (let i = 0; i < 2; i++) expect(await t.report()).toMatchObject({ errors: [], notices: [notice] });
+    expect(t.deposit()).toBe('none');
+    t.live.dropAfter = 0; // a scan with an error says so itself
+    expect(await t.report()).toMatchObject({ errors: [{ message: 'scan failed (PROVIDER_NETWORK_ERROR)' }], notices: [] });
+    delete t.live.dropAfter;
+    delete t.live.omit;
+    expect(await t.report()).toMatchObject({ errors: [], notices: [] });
+    expect((await t.vault.getNote('n2'))?.state).toBe('exited');
+
+    const none = await swapped({ b: 'exiting', omit: 1 }); // the exiting note itself is missing, next to an unknown note
+    expect((await none.report()).notices).toMatchObject([{ noteIds: ['n2'] }]);
+    const open = await swapped({ a: 'exited', b: 'exiting' }); // seen and still unspent: not a gap of the scan
+    expect((await open.report()).notices).toEqual([]);
+    const idle = await swapped({ a: 'exited', b: 'confirmed', omit: 0 }); // no exit waits for an answer
+    expect((await idle.report()).notices).toEqual([]);
   });
 
   it('EP-V08: notes found before a scan error are kept, and the scope stays incomplete', async () => {
@@ -244,6 +521,71 @@ describe('recovery (EP-VAULT-2)', () => {
     const rep = await recoverNotes([a], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1], fromBlock: 0n }, vault);
     expect(rep.errors).toHaveLength(1);
     expect(rep.errors[0]?.message).not.toMatch(/SECRETKEY123|deadbeef/);
+  });
+});
+
+describe('self-sent exit (EP-VAULT-3)', () => {
+  const refusals = [{ code: 4001 }, { code: 'ACTION_REJECTED' }, new Error('send failed', { cause: { code: 4001 } }), new Error('a', { cause: new Error('b', { cause: { code: 4001 } }) })];
+  const fresh = async (state: NoteState = 'confirmed'): Promise<{ vault: Vault; storage: MemoryVaultStorage; state: () => Promise<NoteState | undefined> }> => {
+    const storage = new MemoryVaultStorage();
+    const vault = await Vault.create(storage, 'correct horse battery', KDF);
+    await vault.putNote({ ...NOTE, state });
+    return { vault, storage, state: async () => (await vault.getNote('n1'))?.state };
+  };
+
+  it('EP-X03: a self-sent exit that the user refused in the wallet can be taken back, also after a restart and a rescan', async () => {
+    for (const refusal of refusals) {
+      const t = await fresh();
+      expect((await t.vault.startSelfExit('n1')).state).toBe('exiting');
+      expect(await codeOfAsync(t.vault.purgeSigner(S1))).toBe('KEY_REQUIRED_FOR_NOTE');
+      const adapter = Object.assign(adapterYielding({ ...NOTE, state: 'confirmed' }), { spendsByAmount: true });
+      await recoverNotes([adapter], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1], fromBlock: 0n }, t.vault);
+      const again = await Vault.open(t.storage, 'correct horse battery');
+      expect(await again.cancelSelfExit('n1', refusal)).toEqual({ ...NOTE, state: 'confirmed' });
+      expect(await t.state()).toBe('confirmed');
+      expect(await codeOfAsync(again.cancelSelfExit('n1', refusal))).toBe('NOTE_STATE'); // once
+      expect((await again.startSelfExit('n1')).state).toBe('exiting'); // and it can start again
+    }
+  });
+
+  it('EP-X03: no other error takes an exit back, because the transaction may have been sent', async () => {
+    const t = await fresh();
+    await t.vault.startSelfExit('n1');
+    const revoked = Proxy.revocable({}, {});
+    revoked.revoke();
+    const loop: { cause?: unknown } = {};
+    loop.cause = loop;
+    for (const e of [undefined, null, 4001, '4001', {}, { code: 4900 }, { code: -32000 }, new Error('user rejected the request'), new Error('execution reverted'), new Error('timeout'), { status: 'reverted' }, revoked.proxy, loop]) {
+      expect(await codeOfAsync(t.vault.cancelSelfExit('n1', e))).toBe('NOTE_STATE');
+      expect(await t.state()).toBe('exiting');
+    }
+    expect(await codeOfAsync(t.vault.cancelSelfExit('nope', refusals[0]))).toBe('NOTE_NOT_FOUND');
+    expect(await codeOfAsync(t.vault.startSelfExit('nope'))).toBe('NOTE_NOT_FOUND');
+    expect(await codeOfAsync(t.vault.setState('n1', 'confirmed'))).toBe('NOTE_STATE');
+    t.vault.lock();
+    expect(await codeOfAsync(t.vault.startSelfExit('n1'))).toBe('VAULT_LOCKED');
+    expect(await codeOfAsync(t.vault.cancelSelfExit('n1', refusals[0]))).toBe('VAULT_LOCKED');
+  });
+
+  it('EP-X03: an exit that a broadcaster may have, or that is finished, is never taken back', async () => {
+    const cancel = (v: Vault): Promise<string> => codeOfAsync(v.cancelSelfExit('n1', refusals[0]));
+    for (const state of ['pending', 'exiting', 'exited', 'ragequit', 'lost-sync'] as const) {
+      const t = await fresh(state);
+      expect(await codeOfAsync(t.vault.startSelfExit('n1')), state).toBe('NOTE_STATE');
+      expect(await cancel(t.vault), state).toBe('NOTE_STATE');
+      expect(await t.state(), state).toBe(state);
+    }
+    const t = await fresh();
+    expect(await cancel(t.vault)).toBe('NOTE_STATE'); // never started
+    await t.vault.startSelfExit('n1');
+    await t.vault.cancelSelfExit('n1', refusals[0]);
+    await t.vault.setState('n1', 'exiting'); // now through a broadcaster
+    expect(await cancel(t.vault)).toBe('NOTE_STATE');
+    const u = await fresh();
+    await u.vault.startSelfExit('n1');
+    await u.vault.setState('n1', 'exited');
+    expect(await cancel(u.vault)).toBe('NOTE_STATE');
+    expect(await u.state()).toBe('exited');
   });
 });
 
@@ -497,6 +839,50 @@ describe('error redaction', () => {
       redactSensitiveText(slow);
       expect(performance.now() - t0, slow.slice(0, 12)).toBeLessThan(500);
     }
+  });
+
+  it('EP-W06: invisible characters and long runs of whitespace do not hide a secret from the patterns', () => {
+    const w = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+    const gaps = ['\u200b', '\u200b\u200b', '\u200c', '\u200d', '\u2060', '\u00ad', '\ufeff', '\u202e', '\u0000', '\u0007', '\u3164', '\u{e0020}', '\u00a0', ' '.repeat(40), '\t\t\r\n'.repeat(9), ' \u200b '.repeat(9)];
+    for (const gap of gaps) {
+      const shapes = [
+        w.join(gap), `mnemonic:${gap}${w.join(gap)}`, `password${gap}:${gap}hunter2`, `passphrase${gap}is${gap}hunter2hunter2`, `Bearer${gap}hunter2hunter2`,
+        `GET${gap}rpc.example.com/v3/hunter2KEY${gap}failed`, `sent${gap}0x${'ab'.repeat(20)}${gap}to`, `paid 1234567${gap}wei`,
+      ];
+      for (const c of shapes) expect(redactSensitiveText(c), JSON.stringify(c)).not.toMatch(/hunter2|aband|abil|absor|abuse|access|accid|abab|1234567/i);
+    }
+    expect(redactSensitiveText(JSON.stringify(w, null, 24))).not.toMatch(/aband|accid/); // deep indentation
+    expect(redactSensitiveText('engine\u200b\u200boffline\n\n  now')).toBe('engine offline now');
+    // A cut inside a run of joined words leaves no half of a secret behind.
+    expect(redactSensitiveText(`${' '.repeat(4_070)}token=s3cr3t\u200bs3cr3t\u200b${'s3cr3t'.repeat(9)}`)).not.toContain('s3cr3t');
+    // An endpoint ends at a visible gap only, so the rest of its key goes too.
+    for (const url of ['https://rpc.example.com/v3/ab\u200bhunter2KEY', 'rpc.example.com/v3/ab\u200bhunter2KEY']) expect(redactSensitiveText(`GET ${url} failed`)).toBe('GET [redacted-url] failed');
+    for (const slow of ['\u200b'.repeat(4_096), 'abc\u200b'.repeat(1_024), `abc${' '.repeat(30)}`.repeat(120)]) {
+      const t0 = performance.now();
+      redactSensitiveText(slow);
+      expect(performance.now() - t0).toBeLessThan(500);
+    }
+  });
+
+  it('EP-X06: an invisible character inside an endpoint, a name or a value does not save the secret next to it', () => {
+    const K = 'hunter2KEY';
+    for (const z of ['\u200b', '\u200c', '\u200d', '\u2060', '\ufeff', '\u00ad', '\u202e', '\u0000', '\u180e', '\u{e0020}', '\u200b\ufeff', '\u4f8b', '\u00a0', '\u2003']) {
+      const shapes = [
+        `https://rpc.example.com/v3/ab${z}${K}`, `rpc.example.com/v3/ab${z}${K}`, `rpc.example${z}.com/v3/${K}`, `rpc.example.${z}com/v3/${K}`, `rpc.example.com${z}/v3/${K}`, `rpc.example.com/${z}v3/${K}`,
+        `ht${z}tps://node/${K}`, `https:${z}//node/${K}`, `https://${z}node/${K}`, `https://no${z}de/${K}`, `sent${z}https://node/${K}`, `https://${z}.jp/${K}`,
+        `pass${z}word: ${K}`, `password${z}:${z}${K}`, `Bea${z}rer ${K}${K}`, `pass${z}phrase is ${K}`,
+        // What follows an endpoint keeps its own name.
+        `https://node/x${z}password: ${K}`, `https://node/x${z}passphrase is ${K}`, `https://node/x${z}Bearer ${K}${K}`,
+      ];
+      for (const c of shapes) expect(redactSensitiveText(`GET ${c} failed`), JSON.stringify(c)).not.toMatch(/hunter2|KEY/);
+      expect(redactSensitiveText(`0x${'ab'.repeat(10)}${z}${'ab'.repeat(10)} sent`)).toBe('[redacted-hex] sent');
+      const w = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+      expect(redactSensitiveText(w.map((x) => `${x[0]!}${z}${x.slice(1)}`).join(' '))).toBe('[redacted-secret]');
+      expect(redactSensitiveText(`https://node/x${z}${w.join(' ')}`)).toMatch(/^\[redacted-(?:url|secret)\]$/);
+    }
+    // Only a normal space, tab or line break ends an endpoint.
+    for (const gap of [' ', '\t', '\r\n', '\ufeff \u200b']) expect(redactSensitiveText(`GET https://node/${K}${gap}failed`), JSON.stringify(gap)).toBe('GET [redacted-url] failed');
+    expect(redactSensitiveText('caf\u00e9 engine\ufeff offline')).toBe('caf engine offline');
   });
 
   it('EP-R26: huge input is cut before it is searched, without leaving a partial secret', () => {

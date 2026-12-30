@@ -62,3 +62,28 @@ export class ExternalPoolError extends Error {
 export function fail(code: ExternalPoolErrorCode, message: string): never {
   throw new ExternalPoolError(code, message);
 }
+
+/** Reads a field of a foreign object. A getter or a proxy that throws gives `undefined`. */
+export function safeReadProp(obj: unknown, key: string): unknown {
+  try {
+    if (typeof obj !== 'object' || obj === null) return undefined;
+    return (obj as Record<string, unknown>)[key];
+  } catch {
+    return undefined;
+  }
+}
+
+/** An error and up to four nested causes. */
+export function causeChain(error: unknown): object[] {
+  const chain: object[] = [];
+  for (let e = error; chain.length < 5 && typeof e === 'object' && e !== null; e = safeReadProp(e, 'cause')) chain.push(e);
+  return chain;
+}
+
+/** EIP-1193 `4001` and its ethers name: the user refused in the wallet, so nothing was signed or sent. */
+const REFUSAL_CODES: readonly unknown[] = [4001, '4001', 'ACTION_REJECTED'];
+
+/** True when the error or one of its causes has the code of a refusal in the wallet. Texts do not count. */
+export function isUserRefusal(error: unknown): boolean {
+  return causeChain(error).some((e) => REFUSAL_CODES.includes(safeReadProp(e, 'code')));
+}

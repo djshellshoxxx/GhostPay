@@ -37,7 +37,7 @@ const plan = await planRoute(registry, request, 'mock-pool', { acknowledged: fal
 
 ## Tests (run 2026-12-30, Node 22)
 
-`npm test` in this directory: 226 tests, coverage thresholds 95/90/95/95 unchanged. One test starts a local `anvil` (`ANVIL_BIN`, default `/home/user/tools/anvil`) and checks EP-GEN-4 against real runtime code set with `anvil_setCode`; it skips with a reason when anvil is missing unless `REQUIRE_ANVIL=1`.
+`npm test` in this directory: 248 tests, coverage thresholds 95/90/95/95 unchanged. One test starts a local `anvil` (`ANVIL_BIN`, default `/home/user/tools/anvil`) and checks EP-GEN-4 against real runtime code set with `anvil_setCode`; it skips with a reason when anvil is missing unless `REQUIRE_ANVIL=1`.
 
 ## Not done here
 

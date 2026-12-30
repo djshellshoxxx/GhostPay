@@ -52,7 +52,7 @@ export interface ScannedShield {
  * The adapter treats every value the port returns as untrusted and re-checks it (EP-RG-2, EP-RG-5).
  */
 export interface RailgunWalletPort {
-  /** `getShieldPrivateKeySignatureMessage()`. */
+  /** `getShieldPrivateKeySignatureMessage()`. The adapter accepts only the text of the pinned SDK, `RAILGUN_SHIELD`. */
   shieldMessage(): string;
   /** Turns the stealth signer's signature over {@link shieldMessage} into the shield private key (SDK convention, UNVERIFIED). */
   shieldKeyFromSignature(signature: Hex): Hex;

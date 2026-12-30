@@ -35,12 +35,17 @@ export function transactCalldata(o: {
   subId?: bigint; adaptContract?: Address; minGasPrice?: bigint;
   /** Adds a second `Transaction` without an unshield (a private transfer nobody asked for). */
   extraPrivate?: boolean;
+  /** Private coins that are spent, one nullifier each. Default 1. */
+  coins?: number;
+  /** Outputs: broadcaster payment, change, and last the unshield. Default 1, the unshield alone. */
+  outputs?: number;
 }): Hex {
+  const words = (n = 1): Hex[] => Array.from({ length: n }, (_, i): Hex => `0x${(i + 1).toString(16).padStart(64, '0')}`);
   const mk = (unshield: number) => ({
     proof: { a: zeroG1, b: { x: [0n, 0n] as const, y: [0n, 0n] as const }, c: zeroG1 },
     merkleRoot: `0x${'00'.repeat(32)}`,
-    nullifiers: [] as Hex[],
-    commitments: [] as Hex[],
+    nullifiers: words(o.coins),
+    commitments: words(o.outputs),
     boundParams: { treeNumber: 0, minGasPrice: o.minGasPrice ?? 0n, unshield, chainID: BigInt(o.chainId ?? 31337), adaptContract: o.adaptContract ?? '0x0000000000000000000000000000000000000000', adaptParams: `0x${'00'.repeat(32)}`, commitmentCiphertext: [] as never[] },
     unshieldPreimage: { npk: o.npk ?? pad(asHex(o.dest.toLowerCase()), { size: 32 }), token: { tokenType: o.tokenType ?? 0, tokenAddress: o.token, tokenSubID: o.subId ?? 0n }, value: o.value },
   });
@@ -70,7 +75,7 @@ export class FakeWallet implements RailgunWalletPort {
   public digests: Record<string, string> = {};
 
   public shieldMessage(): string {
-    return 'Railgun shield test message';
+    return 'RAILGUN_SHIELD';
   }
   public shieldKeyFromSignature(sig: Hex): Hex {
     this.signatures.push(sig);
@@ -100,7 +105,7 @@ export class FakeWallet implements RailgunWalletPort {
     this.unshieldCalls.push(a);
     if (this.unshieldTx !== undefined) return Promise.resolve(this.unshieldTx(a, a.chainId));
     const fee = a.broadcasterFee?.feeAmount ?? 0n;
-    return Promise.resolve({ to: PROXY, value: 0n, data: transactCalldata({ token: a.token, dest: a.recipient, value: a.amount - fee, chainId: a.chainId }) });
+    return Promise.resolve({ to: PROXY, value: 0n, data: transactCalldata({ token: a.token, dest: a.recipient, value: a.amount - fee, chainId: a.chainId, outputs: a.broadcasterFee === undefined ? 1 : 2 }) });
   }
   public broadcast(tx: PopulatedTx): Promise<Hex> {
     this.broadcasts.push(tx);
