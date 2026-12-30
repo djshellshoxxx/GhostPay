@@ -75,8 +75,8 @@ interface DetailText {
   readonly detail: string;
 }
 /** RV-C2-04, REG-1, REG-2, REG-03 (recovery/restore.ts `ReconciliationDetail`): these replace the outcome and evidence texts. */
-/** `possibly-paid-acknowledged` (AB2-R3-02) is named here because the recovery module may be older than this text. */
-type KnownDetail = ReconciliationDetail | 'possibly-paid-acknowledged';
+/** The two R3 details (AB2-R3-02, C2V2-05) are named here because the recovery module may be older than these texts. */
+type KnownDetail = ReconciliationDetail | 'possibly-paid-acknowledged' | 'shield-search-missing';
 const DETAIL_TEXT: Readonly<Record<KnownDetail, DetailText>> = freeze({
   'spender-unbindable': {
     outcome: 'unresolved', detail: 'One transaction spent all of these funds. The data that would show whether it is this payment is missing.',
@@ -96,6 +96,11 @@ const DETAIL_TEXT: Readonly<Record<KnownDetail, DetailText>> = freeze({
   'notes-spent-elsewhere': {
     outcome: 'abandoned-watched', detail: 'Funds of this payment were spent on the chain by a transaction that is not this payment.',
     text: ['Replaced by another payment', 'warning', 'Another transaction spent funds of this payment, and that is final. This payment can never go through.', 'Check the payment that spent these funds before you pay again.'],
+  },
+  'shield-search-missing': {
+    outcome: 'unresolved', detail: 'The connection to the chain that this app uses has no search for deposits.',
+    text: ['Deposit not looked for', 'warning', 'Nobody has looked for this deposit on the chain, so it may already be there.',
+      'Do not deposit again. Check your balance, and restore again with an app version that can look for deposits.'],
   },
   'possibly-paid-acknowledged': {
     outcome: 'abandoned-watched', detail: 'All funds of this payment are spent on the chain. You stopped waiting knowing that it may already have been made.',

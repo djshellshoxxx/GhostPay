@@ -104,9 +104,9 @@ const report = (over: object): RestoreReport => ({
   phase: 'restored', walletFingerprint: DIGEST, inventorySequence: 1, canSpend: false, journalLost: false, flags: [], chains: [], reconciliations: [], unresolved: [], nextInventory: null,
   journalCoverage: 'complete', journalLossAccepted: false, ...over,
 });
-const DETAIL_OUTCOME: Readonly<Record<ReconciliationDetail | 'possibly-paid-acknowledged', string>> = {
+const DETAIL_OUTCOME: Readonly<Record<ReconciliationDetail | 'possibly-paid-acknowledged' | 'shield-search-missing', string>> = {
   'spender-unbindable': 'unresolved', 'receipt-unbindable': 'unresolved', 'journal-loss-accepted': 'abandoned-watched', 'notes-spent-elsewhere': 'abandoned-watched',
-  'possibly-paid-acknowledged': 'abandoned-watched',
+  'possibly-paid-acknowledged': 'abandoned-watched', 'shield-search-missing': 'unresolved',
 };
 
 /** The view of each list a user can see. The part that must differ between values is selected here. */

@@ -415,3 +415,14 @@ describe('AB2-R3-02: a restore entry the user gave up as possibly paid', () => {
     clean(at('abandoned-watched'));
   });
 });
+
+describe('C2V2-05: a deposit that nobody looked for', () => {
+  it('C2V2-05: says that it was not looked for, stays open, and warns against a second deposit', () => {
+    const v = reconciliationItemView({
+      intentDigest: digestN(5), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: null, detail: 'shield-search-missing',
+    } as never);
+    expect(v).toMatchObject({ label: 'Deposit not looked for', tone: 'warning', final: false, watched: false });
+    expect(v.nextAction).toMatch(/Do not deposit again/);
+    clean(v);
+  });
+});
