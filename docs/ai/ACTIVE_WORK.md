@@ -8843,6 +8843,10 @@ Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/t
 
 Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
 
+## GP-1230-S2-RECHECKNOTES (Session 2, 2026-12-30)
+
+- Follow-up to #1316, from the merge session's two notes: a new approval check drops the error of the last one, and the waiting button keeps a full-strength focus ring.
+- Branch `fix/approval-recheck-notes-1230`. Paths: `Pay.tsx` (approval recheck only), `Pay.approvalRecheck.test.tsx`, `app.css` (`.btn[aria-disabled]`), `tokens.contrast.test.ts`.
 ## GP-1230-S2-SWEEPROUTETEST · Sweep stops when only the second RPC changed · 2026-12-30
 
 Session 2 on `test/sweep-second-rpc-change-1230` from `6a70ba65e`. Tests only, follow-up to #1302. Owns one test in `apps/web/src/views/Sweep.privacy.test.tsx` and one in `apps/web/src/views/Sweep.c01.test.tsx`.
