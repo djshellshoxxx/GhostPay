@@ -459,6 +459,30 @@ export async function planApproval(ctx: PayContext, session: WalletSession, toke
   return { token, spender, need, have, required: have < need };
 }
 
+const ALLOWANCE_READ_ATTEMPTS = 6;
+const ALLOWANCE_READ_DELAY_MS = 1500;
+const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+async function readAllowanceWithRetry(
+  rpc: RpcClient,
+  sleep: Runtime['sleep'],
+  token: Address,
+  account: Address,
+  spender: Address,
+  chainId: number,
+  ok: (allowance: bigint) => boolean,
+): Promise<bigint> {
+  const wait = sleep ?? defaultSleep;
+  let after = 0n;
+  for (let i = 0; i < ALLOWANCE_READ_ATTEMPTS; i++) {
+    after = await readAllowance(rpc, token, account, spender);
+    await assertBuyerChain(rpc, chainId);
+    if (ok(after)) return after;
+    if (i + 1 < ALLOWANCE_READ_ATTEMPTS) await wait(ALLOWANCE_READ_DELAY_MS);
+  }
+  return after;
+}
+
 /** Sends only the exact allowance shown in the final preview and reads back what the wallet actually granted. */
 export async function grantApproval(session: WalletSession, ctx: PayContext, plan: ApprovalPlan, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onBroadcast?: BroadcastFn, onWalletRequest?: () => void): Promise<bigint> {
   assertWalletChainMatches(session, ctx, rt);
@@ -498,8 +522,7 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
     if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError({ key: 'error.payExec.theApprovalWasNotConfirmedNothingWasPaid' });
     // B2-R2: uncompared, the mined approve may be another one (a larger one to this spender passes the readback below).
     if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheApprovalButDid' });
-    const after = await readAllowance(rt.rpc, plan.token, session.account, plan.spender);
-    await assertBuyerChain(rt.rpc, ctx.chain.chainId);
+    const after = await readAllowanceWithRetry(rt.rpc, rt.sleep, plan.token, session.account, plan.spender, ctx.chain.chainId, (value) => value >= plan.need);
     if (after < plan.need) throw new UserFacingError({ key: 'error.payExec.theApprovalDidNotTakeEffectNothingWasPaid' });
     return after;
   } catch (e) {
@@ -529,8 +552,7 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   try {
     if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError({ key: 'error.payExec.theRevokeWasNotConfirmedCheckYourAllowancesInYour' });
     if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheRevokeButDid' });
-    const after = await readAllowance(rt.rpc, plan.token, session.account, plan.spender);
-    await assertBuyerChain(rt.rpc, ctx.chain.chainId);
+    const after = await readAllowanceWithRetry(rt.rpc, rt.sleep, plan.token, session.account, plan.spender, ctx.chain.chainId, (value) => value === 0n);
     if (after !== 0n) throw new UserFacingError({ key: 'error.payExec.theAllowanceIsStillNotZeroCheckYourAllowancesIn' });
   } catch (e) {
     throw new PostBroadcastError(res.hash, postBroadcastDetail(e, 'allowance'), e);

@@ -488,6 +488,33 @@ describe('ERC-20 flows', () => {
     expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
   });
 
+  it.each(['grant', 'revoke'] as const)('C5-PAY-1: %s retries a lagging post-receipt allowance read until the RPC catches up', async (action) => {
+    const { ctx, session, wallet } = await setup();
+    let postReads = 0;
+    const sleeps: number[] = [];
+    const rpc = chainSeeing(wallet, (method) => {
+      if (method !== 'eth_call') return undefined;
+      if (wallet.sent === undefined) {
+        return `0x${(action === 'grant' ? 0n : ctx.request.grossAmount).toString(16).padStart(64, '0')}`;
+      }
+      postReads += 1;
+      const stale = action === 'grant' ? 0n : ctx.request.grossAmount;
+      const fresh = action === 'grant' ? ctx.request.grossAmount : 0n;
+      const value = postReads < 3 ? stale : fresh;
+      return `0x${value.toString(16).padStart(64, '0')}`;
+    });
+    const rt = { rpc, nowSeconds: () => NOW, sleep: (ms: number) => { sleeps.push(ms); return Promise.resolve(); } };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    if (action === 'grant') {
+      expect(await grantApproval(session, ctx, plan, rt, noStatus)).toBe(ctx.request.grossAmount);
+    } else {
+      await revokeApproval(session, ctx, plan, rt, noStatus);
+    }
+    expect(postReads).toBe(3);
+    expect(sleeps).toHaveLength(2);
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
   it('permit path: asks the wallet to sign, verifies the signer, builds a permit payment', async () => {
     const account = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
     const wallet = new MockWallet({ account: account.address });

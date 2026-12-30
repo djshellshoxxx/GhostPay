@@ -196,6 +196,10 @@ export function checkPausedReportExclusions(report) {
   }
   if (report.format !== 'ghostpay-lean-build/1') problems.push('lean report has an unexpected format');
   if (report.profile !== 'lean') problems.push('paused-module exclusions are only verified for the lean profile');
+  if (Object.hasOwn(report, 'exclusionTestOverride')) {
+    const flags = Array.isArray(report.exclusionTestOverride) ? report.exclusionTestOverride.map(String).join(', ') : 'malformed marker';
+    problems.push(`lean report was built with exclusionTestOverride admitting stopped-product activation flag(s): ${flags}`);
+  }
   const groups = reportGroups(report, problems);
   let modules = 0;
   let appModules = 0;
@@ -244,8 +248,33 @@ export function checkPausedReportExclusions(report) {
 }
 
 const EXECUTABLE = /\.(?:[cm]?js|wasm)$/i;
-const JS_EMITTED = /\.(?:[cm]?js)$/i;
+const TEXT_EMITTED = /\.(?:html?|[cm]?js|json|webmanifest|css|svg|txt|md|xml|map)$/i;
+const isTextName = (name) => TEXT_EMITTED.test(name) || !/\.[A-Za-z0-9]+$/.test(name.replace(/^\./, ''));
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+const NAMED_WS_ENTITIES = Object.freeze({ nbsp: '\u00a0', shy: '\u00ad', ensp: '\u2002', emsp: '\u2003', thinsp: '\u2009', zwnj: '\u200c', zwj: '\u200d' });
 const ZK_ARTIFACT = /\.(?:zkey|r1cs|wtns)$/i;
+
+function looksLikeText(buf) {
+  if (buf.includes(0)) return false;
+  try {
+    UTF8.decode(buf);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizePausedText(text) {
+  return text
+    .replace(/&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([A-Za-z]+));?/g, (m, hex, dec, name) => {
+      if (name !== undefined) return /;$/.test(m) && Object.hasOwn(NAMED_WS_ENTITIES, name) ? NAMED_WS_ENTITIES[name] : m;
+      const n = hex !== undefined ? Number.parseInt(hex, 16) : Number(dec);
+      return Number.isSafeInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
+    })
+    .replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '')
+    .normalize('NFKC')
+    .toLowerCase();
+}
 
 function safeChunkName(name) {
   return typeof name === 'string' && name !== '' && !name.startsWith('/') && !name.includes('\\')
@@ -254,10 +283,18 @@ function safeChunkName(name) {
 
 function checkEmittedPausedMarkers(siteDir, emittedFiles, problems) {
   for (const rel of emittedFiles) {
-    if (!JS_EMITTED.test(rel)) continue;
-    const text = readFileSync(join(siteDir, rel), 'utf8');
+    let bytes;
+    try {
+      bytes = readFileSync(join(siteDir, ...rel.split('/')));
+    } catch (e) {
+      problems.push(`${rel}: cannot read emitted file (${e instanceof Error ? e.message : String(e)})`);
+      continue;
+    }
+    const base = rel.split('/').at(-1) ?? rel;
+    if (!isTextName(base) && !looksLikeText(bytes)) continue;
+    const text = normalizePausedText(bytes.toString('utf8'));
     for (const { marker, reason } of EMITTED_PAUSED_MARKERS) {
-      if (text.includes(marker)) {
+      if (text.includes(marker.toLowerCase())) {
         problems.push(`${rel}: leaked paused-module marker "${marker}" (${reason})`);
       }
     }

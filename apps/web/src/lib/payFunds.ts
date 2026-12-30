@@ -227,7 +227,7 @@ async function opStackFee(rpc: Rpc, chainId: number, gas: bigint, gasPrice: bigi
     // Priced as the sweep prices it (EIP-1559, nonce 0). The wallet's own fee fields or envelope can encode a few
     // bytes shorter, so this part is an estimate, not a strict floor; the shortfall it can add is a few bytes of L1
     // data fee, far below the slack of the payment estimate this sum already leaves out (see the module header).
-    const reserve = await sweepFeeReserve(rpc, { chainId, nonce: 0, gas, ...sweepFeeFields(gasPrice), to: tx.to, value: tx.value, data: tx.data });
+    const reserve = await sweepFeeReserve(rpc, { chainId, nonce: 0, gas, ...sweepFeeFields(gasPrice, chainId), to: tx.to, value: tx.value, data: tx.data });
     return reserve / OP_STACK_FEE_RESERVE_MULTIPLIER;
   } catch (e) {
     if (e instanceof UserFacingError && e.translation?.key === 'error.sweep.couldNotReadTheL1DataFeeFromThisChain') return undefined;

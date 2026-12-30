@@ -41,3 +41,64 @@ test('checkLeanReport fails closed on missing worker chunks, empty module lists,
   assert.ok(checkLeanReport({ ...base, workers: [{ chunks: [{ fileName: 'w.js', modules: [] }] }] }).some((p) => /no module list/.test(p)));
   assert.ok(checkLeanReport({ ...base, workers: [{ chunks: [{ fileName: 'w.js', modules: [{ id: 'packages/pool-sdk/a.js' }] }] }] }).some((p) => /missing or malformed renderedLength/.test(p)));
 });
+
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { verifySite } from './verify-pages-site.mjs';
+
+test('checkHtml rejects backslash URLs, slash-separated event handlers, and iframe srcdoc', () => {
+  const cases = [
+    [INDEX.replace('./assets/index-abc.js', '\\\\evil.example/x.js'), 'non-relative reference'],
+    [INDEX.replace('./favicon.svg', '/\\\\evil.example/a.png'), 'non-relative reference'],
+    [INDEX.replace('</body>', '<img/onerror=alert(1)></body>'), 'inline event handler'],
+    [INDEX.replace('</body>', '<svg/onload=alert(1)></svg></body>'), 'inline event handler'],
+    [INDEX.replace('</body>', '<iframe srcdoc="<script>alert(1)</script>"></iframe></body>'), 'iframe srcdoc'],
+  ];
+  for (const [html, needle] of cases) {
+    const probs = checkHtml('x.html', html);
+    assert.ok(probs.some((p) => p.includes(needle)), `expected "${needle}" in: ${probs.join('; ')}`);
+  }
+});
+
+test('checkLeanReport rejects exclusionTestOverride, zero rendered app/worker modules, and non-array publicCopied', () => {
+  const base = {
+    format: 'ghostpay-lean-build/1',
+    profile: 'lean',
+    chunks: [{ fileName: 'assets/a.js', modules: [{ id: 'src/main.tsx', renderedLength: 10 }] }],
+    workers: [{ chunks: [{ fileName: 'assets/w.js', modules: [{ id: 'src/lib/scanner.worker.ts', renderedLength: 5 }] }] }],
+    publicCopied: [],
+  };
+  assert.ok(checkLeanReport({ ...base, exclusionTestOverride: ['VITE_FOO'] }).some((p) => /exclusionTestOverride/.test(p)));
+  assert.ok(checkLeanReport({ ...base, chunks: [{ fileName: 'assets/a.js', modules: [{ id: 'src/main.tsx', renderedLength: 0 }] }] }).some((p) => /no rendered application module evidence/.test(p)));
+  assert.ok(checkLeanReport({ ...base, workers: [{ chunks: [{ fileName: 'assets/w.js', modules: [{ id: 'src/lib/scanner.worker.ts', renderedLength: 0 }] }] }] }).some((p) => /no rendered Worker module evidence/.test(p)));
+  assert.ok(checkLeanReport({ ...base, publicCopied: 'bad' }).some((p) => /publicCopied/.test(p)));
+});
+
+test('verifySite refuses symlinked root, CSS/legacy sourceMappingURL comments, and non-object build-info.json', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp-pages-hardening-'));
+  try {
+    const site = join(dir, 'site');
+    const link = join(dir, 'site-link');
+    mkdirSync(join(site, 'assets'), { recursive: true });
+    symlinkSync(site, link);
+    writeFileSync(join(site, '.nojekyll'), '');
+    writeFileSync(join(site, 'index.html'), INDEX);
+    writeFileSync(join(site, 'build-info.json'), 'null');
+    writeFileSync(join(site, 'assets', 'index-abc.js'), 'export const x = 1;\n//@ sourceMappingURL=x.js.map\n');
+    writeFileSync(join(site, 'assets', 'app.css'), 'body{}\n/*# sourceMappingURL=app.css.map */\n');
+    const report = {
+      format: 'ghostpay-lean-build/1',
+      profile: 'lean',
+      chunks: [{ fileName: 'assets/index-abc.js', modules: [{ id: 'src/main.tsx', renderedLength: 10 }] }],
+      workers: [{ chunks: [{ fileName: 'assets/w.js', modules: [{ id: 'src/w.ts', renderedLength: 5 }] }] }],
+    };
+    assert.ok(verifySite(link, report).problems.some((p) => /symlink/.test(p)));
+    const probs = verifySite(site, report).problems;
+    assert.ok(probs.some((p) => p.includes('assets/index-abc.js: sourceMappingURL')), probs.join('; '));
+    assert.ok(probs.some((p) => p.includes('assets/app.css: sourceMappingURL')), probs.join('; '));
+    assert.ok(probs.some((p) => p.includes('build-info.json: not an object')), probs.join('; '));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
