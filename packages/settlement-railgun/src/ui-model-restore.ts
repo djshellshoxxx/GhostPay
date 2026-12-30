@@ -7,7 +7,9 @@
  */
 import { isRecoveryError } from './recovery/errors.js';
 import type { CompletenessFlag } from './recovery/inventory.js';
-import type { Reconciliation, ReconciliationDetail, ReconciliationEvidence, ReconciliationOutcome, RestoreArgs, RestoreReport } from './recovery/restore.js';
+import type {
+  Reconciliation, ReconciliationDetail, ReconciliationEvidence, ReconciliationOutcome, RestoreArgs, RestoreChainStatus, RestoreReport, assessLocalState,
+} from './recovery/restore.js';
 import { RESTORE_PHASES, type RestorePhase } from './recovery/state.js';
 import type { AcknowledgementItem } from './ui-model.js';
 import { CONFIRMED_LABEL, CONFIRMED_SUMMARY, WATCHED_LABEL, disclosure, networkName, say, sayAll, type DisclosureText, type Tone } from './ui-model-text.js';
@@ -148,6 +150,8 @@ export interface RestoreReportView {
   readonly journalNextAction: string | null;
   /** Payments this device holds that the recovery record does not list; null when there are none. */
   readonly missingText: string | null;
+  /** One line per network: where its balance scan started and how far it came. */
+  readonly networks: readonly string[];
   /** One line per network completeness flag. */
   readonly flags: readonly string[];
   readonly items: readonly ReconciliationItemView[];
@@ -192,6 +196,21 @@ const FLAG_TEXT: Readonly<Record<CompletenessFlag['flag'], string>> = freeze({
   'scan-start-unknown': 'no safe block to start the scan from is known, so the balance on this network cannot be rebuilt here.',
 });
 
+const SCAN_SOURCE_TEXT: Readonly<Record<RestoreChainStatus['source'], string>> = freeze({
+  'creation-block': 'the first block of your wallet', 'deployment-block': 'the start of the contract',
+});
+const isBlock = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+/** [text, whether the entry could be read]. */
+function networkText(c: unknown): readonly [string, boolean] {
+  if (!isObj(c) || typeof c['chainId'] !== 'number' || typeof c['source'] !== 'string' || !Object.hasOwn(SCAN_SOURCE_TEXT, c['source']) || !isBlock(c['startBlock']) ||
+    !(c['scannedToBlock'] === null || isBlock(c['scannedToBlock']))) {
+    return [say('The scan of a network could not be read; treat this restore as incomplete.'), false];
+  }
+  const from = `from ${SCAN_SOURCE_TEXT[c['source'] as RestoreChainStatus['source']]}, block ${String(c['startBlock'])},`;
+  return [say(`${networkName(c['chainId'])}: ${c['scannedToBlock'] === null ? `the scan ${from} is not finished.` : `scanned ${from} to block ${String(c['scannedToBlock'])}.`}`), true];
+}
+
 /** [text, whether the scan can still be complete]. */
 function flagText(f: unknown): readonly [string, boolean] {
   if (!isObj(f) || typeof f['chainId'] !== 'number' || typeof f['flag'] !== 'string' || !Object.hasOwn(FLAG_TEXT, f['flag'])) {
@@ -214,15 +233,17 @@ export function restoreReportView(report: RestoreReport): RestoreReportView {
   if (!readable(report)) {
     return freeze({
       phase: 'unknown', phaseLabel: say('Unknown restore state'), tone: 'danger', summary: say(`The restore report could not be read. ${GATE_NOTE}`), canSpend: false, journal: 'unknown',
-      journalWarning: null, journalNextAction: null, missingText: null, flags: freeze([]), items: freeze([]), watchedCount: 0, unresolvedCount: 0,
+      journalWarning: null, journalNextAction: null, missingText: null, networks: freeze([]), flags: freeze([]), items: freeze([]), watchedCount: 0, unresolvedCount: 0,
     });
   }
   const items = Array.isArray(report.reconciliations) ? report.reconciliations.map(reconciliationItemView) : [];
   const flags = Array.isArray(report.flags) ? report.flags.map(flagText) : [];
+  const networks = Array.isArray(report.chains) ? report.chains.map(networkText) : [];
   const unresolved: readonly unknown[] = Array.isArray(report.unresolved) ? report.unresolved : [];
   const listed = new Set(items.map((x) => x.intentDigest));
   const missing = unresolved.filter((d) => typeof d === 'string' && !listed.has(d)).length;
-  const settled = Array.isArray(report.reconciliations) && items.every((x) => x.final) && Array.isArray(report.unresolved) && unresolved.length === 0 && Array.isArray(report.flags) && flags.every(([, ok]) => ok);
+  const settled = Array.isArray(report.reconciliations) && items.every((x) => x.final) && Array.isArray(report.unresolved) && unresolved.length === 0 && Array.isArray(report.flags) && Array.isArray(report.chains) &&
+    [...flags, ...networks].every(([, ok]) => ok);
   const journal = journalStatus(report);
   const base = PHASE_TEXT[report.phase];
   const [phaseLabel, tone, summary]: PhaseText = report.phase !== 'restored'
@@ -233,8 +254,36 @@ export function restoreReportView(report: RestoreReport): RestoreReportView {
     phase: report.phase, phaseLabel: say(phaseLabel), tone, summary: say(`${summary} ${GATE_NOTE}`), canSpend: false, journal,
     journalWarning: warning === null ? null : say(warning), journalNextAction: next === null ? null : say(next),
     missingText: missing === 0 ? null : say(`${missing === 1 ? '1 payment on this device is' : `${String(missing)} payments on this device are`} missing from the recovery record. Save a new recovery record, then restore again.`),
-    flags: freeze(flags.map(([text]) => text)), items: freeze(items), watchedCount: items.filter((x) => x.watched).length, unresolvedCount: unresolved.length,
+    networks: freeze(networks.map(([text]) => text)), flags: freeze(flags.map(([text]) => text)), items: freeze(items), watchedCount: items.filter((x) => x.watched).length, unresolvedCount: unresolved.length,
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Local wallet data against the recovery record
+
+type LocalAssessment = ReturnType<typeof assessLocalState>[number];
+
+export interface LocalStateView {
+  readonly status: LocalAssessment['status'] | 'unknown';
+  readonly label: string;
+  readonly tone: Tone;
+  /** `consistent` is not a permission to spend: only the spend gate decides. */
+  readonly explanation: DisclosureText;
+  readonly nextAction: string | null;
+}
+
+const LOCAL_TEXT: Readonly<Record<LocalStateView['status'], readonly [string, Tone, string, string | null]>> = freeze({
+  consistent: ['Wallet data present', 'info', 'The wallet data on this device fits your recovery record. The recovery checks still run before every payment.', null],
+  'sync-required': ['Scan needed', 'warning', 'The balance scan on this device does not cover everything your recovery record names, so the balance may be incomplete.', 'Run a balance scan. If the message stays, restore the wallet.'],
+  'restore-required': ['Restore needed', 'warning', 'The wallet data for this network is missing on this device or belongs to another wallet.', 'Restore the wallet from your recovery phrase.'],
+  unknown: ['Wallet data not checked', 'danger', 'The check of the wallet data on this device could not be read. Treat spending as blocked.', 'Reload the app, then restore the wallet if this stays.'],
+});
+
+/** Plain view of one `assessLocalState` entry (RG-REC-03, RG-REC-04). */
+export function localStateView(a: LocalAssessment): LocalStateView {
+  const status = isObj(a) && typeof a['status'] === 'string' && Object.hasOwn(LOCAL_TEXT, a['status']) ? a.status : 'unknown';
+  const [label, tone, summary, next] = LOCAL_TEXT[status];
+  return freeze({ status, label: say(label), tone, explanation: disclosure(summary, isObj(a) && typeof a['chainId'] === 'number' ? [`${networkName(a['chainId'])}.`] : []), nextAction: next === null ? null : say(next) });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

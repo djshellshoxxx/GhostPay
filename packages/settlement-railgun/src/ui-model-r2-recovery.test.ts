@@ -5,7 +5,15 @@ import { describe, expect, it } from 'vitest';
 import * as R from './recovery/index.js';
 import type { Reconciliation, ReconciliationDetail, RestoreArgs, RestoreReport } from './recovery/restore.js';
 import { FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, fingerprintOf, ADDRESS_A, shieldReceipt, spendIntent, txN } from './recovery/recovery.testutil.js';
-import { journalLossReviewView, reconciliationItemView, restoreReportView, settlementErrorView, type JournalLossReviewInput } from './ui-model.js';
+import { SettlementError, createIntent, intentDigest, type JournalRecord, type SettlementState } from '@ghostpay/settlement-provider';
+import { RailgunSettlementError } from './errors.js';
+import { CAPTURE } from './fixtures.testutil.js';
+import type { SealContext } from './provider.js';
+import { DEPOSITOR, NOW as PROVIDER_NOW, PAYER_0ZK, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment } from './testkit.testutil.js';
+import {
+  backupStatusView, journalLossReviewView, localStateView, reconcileView, reconciliationItemView, restoreReportView, settlementErrorView, unreadableRecordsView, type JournalLossReviewInput,
+  type UnreadableRecordsInput,
+} from './ui-model.js';
 import { BANNED_COPY, allStrings } from './ui-model.testutil.js';
 
 const NOW = 1_800_000_500;
@@ -215,5 +223,170 @@ describe('RV-C2-04 / REG-1 / REG-03: the detail of a reconciliation has its own 
     for (const outcome of ['included', 'unresolved', 'conflict'] as const) expect(item(undefined, { outcome }).nextAction, outcome).toMatch(/Do not pay again/);
     expect(item(undefined, { outcome: 'unresolved', evidence: 'receipt-reverted' }).label).toBe('Not settled yet');
     expect(item(undefined, { outcome: 'confirmed', evidence: 'receipt-success' }).nextAction).toBeNull();
+  });
+});
+
+describe('RG-REC-01 / RG-REC-04: networks and the local engine state in words', () => {
+  it('RG-REC-01: the report says where the balance scan of each network started and how far it came', () => {
+    const chain = { chainId: 31337, startBlock: 10, source: 'creation-block', checkpointBlock: 200, scannedToBlock: 200, scannedAt: NOW } as const;
+    const v = restoreReportView(report({ chains: [chain, { ...chain, chainId: 11155111, source: 'deployment-block', scannedToBlock: null }] }));
+    expect(v.networks).toEqual([
+      'Local test chain (31337): scanned from the first block of your wallet, block 10, to block 200.',
+      'Ethereum Sepolia test network: the scan from the start of the contract, block 10, is not finished.',
+    ]);
+    const odd = restoreReportView(report({ chains: [{ ...chain, source: 'new' as never }, null as never] }));
+    expect(odd.networks).toEqual(Array(2).fill('The scan of a network could not be read; treat this restore as incomplete.'));
+    expect(odd.tone).toBe('warning');
+    expect(restoreReportView(report({ chains: undefined as never })).tone).toBe('warning');
+    clean([v, odd]);
+  });
+
+  it('RG-REC-04: each local engine state has its text; only "consistent" is not a warning, and none allows a spend', () => {
+    const all = (['consistent', 'sync-required', 'restore-required'] as const).map((status) => localStateView({ chainId: 31337, status }));
+    expect(all.map((v) => v.tone)).toEqual(['info', 'warning', 'warning']);
+    expect(new Set(all.map((v) => v.label)).size).toBe(3);
+    const odd = [localStateView({ chainId: 31337, status: 'new' as never }), localStateView(null as never)];
+    for (const v of odd) expect(v).toMatchObject({ status: 'unknown', tone: 'danger' });
+    clean([all, odd]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('REG-04 / AB2-NEW-03: a payment record that does not open', () => {
+  const D = (n: number): string => digestN(n);
+  const j = (n: number, state: SettlementState, everSubmitted: boolean) => ({ intentDigest: D(n), state, everSubmitted });
+  const previous = async (intents = [depositIntent(5)]) => R.decodeInventory(await R.encodeInventory(R.buildInventory(baseInput({ intents }))));
+  const view = (over: Partial<UnreadableRecordsInput> = {}) => unreadableRecordsView({ bindings: { journal: [j(5, 'submitted', true)], unreadable: [D(5)] }, chainId: 31337, previous: null, ...over });
+
+  it('AB2-NEW-03: with evidence in the last recovery record the record can be repaired, and the view says what is lost', async () => {
+    for (const [state, intents] of [['submitted', [depositIntent(5)]], ['included', [spendIntent(5)]], ['abandoned', [spendIntent(5)]]] as const) {
+      const v = view({ bindings: { journal: [j(5, state, true)], unreadable: [D(5)] }, previous: await previous([...intents]) });
+      expect(v.records[0], state).toMatchObject({ intentDigest: D(5), action: 'repair', label: 'Can be repaired', tone: 'warning' });
+      expect(v.records[0]?.nextAction).toMatch(/Repair it from your last recovery record/);
+      const after = v.afterRepair.join(' ');
+      expect(after).toMatch(/fee is not compared/);
+      expect(after).toMatch(/counts from the repair/);
+      clean(v);
+    }
+  });
+
+  it('REG-04: without usable evidence it stays blocked and asks for the last recovery record', async () => {
+    const cases: UnreadableRecordsInput['previous'][] = [
+      null, undefined, { ...(await previous()) }, await previous([depositIntent(6)]), await previous([spendIntent(5, { nullifiers: [] })]),
+      await previous([spendIntent(5, { nullifiers: [{ treeNumber: 0, nullifier: txN(1) }, { treeNumber: 1, nullifier: txN(2) }] })]),
+    ];
+    for (const p of cases) {
+      const v = view({ previous: p });
+      expect(v.records[0]).toMatchObject({ action: 'none', label: 'Cannot be repaired yet', tone: 'danger' });
+      expect(v.records[0]?.nextAction).toMatch(/Do not pay again/);
+      expect(v.summary).toMatch(/Spending stays blocked/);
+      expect(v.afterRepair).toEqual([]);
+      clean(v);
+    }
+    expect(view({ chainId: 11155111, previous: await previous() }).records[0]?.action).toBe('none');
+  });
+
+  it('REG-04: a record that was never sent can be cancelled; a confirmed one needs nothing', () => {
+    const v = view({ bindings: { journal: [j(5, 'quoted', false), j(6, 'confirmed', true)], unreadable: [D(5), D(6)] } });
+    expect(v.records.map((r) => [r.action, r.label, r.tone])).toEqual([['cancel', 'Never sent', 'neutral'], ['none', 'Confirmed, details lost', 'neutral']]);
+    expect(v.records[0]?.nextAction).toMatch(/Cancel it/);
+    expect(v.records[1]?.nextAction).toBeNull();
+    expect(v).toMatchObject({ count: 2 });
+    clean(v);
+  });
+
+  it('REG-04: nothing unreadable is a plain sentence; an unknown record or malformed bindings need review', () => {
+    expect(view({ bindings: { journal: [], unreadable: [] } })).toMatchObject({ count: 0, tone: 'neutral', records: [] });
+    for (const bindings of [{ journal: [], unreadable: [D(5)] }, { journal: [j(5, 'new' as never, true)], unreadable: [D(5)] }, { journal: [j(5, 'submitted', false)], unreadable: [D(5)] }]) {
+      expect(view({ bindings }).records[0]).toMatchObject({ action: 'none', label: 'Needs review', tone: 'danger' });
+    }
+    for (const bad of [null, {}, { bindings: null }, { bindings: { journal: 'x', unreadable: [] } }, { bindings: { journal: [], unreadable: [5] } }]) {
+      const v = unreadableRecordsView(bad as never);
+      expect(v).toMatchObject({ tone: 'danger', records: [] });
+      expect(v.summary).toMatch(/could not be read/);
+      clean(v);
+    }
+  });
+
+  it('AB2-NEW-03 real provider: damaged record, repair with the last recovery record, then the result without a fee comparison', async () => {
+    const context = (c: SealContext): string => JSON.stringify([c.intentDigest, c.version, c.state]);
+    const seal = (plain: Uint8Array, c: SealContext): Promise<Uint8Array> => Promise.resolve(new TextEncoder().encode(JSON.stringify([context(c), [...plain]])));
+    const open = (sealed: Uint8Array, c: SealContext): Promise<Uint8Array> => {
+      const [text, plain] = JSON.parse(new TextDecoder().decode(sealed)) as [string, number[]];
+      return text === context(c) ? Promise.resolve(new Uint8Array(plain)) : Promise.reject(new Error('other context'));
+    };
+    const s = await harness({ over: { seal, open, deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+    const i = createIntent({
+      providerId: 'railgun-v2', operation: 'deposit', submission: 'self-submission', chainId: 31337, asset: TOKEN, amount: 1_000_000n, recipient: PAYER_0ZK, createdAt: PROVIDER_NOW,
+      expiresAt: PROVIDER_NOW + 600,
+    });
+    await authorizeReviewed(s, i, { from: DEPOSITOR });
+    const d = await intentDigest(i);
+    const inventory = (await s.options.recoveryState?.())?.inventory;
+    const cur = (await s.guard.records()).find((r) => r.intentDigest === d) as JournalRecord;
+    await s.journal.compareAndSet(d, cur.version, { ...cur, version: cur.version + 1, payload: new Uint8Array([1, 2, 3]) });
+    const bindings = await s.provider.recoveryBindings({ previous: inventory! });
+    const v = unreadableRecordsView({ bindings, chainId: 31337, previous: inventory! });
+    expect(v.records).toMatchObject([{ intentDigest: d, action: 'repair' }]);
+    const waiting = await s.provider.reconcile({ intentDigest: d, previous: inventory! });
+    expect(reconcileView(waiting)).toMatchObject({ status: 'pending', canAbandon: false, acknowledgedExit: null });
+    expect(unreadableRecordsView({ bindings: await s.provider.recoveryBindings(), chainId: 31337 })).toMatchObject({ count: 0 });
+    const hash = lower(CAPTURE.shield.receipt.transactionHash);
+    s.chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), blockNumber: s.chain.block + 1n });
+    s.chain.block += 5n;
+    const done = reconcileView(await s.provider.reconcile({ intentDigest: d }));
+    expect(done).toMatchObject({ status: 'confirmed', feeDifference: false });
+    expect(done.feeText).toMatch(/its record was repaired/);
+  });
+
+  it('REG-04: a repair that is refused says why: a locked wallet, or a recovery record without this payment', () => {
+    expect(settlementErrorView(new RailgunSettlementError('WALLET_UNAVAILABLE', 'fixed'))).toMatchObject({ title: 'Wallet unavailable', retryable: true });
+    expect(settlementErrorView(new SettlementError('RECONCILIATION_REQUIRED', 'fixed')).nextAction).toMatch(/Do not send it again/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('FV-01 / REG-3: the backup confirmation has an age', () => {
+  const MAX = R.DEFAULT_MAX_BACKUP_AGE_SECONDS;
+  const at = (confirmedAt: number | null, maxBackupAgeSeconds?: number) => backupStatusView({ confirmedAt, now: NOW, ...(maxBackupAgeSeconds === undefined ? {} : { maxBackupAgeSeconds }) });
+
+  it('FV-01: older than the policy asks for the recovery phrase again and says that the balance stays visible', () => {
+    const v = at(NOW - MAX - 1);
+    expect(v).toMatchObject({ status: 'too-old', tone: 'warning', blocksSpending: true });
+    expect(v.explanation.summary).toMatch(/90 days/);
+    expect(v.explanation.summary).toMatch(/balance stays visible/);
+    expect(v.nextAction).toMatch(/recovery phrase/);
+    clean(v);
+  });
+
+  it('FV-01: the limit is the same as the spend gate, to the second, with the default and with a policy value', async () => {
+    const port = new FakeRestorePort();
+    port.engineAt(31337, 10, 200);
+    const inventory = await R.decodeInventory(await R.encodeInventory(R.buildInventory(baseInput())));
+    for (const [age, max] of [[MAX, undefined], [MAX + 1, undefined], [10, 10], [11, 10]] as const) {
+      const confirmedAt = NOW - age;
+      const backupConfirmation = await R.confirmRailgunBackup({ walletFingerprint: inventory.walletFingerprint, port, now: confirmedAt });
+      const policy = { ...R.DEFAULT_SPEND_SAFEGUARD_POLICY, ...(max === undefined ? {} : { maxBackupAgeSeconds: max }) };
+      const gate = (): unknown => R.assertRailgunSpendSafeguards({
+        inventory, chainId: 31337, backupConfirmation, openJournal: [], journalRecordCount: 0, now: NOW, headBlock: 200, restorePhase: null, policy,
+        local: { walletLoaded: true, scannedToBlock: 200, scannedAt: NOW, walletFingerprint: inventory.walletFingerprint, scannedFromBlock: 10 },
+      });
+      const v = at(confirmedAt, max);
+      if (v.blocksSpending) expect(gate).toThrow();
+      else expect(gate).not.toThrow();
+      expect(v.blocksSpending).toBe(age > (max ?? MAX));
+    }
+  });
+
+  it('REG-3: current, missing and impossible times', () => {
+    expect(at(NOW - 86_400)).toMatchObject({ status: 'current', tone: 'success', blocksSpending: false });
+    expect(at(NOW - 86_400).explanation.summary).toMatch(/89 days/);
+    expect(at(NOW - MAX).explanation.summary).toMatch(/less than a day/);
+    expect(at(null)).toMatchObject({ status: 'missing', tone: 'warning', blocksSpending: true });
+    for (const v of [at(NOW + 1), at(Number.NaN), at('1' as never), at(NOW, 0), at(NOW, Number.NaN), backupStatusView(null as never)]) {
+      expect(v).toMatchObject({ status: 'unknown', tone: 'danger', blocksSpending: true });
+      clean(v);
+    }
+    clean([at(NOW), at(null)]);
   });
 });
