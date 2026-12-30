@@ -624,21 +624,29 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }
       // Equal receipts, logs and block hashes do not show that a provider still serves this network: a route can switch
       // and go on answering the same requests. Pages ask, matched payment or not, so the reads reveal no match.
-      const confirmNetwork = async (clients: readonly RpcClient[] = secondaryClient === undefined ? [fetchClient] : [fetchClient, secondaryClient]): Promise<void> => {
-        try {
-          await Promise.all(clients.map((client) => assertSameNetwork(client, p.chain.chainId)));
-        } catch (cause) {
-          if (p.signal.aborted || isAbortedError(cause)) throw ABORTED;
-          // Use the heads already read: a provider that failed this check is not asked again.
-          if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
-          throw cause;
+      // False: a saved block's page got no usable answer. Like any other failed re-read of saved history, that block stays
+      // unchecked and the scan goes on; the next page asks again. Another network always stops the scan.
+      const confirmNetwork = async (clients: readonly RpcClient[] = secondaryClient === undefined ? [fetchClient] : [fetchClient, secondaryClient]): Promise<boolean> => {
+        // Wait for every answer, so one provider's failure cannot hide that another one serves a different network.
+        const answers = await Promise.allSettled(clients.map((client) => assertSameNetwork(client, p.chain.chainId)));
+        const failures = answers.flatMap((answer) => answer.status === 'rejected' ? [answer.reason as unknown] : []);
+        if (failures.length === 0) return true;
+        if (p.signal.aborted || failures.some(isAbortedError)) throw ABORTED;
+        const mismatch = failures.find((cause) => cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH');
+        if (replaying && mismatch === undefined) {
+          unreplayed.add(replayBlock);
+          return false;
         }
+        // Use the heads already read: a provider that failed this check is not asked again.
+        if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
+        throw mismatch ?? failures[0];
       };
       // The second RPC has not been asked for its network on this page yet. Ask before it sees any payment lookup.
       // One opened for another chain is refused by the lookups themselves and reported as a discrepancy.
       if (secondaryClient?.chainId === p.chain.chainId && res.announcements.length > 0) {
-        await confirmNetwork([secondaryClient]);
+        const confirmed = await confirmNetwork([secondaryClient]);
         if (p.signal.aborted) break;
+        if (!confirmed) continue;
       }
       const pageMatches: ScanMatch[] = [];
       const pageEvidence = new Set(evidenceLedger.keys());
@@ -728,8 +736,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }
       // The page's evidence is complete. Confirm the network before onPageMatches can store any of it.
       if (!disagree) {
-        await confirmNetwork();
+        const confirmed = await confirmNetwork();
         if (p.signal.aborted) break;
+        if (!confirmed) continue;
       }
       // A primary-only router log can look cryptographically attested. Do not expose any matches from a page
       // until its logs and checkpoint block have reconciled with the independent provider.
@@ -830,8 +839,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         if (p.signal.aborted) break;
       }
       // The callback above and the checkpoint anchor can read more blocks. Confirm again before showing or saving.
-      await confirmNetwork();
+      const confirmed = await confirmNetwork();
       if (p.signal.aborted) break;
+      if (!confirmed) continue;
       publish();
       if (deferred > 0) {
         backlog = deferred;

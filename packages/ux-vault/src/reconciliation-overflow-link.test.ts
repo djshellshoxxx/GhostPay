@@ -171,4 +171,35 @@ describe('reconciliation-portable tombstone overflow and mergeImport link safety
     const linkedActive = after.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' && r.invoiceDigest === inv.invoiceDigest);
     expect(linkedActive.map((r) => r.id)).toEqual([r2.id]);
   });
+
+  it('widens the cutoff when invalidateFrom overflows tombstones so evicted records with recordedAt >= now cannot resurrect', async () => {
+    const staleInDoc = makeRecord(21, '500', { recordedAt: AT });
+    const observed = makeRecord(22, '500', { recordedAt: AT + 500 });
+    const store = new MemoryCasStore();
+    store.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [{ ...staleInDoc, provenance: 'live-scan' }],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT,
+          saturated: false,
+        }),
+      ),
+    );
+    const vault = await openVault(store, { now: () => AT });
+    await expect(
+      vault.invalidateFrom(400n, [observed], () => Promise.resolve(hex64(0x9999))),
+    ).rejects.toThrow('error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety');
+
+    const backup = encryptDocument(emptyDocument({ records: [{ ...observed, provenance: 'live-scan' }] }));
+    await vault.activateImport(await vault.previewImport(backup));
+    expect((await vault.read()).find((r) => r.id === observed.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+
+    await vault.clearRecords();
+    const olderBackup = encryptDocument(emptyDocument({ records: [{ ...staleInDoc, provenance: 'live-scan' }] }));
+    await vault.activateImport(await vault.previewImport(olderBackup));
+    expect((await vault.read()).find((r) => r.id === staleInDoc.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
 });
