@@ -9,7 +9,8 @@ Date: 2026-12-30. First version: 2026-12-16.
 - Code described here is commit `0d8d5d3ba` on `nodata/admiring-newton-o2ftw0` (lane GP-1230-S8-RAILGUN,
   `docs/ai/ACTIVE_WORK.md:8749`). Read a cited line with `git show 0d8d5d3ba:<path>`. The app view and its payment flow
   (wave 3 of this lane) are not in that commit: `apps/web/src/App.tsx` does not mention RAILGUN there, and nothing
-  outside `apps/web/src/features/railgun/` imports the feature (`git grep -ln "features/railgun" 0d8d5d3ba -- apps/web/src`).
+  outside `apps/web/src/features/railgun/` imports the feature (`git grep -ln "features/railgun" 0d8d5d3ba --
+  apps/web/src`).
 - History: the work started in draft PR #1013 (head `57f4ac19`). That PR was closed on 2026-12-24 without a merge. Its
   commits came into this branch through the merge `ae86c69c0`, so all R1 commits named below are ancestors of
   `0d8d5d3ba`. R1 was merged there as `48938cc4`. The current pull request is draft #1294, not merged (both states read
@@ -206,16 +207,16 @@ Facts:
   downloaded from `https://assets.railgun.org/docs/audits/`. File names, scope, commits and SHA-256 are in `RESEARCH.md`
   section 11. Only the scope, commit and finding-status parts were read.
 - The newest report on the pool contracts names commit `4385ec73` (2022-11-13). The code on Sepolia matches `4beb117f`,
-  which is 90 commits later, with five files in `contracts/logic` changed. The harness pin `36bcf5ed` is 131 commits later.
-  The newest report on the circuits names `67cd4ce7` (2022-03-18); the current head is 51 commits later (`RESEARCH.md`
-  section 11 has the commands).
+  which is 90 commits later, with five files in `contracts/logic` changed. The harness pin `36bcf5ed` is 131 commits
+  later. The newest report on the circuits names `67cd4ce7` (2022-03-18); the current head is 51 commits later
+  (`RESEARCH.md` section 11 has the commands).
 - No report was found that names the deployed Sepolia commit, the SDK (wallet, engine), the PPOI circuits, the 7702 relay
   adapter or the trusted setup.
 - The trusted-setup transcript link exists; participants and independent verification are [UNVERIFIED] (`RESEARCH.md`
   section 5). Setup is a separate gate from BN254 (`BN254.md` section 3).
-- GhostPay side: three review rounds (W6, pass 2, pass 3) and a review of each lane were done by AI agents of this project.
-  They are internal reviews, not an independent audit (`AUDIT.md`). MISSION §6 says not to approve the integration only
-  because upstream is audited.
+- GhostPay side: three review rounds (W6, pass 2, pass 3) and a review of each lane were done by AI agents of this
+  project. They are internal reviews, not an independent audit (`AUDIT.md`). MISSION §6 says not to approve the
+  integration only because upstream is audited.
 - REV3 D8: "Preserve all security, testing, professional audit and activation gates."
 
 Current: no "audited" claim; every provider guarantee says "no independent audit is implied" (`rg:disclosures.ts:65`).
@@ -452,13 +453,14 @@ Facts:
   multi-threaded proofs hang to the 90 s timeout (`bev` `summary.ghostpayCspWasm.failures`). With
   `worker-src 'self' blob:` as well they succeed, main 1264 ms, worker 1461 ms (`bev`
   `summary.ghostpayCspWasmBlob.proofMain`, `.proofWorker`).
-- **What is built now (option C):** the SDK runs in a hidden same-origin page with its own policy:
-  `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; base-uri 'none';
-  form-action 'none'` (`rt:src/csp.mjs:3`). Before anything else the runtime compares the policy that the browser enforces with
-  this text and stops with `csp-not-enforced` when it differs (`rt:DEVIATIONS.md:39`, tests RT-W02). The app page itself
-  starts no RAILGUN worker and compiles no WebAssembly.
+- **What is built now (option C):** the SDK runs in a hidden same-origin page with its own policy: `default-src 'none';
+  script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'`
+  (`rt:src/csp.mjs:3`). Before anything else the runtime compares the policy that the browser enforces with this text
+  and stops with `csp-not-enforced` when it differs (`rt:DEVIATIONS.md:39`, tests RT-W02). The app page itself starts no
+  RAILGUN worker and compiles no WebAssembly.
 - A worker made from a Blob inherits the policy of its page, also on a host that sends no headers. Both header modes are
-  tested in Chromium (RT-W01, RT-W03 in `rt:test/runtime.browser.test.mjs:53`, `:80` and `rt:test/runtime.e2e.test.mjs:28`).
+  tested in Chromium (RT-W01, RT-W03 in `rt:test/runtime.browser.test.mjs:53`, `:80` and
+  `rt:test/runtime.e2e.test.mjs:28`).
 - App page and runtime share one origin. The policy limits what the SDK can send. It does not protect against someone who
   can change the files of the host (`rt:README.md:107-108`).
 - W5 hang: FIXED in `55d08397`. Every port call has a watchdog (call 30 s, sync 15 min, prove 10 min, verify 2 min;
@@ -507,10 +509,11 @@ Facts:
 - This is a second hand-off next to the scan worker. ADR-0032 describes the boundary but does not name the invariant. The
   invariant text is not changed.
 - Time: a proof takes about 6 to 10 seconds on a 4-core machine (`rt:README.md:104`). It does not block the app page,
-  because it runs in the worker. The harness measured the same circuit at 1169 ms (main thread, many workers), 1236 ms (own
-  worker) and 2776 ms (single thread, page frozen); 18,805 ms at 6x CPU emulation (`bev`
-  `summary.baseline.proofMain`, `.proofWorker`, `.proofMainSingleThread`, `summary.throttle6Mobile.proofMainSingleThread`).
-  The two sets were measured with different code and machines. No physical phone was tested (`notTested.physicalMobile`).
+  because it runs in the worker. The harness measured the same circuit at 1169 ms (main thread, many workers), 1236 ms
+  (own worker) and 2776 ms (single thread, page frozen); 18,805 ms at 6x CPU emulation (`bev`
+  `summary.baseline.proofMain`, `.proofWorker`, `.proofMainSingleThread`,
+  `summary.throttle6Mobile.proofMainSingleThread`). The two sets were measured with different code and machines. No
+  physical phone was tested (`notTested.physicalMobile`).
 
 Current: option C is implemented for local use. ADR-0032 is Proposed.
 
@@ -528,21 +531,23 @@ Blocks: activation.
 Question: Is the way local RAILGUN data is now protected at rest acceptable?
 
 Facts:
-- Upstream: engine 9.9.1 encrypts only the wallet record; decrypted notes (value, random, counterparties, memo, nullifier,
-  POI data) are stored as plain msgpack (`RESEARCH.md` section 10; `rec-readme:404-409`; `rg:recovery/requirements.ts:39-42`).
+- Upstream: engine 9.9.1 encrypts only the wallet record; decrypted notes (value, random, counterparties, memo,
+  nullifier, POI data) are stored as plain msgpack (`RESEARCH.md` section 10; `rec-readme:404-409`;
+  `rg:recovery/requirements.ts:39-42`).
 - **Engine store (new).** The runtime worker gives the SDK an in-memory database and writes only AES-GCM records and a
-  sealed manifest to IndexedDB. The keys come from the 32-byte store key by HKDF (`rt:src/store.mjs:1`, `:29-36`). A changed,
-  removed or added record gives `store-corrupt` before the SDK starts (test RT-W05). Limits: a complete older copy opens
-  (D2), sizes, counts and write times are visible (D3), seed text and notes are readable in the worker while it runs (D4)
-  (`rt:DEVIATIONS.md:23-28`).
-- **App store (new).** Journal, inventory, restore sessions and the store key are in the IndexedDB database
-  `ghostpay-railgun`, encrypted with AES-GCM. The vault key is wrapped with a key made from a passphrase of at least 10
+  sealed manifest to IndexedDB. The keys come from the 32-byte store key by HKDF (`rt:src/store.mjs:1`, `:29-36`). A
+  changed, removed or added record gives `store-corrupt` before the SDK starts (test RT-W05). Limits: a complete older
+  copy opens (D2), sizes, counts and write times are visible (D3), seed text and notes are readable in the worker while
+  it runs (D4) (`rt:DEVIATIONS.md:23-28`).
+- **App store (new).** Wallet profile, journal, inventory, restore sessions and invoice links are in the IndexedDB
+  database `ghostpay-railgun`, encrypted with AES-GCM. The store key of the runtime is derived from the root key of this
+  vault. The recovery words are not in it. The root key is wrapped with a key made from a passphrase of at least 10
   characters (PBKDF2-SHA256, 600,000 iterations; `apps/web/src/features/railgun/storage/keys.ts:29-30`, `:61-66`). Tests
   RT-S01 to RT-S12 and WP3-V1 to WP3-V11 are in `apps/web/src/features/railgun/storage/*.test.ts`.
 - Known limits of the app store (`apps/web/DEVIATIONS.md:294-304`): someone who copies the database or a backup file can
-  guess a weak passphrase offline; an older copy of the database is noticed through a counter in localStorage, but a copy of
-  the whole browser profile holds the older counter too; the backup file contains the key of the payment tags; it was
-  checked in Chromium only.
+  guess a weak passphrase offline; an older copy of the database is noticed through a counter in localStorage, but a
+  copy of the whole browser profile holds the older counter too; the backup file contains the key of the payment tags;
+  it was checked in Chromium only.
 - EP-VAULT-1 (MUST) says that notes and secrets are stored only through `@ghostpay/secret-box`
   (`docs/remote/privacy-specs/external-pools.md:234`). Both new stores use WebCrypto directly and do not use that package.
   The rule was written for `external-pools`; whether it binds these stores is part of this decision.
@@ -554,14 +559,15 @@ Facts:
 - The settlement-provider `Observer` type was not widened; `atRest` is a separate field. Widening it is an open owner
   decision (`sp-dev:52`, R1-INT-RG-PRIV-02).
 - Harness: the engine store must be `memdown` (`0d2ce3a2`; `h-dev:39`, P1; `ev:port-e2e.json` `engineDb`). The browser
-  measurement harness still uses level-js (`tools/railgun-qualification/browser/src/entry.mjs:8`, `:186`). The runtime does
-  not use level-js.
-- Journal sealing is caller-supplied (`rg-dev:19`, W3-D13). `seal`/`open` receive a context (intent digest, version, state)
-  to bind as associated data (`rg:provider.ts:45-52`, `:110-111`; W6 RG-INFO-01 FIXED in `55d08397`). The app vault supplies
-  a real AES-GCM sealer. The harness test sealer binds the context but is NOT encryption (`h-dev:44`, P6).
+  measurement harness still uses level-js (`tools/railgun-qualification/browser/src/entry.mjs:8`, `:186`). The runtime
+  does not use level-js.
+- Journal sealing is caller-supplied (`rg-dev:19`, W3-D13). `seal`/`open` receive a context (intent digest, version,
+  state) to bind as associated data (`rg:provider.ts:45-52`, `:110-111`; W6 RG-INFO-01 FIXED in `55d08397`). The app
+  vault supplies a real AES-GCM sealer. The harness test sealer binds the context but is NOT encryption (`h-dev:44`,
+  P6).
 - The restore session key can be recognised from a public 0zk address (`rec-readme:454-455`; W6 RG-PRIV-03, info).
-  ACCEPTED-RESIDUAL R1-RG-PRIV-03 (`rec-readme:468-469`). The app stores sessions encrypted, so the name is not readable in
-  its database (test RT-S01).
+  ACCEPTED-RESIDUAL R1-RG-PRIV-03 (`rec-readme:468-469`). The app stores sessions encrypted, so the name is not readable
+  in its database (test RT-S01).
 - Error views never show or copy the error message (`rg:ui-model.ts:23`, R1-F-ERRORS); recovery messages are fixed
   text (W6 RG-PRIV-04 FIXED in `cdf1ddb9`; `rep:r1-c.md`).
 
@@ -607,9 +613,10 @@ Facts:
 - The repo has a manifest signature module whose `RELEASE_KEY` is deliberately `undefined` until an offline key is
   generated (`packages/chain-adapters/src/deploymentsSignature.ts:14-19`).
 - Web invariant: payment stays disabled without an authenticated manifest (`SKILL.md:24`).
-- For local use the loopback tool writes an approval into `railgun-local.json` that is bound to that local deployment and
-  chain 31337 (`rt:serve/local-stack.mjs:69-76`; test "local-stack: the config has the agreed form, a valid deployment and an
-  approval that is bound to it" in `rt:test/runtime.e2e.test.mjs:165`). It is a test record and activates nothing else.
+- For local use the loopback tool writes an approval into `railgun-local.json` that is bound to that local deployment
+  and chain 31337 (`rt:serve/local-stack.mjs:69-76`; test "local-stack: the config has the agreed form, a valid
+  deployment and an approval that is bound to it" in `rt:test/runtime.e2e.test.mjs:165`). It is a test record and
+  activates nothing else.
 
 Current: no owner record and no verifier exist, so the provider is disabled everywhere except on a local chain with a
 local test record (`sp:activation.ts:45`); off 31337 bound activation is refused without a verifier
@@ -743,8 +750,8 @@ Facts:
   verification keys (`Verifier.sol:35-39`) and upgrade or pause the proxy; execution uses the live fee
   (`RailgunLogic.sol:328`) (W6 W6-CRYPTO-04, low). The deployed build `4beb117f` has the same 50% caps
   (`RailgunLogic.sol:138-139`), `setVerificationKey` at `Verifier.sol:35` and the live unshield fee at
-  `RailgunLogic.sol:327`. Read from the public repository with
-  `git show 4beb117f:contracts/logic/RailgunLogic.sol`; the harness provenance cache that an earlier version named is gone.
+  `RailgunLogic.sol:327`. Read from the public repository with `git show 4beb117f:contracts/logic/RailgunLogic.sol`; the
+  harness provenance cache that an earlier version named is gone.
 - Before signing, the adapter reads both fees and refuses any above the pin (`FEE_ABOVE_PIN`, `rg:deployment.ts:210-212`).
   `authorize` re-quotes after the user's review and refuses if a fee or another bound term changed (`QUOTE_CHANGED`,
   `rg:provider.ts:966-969`, `:840-846`; bound keys `:315`; W6-08 FIXED in `83af3d8a`, `55d08397`).
@@ -776,9 +783,9 @@ Question: Which third-party services may RAILGUN depend on, and is relayed submi
 
 Facts:
 - Services of the upstream SDK: the user's RPC; a POI node (OD-07); a hard-coded quick-sync indexer
-  (`rail-squid.squids.live`) and a hard-coded IPFS gateway `ipfs-lb.com` (`RESEARCH.md` section 10); for relayed mode, Waku
-  service nodes and third-party broadcasters (`RESEARCH.md` sections 6 and 9). Who sees what: `RESEARCH.md` section 9,
-  `PRIVACY.md` section 9.
+  (`rail-squid.squids.live`) and a hard-coded IPFS gateway `ipfs-lb.com` (`RESEARCH.md` section 10); for relayed mode,
+  Waku service nodes and third-party broadcasters (`RESEARCH.md` sections 6 and 9). Who sees what: `RESEARCH.md` section
+  9, `PRIVACY.md` section 9.
 - **The runtime of this lane contacts only its own origin** (`connect-src 'self'`, `rt:src/csp.mjs:3`; tests RT-W01). It
   sends chain requests to `/rpc` on the loopback server, which passes them to a local node and refuses every method that
   could send a transaction (`rt:README.md:76-78`). The quick-sync functions are stubbed out, and the build fails when an
@@ -795,9 +802,9 @@ Facts:
   reads the broadcaster fee cache only (`rg-dev:38`).
 - The UI consent names the union of the capability's external services and every external party in the guarantees,
   the RPC provider included (`rg:ui-model.ts:16-17`, R1-F-CONSENT).
-- The structured RPC entry now also names the token, the fee, the amount and the withdrawal recipient that the reads before
-  submission show, and the free text says so (DOC-3, `01d6a70c`; `rg:disclosures.ts:52-57`, `:17`). The gas estimate and
-  the simulation send the unsigned transaction with the public address (`rg:provider.ts:857-866`).
+- The structured RPC entry now also names the token, the fee, the amount and the withdrawal recipient that the reads
+  before submission show, and the free text says so (DOC-3, `01d6a70c`; `rg:disclosures.ts:52-57`, `:17`). The gas
+  estimate and the simulation send the unsigned transaction with the public address (`rg:provider.ts:857-866`).
 - MISSION §5: new trust assumptions and external services must be disclosed and approved before becoming mandatory.
   REV3 D4 permits disclosed non-custodial external providers. No configuration needs a GhostPay backend or relayer
   (`RESEARCH.md` section 9).
@@ -823,15 +830,15 @@ Blocks: Sepolia testing, activation.
 
 ## OD-18 Recovery policy, lost journal and finality depth
 
-Question: Which recovery and finality defaults apply? May a user spend again after the payment journal was lost and the loss
-was accepted? Do RAILGUN recovery records enter the shipped backup format?
+Question: Which recovery and finality defaults apply? May a user spend again after the payment journal was lost and the
+loss was accepted? Do RAILGUN recovery records enter the shipped backup format?
 
 Facts, lost journal:
 - `journalCoverage: 'lost'` blocks every spend (`INVENTORY_INCOMPLETE` / `journal-lost`, `rg:recovery/safeguards.ts:113`,
   `rec-readme:439-440`). This holds also after the user accepted the loss.
-- **Spends open again only when the owner turns on `allowAcceptedJournalLoss`** (`rg:recovery/safeguards.ts:26-31`, default
-  `false` at `:42`). Before that the user must run a restore, wait at least `minConfirmations` blocks, confirm the loss, and
-  the scan must start at the deployment block (`rec-readme:305-353`; tests `REG-2: ...` in
+- **Spends open again only when the owner turns on `allowAcceptedJournalLoss`** (`rg:recovery/safeguards.ts:26-31`,
+  default `false` at `:42`). Before that the user must run a restore, wait at least `minConfirmations` blocks, confirm
+  the loss, and the scan must start at the deployment block (`rec-readme:305-353`; tests `REG-2: ...` in
   `rg:recovery/remediation-r2.test.ts:357-472`). The app vault adds its own lock: after a rollback, a lost counter or an
   import of a backup file it takes no new payment until that loss was accepted (tests `WP3-V1` in
   `apps/web/src/features/railgun/storage/recovery.test.ts:105-205`).
@@ -841,15 +848,15 @@ Facts, lost journal:
   - The lost journal was the only record of it: nothing in the app knows it. It can still land. If the user pays the same
     again, the recipient can be paid twice. One note can never be spent twice, but the second payment can use other notes
     (`rec-readme:352-353`).
-  - An older copy of the journal still lists it as `authorized` ("never sent"): applying the restore result moves that record
-    to `abandoned` without marking it as sent, and a new payment is then possible (`rg:recovery/restore.ts:519`; read in
-    the code and seen by a lane in a scratch test, no committed test).
+  - An older copy of the journal still lists it as `authorized` ("never sent"): applying the restore result moves that
+    record to `abandoned` without marking it as sent, and a new payment is then possible (`rg:recovery/restore.ts:519`;
+    read in the code and seen by a lane in a scratch test, no committed test).
   - An older copy lists it as `submitted`: the record cannot be moved without chain evidence and stays
     `RECONCILIATION_REQUIRED`. New payments stay refused. This is safe, but the user may have no way on.
-  - A spend whose notes were spent since, and that nobody can match, can be ended only with the user's own answer that it may
-    have been paid (`possiblyPaidAcknowledged`, AB2-R3-02, `rec-readme:445-448`).
-- C2V2-06 (`rg-dev:117`, ACCEPTED-RESIDUAL): the waiting time does not cover a payment made with the original journal after a
-  restore that could not read it. The app has to restore with the journal before the next payment.
+  - A spend whose notes were spent since, and that nobody can match, can be ended only with the user's own answer that
+    it may have been paid (`possiblyPaidAcknowledged`, AB2-R3-02, `rec-readme:445-448`).
+- C2V2-06 (`rg-dev:117`, ACCEPTED-RESIDUAL): the waiting time does not cover a payment made with the original journal
+  after a restore that could not read it. The app has to restore with the journal before the next payment.
 - Without `findShieldTransaction` in the adapter, a deposit in a lost journal has no end (C2V2-05, `rg-dev:116`). The
   runtime client has it.
 
@@ -859,8 +866,8 @@ Facts, backups:
 - This lane has a separate encrypted RAILGUN backup file with the journal, the inventory and the invoice links
   (`apps/web/src/features/railgun/storage/backup-file.ts`, tests RT-S11). It is a new format and not the shipped one. It
   holds no recovery words and no key that opens the vault. An import always counts as a possible loss.
-- The mnemonic (and optional password) is the root backup (`RESEARCH.md` section 10). Exiting through another RAILGUN client
-  is outside GhostPay and untested [UNVERIFIED].
+- The mnemonic (and optional password) is the root backup (`RESEARCH.md` section 10). Exiting through another RAILGUN
+  client is outside GhostPay and untested [UNVERIFIED].
 - A backup confirmation is valid for 90 days by default (`DEFAULT_MAX_BACKUP_AGE_SECONDS` = 7,776,000,
   `rg:recovery/safeguards.ts:34-35`, `:163`). After that the user enters the words once more. This closes RG-REC-03, REG-3
   and FV-01; it replaces the R1 default of no limit (`rec-readme:467`, `:486-488`).
@@ -917,8 +924,8 @@ old; 12 confirmations off 31337; RAILGUN records only in the own encrypted store
 | B. Use the `finalized` tag or a depth above it | A payment needs more than 12 minutes until it counts as confirmed (62 blocks at 12 s); the RPC must support the tag |
 
 Also decide: the 90 days; the staleness defaults; what the app does with an older journal copy that lists a payment as
-`authorized` or `submitted` after an accepted loss; whether a remote or user-held counter should close the rollback residual
-(R1-RG-REC-01).
+`authorized` or `submitted` after an accepted loss; whether a remote or user-held counter should close the rollback
+residual (R1-RG-REC-01).
 
 Ids to ratify: R1-W6-10 (`rg-dev:39`); R1-floor (`sp-dev:43`); R1-RG-REC-02 (`rg-dev:41`); R1-RG-REC-01 both
 parts, R1-W6-03 both parts (`rec-readme:462-479`); R2-FV-01, R2-REG-2 (`rec-readme:486-490`); C2V2-05, C2V2-06
@@ -946,16 +953,16 @@ Facts:
   lockfile is unchanged since `96f099b3` (`git diff --stat 96f099b3 0d8d5d3ba --
   tools/railgun-qualification/package-lock.json` is empty).
 - Runtime tree: its own lockfile with 870 entries, all from registry.npmjs.org with integrity hashes, and the same three
-  SDK versions plus snarkjs 0.7.6 as direct dependencies (`rt:package.json`, `rt:package-lock.json`). `npm run check` tests
-  for exact pins. The build gives equal output for equal input (`rt:README.md:38-39`, test RT-B03 to RT-B05).
+  SDK versions plus snarkjs 0.7.6 as direct dependencies (`rt:package.json`, `rt:package-lock.json`). `npm run check`
+  tests for exact pins. The build gives equal output for equal input (`rt:README.md:38-39`, test RT-B03 to RT-B05).
 - Artifacts: the wallet hashes zkey and wasm only at download, never vkey, never cached files (`RESEARCH.md` section 5;
-  W6 W6S-06). The adapter pins the vkey and compares it with the on-chain key (`rg-dev:11`, W3-D5). In the package
-  the zkey and wasm digests stay port-attested (ACCEPTED-RESIDUAL R1-W6S-06, `rg-dev:37`; `rg-readme:528-529`). The
-  runtime loads circuit files from its build folder and checks the SHA-256 of each one at every use; a changed file ends the
-  runtime before a proof (`rt:DEVIATIONS.md:12`; tests RT-B01, RT-B02). The
-  harness port now hashes the exact bytes the prover loads, cache hits included (FIXED in `0d2ce3a2`; `h-dev:40`, P2):
-  a tampered cached file is refused with `ARTIFACT_MISMATCH` and the restored cache passes (`ev:port-e2e.json`
-  `f.cases["vi.tamperedCachedArtifact"]`, `["vi.afterCacheRestored"]`).
+  W6 W6S-06). The adapter pins the vkey and compares it with the on-chain key (`rg-dev:11`, W3-D5). In the package the
+  zkey and wasm digests stay port-attested (ACCEPTED-RESIDUAL R1-W6S-06, `rg-dev:37`; `rg-readme:528-529`). The runtime
+  loads circuit files from its build folder and checks the SHA-256 of each one at every use; a changed file ends the
+  runtime before a proof (`rt:DEVIATIONS.md:12`; tests RT-B01, RT-B02). The harness port now hashes the exact bytes the
+  prover loads, cache hits included (FIXED in `0d2ce3a2`; `h-dev:40`, P2): a tampered cached file is refused with
+  `ARTIFACT_MISMATCH` and the restored cache passes (`ev:port-e2e.json` `f.cases["vi.tamperedCachedArtifact"]`,
+  `["vi.afterCacheRestored"]`).
 - The verifier stays an injected trust root. The factory runs a known-answer test under the watchdog
   (`rg:provider.ts:497`; `rg:verifier-kat.ts:70-86`; W6-CRYPTO-03 FIXED in `55d08397`); a verifier that special-cases
   the test inputs is not detectable (ACCEPTED-RESIDUAL R1-W6-CRYPTO-03, `rg-dev:35`). In the runtime the verifier runs in
@@ -1029,14 +1036,15 @@ Facts:
   (`apps/web/scripts/stoppedProducts.mjs:98-99`; test RT-G01 in `apps/web/scripts/localBuildProfile.test.mjs:571`).
 - Release and Pages outputs refuse runtime files, the local config and circuit files
   (`scripts/release/verify-paused-exclusions.mjs:309-310`, `:357`; tests RT-G01 in
-  `scripts/tests/release-paused-exclusions.test.mjs:711`, `:730`, `:747` and `scripts/pages/verify-pages-site.test.mjs:318`).
-- `dormant.test.ts`, which said that no app file may name the settlement packages, was removed in `0d8d5d3ba`, because this
-  work changes that on purpose. `apps/web/src/features/railgun/ui/boundary.test.ts` replaces it. It checks that
-  `apps/web` declares exactly the two settlement packages, that only `features/railgun` names them, that no app file names
-  the SDK, a prover or the runtime project, and that the view is loaded only with `import()` behind the literal flag.
-  This is a change of a gate, not only of a test: the owner should look at it.
-- Earlier versions of this file left the entry to PR #929 or #906. #929 was closed on 2026-12-24 without a merge and #906 is
-  still open (read on 2026-12-30). The entry was therefore made in this lane.
+  `scripts/tests/release-paused-exclusions.test.mjs:711`, `:730`, `:747` and
+  `scripts/pages/verify-pages-site.test.mjs:318`).
+- `dormant.test.ts`, which said that no app file may name the settlement packages, was removed in `0d8d5d3ba`, because
+  this work changes that on purpose. `apps/web/src/features/railgun/ui/boundary.test.ts` replaces it. It checks that
+  `apps/web` declares exactly the two settlement packages, that only `features/railgun` names them, that no app file
+  names the SDK, a prover or the runtime project, and that the view is loaded only with `import()` behind the literal
+  flag. This is a change of a gate, not only of a test: the owner should look at it.
+- Earlier versions of this file left the entry to PR #929 or #906. #929 was closed on 2026-12-24 without a merge and
+  #906 is still open (read on 2026-12-30). The entry was therefore made in this lane.
 
 Current: the guards are in place and tested. The final lean bundle check is part of the qualification run.
 
@@ -1053,11 +1061,11 @@ Facts:
   (`ev:npm-audit.json` `metadata.vulnerabilities`; 95 `packages` entries). These are package counts; `NOTICE.md:72` calls
   them "advisories". 33 of the 95 entries suggest downgrading the wallet to 10.0.5, a semver-major change
   (`packages.*.fixAvailable`). The audit file was not renewed.
-- Runtime, `npm audit --package-lock-only` in `tools/railgun-runtime` on 2026-12-30: 89 vulnerable packages, 3 critical, 42
-  high, 28 moderate, 16 low. The output is not committed. 18 of these package names are also in the licence list of a local
-  build (`dist/railgun-runtime/LICENSES.txt`, 170 package names), among them `axios` 1.7.2 (high), `elliptic` 6.6.1 (low) and
-  `underscore` 1.13.6 (high). The three critical ones (`form-data`, `request`, `tar`) are not in that list. Nobody has
-  checked which of the advisories can be reached in the runtime [UNVERIFIED].
+- Runtime, `npm audit --package-lock-only` in `tools/railgun-runtime` on 2026-12-30: 89 vulnerable packages, 3 critical,
+  42 high, 28 moderate, 16 low. The output is not committed. 18 of these package names are also in the licence list of a
+  local build (`dist/railgun-runtime/LICENSES.txt`, 170 package names), among them `axios` 1.7.2 (high), `elliptic`
+  6.6.1 (low) and `underscore` 1.13.6 (high). The three critical ones (`form-data`, `request`, `tar`) are not in that
+  list. Nobody has checked which of the advisories can be reached in the runtime [UNVERIFIED].
 - CI audits only the root workspace: on `6867d3e1` the `ts-check` step `npm audit --omit=dev --audit-level=high`
   printed "found 0 vulnerabilities" (`EVIDENCE.md` section 8.3).
 - Neither the harness nor the runtime is a workspace. No workflow file names them (`grep -ri railgun .github` finds
@@ -1085,9 +1093,9 @@ Blocks: merge.
 Question: May this work be merged, and in what form?
 
 Facts:
-- PR #1013, which earlier versions of this file were about, was closed on 2026-12-24 without a merge (head `57f4ac19`). Its
-  commits are in this branch through `ae86c69c0`. The current pull request is draft #1294 (base main, not merged; read on
-  2026-12-30). `0d8d5d3ba` is not on main (`git merge-base --is-ancestor 0d8d5d3ba 43937dc7` fails).
+- PR #1013, which earlier versions of this file were about, was closed on 2026-12-24 without a merge (head `57f4ac19`).
+  Its commits are in this branch through `ae86c69c0`. The current pull request is draft #1294 (base main, not merged;
+  read on 2026-12-30). `0d8d5d3ba` is not on main (`git merge-base --is-ancestor 0d8d5d3ba 43937dc7` fails).
 - The owner directive approves development. It does not authorize a merge or an activation (OD-01).
 - CI on the R1 head `6867d3e1` is recorded in `EVIDENCE.md` section 3.6. It says nothing about this head.
 - Open before a merge: OD-09 (dependency exception), OD-22 (audit policy), OD-25 (web closure), and the ratification of
@@ -1118,14 +1126,16 @@ Facts:
 - `apps/web/scripts/scan-bundle.mjs` refuses `groth16` and `privacy-pools` in every script, because they are signs of
   preserved code that is not shipped (`:61-69`). The settlement packages contain both words as the name of a proof system
   and of a provider family.
-- The allowance covers only these two words and only files named `assets/RailgunView-<hash>.js` (`:76-77`, `:281`). It is on
-  only when the flag is exactly `1`, the profile is not lean and the build records no commit (`:92-96`).
+- The allowance covers only these two words and only files named `assets/RailgunView-<hash>.js` (`:76-77`, `:281`). It
+  is on only when the flag is exactly `1`, the profile is not lean and the build records no commit (`:92-96`).
   `scripts/release-build.sh` always records a commit, so it writes no tarball with such a chunk (test WP6-V1).
-- Every other rule stays active for that file. The same script now also refuses WebAssembly, proving keys, constraint files and
-  witness files in every web build (`:84-86`, `:261-262`).
-- Tests: RT-G02, RT-G03, WP6-V1, WP6-V2 in `apps/web/src/scanBundle.test.ts:276-462`. Text: `apps/web/DEVIATIONS.md:284-292`.
-- It touches an existing release gate. SCOPE-1229 says that existing gates "are not weakened". The lane reads the allowance as
-  compatible, because no lean, release or recorded build can use it. That reading is for the owner to confirm.
+- Every other rule stays active for that file. The same script now also refuses WebAssembly, proving keys, constraint
+  files and witness files in every web build (`:84-86`, `:261-262`).
+- Tests: RT-G02, RT-G03, WP6-V1, WP6-V2 in `apps/web/src/scanBundle.test.ts:276-462`. Text:
+  `apps/web/DEVIATIONS.md:284-292`.
+- It touches an existing release gate. SCOPE-1229 says that existing gates "are not weakened". The lane reads the
+  allowance as compatible, because no lean, release or recorded build can use it. That reading is for the owner to
+  confirm.
 
 Current: allowance in the code of this branch. No flagged build exists yet, because the view is wave 3.
 
@@ -1163,15 +1173,15 @@ Blocks: merge.
 
 ## Appendix A: W6 findings and where they stand
 
-Severity is the verifier's (`w6-result.json` `verdicts[].severity`): 4 medium, 20 low, 19 info. R1 work packages:
-A settlement-provider, B settlement-railgun, C recovery, D harness, E docs, F UI; integration commits `92b54bb8`
+Severity is the verifier's (`w6-result.json` `verdicts[].severity`): 4 medium, 20 low, 19 info. R1 work packages: A
+settlement-provider, B settlement-railgun, C recovery, D harness, E docs, F UI; integration commits `92b54bb8`
 (settlement-provider) and `9aeaccc9` (settlement-railgun). Status sources: `rep:r1-a.md`, `rep:r1-b.md`, `rep:r1-c.md`,
-`rep:r1b-integ.md`, `rep:r1b-f.md`, `rep:r1b-d.md`, checked against the code at `6867d3e1` and again at `0d8d5d3ba`. Tests
-named after the finding are in `sp:remediation-r1.test.ts`, `sp:integration-r1.test.ts`, `rg:remediation-r1.test.ts`,
-`rg:integration-r1.test.ts`, `rg:recovery/remediation-r1.test.ts`, `rg:ui-model-r1.test.ts`,
-`apps/web/src/features/railgun/ui/railgunSettlementR1.test.tsx` and
-`tools/railgun-qualification/test/*.mjs` (found by `grep -l <id>`). Passes 2 and 3 found gaps in some of the R1 fixes. Where a
-later fix changed the status, the row says so; the full tables are in `AUDIT.md` sections 5 and 6.
+`rep:r1b-integ.md`, `rep:r1b-f.md`, `rep:r1b-d.md`, checked against the code at `6867d3e1` and again at `0d8d5d3ba`.
+Tests named after the finding are in `sp:remediation-r1.test.ts`, `sp:integration-r1.test.ts`,
+`rg:remediation-r1.test.ts`, `rg:integration-r1.test.ts`, `rg:recovery/remediation-r1.test.ts`,
+`rg:ui-model-r1.test.ts`, `apps/web/src/features/railgun/ui/railgunSettlementR1.test.tsx` and
+`tools/railgun-qualification/test/*.mjs` (found by `grep -l <id>`). Passes 2 and 3 found gaps in some of the R1 fixes.
+Where a later fix changed the status, the row says so; the full tables are in `AUDIT.md` sections 5 and 6.
 
 | W6 id | Severity | Decision | R1 package | Status at `0d8d5d3ba` |
 |---|---|---|---|---|
@@ -1242,8 +1252,8 @@ Package mapping source: `docs/qualification/gp-railgun-01/sources/w6/wp-{A..F}.j
    section 4, `rg:provider.ts:508-510`). Closed (DOC-1).
 3. `sev` `verifierParity.summary.artifactHashChecksPassed`: fixed. The file was regenerated by the script in
    `0d2ce3a2`; `artifactHashChecksRun` = 6 and passed is `true` (W6 W6S-02; `rep:r1b-d.md`).
-4. The literal "about 100 bits" statement: `BN254.md` section 3 cites draft lines 70 and 943, and `RESEARCH.md` section 7 now
-   points there. Closed.
+4. The literal "about 100 bits" statement: `BN254.md` section 3 cites draft lines 70 and 943, and `RESEARCH.md` section
+   7 now points there. Closed.
 5. JavaScript-fallback statement in NOTICE.md: fixed in `0d2ce3a2` (`NOTICE.md:57-66`, W6S-04).
 6. `feeAsOfBlock` is now read before the fees (DOC-2, `01d6a70c`; `rg:deployment.ts:208-211`; OD-16). Closed.
 7. The structured RPC disclosure now names what the reads before submission show (DOC-3, `01d6a70c`;
@@ -1252,8 +1262,8 @@ Package mapping source: `docs/qualification/gp-railgun-01/sources/w6/wp-{A..F}.j
 8. `ev:port-e2e.json` keeps the earlier 57-check runs in `runs[]` next to the latest 73-check run; the `summary` is the
    latest run (label `node-test-2026-12-16T11:04:30.706Z`). The harness runner counts 75 node tests (74 pass, 1 todo),
    a different unit from the 73 evidence checks (`rep:r1b-d.md`).
-9. The UI decisions R1-F-* and UI-* are now in `rg-dev:122-143` as well as in the source comment (`rg:ui-model.ts:9-31`); a
-   test compares the two lists (UI-V2-09 in `rg:ui-model-r2.test.ts`). Closed.
+9. The UI decisions R1-F-* and UI-* are now in `rg-dev:122-143` as well as in the source comment
+   (`rg:ui-model.ts:9-31`); a test compares the two lists (UI-V2-09 in `rg:ui-model-r2.test.ts`). Closed.
 10. `rec-readme:470-475` now describes the abandon rule for a reverted, unspent spend (OD-14). Closed.
 11. `NOTICE.md:72` says `npm audit` "reports 95 advisories". The 95 is the number of vulnerable packages
     (`ev:npm-audit.json` `metadata.vulnerabilities.total`, 95 `packages` entries); the file lists 85 advisory entries
@@ -1261,11 +1271,11 @@ Package mapping source: `docs/qualification/gp-railgun-01/sources/w6/wp-{A..F}.j
 12. `NOTICE.md:36-37` heads "No licence file shipped: 142 packages are flagged". In `ev:licences.json` 110 packages
     ship no licence file; the other 32 flagged packages ship one and are LGPL-3.0 (21) or GPL-3.0 (11)
     (`EVIDENCE.md` section 8.1).
-13. The harness check `b.reconcileNoHash.needsScan` (`tools/railgun-qualification/src/port-e2e.mjs`) still expects the answer of
-    the code before pass 2. The provider now answers `confirmed` there (R2-E2E, `rg-dev:81`). The tools lane of wave 3 has to
-    change it before the harness runs again (REG-INFO-1).
-14. `rg-dev:45` still says that W6-CRYPTO-05 and W6S-03 are coordinator documents "not changed here", and `rg-readme:491-493`
-    still says that THIRD_PARTY.md must be regenerated. Both are out of date (OD-09).
+13. The harness check `b.reconcileNoHash.needsScan` (`tools/railgun-qualification/src/port-e2e.mjs`) still expects the
+    answer of the code before pass 2. The provider now answers `confirmed` there (R2-E2E, `rg-dev:81`). The tools lane
+    of wave 3 has to change it before the harness runs again (REG-INFO-1).
+14. `rg-dev:45` still says that W6-CRYPTO-05 and W6S-03 are coordinator documents "not changed here", and
+    `rg-readme:491-493` still says that THIRD_PARTY.md must be regenerated. Both are out of date (OD-09).
 
 ## Appendix C: decision ids and where the owner decides them
 
@@ -1357,8 +1367,8 @@ conservative choice that needs confirmation, `rg-dev:24`), none (additive or tes
 | Harness P6 (test sealer is not encryption) | `h-dev:44` | default | OD-12 |
 | Harness P7 to P9 (runner and expectation changes) | `h-dev:45-47` | none | OD-23 |
 
-Recovery limitations that are owner decisions without an own id: an `unresolved` or `journal-missing` intent blocks spend
-with no time limit (`rec-readme:441-444`, OD-14 and OD-18); the inventory is not in the shipped backup format
-(`rec-readme:149-151`, OD-18); an old journal copy that lists a payment as `authorized` or `submitted` after an accepted loss
-(OD-18). Decision from the harness report without an R1 id: `--poi-probe` egress (OD-07; `rep:r1b-d.md` OWNER DECISIONS 3).
-The production sealer that the same report asked for now exists (OD-12).
+Recovery limitations that are owner decisions without an own id: an `unresolved` or `journal-missing` intent blocks
+spend with no time limit (`rec-readme:441-444`, OD-14 and OD-18); the inventory is not in the shipped backup format
+(`rec-readme:149-151`, OD-18); an old journal copy that lists a payment as `authorized` or `submitted` after an accepted
+loss (OD-18). Decision from the harness report without an R1 id: `--poi-probe` egress (OD-07; `rep:r1b-d.md` OWNER
+DECISIONS 3). The production sealer that the same report asked for now exists (OD-12).

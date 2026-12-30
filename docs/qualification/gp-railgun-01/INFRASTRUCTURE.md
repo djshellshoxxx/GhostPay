@@ -18,7 +18,8 @@ Date: 2026-12-30. First version: 2026-12-16.
   document").
   - `rg:` = `packages/settlement-railgun/src/`, `sp:` = `packages/settlement-provider/src/`, `rt:` =
     `tools/railgun-runtime/`.
-  - `ev:` = `tools/railgun-qualification/evidence/`, `bev` = `tools/railgun-qualification/browser/evidence/browser-perf.json`.
+  - `ev:` = `tools/railgun-qualification/evidence/`, `bev` =
+    `tools/railgun-qualification/browser/evidence/browser-perf.json`.
   - `wl`/`eng`/`sm` = wallet 11.3.5, engine 9.9.1 and shared-models 8.2.3. `wk` = waku-broadcaster-client-web 10.0.1.
   - `sev` = `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json`.
   - `rep:` = `docs/qualification/gp-railgun-01/sources/reports/` (R1 worker reports).
@@ -46,10 +47,11 @@ Date: 2026-12-30. First version: 2026-12-16.
   Each of these is a new trust assumption that needs owner approval before it becomes mandatory (section 5). Since R1
   the adapter names all four in its capabilities and guarantees (`rg:disclosures.ts:17-20`, `:51-62`;
   `rg:provider.ts:516-529`; W6 RG-PRIV-01 FIXED, `55d08397`).
-- The isolated runtime of this lane contacts none of the last three. Its page policy allows requests to its own origin only
-  (`rt:src/csp.mjs:3`), the quick-sync functions return nothing (S3, `rt:DEVIATIONS.md:11`), and the circuit files are part
-  of the build (S4, `:12`). Its RPC requests go to the path `/rpc` of the loopback server, which forwards to a loopback node
-  and refuses methods that send (test RT-V01). It works on chain 31337 only, where there is no POI requirement.
+- The isolated runtime of this lane contacts none of the last three. Its page policy allows requests to its own origin
+  only (`rt:src/csp.mjs:3`), the quick-sync functions return nothing (S3, `rt:DEVIATIONS.md:11`), and the circuit files
+  are part of the build (S4, `:12`). Its RPC requests go to the path `/rpc` of the loopback server, which forwards to a
+  loopback node and refuses methods that send (test RT-V01). It works on chain 31337 only, where there is no POI
+  requirement.
 
 **The upstream Waku broadcaster would not need a GhostPay service either, but it is not enabled.**
 - Relayed submission is `CAPABILITY_UNSUPPORTED` unless the chain is not 31337 *and* a broadcaster port is injected
@@ -125,8 +127,9 @@ supply one.
   - `https://ppoi.fdi.network`. On 2026-12-30 it answered the read-only status call `ppoi_node_status` for
     `Ethereum_Sepolia` (`RESEARCH.md` section 8). Operator, terms and service level are `[UNVERIFIED]`;
   - `https://ppoi-agg.horsewithsixlegs.xyz`, the example in the developer guide. It was never reached: HTTP 502 on
-    2026-12-30, and the committed evidence did not probe it (`sev` `poi.documentedPublicAggregator.probe.run` = false, opt-in
-    `--poi-probe`). Earlier probes were refused by the session egress proxy (`sev` at `96f099b3`; `rep:r1b-d.md` FINDINGS).
+    2026-12-30, and the committed evidence did not probe it (`sev` `poi.documentedPublicAggregator.probe.run` = false,
+    opt-in `--poi-probe`). Earlier probes were refused by the session egress proxy (`sev` at `96f099b3`; `rep:r1b-d.md`
+    FINDINGS).
 - *Purpose:* POI status of the user's notes, POI submission, POI merkle proofs.
 - *Required?* Required for spends on POI chains (Sepolia launch block 5944700, `sev` `poi.sepoliaPoiLaunchBlock`). Not
   used on 31337 (`ev:local-e2e.json` `egress.poiSentinelRequests` is empty).
@@ -152,17 +155,18 @@ supply one.
   `railgun-txids/graphql/index.js:108-148`). Base: `https://base-indexer.railgun.org/graphql`
   (`wl quick-sync/V2/quick-sync-events-rainder-v2.js:13`). Wired at engine start (`wl services/railgun/core/init.js:90`).
 - *Purpose:* fast event sync; TXID tree for POI.
-- *Required?* Used by default in the SDK. A configuration without it exists: in the runtime the quick-sync functions return
-  nothing, and the engine reads the logs over RPC (S3, `rt:DEVIATIONS.md:11`). That works on 31337 (test RT-W03 in
-  `rt:test/runtime.e2e.test.mjs`). It was not tried on a public chain. There the TXID tree for POI comes from the indexer:
-  the contract implementation on Sepolia emits no `Action` event from which it could be read (`RESEARCH.md` section 10).
+- *Required?* Used by default in the SDK. A configuration without it exists: in the runtime the quick-sync functions
+  return nothing, and the engine reads the logs over RPC (S3, `rt:DEVIATIONS.md:11`). That works on 31337 (test RT-W03
+  in `rt:test/runtime.e2e.test.mjs`). It was not tried on a public chain. There the TXID tree for POI comes from the
+  indexer: the contract implementation on Sepolia emits no `Action` event from which it could be read (`RESEARCH.md`
+  section 10).
 - *What it sees:* IP, chain, query start block and timing (`wl quick-sync-events-graph-v2.js:44-61`). No viewing keys.
 - *Failure in the adapter:* not modelled separately.
   - The adapter now declares the indexer (`rg:disclosures.ts:19`, `:60`; `rg:provider.ts:529`, `:690`). W6 RG-PRIV-01
     (b): FIXED, `55d08397`.
   - An engine sync error surfaces as `SYNC_FAILED` (`rg:provider.ts:1023-1028`) `[UNVERIFIED for indexer outages]`.
-- *Trust:* availability. Whether the engine checks indexer data against on-chain roots is `[UNVERIFIED]`. The runtime makes
-  its own comparison of tree number, note count, root and nullifiers with the contract after each scan (S11,
+- *Trust:* availability. Whether the engine checks indexer data against on-chain roots is `[UNVERIFIED]`. The runtime
+  makes its own comparison of tree number, note count, root and nullifiers with the contract after each scan (S11,
   `rt:DEVIATIONS.md:19`).
 
 **6. IPFS circuit-file gateway**
@@ -308,8 +312,8 @@ These block activation off chain 31337 in every configuration. None of them bloc
 ## 6. Not verified
 
 - Behaviour of a POI node with real requests, of the quick-sync indexer under load, of Waku and of a broadcaster. Status
-  reads on 2026-12-30 show only that one POI node and the indexer answer (`RESEARCH.md` sections 8 and 10). Everything else
-  comes from reading source and docs, or from local runs.
+  reads on 2026-12-30 show only that one POI node and the indexer answer (`RESEARCH.md` sections 8 and 10). Everything
+  else comes from reading source and docs, or from local runs.
 - Whether the unchanged SDK falls back to RPC log scans when the indexer is down, and whether it checks indexer data
   against on-chain roots.
 - Liveness of Sepolia broadcasters.
