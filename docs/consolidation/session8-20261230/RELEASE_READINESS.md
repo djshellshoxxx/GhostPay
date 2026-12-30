@@ -46,8 +46,8 @@ The completion gate files the professional audit under "mainnet or public launch
 - C5-NET-1 is still open in code: saving the same URL as first and second RPC isn't refused (`apps/web/src/views/Settings.tsx:197`, `apps/web/src/AppShell.tsx:520`). Low. The fix waits on the owner's call on #1139.
 - `npm audit` reports a low `elliptic` advisory with no patched version. It's dev only, through `hardhat` in `confidential-contracts`. The owner can accept it.
 - Full `npm audit` showed a high `parse5` advisory, dev only through `jsdom`. Batch 2 bumps it. A moderate `minimatch` advisory, also dev only, remains. `npm audit --omit=dev` finds 0.
-- Batch 2 carries the scan network check fix (#1297). Fixes for the direct sweep review (#1298) and the second RPC
-  after direct checkout consent (#1299) are still open.
+- Batch 2 carries fixes for the scan network check (#1297), the direct sweep review (#1298) and the second RPC after
+  direct consent (#1299, #1302).
 - `ts-test (web)` took 24 minutes on `main` against a 30 minute limit. There isn't much headroom.
 
 ## Records that are out of date

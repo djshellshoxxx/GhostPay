@@ -36,6 +36,10 @@ decisions.
 - #1297 (scan confirms the network before payments are shown or saved) and #1300 (CLI key-derivation tests run without
   coverage).
 - #1295 insufficient-funds preflight (Session 7), after three review rounds.
+- #1298, #1299 and #1302 (Session 2): the direct sweep review shows the fee cap and is used once, and the second RPC
+  cross-check is kept after direct consent in checkout and Sweep. #1298 and #1299 were first sent back and fixed.
+- The first head of this batch failed two browser tests (`core-journey.spec.ts`, accepted late payment after a reorg),
+  caused by #1297. Session 2 fixed it in `641ce7efa`; reproduced and confirmed locally (2 failed before, 9 of 9 after).
 - parse5 8.0.1 to 8.1.1 (from #1070), which clears the one high `npm audit` finding, plus `@testing-library/user-event`,
   `@types/react` and `axe-core` patch updates (from #1105 and #1244). All dev only.
 - Left out of #1244: viem (needs its own change), tooling and noble or scure updates (frozen and canceled workspaces pin
@@ -45,10 +49,10 @@ decisions.
 
 | Work | Owner | State |
 |---|---|---|
-| #1298 sweep review, #1299 second RPC after consent | Session 2 | sent back from batch 2 review, fixes pending |
 | #1292 reconciliation and vault fixes | reconciliation session | needs test fixes |
+| #1308 restore from backup | reconciliation session | review asks for one fix, batch 3 |
+| #1301, #1303, #1304, #1305, #1307 | Session 2 | ready, batch 3 |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
-| Journal backup check, first-scan start, Start-scan focus, sweep second RPC, vault import cost, leave guard | Session 2 | claimed |
 | Pay resume | Session 6 | claimed |
 
 ## Owner decisions
@@ -71,11 +75,10 @@ decisions.
 
 - Relayed sweep ignores the relayer's quote lifetime and deadline window (relayer paused).
 - Vault import allows 10,000,000 PBKDF2 iterations before authentication; an older branch capped it at 1,000,000.
-  Session 2 has claimed this.
+  Fixed in open #1305.
 - Relayer per-client and per-peer limits, high-S signature refusal (relayer paused).
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
-- Unsaved settings leave guard (#780) and bidi source guard (#835), both claimed by Session 2. Deploy smoke origin
-  check (#209).
+- Unsaved settings leave guard (#780, open #1307) and bidi source guard (#835, open #1305).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065
   is not mergeable as is. A moderate `minimatch` advisory remains through the `mocha` override.
 
