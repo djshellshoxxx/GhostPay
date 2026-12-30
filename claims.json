@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:50:44Z",
+  "updated_at": "2026-12-30T08:56:48Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2376,7 +2376,7 @@
       "id": "GP-1229-S2-JOURNALCHECK",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "ready_for_review",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/journal-backup-check-1229",
       "scope": "Port tor/w2-journal-backup e9552d3d0: check an exported wallet-attempt backup against live records and preview a merge before import.",
@@ -2392,7 +2392,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T11:38:59Z"
+      "heartbeat_at": "2026-12-30T08:56:48Z",
+      "integration": "PR #1301 3822c7888"
     },
     {
       "id": "GP-1229-S2-CAMERA",
