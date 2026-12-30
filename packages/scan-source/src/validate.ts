@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import type { Hex, ScanAnnouncement } from './types.js';
+import { ScanSourceError } from './errors.js';
+import type { Head, Hex, ScanAnnouncement } from './types.js';
 
 const MAX_METADATA_BYTES = 4096;
 const U64_MAX = (1n << 64n) - 1n;
@@ -142,4 +143,88 @@ export function setHash(anns: readonly ScanAnnouncement[]): string {
     joined.set(parts[i] as Uint8Array, i * 32);
   }
   return bytesToHex(sha256(joined));
+}
+
+/** What one answer's raw records come to; see {@link createRecordReader}. */
+export interface RecordReader {
+  /** Reads one untrusted record. `placed` says whether the answer allows a readable record where it claims to be. */
+  add(raw: unknown, placed: (record: ScanAnnouncement) => boolean): void;
+  /** Usable announcements in arrival order, duplicates included. */
+  readonly parsed: readonly ScanAnnouncement[];
+  /** Records that are not in `parsed`. */
+  readonly skipped: number;
+  /**
+   * Call after the last `add`. Records of this scheme that may be announcements missing from the result: unreadable ones,
+   * ones the answer contradicts, and a second, different record for one log. Never what anyone can post to the announcer.
+   */
+  rejected(): number;
+}
+
+/**
+ * The one rule for records a source cannot use, shared by the sources that read raw records.
+ *
+ * @param requested Whether a claimed block (`undefined`: unreadable) may lie in the requested, observed range.
+ * @param onPosted Receives each placed record whose only fault is a key or metadata length that anyone can post.
+ * @security The first copy of a log stands. A different second copy means one of the two is wrong, so it is counted and
+ * the caller can refuse to move past the answer; an exact copy is harmless.
+ */
+export function createRecordReader(
+  schemeId: bigint,
+  requested: (block: bigint | undefined) => boolean,
+  onPosted?: (record: ScanAnnouncement) => void,
+): RecordReader {
+  const parsed: ScanAnnouncement[] = [];
+  /** Content hash of the first placed record per log id. */
+  const contents = new Map<string, string>();
+  /** Log id per content hash: a backend that ignores the range repeats the same records in every window. */
+  const unplaced = new Map<string, string>();
+  let skipped = 0;
+  let unusable = 0;
+  return {
+    parsed,
+    get skipped() { return skipped; },
+    add(raw, placed) {
+      const usable = parseAnnouncement(raw, schemeId);
+      const record = usable ?? postedRecord(raw, schemeId);
+      if (record === undefined) {
+        skipped++;
+        const claim = claimedPlace(raw);
+        // Anyone can post another scheme's event: it may not hold a scan back.
+        if ((claim.schemeId === undefined || claim.schemeId === schemeId) && requested(claim.blockNumber)) unusable++;
+        return;
+      }
+      const content = setHash([record]);
+      if (!placed(record)) {
+        skipped++;
+        if (requested(record.blockNumber)) unplaced.set(content, record.id);
+        return;
+      }
+      const first = contents.get(record.id);
+      if (first === undefined) contents.set(record.id, content);
+      else if (first !== content && requested(record.blockNumber)) unusable++;
+      if (usable !== undefined) parsed.push(usable);
+      else { skipped++; onPosted?.(record); }
+    },
+    // A misplaced record is harmless only when the same record was also read where it belongs.
+    rejected: () => unusable + [...unplaced].filter(([content, id]) => contents.get(id) !== content).length,
+  };
+}
+
+/**
+ * One answer must describe one chain: two hashes for a block, or a record at the head block under another hash, mean a
+ * reorg or a lying server mixed forks, and one side would credit a payment that is not on the chain.
+ *
+ * @param code Error code: `HEAD_MISMATCH`, or `PIR_INTEGRITY` for records read from a PIR shard.
+ * @throws ScanSourceError `code`.
+ */
+export function assertOneChain(anns: readonly ScanAnnouncement[], head: Head, code: 'HEAD_MISMATCH' | 'PIR_INTEGRITY' = 'HEAD_MISMATCH'): void {
+  const hashes = new Map<bigint, string>();
+  const headHash = typeof head.hash === 'string' ? head.hash.toLowerCase() : undefined;
+  for (const a of anns) {
+    const seen = hashes.get(a.blockNumber);
+    if ((seen !== undefined && seen !== a.blockHash) || (a.blockNumber === head.number && headHash !== a.blockHash)) {
+      throw new ScanSourceError(code, 'inconsistent block hashes in result');
+    }
+    hashes.set(a.blockNumber, a.blockHash);
+  }
 }

@@ -1,3 +1,22 @@
+## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
+
+- Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.
+- Paths: `apps/relayer/src/{ops,runtime}.ts` (viem client options only), `packages/chain-adapters/src/rpc.ts` (onion guard before the global `fetch` only), `packages/net-transport/src/{fetchTransport,request,torConfig,profiles}.ts` (`fetchRelayPost` first line only), `packages/ops-monitor/src/{cli,fetcher}.ts`, `packages/scan-source/src/{indexer,pir2,range,validate,types}.ts`, `packages/relayer-guard/src/limiter.ts`, `scripts/agent/affected.mjs`, matching tests and docs.
+- Not touched: mid-handshake cancellation and deadlines (#1314).
+- Acceptance: the new tests fail on the base and pass here; typecheck, lint and affected suites pass.
+
+## GP-1230-SCANCACHE: new pages must not be read from logs cached by replay pages (2026-12-30)
+
+Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `7f6b73e02` (PR 1325 merged), assigned by the consolidation coordinator.
+Owned paths: the page loop in `apps/web/src/lib/scanClient.ts` and its new regression test `apps/web/src/lib/scanClient.replayCache.test.ts`.
+Acceptance: regression tests that fail on the base and pass with the change; new pages never reuse logs read by replay pages; which requests are made does not depend on what a replay page decided, so it cannot tell a provider which payments are the seller's.
+
+## Fix reconciliation MAX_TIME_MS cutoff overflow and backup late-decision determinism (2026-12-30)
+
+Worker: Antigravity (`fix/reconciliation-cutoff-max-time-1230`). Base: `origin/main` `50d67fb93cb7fbea552dfae9eafd7bb1132161a9`.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-overflow-link.test.ts`, `tools/payment-journal-reader/README.md`, and this additive claim. Not owned: `apps/web/src/lib/scanClient.ts` (PR #1327 batch 5).
+Acceptance: (1) `mergeImport`, `observeInvoicePayments`, and `invalidateFrom` clamp tombstone-overflow cutoffs (including `this.now()`) against `MAX_TIME_MS` (`8_640_000_000_000_000`) via a shared `overflowCutoffAt` helper returning `null` when `recordedAt + 1` or `now` would exceed `MAX_TIME_MS`, and reuse `MAX_TIME_MS` at lines 275/286/695/751/1964. (2) `mergeImport` refuses to auto-adopt imported `lateAcceptedAt` decisions for an invoice when `imported.records` itself contains more than one reserving record with `lateAcceptedAt` for that invoice (order-independent across `[A, B]` and `[B, A]`, preserving all `#1308` single-decision tests). (3) Regression tests cover `recordedAt === MAX_TIME_MS`, `recordedAt === MAX_TIME_MS - 1`, `now() > MAX_TIME_MS`, and dual `lateAcceptedAt` backup ordering in `reconciliation-overflow-link.test.ts`. (4) `tools/payment-journal-reader/README.md` restore instructions include the mandatory **Check this file** step matching `WalletAttemptsBackup.tsx` and `apps/web/locales/en.json`.
+
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
 Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
@@ -8848,6 +8867,10 @@ Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/t
 
 Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
 
+## GP-1230-S2-RECHECKNOTES (Session 2, 2026-12-30)
+
+- Follow-up to #1316, from the merge session's two notes: a new approval check drops the error of the last one, and the waiting button keeps a full-strength focus ring.
+- Branch `fix/approval-recheck-notes-1230`. Paths: `Pay.tsx` (approval recheck only), `Pay.approvalRecheck.test.tsx`, `app.css` (`.btn[aria-disabled]`), `tokens.contrast.test.ts`.
 ## GP-1230-S2-SWEEPROUTETEST · Sweep stops when only the second RPC changed · 2026-12-30
 
 Session 2 on `test/sweep-second-rpc-change-1230` from `6a70ba65e`. Tests only, follow-up to #1302. Owns one test in `apps/web/src/views/Sweep.privacy.test.tsx` and one in `apps/web/src/views/Sweep.c01.test.tsx`.
@@ -8871,3 +8894,11 @@ Acceptance: a start block that the user typed stays through Deep scan, an RPC ch
 Session 8 on `nodata/youthful-planck-j4uxic` (batch 6). Ports the unported part of `tor/w4-network-ux`. Owns the RPC failure mapping in `apps/web/src/lib/errors.ts`, the `error.rpc.*` strings in four locales and `securityKeys.ts`, and, in `apps/web/src/views/Pay.tsx`, the manifest sentence predicate and the line in `onRevoke` that drops a running check.
 
 Acceptance: a timeout, unreachable, rate limited, HTTP error or unusable answer reads as such with no retry advice; every other error reads as before.
+
+Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
+
+## GP-1322-S8-RPCREDIRECT · Relayer refuses RPC redirects · 2026-12-30
+
+Session on `s8/relayer-redirect` from `50091ccbd` (#1322 head). Owns `apps/relayer/src/{runtime,ops}.ts`, `apps/relayer/src/ccipRead.test.ts`, `docs/operators/tor-compatibility.md` section 4 and the superseded note in `docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`.
+
+Acceptance: an RPC answering 307 gets no request through to the `Location` URL from either relayer viem transport (test red before, green after). The `.onion` gap list matches the source. `packages/pool-relayer` is not touched.

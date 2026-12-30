@@ -157,6 +157,8 @@ export function requestOverTunnel(
             ...(net.isIP(bare) === 0 ? { servername: bare } : {}),
             ...(extras.ca !== undefined ? { ca: extras.ca } : {}),
             minVersion: 'TLSv1.2',
+            // Explicit, so NODE_TLS_REJECT_UNAUTHORIZED=0 cannot hand the request to an intercepting exit or proxy.
+            rejectUnauthorized: true,
           });
           conn.on('error', failTransport);
           sock = conn;

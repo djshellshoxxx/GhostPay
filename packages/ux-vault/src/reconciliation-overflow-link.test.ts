@@ -1,5 +1,6 @@
 // Regressions for tombstone overflow cutoff preservation and invalidated backup links during mergeImport.
 // Synthetic fixtures only: no real keys, funds, or network access.
+import { createDecipheriv, hkdfSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ReconciliationRecord, RegisteredInvoice } from './portable.js';
 import {
@@ -10,10 +11,40 @@ import {
   openVault,
   scope,
   storeKey,
+  VIEWING_KEY_FILL,
 } from './reconciliation-receipts.testutil.js';
 
 const AT = 1_700_000_000_000;
+const MAX_TIME_MS = 8_640_000_000_000_000;
 const STEALTH = `0x${'66'.repeat(20)}`;
+
+function decryptStored(envelopeText: string): Record<string, unknown> {
+  const envelope = JSON.parse(envelopeText) as {
+    readonly format: string;
+    readonly version: number;
+    readonly sellerKeyId: string;
+    readonly chainId: number;
+    readonly salt: string;
+    readonly iv: string;
+    readonly ciphertext: string;
+  };
+  const { ciphertext, ...header } = envelope;
+  const key = Buffer.from(
+    hkdfSync(
+      'sha256',
+      Buffer.alloc(32, VIEWING_KEY_FILL),
+      Buffer.from(envelope.salt, 'hex'),
+      `GhostPay/reconciliation/v1/aes-gcm|${envelope.sellerKeyId}:${String(envelope.chainId)}`,
+      32,
+    ),
+  );
+  const sealed = Buffer.from(ciphertext, 'hex');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'hex'));
+  decipher.setAAD(Buffer.from(JSON.stringify(header), 'utf8'));
+  decipher.setAuthTag(sealed.subarray(sealed.length - 16));
+  const plaintext = Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]).toString('utf8');
+  return JSON.parse(plaintext) as Record<string, unknown>;
+}
 
 const makeInvoice = (n: number): RegisteredInvoice => ({
   version: 1,
@@ -201,5 +232,235 @@ describe('reconciliation-portable tombstone overflow and mergeImport link safety
     const olderBackup = encryptDocument(emptyDocument({ records: [{ ...staleInDoc, provenance: 'live-scan' }] }));
     await vault.activateImport(await vault.previewImport(olderBackup));
     expect((await vault.read()).find((r) => r.id === staleInDoc.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
+  it('clamps observeInvoicePayments overflow cutoff to null at MAX_TIME_MS and keeps MAX_TIME_MS at the boundary', async () => {
+    const atMax = makeRecord(41, '500', { recordedAt: MAX_TIME_MS });
+    const maxStore = new MemoryCasStore();
+    maxStore.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [{ ...atMax, provenance: 'live-scan' }],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT,
+          saturated: false,
+        }),
+      ),
+    );
+    const maxVault = await openVault(maxStore, { now: () => AT });
+    await maxVault.observeInvoicePayments([], undefined, {
+      from: 0n,
+      through: 600n,
+      deep: true,
+      canonicalHash: () => Promise.resolve(hex64(0x9999)),
+    });
+    const maxDoc = decryptStored(maxStore.data.get(storeKey)!);
+    expect(maxDoc['invalidatedFrom']).toBe('500');
+    expect(maxDoc['invalidatedAt']).toBeNull();
+    await maxVault.clearRecords();
+    await maxVault.activateImport(
+      await maxVault.previewImport(encryptDocument(emptyDocument({ records: [{ ...atMax, provenance: 'live-scan' }] }))),
+    );
+    expect((await maxVault.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
+
+    const beforeMax = makeRecord(42, '500', { recordedAt: MAX_TIME_MS - 1 });
+    const boundaryStore = new MemoryCasStore();
+    boundaryStore.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [{ ...beforeMax, provenance: 'live-scan' }],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT,
+          saturated: false,
+        }),
+      ),
+    );
+    const boundaryVault = await openVault(boundaryStore, { now: () => AT });
+    await boundaryVault.observeInvoicePayments([], undefined, {
+      from: 0n,
+      through: 600n,
+      deep: true,
+      canonicalHash: () => Promise.resolve(hex64(0x9999)),
+    });
+    const boundaryDoc = decryptStored(boundaryStore.data.get(storeKey)!);
+    expect(boundaryDoc['invalidatedFrom']).toBe('500');
+    expect(boundaryDoc['invalidatedAt']).toBe(MAX_TIME_MS);
+    await boundaryVault.clearRecords();
+    await boundaryVault.activateImport(
+      await boundaryVault.previewImport(encryptDocument(emptyDocument({ records: [{ ...beforeMax, provenance: 'live-scan' }] }))),
+    );
+    expect((await boundaryVault.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
+  it('clamps mergeImport overflow cutoff to null at MAX_TIME_MS and keeps MAX_TIME_MS at the boundary', async () => {
+    for (const [idSeed, recordedAt, expectedCutoffAt] of [
+      [43, MAX_TIME_MS, null],
+      [44, MAX_TIME_MS - 1, MAX_TIME_MS],
+    ] as const) {
+      const reorged = makeRecord(idSeed, '500', { recordedAt });
+      const incomingBackup = encryptDocument(
+        emptyDocument({
+          records: [{ ...reorged, evidenceStatus: 'invalidated-after-reorg', provenance: 'live-scan' }],
+          tombstones: [reorged.id],
+          invalidatedFrom: null,
+          invalidatedAt: null,
+          saturated: false,
+        }),
+      );
+      const localStore = new MemoryCasStore();
+      localStore.data.set(
+        storeKey,
+        encryptDocument(
+          emptyDocument({
+            records: [],
+            tombstones: cappedTombstones(2000),
+            invalidatedFrom: '1000',
+            invalidatedAt: AT,
+            saturated: false,
+          }),
+        ),
+      );
+      const local = await openVault(localStore, { now: () => AT });
+      await local.activateImport(await local.previewImport(incomingBackup));
+      const storedDoc = decryptStored(localStore.data.get(storeKey)!);
+      expect(storedDoc['invalidatedFrom']).toBe('500');
+      expect(storedDoc['invalidatedAt']).toBe(expectedCutoffAt);
+      await local.clearRecords();
+      await local.activateImport(
+        await local.previewImport(encryptDocument(emptyDocument({ records: [{ ...reorged, provenance: 'live-scan' }] }))),
+      );
+      expect((await local.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
+    }
+  });
+
+  it('clamps invalidateFrom overflow cutoff to null at MAX_TIME_MS and keeps MAX_TIME_MS at the boundary', async () => {
+    for (const [seedOffset, recordedAt, expectedCutoffAt] of [
+      [45, MAX_TIME_MS, null],
+      [47, MAX_TIME_MS - 1, MAX_TIME_MS],
+    ] as const) {
+      const staleInDoc = makeRecord(seedOffset, '500', { recordedAt: AT });
+      const observed = makeRecord(seedOffset + 1, '500', { recordedAt });
+      const store = new MemoryCasStore();
+      store.data.set(
+        storeKey,
+        encryptDocument(
+          emptyDocument({
+            records: [{ ...staleInDoc, provenance: 'live-scan' }],
+            tombstones: cappedTombstones(2000),
+            invalidatedFrom: '1000',
+            invalidatedAt: AT,
+            saturated: false,
+          }),
+        ),
+      );
+      const vault = await openVault(store, { now: () => AT });
+      await expect(
+        vault.invalidateFrom(400n, [observed], () => Promise.resolve(hex64(0x9999))),
+      ).rejects.toThrow('error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety');
+      const storedDoc = decryptStored(store.data.get(storeKey)!);
+      expect(storedDoc['invalidatedFrom']).toBe('400');
+      expect(storedDoc['invalidatedAt']).toBe(expectedCutoffAt);
+      await vault.clearRecords();
+      await vault.activateImport(
+        await vault.previewImport(encryptDocument(emptyDocument({ records: [{ ...observed, provenance: 'live-scan' }] }))),
+      );
+      expect((await vault.read()).find((r) => r.id === observed.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+    }
+  });
+
+  it('clamps overflow cutoff to null when now() exceeds MAX_TIME_MS', async () => {
+    const paid = makeRecord(49, '500', { recordedAt: AT });
+    const observeStore = new MemoryCasStore();
+    observeStore.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [{ ...paid, provenance: 'live-scan' }],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT,
+          saturated: false,
+        }),
+      ),
+    );
+    const observeVault = await openVault(observeStore, { now: () => MAX_TIME_MS + 1 });
+    await observeVault.observeInvoicePayments([], undefined, {
+      from: 0n,
+      through: 600n,
+      deep: true,
+      canonicalHash: () => Promise.resolve(hex64(0x9999)),
+    });
+    expect(decryptStored(observeStore.data.get(storeKey)!)['invalidatedAt']).toBeNull();
+    await observeVault.clearRecords();
+    await observeVault.activateImport(
+      await observeVault.previewImport(encryptDocument(emptyDocument({ records: [{ ...paid, provenance: 'live-scan' }] }))),
+    );
+    expect((await observeVault.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
+
+    const staleInDoc = makeRecord(53, '500', { recordedAt: AT });
+    const observed = makeRecord(54, '500', { recordedAt: AT + 500 });
+    const invStore = new MemoryCasStore();
+    invStore.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [{ ...staleInDoc, provenance: 'live-scan' }],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT,
+          saturated: false,
+        }),
+      ),
+    );
+    const invVault = await openVault(invStore, { now: () => MAX_TIME_MS + 1 });
+    await expect(
+      invVault.invalidateFrom(400n, [observed], () => Promise.resolve(hex64(0x9999))),
+    ).rejects.toThrow('error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety');
+    expect(decryptStored(invStore.data.get(storeKey)!)['invalidatedAt']).toBeNull();
+    await invVault.clearRecords();
+    await invVault.activateImport(
+      await invVault.previewImport(encryptDocument(emptyDocument({ records: [{ ...observed, provenance: 'live-scan' }] }))),
+    );
+    expect((await invVault.read()).find((r) => r.id === observed.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ] as const)('ignores conflicting imported lateAcceptedAt decisions for the same invoice regardless of order (%i, %i)', async (first, second) => {
+    const inv = makeInvoice(50);
+    const r1 = makeRecord(51, '100', { blockTimestamp: '2500' });
+    const r2 = makeRecord(52, '101', { blockTimestamp: '2600' });
+    const localStore = new MemoryCasStore();
+    localStore.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          invoices: [inv],
+          records: [
+            { ...r1, provenance: 'live-scan' },
+            { ...r2, provenance: 'live-scan' },
+          ],
+        }),
+      ),
+    );
+    const local = await openVault(localStore, { now: () => AT });
+    const importedPair = [
+      { ...r1, provenance: 'live-scan', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 10 },
+      { ...r2, provenance: 'live-scan', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 5 },
+    ] as const;
+    const backup = encryptDocument(
+      emptyDocument({
+        invoices: [inv],
+        records: [importedPair[first], importedPair[second]],
+      }),
+    );
+    await local.activateImport(await local.previewImport(backup));
+    const after = await local.read();
+    expect(after.every((r) => r.invoiceDigest === undefined && r.lateAcceptedAt === undefined)).toBe(true);
   });
 });
