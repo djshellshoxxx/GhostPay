@@ -19,3 +19,12 @@
   .rg-fee-table th, .rg-fee-table td { display: block; padding: 2px 0; }
   .rg-fee-table td::before { content: attr(data-label) ': '; font-weight: 600; }
 }
+/* View around the panels. A flat section has no border of its own, because its content brings panels. */
+.rg-flat { margin-block: var(--space-4); }
+.rg-head { align-items: center; justify-content: space-between; }
+.rg-view h3[tabindex='-1'] { scroll-margin-block-start: var(--space-4); }
+.rg-view .details > div { display: contents; }
+.rg-view .btn > img { vertical-align: middle; }
+.rg-ops > li { margin-block: var(--space-3); }
+.rg-seed { columns: 8rem 3; padding-inline-start: 2.5rem; font-family: var(--mono); }
+.rg-seed > li { padding-block: 4px; break-inside: avoid; }

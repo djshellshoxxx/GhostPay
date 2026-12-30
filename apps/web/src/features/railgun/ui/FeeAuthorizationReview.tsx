@@ -9,6 +9,8 @@ export interface FeeAuthorizationReviewProps {
   /** Called with the `authorize` flags of the review once every item is confirmed (REG-09). */
   readonly onContinue: (consent: AuthorizationProps['consent']) => void;
   readonly onCancel?: () => void;
+  /** Why the payment cannot go on, whatever is ticked. Set: Continue stays disabled and this text is its description. */
+  readonly stopped?: ReactNode;
 }
 
 /** Anything the user confirmed. When it changes, every confirmation is cleared. */
@@ -27,9 +29,9 @@ function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
  * R2: a repeated payment or an accepted journal loss is a warning at the top (REG-09, REG-2), and a self-submitted
  * transfer says what its payee can learn (DOC-4).
  * UI-V2-07: the ticks are for the payment with the shown id only. UI-V2-06: a payment that this version cannot show in
- * full says why and has no Continue.
+ * full says why and has no Continue. One heading level below the view: its title is an h3, like each panel of the view.
  */
-export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel }: FeeAuthorizationReviewProps): ReactNode {
+export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel, stopped = null }: FeeAuthorizationReviewProps): ReactNode {
   const headingId = useId();
   const keptId = useId();
   const ackBase = useId();
@@ -46,7 +48,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
   const blocked = fees.status !== 'ready';
   const total = a.acknowledgements.length;
   const done = a.acknowledgements.filter((x) => acked[x.id] === true).length;
-  const ready = !blocked && total > 0 && done === total;
+  const ready = stopped === null && !blocked && total > 0 && done === total;
   const continueHint = blocked
     ? 'Continue is unavailable: the fees are blocked.'
     : ready
@@ -56,7 +58,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
   if (a.blockedReason !== null || a.intentDigest === null) {
     return (
       <section aria-labelledby={headingId} className="panel">
-        <h2 id={headingId}>Review before you continue</h2>
+        <h3 id={headingId}>Review before you continue</h3>
         <Notice kind="error" title="Cannot be authorized"><p>{a.blockedReason ?? 'This payment could not be read, so it cannot be reviewed.'}</p></Notice>
         {onCancel !== undefined && <div className="actions"><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>}
       </section>
@@ -64,7 +66,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
   }
   return (
     <section aria-labelledby={headingId} className="panel">
-      <h2 id={headingId}>Review before you continue</h2>
+      <h3 id={headingId}>Review before you continue</h3>
       <p><strong>{a.headline}</strong></p>
       <p className="hint">Payment id: <Mono>{a.intentDigest}</Mono></p>
       <p className="hint">{a.operationText}. {a.submissionText}.</p>
@@ -75,7 +77,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
         </Notice>
       )}
 
-      <h3>Fees</h3>
+      <h4>Fees</h4>
       {blocked && (
         <Notice kind="error" title="Cannot be authorized">
           <ul className="plain-list">{fees.blockingReasons.map((r, i) => <li key={String(i)}>{r}</li>)}</ul>
@@ -123,19 +125,19 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       )}
       <MoreDetails items={fees.details} label="About these fees" />
 
-      <h3>What you sign</h3>
+      <h4>What you sign</h4>
       <ul className="plain-list">
         {a.signs.map((s, i) => <li key={`${s.kind}-${String(i)}`}><strong>{s.kindText}:</strong> {s.description}</li>)}
       </ul>
 
-      <h3>Who pays gas</h3>
+      <h4>Who pays gas</h4>
       <p>{a.gasPayer.text}</p>
       <Notice kind="warn" title="Public link">
         <p>{a.gasPayer.linkWarning}</p>
         {a.gasPayer.payeeText !== null && <p>{a.gasPayer.payeeText}</p>}
       </Notice>
 
-      <h3>Who can see what</h3>
+      <h4>Who can see what</h4>
       {a.hiddenOnChain.length > 0 && <p>Hidden from people reading the chain: {a.hiddenOnChain.join(', ')}.</p>}
       <dl className="details">
         {a.observers.map((o, i) => (
@@ -147,7 +149,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       </dl>
 
       <section aria-labelledby={keptId}>
-        <h3 id={keptId}>Kept on this device</h3>
+        <h4 id={keptId}>Kept on this device</h4>
         {a.atRest.length > 0 && (
           <dl className="details">
             {a.atRest.map((o, i) => (
@@ -184,7 +186,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
         })}
       </fieldset>
       <p className="status" aria-live="polite">{resetNote}</p>
-      <p id={continueHintId} className="hint">{continueHint}</p>
+      {stopped === null ? <p id={continueHintId} className="hint">{continueHint}</p> : <p id={continueHintId} className="notice notice-warn">{stopped}</p>}
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={!ready} aria-describedby={continueHintId} onClick={() => { if (ready) onContinue(a.consent); }}>
           Continue

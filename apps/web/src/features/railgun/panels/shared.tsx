@@ -1,0 +1,230 @@
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { CopyButton } from '../../../components/Common';
+import { RichText } from '../../../components/RichText';
+import type { MessageKey } from '../../../i18n/catalog';
+import { SOURCE_TRANSLATOR, useI18nOptional } from '../../../i18n/context';
+import type { MessageValues } from '../../../i18n/message';
+import type { ActionResult, InvoiceInput, RailgunController, Refusal, ViewSnapshot } from '../contract';
+import { SettlementErrorNotice } from '../ui/SettlementErrorNotice';
+import { INPUT_TEXT, REFUSAL_TEXT, VAULT_TEXT } from './texts';
+
+export interface PanelProps {
+  readonly controller: RailgunController;
+  readonly view: ViewSnapshot;
+}
+
+/** Text of a catalog key as a node. An English fallback carries its own `lang` and `dir`. */
+export function t(id: MessageKey, values?: MessageValues): ReactNode {
+  return values === undefined ? <RichText id={id} /> : <RichText id={id} values={values} />;
+}
+
+/** Text from the settlement packages. It is English in every language of the app. */
+export function English({ children }: { readonly children: ReactNode }): ReactNode {
+  return <div lang="en" dir="ltr">{children}</div>;
+}
+
+/** Address, hash, amount or time: left to right in every language. */
+export function Ltr({ children }: { readonly children: ReactNode }): ReactNode {
+  return <bdi dir="ltr">{children}</bdi>;
+}
+
+/** Date and time in English, like the texts around it. */
+export const timeText = (unixSeconds: number): string => SOURCE_TRANSLATOR.date(unixSeconds * 1000, { dateStyle: 'medium', timeStyle: 'short' });
+
+// ---------------------------------------------------------------- panels and focus
+
+/** The heading of the main panel. `RailgunPanels` moves the focus to it when the phase changes. */
+export const MainHeading = createContext<RefObject<HTMLHeadingElement | null> | null>(null);
+
+/** `flat`: no border of its own, because the content brings its own panels. */
+export function Panel({ title, flat = false, children }: { readonly title: ReactNode; readonly flat?: boolean; readonly children: ReactNode }): ReactNode {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className={flat ? 'rg-flat' : 'panel'}>
+      <h3 id={id}>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** The panel of the phase: its heading takes the focus, and the problem of the last action is the first thing in it. */
+export function MainPanel({ title, view, flat = false, id: given, children }: {
+  readonly title: ReactNode; readonly view: ViewSnapshot; readonly flat?: boolean; readonly id?: string; readonly children: ReactNode;
+}): ReactNode {
+  const own = useId();
+  const id = given ?? own;
+  const heading = useContext(MainHeading);
+  return (
+    <section aria-labelledby={id} className={flat ? 'rg-flat' : 'panel'}>
+      <h3 id={id} ref={heading} tabIndex={-1}>{title}</h3>
+      {view.error !== null && <English><SettlementErrorNotice error={view.error} /></English>}
+      {children}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- actions
+
+export interface Action {
+  readonly refusal: Refusal | null;
+  /** Shows a problem that the panel found itself, or clears the last one. */
+  readonly set: (r: Refusal | null) => void;
+  /** Waits for the result and keeps a refusal for {@link Refused}. */
+  readonly run: <T>(result: ActionResult<T> | Promise<ActionResult<T>>) => Promise<ActionResult<T>>;
+}
+
+export function useAction(): Action {
+  const [refusal, set] = useState<Refusal | null>(null);
+  return {
+    refusal, set,
+    run: async (result) => {
+      set(null);
+      const r = await result;
+      set(r.ok ? null : r);
+      return r;
+    },
+  };
+}
+
+/** Text of a refusal, or null when nothing is said here: a closed view, or a problem that is at the top of the panel. */
+export function refusalText(r: Refusal | null): ReactNode {
+  if (r === null || r.why === 'disposed' || r.why === 'error') return null;
+  return r.why === 'input' ? t(INPUT_TEXT[r.code]) : r.why === 'vault' ? t(VAULT_TEXT[r.code]) : t(REFUSAL_TEXT[r.why]);
+}
+
+export function Alert({ id, children }: { readonly id?: string; readonly children: ReactNode }): ReactNode {
+  return children === null ? null : <p className="notice notice-error" role="alert" id={id}>{children}</p>;
+}
+
+export const Refused = ({ of }: { readonly of: Action }): ReactNode => <Alert>{refusalText(of.refusal)}</Alert>;
+
+export const onSubmit = (run: () => void) => (e: FormEvent): void => {
+  e.preventDefault();
+  run();
+};
+
+// ---------------------------------------------------------------- fields
+
+/** An address is one line, so Enter sends the form as in every other field of it. */
+function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>): void {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  e.currentTarget.form?.requestSubmit();
+}
+
+type FieldKind = 'text' | 'amount' | 'address' | 'long' | 'words' | 'pass' | 'new-pass';
+
+/** One labelled field. Nothing typed here is remembered or spell-checked by the browser. */
+export function TextField({ id: given, label, kind, value, onChange, onBlur, hint, error = null, readOnly = false }: {
+  /** The id of the label is this id with `-l`. */
+  readonly id?: string; readonly label: ReactNode; readonly kind: FieldKind; readonly value: string; readonly onChange?: (v: string) => void; readonly onBlur?: () => void;
+  readonly hint?: ReactNode; readonly error?: ReactNode; readonly readOnly?: boolean;
+}): ReactNode {
+  const own = useId();
+  const id = given ?? own;
+  const described = [error === null ? '' : `${id}-e`, hint === undefined ? '' : `${id}-h`].filter((x) => x !== '').join(' ');
+  const pass = kind === 'pass' || kind === 'new-pass';
+  const attrs = {
+    id, value, readOnly, onBlur, spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: kind === 'new-pass' ? 'new-password' : 'off',
+    'aria-describedby': described === '' ? undefined : described, 'aria-invalid': error === null ? undefined : true,
+    onChange: (e: { readonly currentTarget: { readonly value: string } }) => { onChange?.(e.currentTarget.value); },
+    ...(pass || kind === 'text' ? {} : { dir: 'ltr' }),
+  } as const;
+  return (
+    <div className="field">
+      <label id={`${id}-l`} htmlFor={id}>{label}</label>
+      {kind === 'words' || kind === 'long' || kind === 'address'
+        ? <textarea {...attrs} rows={kind === 'long' ? 5 : 3} className="mono" onKeyDown={kind === 'address' ? submitOnEnter : undefined} />
+        : <input {...attrs} type={pass ? 'password' : 'text'} {...(kind === 'amount' ? { inputMode: 'decimal' as const } : {})} />}
+      <Alert id={`${id}-e`}>{error}</Alert>
+      {hint !== undefined && <p className="hint" id={`${id}-h`}>{hint}</p>}
+    </div>
+  );
+}
+
+/** A value that must not stay in the page: `take` returns it and empties the field in the same step. */
+export interface Secret { readonly value: string; readonly set: (v: string) => void; readonly take: () => string }
+export function useSecret(): Secret {
+  const [value, set] = useState('');
+  return { value, set, take: () => { set(''); return value; } };
+}
+
+/** A new passphrase typed twice. `take` gives null, and says why, when the two are not the same. */
+export interface NewPassphrase { readonly fields: ReactNode; readonly take: () => string | null; readonly clear: () => void }
+export function useNewPassphrase(hint: ReactNode): NewPassphrase {
+  const first = useSecret();
+  const second = useSecret();
+  const [differ, setDiffer] = useState(false);
+  const typed = (s: Secret) => (v: string): void => { s.set(v); setDiffer(false); };
+  const clear = (): void => { first.take(); second.take(); };
+  return {
+    clear,
+    take: () => {
+      if (first.value !== second.value) { setDiffer(true); return null; }
+      clear();
+      return first.value;
+    },
+    fields: (
+      <>
+        <TextField kind="new-pass" label={t('railgun.pass.new')} hint={hint} value={first.value} onChange={typed(first)} />
+        <TextField kind="new-pass" label={t('railgun.pass.repeat')} error={differ ? t('railgun.pass.mismatch') : null} value={second.value} onChange={typed(second)} />
+      </>
+    ),
+  };
+}
+
+export const WordsField = ({ words }: { readonly words: Secret }): ReactNode => (
+  <TextField kind="words" label={t('railgun.words.label')} hint={t('railgun.words.hint')} value={words.value} onChange={words.set} />
+);
+export const NO_WORDS: Refusal = { ok: false, why: 'input', code: 'words-malformed' };
+
+/** Invoice of a request: the open one of the app, or a pasted link. The passphrase field comes only after the link asked for it. */
+export interface InvoiceFields { readonly fields: ReactNode; readonly take: () => InvoiceInput }
+export function useInvoice(refusal: Refusal | null): InvoiceFields {
+  const [text, setText] = useState('');
+  const [locked, setLocked] = useState(false);
+  const pass = useSecret();
+  if (!locked && refusal?.why === 'input' && refusal.code === 'invoice-passphrase-needed') setLocked(true);
+  return {
+    take: () => {
+      const passphrase = pass.take();
+      return { text: text.trim() === '' ? null : text, passphrase: passphrase === '' ? null : passphrase };
+    },
+    fields: (
+      <>
+        <TextField kind="long" label={t('railgun.invoice.label')} hint={t('railgun.invoice.hint')} value={text} onChange={(v) => { setText(v); setLocked(false); }} />
+        {locked && <TextField kind="pass" label={t('railgun.invoice.pass')} value={pass.value} onChange={pass.set} />}
+      </>
+    ),
+  };
+}
+
+/** One tick. The button next to it stays disabled without it. */
+export function Tick({ checked, onChange, children }: { readonly checked: boolean; readonly onChange: (v: boolean) => void; readonly children: ReactNode }): ReactNode {
+  const id = useId();
+  return (
+    <label className="check" htmlFor={id}>
+      <input id={id} type="checkbox" checked={checked} onChange={(e) => { onChange(e.currentTarget.checked); }} />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+/** "Copy" with the name of what is copied: `of` is the id of the element that names it. */
+export function Copy({ text, of }: { readonly text: string; readonly of: string }): ReactNode {
+  const id = useId();
+  const tr = useI18nOptional() ?? SOURCE_TRANSLATOR;
+  return <CopyButton text={text} label={tr.t('railgun.copy')} id={id} ariaLabelledBy={`${id} ${of}`} />;
+}
+
+/** Moves the focus to the heading of the main panel when `key` changes, but never out of something outside the view. */
+export function useMainFocus(key: string, root: RefObject<HTMLElement | null>, heading: RefObject<HTMLHeadingElement | null>): void {
+  const before = useRef(key);
+  useEffect(() => {
+    if (before.current === key) return;
+    before.current = key;
+    const at = document.activeElement;
+    // Nothing focused, something in the view, or a region around the view. A wallet dialog of the app keeps its focus.
+    if (at === null || root.current?.contains(at) === true || at.contains(root.current)) heading.current?.focus();
+  }, [key, root, heading]);
+}
