@@ -1,14 +1,14 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "owner": "Session-1-PR-1254",
-  "token": "122215e1-f1f3-44ab-9499-e52e8389cc99",
-  "generation": 105,
-  "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
-  "head_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
-  "merge_tree_sha": "a8f5dc41fc0db3dc32c7026b2a351367f37f614f",
-  "acquired_at": "2026-12-29T11:36:01.014Z",
-  "heartbeat_at": "2026-12-29T11:36:01.014Z",
-  "expires_at": "2026-12-29T12:06:01.014Z",
-  "released_at": "2026-12-29T11:36:07.045Z"
+  "status": "held",
+  "owner": "GP-1230-S8-CONSOLIDATION",
+  "token": "9bcc0e34-1e2c-4ddb-98a2-bdf4c4a5d6bc",
+  "generation": 106,
+  "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+  "head_sha": "a2aab777da7693a8a40e4a4e68c657927f213774",
+  "merge_tree_sha": "19cc2671b07f19cfff108ed1c1e3e0043928d7c1",
+  "acquired_at": "2026-12-30T08:31:11.846Z",
+  "heartbeat_at": "2026-12-30T08:31:11.846Z",
+  "expires_at": "2026-12-30T09:01:11.846Z",
+  "released_at": null
 }
