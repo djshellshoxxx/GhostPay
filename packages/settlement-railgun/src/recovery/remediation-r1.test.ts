@@ -360,7 +360,8 @@ describe('RG-REC-05: recommended states are applied through the A lifecycle help
     const intents: InventoryIntent[] = [
       spendIntent(5), spendIntent(6), spendIntent(7, { state: 'included' }), depositIntent(8), PROVING(9), spendIntent(10, { state: 'abandoned' }),
     ];
-    const s = setup({ intents });
+    // the port has the Shield lookup: without it nobody looked for a second copy, and the deposit stays open (R3SR-V2-03)
+    const s = setup({ intents }, new FakeRestorePortWithShieldLookup());
     s.chain.head = 200;
     for (const n of [5, 7, 10]) {
       s.chain.receipts.set(txN(n), spendReceipt('success', 150, n, [txN(n * 11)]));
@@ -565,7 +566,8 @@ describe('W6-03: receipts and spent nullifiers are attributed only through a bou
   });
 
   it('W6-03: a deposit\'s own reverted shield is failed only at the finality depth', async () => {
-    const s = setup({ intents: [CONFIRMED_1, depositIntent(8)] });
+    // the port has the Shield lookup: without it nobody looked for a second copy, and the deposit stays open (R3SR-V2-03)
+    const s = setup({ intents: [CONFIRMED_1, depositIntent(8)] }, new FakeRestorePortWithShieldLookup());
     s.chain.receipts.set(txN(8), shieldReceipt('reverted', 199, 8, txN(8 * 13)));
     const r1 = await R.restoreRailgunWallet(await s.args());
     expect(recOf(r1, 8)).toMatchObject({ evidence: 'receipt-reverted', outcome: 'unresolved', recommendedState: null });
@@ -626,7 +628,8 @@ describe('W6-10: one finality depth per chain, supplied by the caller', () => {
   });
 
   it('W6-10: success and reverted receipts become final at the same caller-supplied depth', async () => {
-    const s = setup({ intents: [CONFIRMED_1, spendIntent(5), depositIntent(8)] });
+    // the port has the Shield lookup: without it nobody looked for a second copy, and the deposit stays open (R3SR-V2-03)
+    const s = setup({ intents: [CONFIRMED_1, spendIntent(5), depositIntent(8)] }, new FakeRestorePortWithShieldLookup());
     s.chain.receipts.set(txN(5), spendReceipt('success', 196, 5, [txN(55)]));
     s.chain.spent.set(txN(55), 196);
     s.chain.receipts.set(txN(8), shieldReceipt('reverted', 196, 8, txN(8 * 13)));

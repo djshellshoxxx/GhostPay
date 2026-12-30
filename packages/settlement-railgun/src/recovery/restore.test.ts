@@ -14,7 +14,7 @@ import {
 } from './restore.js';
 import { assertRailgunSpendSafeguards } from './safeguards.js';
 import {
-  ADDRESS_A, ADDRESS_B, FakeRestorePort, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, shieldReceipt, spendIntent, spendReceipt, txN,
+  ADDRESS_A, ADDRESS_B, FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, shieldReceipt, spendIntent, spendReceipt, txN,
 } from './recovery.testutil.js';
 
 const verified = async (over: Partial<InventoryInput> = {}): Promise<VerifiedRailgunInventory> => decodeInventory(await encodeInventory(buildInventory(baseInput(over))));
@@ -31,8 +31,7 @@ const SUBMITTED = spendIntent(5);
 const FP = fingerprintOf(ADDRESS_A);
 const live = (n: number, state: JournalView['state'], everSubmitted: boolean): JournalView => ({ intentDigest: digestN(n), state, everSubmitted });
 
-function setup(inv: Partial<InventoryInput> = {}) {
-  const port = new FakeRestorePort();
+function setup(inv: Partial<InventoryInput> = {}, port: FakeRestorePort = new FakeRestorePort()) {
   const sessions = new InMemoryRestoreSessionStore();
   let clock = 1_800_000_500;
   const args = async (over: Partial<RestoreArgs> = {}): Promise<RestoreArgs> => ({
@@ -304,7 +303,8 @@ describe('journal reconciliation against chain', () => {
     const r = await restoreRailgunWallet(await args());
     expect(r.reconciliations[0]).toMatchObject({ evidence: 'receipt-reverted', outcome: 'unresolved', recommendedState: null });
     expect(r.phase).toBe('reconciling');
-    const d = setup({ intents: [depositIntent(8)] });
+    // the port has the Shield lookup: without it nobody looked for a second copy, and the deposit stays open (R3SR-V2-03)
+    const d = setup({ intents: [depositIntent(8)] }, new FakeRestorePortWithShieldLookup());
     d.port.chains.get(31337)!.receipts.set(txN(8), shieldReceipt('reverted', 150, 8, txN(8 * 13)));
     const rd = await restoreRailgunWallet(await d.args());
     expect(rd.reconciliations[0]).toMatchObject({ evidence: 'receipt-reverted', outcome: 'failed', recommendedState: 'failed' });

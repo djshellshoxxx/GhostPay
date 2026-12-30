@@ -533,3 +533,31 @@ describe('R3SR-V2-06: a payment that the wallet had already seen included', () =
     }
   });
 });
+
+describe('R3SR-V2-03 (found by the model fuzz): a reverted deposit without the Shield lookup', () => {
+  /** Transaction 5 reverted for good. The same calldata was sent again and landed in transaction 50. */
+  const twice = (port: FakeRestorePort) => {
+    const s = setup({ intents: [depositIntent(5)], journalRecordCount: 1 }, port);
+    s.chain.receipts.set(txN(5), shieldReceipt('reverted', 100, 5, txN(65)));
+    s.chain.receipts.set(txN(50), shieldReceipt('success', 120, 5, txN(65)));
+    s.chain.shields.set(txN(65), txN(50));
+    return s;
+  };
+  it('R3SR-V2-03: it is not reported as failed, because nobody looked for a second copy', async () => {
+    const s = twice(new FakeRestorePort());
+    const missing = { evidence: 'receipt-reverted', outcome: 'unresolved', recommendedState: null, detail: 'shield-search-missing' };
+    expect(recOf(await s.restore(), 5)).toMatchObject(missing);
+    s.chain.head += 3;
+    const r = await s.restore(ACK);
+    expect(recOf(r, 5)).toMatchObject(missing);
+    expect(r).toMatchObject({ phase: 'reconciling', nextInventory: null });
+  });
+  it('R3SR-V2-03 (control): with the lookup the copy is found, or its absence ends the deposit; a journal that says failed had searched', async () => {
+    expect(recOf(await twice(new FakeRestorePortWithShieldLookup()).restore(), 5)).toMatchObject({ evidence: 'shield-event', outcome: 'confirmed' });
+    const none = twice(new FakeRestorePortWithShieldLookup());
+    none.chain.shields.clear();
+    expect(recOf(await none.restore(), 5)).toMatchObject({ evidence: 'receipt-reverted', outcome: 'failed', recommendedState: 'failed' });
+    const known = twice(new FakeRestorePort());
+    expect(recOf(await known.restore({ journal: [live(5, 'failed', true)] }), 5)).toMatchObject({ evidence: 'receipt-reverted', outcome: 'failed' });
+  });
+});

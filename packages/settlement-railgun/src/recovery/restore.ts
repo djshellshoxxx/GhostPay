@@ -74,7 +74,8 @@ export interface RailgunRestorePort {
   /**
    * Optional (R1, RG-REC-06): hash of the RAILGUN proxy transaction whose `Shield` event carries a commitment with note
    * public key `npk` (0x + 64 lowercase hex), searching from `fromBlock` (the scan plan start), or null. Used for
-   * deposits recorded without a transaction hash. The answer is checked like any receipt.
+   * deposits without a recorded transaction that succeeded. The answer is checked like any receipt. Without it, neither a lost
+   * journal with a deposit (C2V2-05) nor a reverted deposit (R3SR-V2-03) can be settled by a restore.
    */
   findShieldTransaction?(chainId: number, npk: string, fromBlock: number): Promise<string | null>;
 }
@@ -157,7 +158,8 @@ export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-s
  * R3 (AB2-R3-02). `possibly-paid-acknowledged`: a final transaction spent all of its notes, or carries its deposit, nobody can
  * tell whether it was this payment, and the user gave it up knowing that (`InventoryIntent.possiblyPaid`).
  * R3 (C2V2-05). `shield-search-missing`: the user accepted the loss, but the adapter has no `findShieldTransaction`, so nobody
- * looked for the note of this deposit. It stays unresolved.
+ * looked for the note of this deposit. It stays unresolved. The same for a deposit whose recorded transaction reverted for good,
+ * with or without a loss (R3SR-V2-03): a second transaction with its calldata may have landed.
  */
 export type ReconciliationDetail = 'spender-unbindable' | 'receipt-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere' | 'possibly-paid-acknowledged' | 'shield-search-missing';
 
@@ -682,8 +684,9 @@ interface IntentContext {
  * 1. The live journal still holds the intent before submission (or final without submission): `not-sent` (write-ahead
  *    rule), unless the inventory saw it submitted (`conflict`). One that only an accepted journal loss turned into a
  *    submitted one was never seen (`neverSeenSubmitted`, C2V2-01). The snapshot state alone is never evidence.
- * 2. Chain evidence through bound transactions only: the recorded hash, the single transaction that spent every
- *    recorded nullifier, and (deposits) the optional Shield lookup. Bound success: `included`/`confirmed` by depth.
+ * 2. Chain evidence through bound transactions only: the recorded hash (also in a wrapper once it was seen included,
+ *    R3SR-V2-06), the single transaction that spent every recorded nullifier, and (deposits) the optional Shield lookup.
+ *    Bound success: `included`/`confirmed` by depth.
  * 3. Contradictions (bound tx with another effect, partially spent nullifiers, nullifiers spent by an unbound or by
  *    several transactions): `conflict`. Nullifiers spent by an unknown transaction: `unresolved`. Nullifiers spent by
  *    one transaction that cannot be bound for lack of inputs (R2, REG-1): `unresolved` with `spender-unbindable`,
@@ -692,7 +695,8 @@ interface IntentContext {
  *    that it may already be paid, once all notes are spent, or its deposit made, for good (AB2-R3-02):
  *    `possibly-paid-acknowledged`.
  * 4. Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
- *    `failed` at the finality depth, unless the Shield lookup names another transaction with its note (RV-C2-04).
+ *    `failed` at the finality depth, unless the Shield lookup names another transaction with its note (RV-C2-04) or the
+ *    adapter has no lookup and the journal does not say `failed` itself (`shield-search-missing`, R3SR-V2-03).
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
  *    for an intent abandoned after submission, `abandoned-watched`. The same for an intent whose journal loss the user
  *    accepted, with `abandoned` recommended (R2, REG-2). Not when a success that may be the intent's own cannot be bound:
@@ -768,8 +772,12 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
     }
     out = spenders.size > 1 || byNullifier.kind !== 'not-found' ? make('nullifiers-spent', 'conflict', block, null) : make('nullifiers-spent', 'unresolved', block, null);
   } else if (recorded.kind === 'reverted' && !noteFound) {
-    out = npk !== null && i.nullifiers.length === 0 && final(recorded.block!)
-      ? make('receipt-reverted', 'failed', recorded.block, 'failed') : make('receipt-reverted', 'unresolved', recorded.block, null);
+    const over = npk !== null && i.nullifiers.length === 0 && final(recorded.block!);
+    // R3SR-V2-03: the same calldata may have landed in a second transaction. The provider looks for one before it says `failed`.
+    if (over && port.findShieldTransaction === undefined && live?.state !== 'failed') {
+      return Object.freeze({ ...make('receipt-reverted', 'unresolved', recorded.block, null), detail: 'shield-search-missing' as const });
+    }
+    out = over ? make('receipt-reverted', 'failed', recorded.block, 'failed') : make('receipt-reverted', 'unresolved', recorded.block, null);
   } else if (sources.some(([r]) => r.kind !== 'not-found')) out = make('receipt-unbound', 'unresolved', null, null);
   else out = make(live === undefined && intentClass(i) === 'before-submission' ? 'journal-missing' : 'not-found', 'unresolved', null, null);
 

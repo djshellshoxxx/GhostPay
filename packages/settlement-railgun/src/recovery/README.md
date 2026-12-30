@@ -210,6 +210,9 @@ FV-01, REG-3, RG-REC-03). The user then re-enters the seed phrase once.
      events covering every recorded nullifier, or a proxy `Shield` commitment with the recorded `npk`). Candidates: the
      recorded `txHash`, the single transaction that spent every recorded nullifier (`nullifierStatus().txHash`), and for
      deposits the optional `port.findShieldTransaction(chainId, npk, planStart)`.
+     One more is bound (R3SR-V2-06): the recorded `txHash`, when the inventory holds it with its `includedBlock` and with
+     `txKeccak`, and it still succeeds and carries the effect. The provider had judged it to be this payment, for example
+     inside a wrapper contract, so its target and calldata may differ.
    - Bound success: `included` / `confirmed` by depth (evidence `receipt-success`, `nullifiers-spent` or `shield-event`).
      A bound transaction with another effect, partially spent nullifiers, or nullifiers spent by an unbound or by
      several transactions: `conflict`. Nullifiers spent by an unknown transaction: `unresolved`.
@@ -221,8 +224,9 @@ FV-01, REG-3, RG-REC-03). The user then re-enters the seed phrase once.
      missing (R2, RV-C2-04): one of the inputs above, or the intent has neither a nullifier nor an `npk` to look for.
      `unresolved` with `detail: 'receipt-unbindable'`, also for an abandoned intent. The payment may have landed.
    - Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
-     `failed` at the finality depth, unless the Shield lookup names another transaction with its note. Foreign or unbound
-     receipts: `unresolved` (`receipt-unbound`), never `failed`.
+     `failed` at the finality depth, unless the Shield lookup names another transaction with its note. An adapter without
+     the lookup leaves it `unresolved` with `detail: 'shield-search-missing'` (R3SR-V2-03), except when the live journal says
+     `failed`: the same calldata may have landed in a second transaction. Foreign or unbound receipts: `unresolved` (`receipt-unbound`), never `failed`.
    - Abandoned after submission with nothing pointing to an inclusion: `abandoned-watched` (final for restore, no
      move; keep watching it, A's `classifyRecord` policy).
    - Abandoned after submission and one of its notes was spent by another transaction at the finality depth (R2, REG-03):
@@ -363,7 +367,8 @@ contract never lets one note be spent twice, but a repeated payment from other n
   - `receipt` (R1) also returns the transaction's `to`, `input` (calldata, from `eth_getTransactionByHash`) and the
     receipt `logs`. Without them no receipt is attributed.
   - `findShieldTransaction` (R1, optional): the proxy transaction whose `Shield` event carries `npk`, from `fromBlock`. An
-    adapter without it can never accept a journal loss that includes a deposit (C2V2-05).
+    adapter without it can never accept a journal loss that includes a deposit (C2V2-05), nor call a reverted deposit
+    `failed` (R3SR-V2-03).
   - Chain access is read-only (`eth_call`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`);
     nothing here broadcasts.
 - `RestoreSessionPort`: the same atomic contract as `IntentJournalPort`, but in its own object store so
