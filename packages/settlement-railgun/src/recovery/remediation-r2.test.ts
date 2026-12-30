@@ -8,7 +8,8 @@ import type { InventoryInput, InventoryIntent, JournalView, VerifiedRailgunInven
 import type { ReceiptEvidence, RestoreArgs, RestoreReport } from './restore.js';
 import type { SpendSafeguardInput } from './safeguards.js';
 import {
-  ADDRESS_A, ADDRESS_B, FakeRestorePort, PROXIES, TOKEN_ADDR, baseInput, depositIntent, digestN, errReason, fingerprintOf, nodeSha256, spendIntent, spendReceipt, txN,
+  ADDRESS_A, ADDRESS_B, FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, TOKEN_ADDR, baseInput, depositIntent, digestN, errReason, fingerprintOf, keccakN, nodeSha256, nullifiedLog, shieldReceipt,
+  spendIntent, spendReceipt, txN,
 } from './recovery.testutil.js';
 
 const NOW = 1_800_000_500;
@@ -258,7 +259,8 @@ describe('REG-2: INVENTORY_INCOMPLETE says which condition failed', () => {
 // ----------------------------------------------------------------------------------------------------------- REG-4
 
 describe('REG-4: the next inventory is built from the previous one, so a lost journal cannot be exported away', () => {
-  type Bindings = RailgunRecoveryBindings; // exactly what provider.recoveryBindings() returns
+  // What provider.recoveryBindings() returns. RV-C2-05: `unreadable` (added by the provider's R2) is not needed here.
+  type Bindings = Omit<RailgunRecoveryBindings, 'unreadable'>;
   const bind = (journal: readonly JournalView[], intents: readonly InventoryIntent[], ownActivity: Bindings['ownActivity'] = null): Bindings =>
     ({ journal, journalRecordCount: journal.length, intents, ownActivity, railgunProxies: PROXIES, minConfirmations: { 31337: 3 } });
   const next = (previous: VerifiedRailgunInventory, b: Bindings, over: Partial<R.NextInventoryInput> = {}): R.RailgunRecoveryInventory =>
@@ -607,5 +609,464 @@ describe('R2 one read: the gate, the restore and the export read each caller fie
     const input = { chainId: 31337, journal: [], journalRecordCount: 0, intents: [], ownActivity: once({ firstBlock: 90, lastBlock: 95 }), deploymentBlocks: { 31337: 0 },
       receivedActivity: once({ firstBlock: 90, lastBlock: 95, scannedFromBlock: 0 }), fullScan: once({ block: 200, at: NOW }) };
     expect(await errReason(async () => R.nextInventoryFrom(await verified({ intents: [] }), once(input)))).toBe('NO_ERROR');
+  });
+
+  it('RV-C2-12: nested deployment tables, journal entries and intents are read once too', async () => {
+    const S = spendIntent(5);
+    const s = setup({ chains: [{ ...baseInput().chains[0]!, creationBlock: null }], intents: [S] });
+    const deploymentBlocks = (): Record<number, number> => once({ 31337: 0 });
+    const J = (): JournalView[] => [once(live(5, 'submitted', true))];
+    s.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
+    s.chain.spent.set(txN(55), 150);
+    const r = await R.restoreRailgunWallet(await s.args({ deploymentBlocks: deploymentBlocks(), journal: J() }));
+    expect(r.phase).toBe('restored');
+    const inventory = await seal(r.nextInventory!);
+    const ok = await gate(inventory, s, { deploymentBlocks: deploymentBlocks(), openJournal: [once(live(5, 'confirmed', true))], journalRecordCount: 1 });
+    expect(await errReason(() => R.assertRailgunSpendSafeguards(ok))).toBe('NO_ERROR');
+    const nullifiers = S.nullifiers.map((n) => once(n));
+    const n = R.nextInventoryFrom(await verified({ intents: [S] }), {
+      chainId: 31337, journal: J(), journalRecordCount: 1, intents: [once({ ...S, nullifiers })], ownActivity: null, deploymentBlocks: deploymentBlocks(),
+    });
+    expect(n.intents).toEqual([expect.objectContaining({ intentDigest: digestN(5), nullifiers: S.nullifiers })]);
+    // a table that answers 0 to the check and NaN to the use
+    let reads = 0;
+    const changing = Object.defineProperty({}, '31337', { enumerable: true, get: () => (reads++ === 0 ? 5 : NaN) }) as Record<number, number>;
+    expect(R.checkInventoryCompleteness(await verified({ chains: [{ ...baseInput().chains[0]!, creationBlock: null }] }), { journal: [], deploymentBlocks: changing }).scanPlan[0]?.startBlock).toBe(5);
+  });
+});
+
+// ------------------------------------------------------------------- independent review of this lane (RV-C2-01 to 13)
+
+const ACK = { journalLossAcknowledged: true } as const;
+const ALLOW_LOSS = { ...R.DEFAULT_SPEND_SAFEGUARD_POLICY, allowAcceptedJournalLoss: true };
+const watched = (n: number, over: Partial<InventoryIntent> = {}): InventoryIntent => spendIntent(n, { state: 'abandoned', ...over });
+type Export = Omit<R.NextInventoryInput, 'chainId' | 'journalRecordCount'> & { readonly chainId?: number };
+const exportNext = (previous: VerifiedRailgunInventory, i: Export): R.RailgunRecoveryInventory =>
+  R.nextInventoryFrom(previous, { chainId: 31337, journalRecordCount: i.journal.length, ...i });
+const MALFORMED = 'INVALID_INPUT/INVENTORY_MALFORMED';
+
+describe('RV-C2-01: a second loss after an acceptance is reported as a loss', () => {
+  it('RV-C2-01: more accepted intents than new records: the restore answers, the inventory encodes, and the loss can be accepted again', async () => {
+    for (const [journalRecordCount, over] of [[0, {}], [1, {}], [1, { journal: [] }]] as const) {
+      const inventory = await verified({
+        journalCoverage: 'lost', intents: [watched(5), watched(6)], journalRecordCount, journalLossAcceptance: { acceptedAt: NOW, intents: [digestN(5), digestN(6)] },
+      });
+      const s = setup();
+      for (let round = 0; round < 2; round++) {
+        const r = await R.restoreRailgunWallet(await s.args({ inventory, ...over }));
+        expect(r).toMatchObject({ phase: 'restored', journalCoverage: 'lost', journalLossAccepted: false });
+        expect(r.nextInventory).toMatchObject({ journalCoverage: 'lost', journalRecordCount: 2, journalLossAcceptance: null });
+        expect(await errReason(() => seal(r.nextInventory!))).toBe('NO_ERROR');
+      }
+      s.chain.head += 3;
+      expect(await R.restoreRailgunWallet(await s.args({ inventory, ...over, ...ACK }))).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    }
+  });
+});
+
+describe('RV-C2-02: the next inventory never loses evidence the previous one had', () => {
+  const none = { txHash: null, nullifiers: [], txKeccak: [], npk: null, includedBlock: null };
+  const landed = (): ReturnType<typeof setup> => {
+    const s = setup();
+    s.chain.spent.set(txN(55), 150);
+    s.chain.spentBy.set(txN(55), txN(5));
+    s.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
+    return s;
+  };
+
+  it('RV-C2-02: a record exported without evidence (unreadable payload) keeps the known evidence, so a landed payment is still confirmed', async () => {
+    for (const state of ['submitted', 'abandoned'] as const) {
+      const S = spendIntent(5, { state });
+      const journal = [live(5, state, true)];
+      const next = await seal(exportNext(await verified({ intents: [S], journalRecordCount: 1 }), { journal, intents: [{ ...S, ...none }], ownActivity: null }));
+      expect(next.journalCoverage).toBe('complete');
+      expect(next.intents, state).toEqual([S]);
+      expect(R.checkInventoryCompleteness(next, { journal, journalRecordCount: 1 }).unreconcilable).toEqual([]);
+      const r = await R.restoreRailgunWallet(await landed().args({ inventory: next, journal }));
+      expect(recOf(r, 5), state).toMatchObject({ evidence: 'receipt-success', outcome: 'confirmed' });
+    }
+    const D = depositIntent(8, { state: 'included', includedBlock: 150 });
+    const kept = exportNext(await verified({ intents: [D] }), { journal: [live(8, 'included', true)], intents: [{ ...D, ...none }], ownActivity: null });
+    expect(kept.intents).toEqual([{ ...D, txKeccak: [...D.txKeccak!].sort() }]);
+  });
+
+  it('RV-C2-02: newer evidence wins, digests add up, and a submitted intent whose notes or note key differ is refused', async () => {
+    const S = spendIntent(5, { state: 'included', includedBlock: 150 });
+    const prev = await verified({ intents: [S] });
+    const next = (i: InventoryIntent, from = prev): R.RailgunRecoveryInventory => exportNext(from, { journal: [live(5, i.state, i.everSubmitted)], intents: [i], ownActivity: null });
+    // mined again in another transaction after a reorganisation
+    expect(next({ ...S, txHash: txN(6), includedBlock: 152 }).intents[0]).toMatchObject({ txHash: txN(6), includedBlock: 152 });
+    expect(next({ ...S, txKeccak: [keccakN(6)] }).intents[0]!.txKeccak).toEqual([keccakN(5), keccakN(6)].sort());
+    expect(await errReason(() => next({ ...S, nullifiers: [{ treeNumber: 0, nullifier: txN(56) }] }))).toBe(MALFORMED);
+    expect(await errReason(() => next({ ...S, nullifiers: [{ treeNumber: 1, nullifier: txN(55) }] }))).toBe(MALFORMED);
+    expect(await errReason(() => next({ ...S, nullifiers: [], npk: txN(1) }))).toBe(MALFORMED);
+    const deposit = await verified({ intents: [depositIntent(5)] });
+    expect(await errReason(() => next(depositIntent(5, { npk: txN(1) }), deposit))).toBe(MALFORMED);
+    // before submission nothing left the device: the journal's own record replaces what was known
+    const early = await verified({ intents: [spendIntent(5, { state: 'proving', everSubmitted: false, txHash: null })] });
+    const redone = spendIntent(5, { state: 'proved', everSubmitted: false, txHash: null, nullifiers: [{ treeNumber: 0, nullifier: txN(56) }], txKeccak: [keccakN(6)] });
+    expect(next(redone, early).intents[0]).toMatchObject({ state: 'proved', nullifiers: redone.nullifiers, txKeccak: redone.txKeccak });
+    // one digest names one chain
+    const chains = [31337, 11155111].map((chainId) => ({ ...baseInput().chains[0]!, chainId }));
+    for (const i of [S, depositIntent(5), spendIntent(5, { state: 'proving', everSubmitted: false, txHash: null, nullifiers: [] })]) {
+      expect(await errReason(async () => next({ ...i, chainId: 11155111 }, await verified({ chains, intents: [i] }))), i.state).toBe(MALFORMED);
+    }
+  });
+
+  it('RV-C2-02: a payment known as confirmed that the journal shows as never submitted is kept as it was, and the loss is recorded', async () => {
+    const again = spendIntent(1, { state: 'proving', everSubmitted: false, txHash: null });
+    const n = exportNext(await verified({ intents: [CONFIRMED_1] }), { journal: [live(1, 'proving', false)], intents: [again], ownActivity: null });
+    expect(n).toMatchObject({ journalCoverage: 'lost', intents: [{ intentDigest: digestN(1), state: 'confirmed', everSubmitted: true, includedBlock: 100 }] });
+  });
+});
+
+describe('RV-C2-03: the wait before accepting a loss starts at that loss', () => {
+  const TOO_RECENT = 'SCAN_INCOMPLETE/journal-loss-too-recent';
+  const J = [live(1, 'confirmed', true)];
+  const pay = async (previous: VerifiedRailgunInventory): Promise<VerifiedRailgunInventory> =>
+    seal(exportNext(previous, { journal: [...J, live(5, 'submitted', true)], intents: [spendIntent(5)], ownActivity: null }));
+  const marker = async (s: ReturnType<typeof setup>): Promise<boolean> => /journalLossSeen/.test(new TextDecoder().decode((await s.sessions.get(R.restoreSessionKey(FP)))!.payload));
+
+  it('RV-C2-03: a journal that was only unreadable once clears the record of its loss', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    expect(await R.restoreRailgunWallet(await s.args())).toMatchObject({ phase: 'restored', journalCoverage: 'lost' });
+    expect(await marker(s)).toBe(true);
+    const back = await R.restoreRailgunWallet(await s.args({ journal: J }));
+    expect(back).toMatchObject({ phase: 'restored', journalCoverage: 'complete' });
+    expect(await marker(s)).toBe(false);
+    expect(s.port.scanCalls).toHaveLength(1); // the engine still holds the scan: only the reconciliation ran again
+    s.chain.head += 1000;
+    const inventory = await pay(await seal(back.nextInventory!));
+    // the journal is really lost now, right after the payment
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory, ...ACK })))).toBe(TOO_RECENT);
+    expect(await R.restoreRailgunWallet(await s.args({ inventory }))).toMatchObject({ phase: 'reconciling' });
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory, ...ACK })))).toBe(TOO_RECENT);
+    s.chain.head += 3;
+    const r = await R.restoreRailgunWallet(await s.args({ inventory, ...ACK }));
+    expect(recOf(r, 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
+  });
+
+  it('RV-C2-03: an inventory exported after the loss was recorded starts the wait again, with a higher or the same sequence', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    const vault = await verified({ intents: [CONFIRMED_1] });
+    const next = await seal((await R.restoreRailgunWallet(await s.args({ inventory: vault }))).nextInventory!);
+    s.chain.head += 1000;
+    const paid = await pay(vault); // exported from the inventory in the vault: no restore in between
+    expect(paid.sequence).toBe(next.sequence);
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory: paid, ...ACK })))).toBe(TOO_RECENT);
+    // the restore's own next inventory moves the session to that sequence; the other export under it is still a new one
+    expect(await R.restoreRailgunWallet(await s.args({ inventory: next }))).toMatchObject({ phase: 'restored', journalCoverage: 'lost' });
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory: paid, ...ACK })))).toBe(TOO_RECENT);
+  });
+
+  it('RV-C2-03: storing what each restore returns does not start the wait again', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    let inventory = await verified({ intents: [CONFIRMED_1] });
+    for (let k = 0; k < 4; k++) {
+      expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory, ...ACK }))), String(k)).toBe(TOO_RECENT);
+      if (k < 3) {
+        inventory = await seal((await R.restoreRailgunWallet(await s.args({ inventory }))).nextInventory!);
+        if (k > 0) s.chain.head += 1;
+      }
+    }
+    s.chain.head += 1;
+    expect(await R.restoreRailgunWallet(await s.args({ inventory, ...ACK }))).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+  });
+
+  it('RV-C2-03: a restore that saw the journal and was then interrupted has cleared the record of its loss', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    await R.restoreRailgunWallet(await s.args());
+    s.chain.head += 1000;
+    s.port.engine.clear();
+    s.port.failScanAt = 100;
+    expect(await errReason(async () => R.restoreRailgunWallet(await s.args({ journal: J })))).toBe('RECOVERY_SAFEGUARD_UNMET/SCAN_INTERRUPTED');
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args(ACK)))).toBe(TOO_RECENT);
+  });
+
+  it('RV-C2-03: a new journal that shrinks during the wait is another loss', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    const two = [live(8, 'confirmed', true), live(9, 'confirmed', true)];
+    await R.restoreRailgunWallet(await s.args({ journal: two.slice(1) }));
+    s.chain.head += 2;
+    await R.restoreRailgunWallet(await s.args({ journal: two }));
+    s.chain.head += 1;
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ ...ACK, journal: two.slice(1) })))).toBe(TOO_RECENT);
+    expect(await R.restoreRailgunWallet(await s.args({ ...ACK, journal: two }))).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    // recorded as another loss, with its own wait
+    const t = setup({ intents: [CONFIRMED_1] });
+    await R.restoreRailgunWallet(await t.args({ journal: two }));
+    t.chain.head += 1000;
+    const shorter = { journal: two.slice(1) };
+    await R.restoreRailgunWallet(await t.args(shorter));
+    expect(await detailOf(async () => R.restoreRailgunWallet(await t.args({ ...ACK, ...shorter })))).toBe(TOO_RECENT);
+    t.chain.head += 3;
+    expect(await R.restoreRailgunWallet(await t.args({ ...ACK, ...shorter }))).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+  });
+
+  it('RV-C2-03: end to end with the owner policy on: a payment one block old never passes the gate', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    await R.restoreRailgunWallet(await s.args());
+    const back = await R.restoreRailgunWallet(await s.args({ journal: J }));
+    s.chain.head += 1000;
+    const inventory = await pay(await seal(back.nextInventory!));
+    expect(await errReason(async () => R.restoreRailgunWallet(await s.args({ inventory, ...ACK })))).toBe('RECOVERY_SAFEGUARD_UNMET/SCAN_INCOMPLETE');
+    s.port.engineAt(31337, 0, s.chain.head);
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(inventory, s, { policy: ALLOW_LOSS })))).toMatch(/^INVENTORY_INCOMPLETE\//);
+  });
+});
+
+describe('RV-C2-04: a successful receipt that may be the payment is never given up', () => {
+  const run = async (intent: InventoryIntent, receipt: ReceiptEvidence, over: Partial<RestoreArgs> = {}): Promise<RestoreReport> => {
+    const s = setup({ intents: [intent], journalRecordCount: 1 });
+    s.chain.receipts.set(txN(5), receipt);
+    await R.restoreRailgunWallet(await s.args(over));
+    s.chain.head += 3;
+    return R.restoreRailgunWallet(await s.args({ ...ACK, ...over }));
+  };
+  const SHIELD = shieldReceipt('success', 150, 5, txN(65));
+  const UNBINDABLE = { evidence: 'receipt-unbound', outcome: 'unresolved', recommendedState: null, detail: 'receipt-unbindable' };
+  const cases: [string, InventoryIntent, ReceiptEvidence, Partial<RestoreArgs>][] = [
+    ['spend, own calldata, no nullifier recorded', spendIntent(5, { nullifiers: [] }), spendReceipt('success', 150, 5, [txN(55)]), {}],
+    ['deposit recorded before R1', depositIntent(5, { txKeccak: [], npk: null }), SHIELD, {}],
+    ['deposit without tx digests', depositIntent(5, { txKeccak: [] }), SHIELD, {}],
+    ['no proxy given', depositIntent(5), SHIELD, { railgunProxies: {} }],
+    ['adapter without logs', depositIntent(5), { ...SHIELD, logs: undefined } as unknown as ReceiptEvidence, {}],
+  ];
+
+  it('RV-C2-04: the acknowledgement does not abandon it, and the report says what is missing', async () => {
+    for (const [name, intent, receipt, over] of cases) {
+      const r = await run(intent, receipt, over);
+      expect(recOf(r, 5), name).toMatchObject(UNBINDABLE);
+      expect(r, name).toMatchObject({ phase: 'reconciling', journalLossAccepted: false, nextInventory: null });
+    }
+    expect(recOf(await run(depositIntent(5), SHIELD), 5)).toMatchObject({ outcome: 'confirmed' });
+    // a receipt that contradicts the intent, or a reverted one, proves no landing
+    for (const receipt of [shieldReceipt('success', 150, 777, txN(1)), shieldReceipt('reverted', 150, 777, txN(1))]) {
+      const r = recOf(await run(depositIntent(5), receipt), 5);
+      expect(r).toMatchObject({ evidence: 'receipt-unbound', outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
+    }
+  });
+
+  it('RV-C2-04: the same holds for an intent that was already abandoned', async () => {
+    for (const [name, intent, receipt, over] of cases) {
+      const s = setup({ intents: [{ ...intent, state: 'abandoned' }] });
+      s.chain.receipts.set(txN(5), receipt);
+      const r = await R.restoreRailgunWallet(await s.args(over));
+      expect(recOf(r, 5), name).toMatchObject(UNBINDABLE);
+      expect(r.phase, name).toBe('reconciling');
+    }
+  });
+
+  it('RV-C2-04: a deposit whose note is on chain in another transaction is neither given up nor failed', async () => {
+    const at = async (intent: InventoryIntent, found: ReceiptEvidence, over: Partial<RestoreArgs> = {}, own?: ReceiptEvidence) => {
+      const s = setup({ intents: [intent] }, new FakeRestorePortWithShieldLookup());
+      s.chain.shields.set(txN(65), txN(70));
+      s.chain.receipts.set(txN(70), found);
+      if (own !== undefined) s.chain.receipts.set(txN(5), own);
+      await R.restoreRailgunWallet(await s.args());
+      s.chain.head += 3;
+      return recOf(await R.restoreRailgunWallet(await s.args(over)), 5);
+    };
+    const wrapped = shieldReceipt('success', 150, 99, txN(65)); // the note, in calldata this device did not make
+    const blind = { ...shieldReceipt('success', 150, 5, txN(65)), logs: undefined } as unknown as ReceiptEvidence;
+    const reverted = shieldReceipt('reverted', 140, 5, txN(65));
+    expect(await at(depositIntent(5), wrapped, ACK)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved', recommendedState: null });
+    expect(await at(depositIntent(5), blind, ACK)).toMatchObject(UNBINDABLE);
+    // its own transaction reverted, a copy did not: not failed
+    expect(await at(depositIntent(5), wrapped, {}, reverted)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved', recommendedState: null });
+    expect(await at(depositIntent(5), blind, {}, reverted)).toMatchObject(UNBINDABLE);
+    expect(await at(depositIntent(5), shieldReceipt('success', 150, 5, txN(65)), {}, reverted)).toMatchObject({ evidence: 'shield-event', outcome: 'confirmed' });
+    // the user already gave this one up knowing about the match (provider `acknowledgeMatchingDeposit`): it stays watched
+    expect(await at(depositIntent(5, { state: 'abandoned' }), wrapped)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'abandoned-watched' });
+  });
+});
+
+describe('RV-C2-06: a retry that was submitted and confirmed between two exports', () => {
+  const notes = [{ treeNumber: 0, nullifier: txN(551) }];
+  const S = watched(5, { nullifiers: notes });
+  const O = spendIntent(6, { state: 'confirmed', includedBlock: 150, nullifiers: notes });
+  const journal = [live(5, 'abandoned', true), live(6, 'confirmed', true)];
+  const chain = (): ReturnType<typeof setup> => {
+    const s = setup();
+    s.chain.spent.set(txN(551), 150);
+    s.chain.spentBy.set(txN(551), txN(6));
+    s.chain.receipts.set(txN(6), spendReceipt('success', 150, 6, [txN(551)]));
+    return s;
+  };
+
+  it('RV-C2-06: a confirmed record passed with the intents is kept, and the restore then settles the abandoned spend', async () => {
+    const prev = await verified({ intents: [S], journalRecordCount: 1 });
+    const n = await seal(exportNext(prev, { journal, intents: [S, O], ownActivity: null }));
+    expect(n.intents.map((i) => [i.intentDigest, i.state])).toEqual([[digestN(5), 'abandoned'], [digestN(6), 'confirmed']]);
+    const r = await R.restoreRailgunWallet(await chain().args({ inventory: n, journal }));
+    expect(recOf(r, 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'notes-spent-elsewhere' });
+    expect(r).toMatchObject({ phase: 'restored', journalCoverage: 'complete' });
+  });
+
+  it('RV-C2-06: without it the spend stays a conflict until the provider records it as failed; the next export then drops it', async () => {
+    const prev = await verified({ intents: [S], journalRecordCount: 1 });
+    const n = await seal(exportNext(prev, { journal, intents: [S], ownActivity: null }));
+    const s = chain();
+    expect(recOf(await R.restoreRailgunWallet(await s.args({ inventory: n, journal })), 5)).toMatchObject({ outcome: 'conflict' });
+    const settled = [live(5, 'failed', true), live(6, 'confirmed', true)];
+    const after = await seal(exportNext(n, { journal: settled, intents: [], ownActivity: null }));
+    expect(after).toMatchObject({ journalCoverage: 'complete', intents: [] });
+    expect(await R.restoreRailgunWallet(await s.args({ inventory: after, journal: settled }))).toMatchObject({ phase: 'restored', journalCoverage: 'complete' });
+    expect(await errReason(async () => R.assertRailgunSpendSafeguards(await gate(after, s, { openJournal: settled, journalRecordCount: 2 })))).toBe('NO_ERROR');
+  });
+});
+
+describe('RV-C2-07: a loss is accepted only where a full scan stays possible', () => {
+  it('RV-C2-07: a chain without a known deployment block refuses the acceptance and leaves the inventory usable', async () => {
+    const chains = [{ ...baseInput().chains[0]!, chainId: 84532 }];
+    const s = setup({ chains, intents: [], journalCoverage: 'lost' }, new FakeRestorePort([84532]));
+    const minConfirmations = 12;
+    await R.restoreRailgunWallet(await s.args({ minConfirmations }));
+    s.chain.head += 12;
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ minConfirmations, ...ACK })))).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
+    expect((await R.restoreRailgunWallet(await s.args({ minConfirmations }))).phase).toBe('restored');
+    const deploymentBlocks = { 84532: 3 };
+    const r = await R.restoreRailgunWallet(await s.args({ minConfirmations, deploymentBlocks, ...ACK }));
+    expect(r).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    const accepted = await seal(r.nextInventory!);
+    const again = await R.restoreRailgunWallet(await s.args({ inventory: accepted, journal: [], minConfirmations, deploymentBlocks }));
+    expect(again).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    expect(s.port.scanCalls.at(-1)).toEqual({ chainId: 84532, fromBlock: 3 });
+    // the restore names the missing scan start as well
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory: accepted, journal: [], minConfirmations })))).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
+  });
+});
+
+describe('RV-C2-08: activity blocks only widen', () => {
+  const at = (chainId: number, creationBlock: number | null, first: number | null, last: number | null) =>
+    ({ chainId, creationBlock, firstActivityBlock: first, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: last });
+  const included = (n: number, includedBlock: number, over: Partial<InventoryIntent> = {}): InventoryIntent => spendIntent(n, { state: 'included', includedBlock, ...over });
+  const none = { journal: [], intents: [], ownActivity: null };
+  const plan = (i: R.RailgunRecoveryInventory, deploymentBlocks?: Record<number, number>) => R.checkInventoryCompleteness(i, { journal: [], ...(deploymentBlocks === undefined ? {} : { deploymentBlocks }) });
+
+  it('RV-C2-08: a received note below the recorded first activity lowers it, whatever the scan start', async () => {
+    const prev = await verified({ chains: [at(84532, 100, 150, 150)], intents: [] });
+    const n = exportNext(prev, { ...none, chainId: 84532, receivedActivity: { firstBlock: 70, lastBlock: 90, scannedFromBlock: 0 } });
+    expect(n.chains[0]).toMatchObject({ firstActivityBlock: 70, lastActivityBlock: 150 });
+    expect(plan(n).flags).toEqual([{ chainId: 84532, flag: 'scan-start-unknown' }]);
+    expect(plan(n, { 84532: 5 }).scanPlan[0]).toMatchObject({ startBlock: 5, source: 'deployment-block' });
+    // a higher one changes nothing
+    expect(exportNext(prev, { ...none, chainId: 84532, receivedActivity: { firstBlock: 160, lastBlock: 170, scannedFromBlock: 0 } }).chains[0]).toMatchObject({ firstActivityBlock: 150, lastActivityBlock: 170 });
+  });
+
+  it('RV-C2-08: the blocks of an intent that leaves the inventory stay known, on every chain', async () => {
+    const chains = [at(31337, 60, 100, 100), at(11155111, 60, 100, 100)];
+    const other = { chainId: 11155111 };
+    const prev = await verified({ chains, intents: [included(5, 50), included(6, 170), included(7, 40, other), included(8, 180, other)] });
+    const n = exportNext(prev, { ...none, journal: [5, 6, 7, 8].map((k) => live(k, 'confirmed', true)) });
+    expect(n.intents).toEqual([]);
+    expect(n.chains.map((c) => [c.chainId, c.firstActivityBlock, c.lastActivityBlock])).toEqual([[31337, 50, 170], [11155111, 40, 180]]);
+    expect(plan(n).scanPlan.map((p) => p.source)).toEqual(['deployment-block', 'deployment-block']);
+    // activity and a scan that belong to one chain change nothing on the other
+    const range = { firstBlock: 20, lastBlock: 300 };
+    const one = exportNext(await verified({ chains, intents: [] }), { ...none, ownActivity: range, receivedActivity: { ...range, scannedFromBlock: 0 }, fullScan: { block: 400, at: NOW } });
+    expect(one.chains).toEqual([{ ...at(31337, 60, 20, 300), lastFullScanBlock: 400, lastFullScanAt: NOW }, chains[1]]);
+  });
+
+  it('RV-C2-08: known activity below the first block found keeps an unknown first activity unknown', async () => {
+    const first = async (intents: readonly InventoryIntent[], over: Partial<Export>): Promise<unknown> => {
+      const prev = await verified({ chains: [at(31337, 60, null, null)], intents });
+      const c = exportNext(prev, { ...none, journal: intents.map((i) => ({ intentDigest: i.intentDigest, state: 'confirmed', everSubmitted: true })), ...over }).chains[0]!;
+      return [c.firstActivityBlock, c.lastActivityBlock];
+    };
+    const own = (firstBlock: number, lastBlock: number) => ({ ownActivity: { firstBlock, lastBlock } });
+    expect(await first([included(5, 50)], {})).toEqual([null, 50]);
+    expect(await first([included(5, 50)], own(170, 170))).toEqual([null, 170]);
+    expect(await first([included(5, 50)], own(50, 170))).toEqual([50, 170]);
+    // a note received below the own activity, found by a scan that started late
+    expect(await first([], { ...own(150, 150), receivedActivity: { firstBlock: 70, lastBlock: 90, scannedFromBlock: 60 } })).toEqual([null, 150]);
+  });
+});
+
+describe('RV-C2-09: the journal must say whether each record was ever submitted', () => {
+  it('RV-C2-09: a view without everSubmitted is refused; with it, a submitted intent that went back is a loss', async () => {
+    const prev = await verified({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    for (const state of ['proving', 'abandoned'] as const) {
+      const intents = [spendIntent(5, { state, everSubmitted: false })];
+      expect(await errReason(() => exportNext(prev, { journal: [{ intentDigest: digestN(5), state }], intents, ownActivity: null })), state).toBe(MALFORMED);
+      expect(exportNext(prev, { journal: [live(5, state, false)], intents, ownActivity: null }), state).toMatchObject({ journalCoverage: 'lost', intents: [{ state: 'submitted', everSubmitted: true }] });
+    }
+    expect(await errReason(() => exportNext(prev, { journal: [{ intentDigest: digestN(5), state: 'failed' }], intents: [], ownActivity: null }))).toBe(MALFORMED);
+  });
+});
+
+describe('RV-C2-10: an accepted intent that the live journal holds after all', () => {
+  const D = depositIntent(8);
+  const accepted = (): Promise<VerifiedRailgunInventory> => verified({
+    journalCoverage: 'lost', intents: [watched(5), { ...D, state: 'abandoned' }], journalRecordCount: 0, journalLossAcceptance: { acceptedAt: NOW, intents: [digestN(5), digestN(8)] },
+  });
+
+  it('RV-C2-10: the export follows the journal and takes the intent off the accepted list', async () => {
+    const n = await seal(exportNext(await accepted(), { journal: [live(8, 'submitted', true)], intents: [D], ownActivity: null }));
+    expect(n).toMatchObject({ journalCoverage: 'lost', journalRecordCount: 1, journalLossAcceptance: { acceptedAt: NOW, intents: [digestN(5)] } });
+    expect(n.intents.map((i) => i.state)).toEqual(['abandoned', 'submitted']);
+    // it is the live journal's from now on: losing that one is a new loss
+    expect(exportNext(n, { journal: [], intents: [], ownActivity: null })).toMatchObject({ journalLossAcceptance: null });
+  });
+
+  it('RV-C2-13: an accepted intent that the new journal shows as never submitted is a new loss', async () => {
+    const back = spendIntent(5, { state: 'proving', everSubmitted: false });
+    const n = exportNext(await accepted(), { journal: [live(5, 'proving', false)], intents: [back], ownActivity: null });
+    expect(n).toMatchObject({ journalCoverage: 'lost', journalLossAcceptance: null });
+    expect(n.intents[0]).toMatchObject({ intentDigest: digestN(5), state: 'abandoned', everSubmitted: true });
+  });
+});
+
+describe('RV-C2-11: a result that gave intents up is not replayed once the journal is back', () => {
+  it('RV-C2-11: the payment that landed meanwhile is confirmed, and the next inventory says so', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    await R.restoreRailgunWallet(await s.args());
+    s.chain.head += 3;
+    expect(recOf(await R.restoreRailgunWallet(await s.args(ACK)), 5)).toMatchObject({ detail: 'journal-loss-accepted' });
+    s.chain.spent.set(txN(55), 203);
+    s.chain.receipts.set(txN(5), spendReceipt('success', 203, 5, [txN(55)]));
+    s.chain.head += 20;
+    const journal = [live(5, 'submitted', true)];
+    const r = await R.restoreRailgunWallet(await s.args({ journal }));
+    expect(recOf(r, 5)).toMatchObject({ evidence: 'receipt-success', outcome: 'confirmed', block: 203 });
+    expect(r).toMatchObject({ phase: 'restored', journalCoverage: 'complete', nextInventory: { journalCoverage: 'complete', intents: [{ state: 'confirmed' }] } });
+    // and from then on the restore is idempotent again
+    const { version } = (await s.sessions.get(R.restoreSessionKey(FP)))!;
+    expect(recOf(await R.restoreRailgunWallet(await s.args({ journal })), 5)).toMatchObject({ outcome: 'confirmed' });
+    expect((await s.sessions.get(R.restoreSessionKey(FP)))!.version).toBe(version);
+  });
+});
+
+describe('RV-C2-13: conditions that had no test', () => {
+  it('RV-C2-13: the wait applies to every chain of the inventory', async () => {
+    const chains = [31337, 11155111].map((chainId) => ({ ...baseInput().chains[0]!, chainId }));
+    const port = new FakeRestorePort([31337, 11155111]);
+    const s = setup({ chains, intents: [], journalCoverage: 'lost' }, port);
+    const args = (over = {}): Promise<RestoreArgs> => s.args({ minConfirmations: 12, ...over });
+    await R.restoreRailgunWallet(await args());
+    for (const [chainId, want] of [[31337, 'SCAN_INCOMPLETE/journal-loss-too-recent'], [11155111, 'NO_ERROR']] as const) {
+      port.chains.get(chainId)!.head += 12;
+      expect(await detailOf(async () => R.restoreRailgunWallet(await args(ACK)))).toBe(want);
+    }
+  });
+
+  it('RV-C2-13: a payment with the same nullifier in another tree or on another chain is no proof that the notes are gone', async () => {
+    const S = watched(5, { nullifiers: [{ treeNumber: 0, nullifier: txN(551) }] });
+    const run = async (retry: Partial<InventoryIntent>) => {
+      const port = new FakeRestorePort([31337, 11155111]);
+      const chains = [31337, 11155111].map((chainId) => ({ ...baseInput().chains[0]!, chainId }));
+      const s = setup({ chains, intents: [S, spendIntent(6, { state: 'confirmed', includedBlock: 150, nullifiers: [{ treeNumber: 0, nullifier: txN(551) }], ...retry })] }, port);
+      const { spent, spentBy, receipts } = port.chains.get(31337)!;
+      spent.set(txN(551), 150);
+      spentBy.set(txN(551), txN(6));
+      const tree = retry.nullifiers?.[0]?.treeNumber ?? 0;
+      const receipt = spendReceipt('success', 150, 6, [], { logs: [nullifiedLog(tree, [txN(551)])] });
+      receipts.set(txN(6), receipt);
+      port.chains.get(11155111)!.receipts.set(txN(6), receipt); // the same transaction exists there too
+      return recOf(await R.restoreRailgunWallet(await s.args({ minConfirmations: 12 })), 5);
+    };
+    expect(await run({})).toMatchObject({ outcome: 'abandoned-watched', detail: 'notes-spent-elsewhere' });
+    expect(await run({ nullifiers: [{ treeNumber: 1, nullifier: txN(551) }] })).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
+    expect(await run({ chainId: 11155111 })).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
   });
 });

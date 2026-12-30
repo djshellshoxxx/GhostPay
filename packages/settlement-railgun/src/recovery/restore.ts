@@ -10,7 +10,7 @@ import {
 } from './codec.js';
 import { recoveryFail } from './errors.js';
 import {
-  buildInventory, checkInventoryCompleteness, checkJournalView, effectiveLastActivity, intentClass, isVerifiedInventory,
+  buildInventory, checkInventoryCompleteness, checkJournalView, deploymentTable, effectiveLastActivity, intentClass, inventoryDigest, isVerifiedInventory,
   type CompletenessFlag, type InventoryIntent, type JournalCoverage, type JournalView, type RailgunRecoveryInventory, type ScanPlanEntry,
   type VerifiedRailgunInventory,
 } from './inventory.js';
@@ -147,12 +147,15 @@ export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-s
  * intent's own, but the inputs that would prove it are missing: the inventory has no `txKeccak`, no proxy was given for
  * the chain, or the adapter returned no `to`, `input` or `logs`. Export the inventory again with `txKeccak`
  * (`recoveryBindings`) or fix the adapter, then restore again.
+ * R2 (RV-C2-04). `receipt-unbindable`: the same for a transaction that succeeded and that was not found by its spent
+ * notes: the recorded hash (a deposit, or a spend without recorded nullifiers), or the Shield lookup. The intent may have
+ * landed, so it is neither final nor given up, abandoned or not.
  * R2 (REG-2). `journal-loss-accepted`: nothing shows that the intent landed, its journal record is gone and the user
  * accepted that: it is abandoned and stays watched.
  * R2 (REG-03). `notes-spent-elsewhere`: the intent was abandoned and another transaction spent one of its notes for
  * good (for example its confirmed retry), so it can never land.
  */
-export type ReconciliationDetail = 'spender-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere';
+export type ReconciliationDetail = 'spender-unbindable' | 'receipt-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere';
 
 export interface Reconciliation {
   readonly intentDigest: string;
@@ -175,6 +178,19 @@ export interface RestoreChainStatus {
   readonly scannedAt: number | null;
 }
 
+/** R2 (REG-2, RV-C2-03): when and with what a restore first found this journal loss. */
+interface JournalLoss {
+  /** Head of each chain then: the wait before accepting the loss starts there. */
+  readonly heads: readonly { readonly chainId: number; readonly block: number }[];
+  /**
+   * {@link inventoryDigest} of the inventory that restore used and of the next one it returned. Any other inventory was
+   * exported later and may list newer payments, so the wait starts again for it.
+   */
+  readonly inventories: readonly string[];
+  /** Most journal records a restore saw since. Fewer now: the new journal was lost as well, and the wait starts again. */
+  readonly journalRecords: number;
+}
+
 interface RestoreSession {
   readonly walletFingerprint: string;
   readonly inventorySequence: number;
@@ -184,8 +200,8 @@ interface RestoreSession {
   readonly phase: RestorePhase;
   readonly chains: readonly RestoreChainStatus[];
   readonly reconciliations: readonly Reconciliation[];
-  /** R2 (REG-2): head of each chain when a restore first found the journal lost; undefined while it is not. */
-  readonly journalLossSeen: readonly { readonly chainId: number; readonly block: number }[] | undefined;
+  /** Undefined while the journal is not lost, or its loss was accepted. */
+  readonly journalLossSeen: JournalLoss | undefined;
 }
 
 export interface RestoreReport {
@@ -256,10 +272,12 @@ export interface RestoreArgs {
    * R2 (REG-2): `true` only from the user's own answer, after telling them that payments made after the last recovery
    * record are unknown, that one may still land, and that making it again can pay twice. No effect while the journal is
    * intact. Refused with SCAN_INCOMPLETE (`journal-loss-too-recent`) until every chain is `minConfirmations` blocks past
-   * the restore that first found the loss. Then intents whose journal record is gone and that nothing on chain points
-   * to become `abandoned` and watched, and `nextInventory` records the acceptance and forgets the creation blocks. An
-   * intent whose notes are spent, or that is included or contradictory, still blocks. The spend gate honours the
-   * acceptance only under `SpendSafeguardPolicy.allowAcceptedJournalLoss`.
+   * the restore that first found the loss under this inventory (or the one it was returned for), and with
+   * INVENTORY_INCOMPLETE (`scan-start-unknown`) when a chain has no known deployment block. Then intents whose journal
+   * record is gone and that nothing on chain points to become `abandoned` and watched, and `nextInventory` records the
+   * acceptance and forgets the creation blocks. An intent whose notes are spent, that is included or contradictory, or
+   * whose transaction succeeded but cannot be matched, still blocks. The spend gate honours the acceptance only under
+   * `SpendSafeguardPolicy.allowAcceptedJournalLoss`. Pass `journal` as well when a new journal exists.
    */
   readonly journalLossAcknowledged?: true;
 }
@@ -277,7 +295,7 @@ const EVIDENCE: readonly ReconciliationEvidence[] = [
   'receipt-success', 'receipt-reverted', 'nullifiers-spent', 'nullifiers-partially-spent', 'not-found', 'write-ahead-not-submitted',
   'receipt-unbound', 'shield-event', 'journal-missing', 'journal-conflict',
 ];
-const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere'];
+const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'receipt-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere'];
 const OUTCOMES: readonly ReconciliationOutcome[] = ['confirmed', 'included', 'failed', 'not-sent', 'unresolved', 'conflict', 'abandoned-watched'];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -310,11 +328,27 @@ function sessionBody(s: RestoreSession): string {
       intentDigest: r.intentDigest, chainId: r.chainId, evidence: r.evidence, outcome: r.outcome, block: r.block, recommendedState: r.recommendedState,
       ...(r.detail === undefined ? {} : { detail: r.detail }),
     })),
-    ...(s.journalLossSeen === undefined ? {} : { journalLossSeen: s.journalLossSeen.map((x) => ({ chainId: x.chainId, block: x.block })) }),
+    ...(s.journalLossSeen === undefined ? {} : {
+      journalLossSeen: { heads: s.journalLossSeen.heads.map((x) => ({ chainId: x.chainId, block: x.block })), inventories: s.journalLossSeen.inventories, journalRecords: s.journalLossSeen.journalRecords },
+    }),
   });
 }
 
 const nb = (v: unknown): v is number | null => v === null || isBlock(v);
+
+function parseLoss(v: unknown): JournalLoss {
+  const what = 'session loss record';
+  const { heads, inventories, journalRecords } = exactRecord(v, ['heads', 'inventories', 'journalRecords'], 'SESSION_CORRUPT', what);
+  const digests = boundedArray(inventories, 2, 'SESSION_CORRUPT', what);
+  if (digests.length === 0 || !digests.every((x): x is string => typeof x === 'string' && DIGEST_RE.test(x)) || !isBlock(journalRecords)) return corrupt('session loss record is invalid');
+  return Object.freeze({
+    heads: Object.freeze(boundedArray(heads, 8, 'SESSION_CORRUPT', what).map((h) => {
+      const { chainId, block } = exactRecord(h, ['chainId', 'block'], 'SESSION_CORRUPT', what);
+      return isTime(chainId) && isBlock(block) ? Object.freeze({ chainId, block }) : corrupt('session loss record is invalid');
+    })),
+    inventories: Object.freeze(digests), journalRecords,
+  });
+}
 
 function parseSession(body: string): RestoreSession {
   const keys = ['walletFingerprint', 'inventorySequence', 'attemptId', 'leaseExpiresAt', 'phase', 'chains', 'reconciliations'];
@@ -340,10 +374,7 @@ function parseSession(body: string): RestoreSession {
     }
     return Object.freeze(r as unknown as Reconciliation);
   });
-  const journalLossSeen = o['journalLossSeen'] === undefined ? undefined : Object.freeze(boundedArray(o['journalLossSeen'], 8, 'SESSION_CORRUPT', 'session loss record').map((v) => {
-    const { chainId, block } = exactRecord(v, ['chainId', 'block'], 'SESSION_CORRUPT', 'session loss record');
-    return isTime(chainId) && isBlock(block) ? Object.freeze({ chainId, block }) : corrupt('session loss record is invalid');
-  }));
+  const journalLossSeen = o['journalLossSeen'] === undefined ? undefined : parseLoss(o['journalLossSeen']);
   const s: RestoreSession = Object.freeze({ ...(o as unknown as RestoreSession), chains: Object.freeze(chains), reconciliations: Object.freeze(reconciliations), journalLossSeen });
   if (sessionBody(s) !== body) corrupt('session is not in canonical form');
   return s;
@@ -586,8 +617,8 @@ function effectMatches(logs: readonly ReceiptLog[], i: InventoryIntent, proxy: s
 /**
  * Reads a receipt and binds it to the intent (R1, W6-03): target is the chain's proxy, keccak256(calldata) is one of
  * the intent's `txKeccak`, and a success carries the intent's effect (else `mismatch`). `unbound`: a binding input is
- * known and differs. `unbindable` (R2, REG-1): a success where none differs but at least one is missing. Neither is
- * ever attributed.
+ * known and differs. `unbindable` (R2, REG-1, RV-C2-04): a success where none differs but at least one is missing, the
+ * effect to look for included. Neither is ever attributed.
  */
 async function readBound(port: RailgunRestorePort, i: InventoryIntent, hash: string, proxy: string | undefined): Promise<Read> {
   const r = await chainRead(() => port.receipt(i.chainId, hash), isReceipt);
@@ -602,7 +633,7 @@ async function readBound(port: RailgunRestorePort, i: InventoryIntent, hash: str
   }
   if (r.status === 'reverted') return { kind: 'reverted', block };
   const effect = effectMatches(logs, i, proxy);
-  return effect === null ? unbound : { kind: effect ? 'success' : 'mismatch', block };
+  return { kind: effect === null ? 'unbindable' : effect ? 'success' : 'mismatch', block };
 }
 
 interface IntentContext {
@@ -629,10 +660,11 @@ interface IntentContext {
  *    unless the inventory recorded another hash (`conflict`). For an abandoned intent, a note that another transaction
  *    provably spent for good ends it (R2, REG-03): `abandoned-watched` with `notes-spent-elsewhere`.
  * 4. Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
- *    `failed` at the finality depth.
+ *    `failed` at the finality depth, unless the Shield lookup names another transaction with its note (RV-C2-04).
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
  *    for an intent abandoned after submission, `abandoned-watched`. The same for an intent whose journal loss the user
- *    accepted, with `abandoned` recommended (R2, REG-2).
+ *    accepted, with `abandoned` recommended (R2, REG-2). Not when a success that may be the intent's own cannot be bound:
+ *    `unresolved` with `receipt-unbindable`; and a loss never covers a deposit whose note the lookup found (RV-C2-04).
  */
 async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx: IntentContext): Promise<Reconciliation> {
   const make = (evidence: ReconciliationEvidence, outcome: ReconciliationOutcome, block: number | null, recommendedState: SettlementState | null): Reconciliation =>
@@ -663,6 +695,8 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
     const h = found?.toLowerCase() ?? null;
     if (h !== null) byShield = h === i.txHash ? recorded : await readBound(port, i, h, ctx.proxy);
   }
+  /** The adapter found this deposit's note on chain, in a transaction that cannot be matched with the intent. */
+  const noteFound = byShield.kind === 'unbindable' || byShield.kind === 'unbound';
   const spentAt = spent.flatMap((x) => (x.spent ? [x.blockNumber] : []));
   /**
    * R2 (REG-03): whether another transaction spent one of this intent's notes for good, so this intent can never land. A
@@ -694,16 +728,17 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
       return Object.freeze({ ...make('nullifiers-spent', 'unresolved', block, null), detail: 'spender-unbindable' as const });
     }
     out = spenders.size > 1 || byNullifier.kind !== 'not-found' ? make('nullifiers-spent', 'conflict', block, null) : make('nullifiers-spent', 'unresolved', block, null);
-  } else if (recorded.kind === 'reverted') {
+  } else if (recorded.kind === 'reverted' && !noteFound) {
     out = npk !== null && i.nullifiers.length === 0 && final(recorded.block!)
       ? make('receipt-reverted', 'failed', recorded.block, 'failed') : make('receipt-reverted', 'unresolved', recorded.block, null);
   } else if (sources.some(([r]) => r.kind !== 'not-found')) out = make('receipt-unbound', 'unresolved', null, null);
   else out = make(live === undefined && intentClass(i) === 'before-submission' ? 'journal-missing' : 'not-found', 'unresolved', null, null);
 
-  // W6-04: abandoned after submission and nothing points to an inclusion: final for restore, still watched.
   if (out.outcome !== 'unresolved' || out.evidence === 'nullifiers-spent') return out;
+  if (sources.some(([r]) => r.kind === 'unbindable')) return Object.freeze({ ...out, detail: 'receipt-unbindable' as const });
+  // W6-04: abandoned after submission and nothing points to an inclusion: final for restore, still watched.
   if (watched) return abandoned(out);
-  return ctx.lossAccepted ? abandoned(out, 'journal-loss-accepted') : out;
+  return ctx.lossAccepted && !noteFound ? abandoned(out, 'journal-loss-accepted') : out;
 }
 
 interface ReportContext {
@@ -776,10 +811,11 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
   if (!isVerifiedInventory(inv)) return recoveryFail('INVENTORY_UNVERIFIED', 'inventory was not decoded and verified');
   const depths = confirmationDepths(o.minConf, inv.chains.map((c) => c.chainId));
   const journal = o.journal ?? [];
-  const completeness = checkInventoryCompleteness(inv, { journal, ...(args.deploymentBlocks === undefined ? {} : { deploymentBlocks: args.deploymentBlocks }) });
+  const deploymentBlocks = deploymentTable(args.deploymentBlocks);
+  const completeness = checkInventoryCompleteness(inv, { journal, deploymentBlocks });
   // R1 (RG-REC-06): an intent without reconcilable evidence no longer blocks the (view-only) restore; it stays
   // unresolved and the spend gate keeps refusing. Only a missing scan start refuses.
-  if (completeness.scanPlan.length !== inv.chains.length) recoveryFail('INVENTORY_INCOMPLETE', 'inventory lacks a scan start for a chain');
+  if (completeness.scanPlan.length !== inv.chains.length) recoveryFail('INVENTORY_INCOMPLETE', 'inventory lacks a scan start for a chain', 'scan-start-unknown');
   const live = new Map(journal.map((j) => [j.intentDigest, j]));
   const earlier = inv.journalLossAcceptance ?? null;
   const covered = o.journal !== null && (inv.journalCoverage === 'complete' || earlier !== null) &&
@@ -787,16 +823,27 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
   const coverage: JournalCoverage = covered ? inv.journalCoverage : 'lost';
   // R2 (REG-2): only a loss that is not accepted yet can be accepted.
   const accepting = !covered && o.acknowledged;
+  // RV-C2-07: an acceptance forgets the creation blocks. Without a deployment block no later restore could start a scan.
+  if (accepting && inv.chains.some((c) => !Object.hasOwn(deploymentBlocks, c.chainId))) {
+    recoveryFail('INVENTORY_INCOMPLETE', 'accepting a lost journal needs the deployment block of every chain', 'scan-start-unknown');
+  }
+  // RV-C2-01: a lost inventory records at least its own intents, so an ended acceptance must not leave a lower count behind.
+  const recordedCount = inv.journalRecordCount ?? null;
+  const journalRecordCount = covered || accepting ? journal.length : recordedCount === null ? null : Math.max(recordedCount, inv.intents.length);
 
   const fingerprint = await deriveWalletFingerprint(port, o.subtle);
   if (fingerprint !== inv.walletFingerprint) recoveryFail('WRONG_CREDENTIALS', 'recovery credentials derive a different wallet; refusing');
   const ctx = (): ReportContext => ({
-    flags: completeness.flags, journalLost: completeness.journalLost, coverage, journalRecordCount: covered || accepting ? journal.length : inv.journalRecordCount ?? null,
+    flags: completeness.flags, journalLost: completeness.journalLost, coverage, journalRecordCount,
     acceptance: covered ? earlier : accepting ? { acceptedAt: o.clock(), intents: inv.intents.filter((i) => !live.has(i.intentDigest)).map((i) => i.intentDigest) } : null, accepting,
     missingIntents: completeness.missingIntents, confirmation: confirmationFor(fingerprint, o.clock()),
   });
 
   const key = restoreSessionKey(fingerprint);
+  const digest = await inventoryDigest(inv, o.subtle);
+  /** The recorded loss, while it is still this one: same inventory (or the next one returned for it), no record gone since (RV-C2-03). */
+  const sameLoss = (x: RestoreSession['journalLossSeen']): RestoreSession['journalLossSeen'] =>
+    (!covered && x?.inventories.includes(digest) === true && journal.length >= x.journalRecords ? x : undefined);
   const heads = new Map<number, number>();
   const headOf = async (chainId: number): Promise<number> => {
     if (!heads.has(chainId)) heads.set(chainId, await chainRead(() => port.headBlock(chainId), isBlock));
@@ -805,7 +852,7 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
   /** Accepting a loss needs `depth` blocks on every chain after the restore that recorded it (R2, REG-2). */
   const assertLossIsOld = async (seen: RestoreSession['journalLossSeen']): Promise<void> => {
     for (const { chainId } of inv.chains) {
-      const at = seen?.find((x) => x.chainId === chainId)?.block;
+      const at = seen?.heads.find((x) => x.chainId === chainId)?.block;
       if (at === undefined || (await headOf(chainId)) < at + depths.get(chainId)!) {
         recoveryFail('SCAN_INCOMPLETE', 'accepting a lost journal needs more blocks after the restore that found the loss', 'journal-loss-too-recent');
       }
@@ -833,6 +880,7 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
     const cur = await decodeSession(existing, key, o.subtle);
     if (cur.session.walletFingerprint !== fingerprint) corrupt('session belongs to another wallet');
     if (cur.session.inventorySequence > inv.sequence) recoveryFail('INVENTORY_ROLLBACK', 'inventory is older than the one a previous restore used');
+    const lossSeen = cur.reusable ? sameLoss(cur.session.journalLossSeen) : undefined;
     if (cur.reusable && cur.session.inventorySequence === inv.sequence) {
       // Same sequence must mean same content: the scan plan has to match, or the caller reused a sequence number.
       const plan = completeness.scanPlan;
@@ -841,16 +889,17 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
       }
       // Idempotent only while the engine still holds this wallet over every scanned range (a later storage loss, a
       // re-created or foreign engine wallet must rescan) and the journal names nothing the inventory lacks.
-      // R2 (REG-2): a loss found or accepted now must be recorded, so it is never answered from an older run.
-      if (cur.session.phase === 'restored' && !accepting && (covered || cur.session.journalLossSeen !== undefined) && completeness.missingIntents.length === 0 && (await enginesHold(port, cur.session.chains, fingerprint))) {
+      // R2 (REG-2, RV-C2-03, RV-C2-11): a loss found, changed, gone or accepted now must be recorded, and a result that gave
+      // intents up does not outlive the loss, so none of these is answered from an older run.
+      const current = covered ? cur.session.journalLossSeen === undefined && !cur.session.reconciliations.some((r) => r.detail === 'journal-loss-accepted') : lossSeen?.journalRecords === journal.length;
+      if (cur.session.phase === 'restored' && !accepting && current && completeness.missingIntents.length === 0 && (await enginesHold(port, cur.session.chains, fingerprint))) {
         return report(inv, cur.session, ctx());
       }
     }
     if (cur.session.leaseExpiresAt > now0) recoveryFail('RESTORE_IN_PROGRESS', 'another restore attempt holds the session');
-    const lossSeen = cur.reusable ? cur.session.journalLossSeen : undefined;
     if (accepting) await assertLossIsOld(lossSeen);
     const attemptId = newIntentId(args.random);
-    s = !cur.reusable || cur.session.inventorySequence < inv.sequence ? fresh(attemptId, now0, lossSeen) : Object.freeze({ ...cur.session, attemptId, leaseExpiresAt: now0 + o.lease });
+    s = !cur.reusable || cur.session.inventorySequence < inv.sequence ? fresh(attemptId, now0, lossSeen) : Object.freeze({ ...cur.session, attemptId, leaseExpiresAt: now0 + o.lease, journalLossSeen: lossSeen });
     const payload = await encode(s);
     if (!(await store(() => sessions.compareAndSet(key, cur.version, { key, version: cur.version + 1, payload })))) recoveryFail('RESTORE_IN_PROGRESS', 'another restore attempt took the session');
     version = cur.version + 1;
@@ -925,10 +974,16 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
       }));
     }
     const done = recs.every((r) => FINAL.includes(r.outcome)) && completeness.missingIntents.length === 0;
-    const journalLossSeen = covered || (accepting && done) ? undefined
-      : Object.freeze(await Promise.all(inv.chains.map(async ({ chainId }) => s.journalLossSeen?.find((x) => x.chainId === chainId) ?? Object.freeze({ chainId, block: await headOf(chainId) }))));
-    await write({ ...s, phase: done ? 'restored' : 'reconciling', reconciliations: Object.freeze(recs), journalLossSeen }, true);
-    return report(inv, s, ctx());
+    // The report comes first: a session never says `restored` for a result the caller could not be given (RV-C2-01).
+    const end: RestoreSession = { ...s, phase: done ? 'restored' : 'reconciling', reconciliations: Object.freeze(recs), journalLossSeen: undefined };
+    const result = report(inv, end, ctx());
+    const seen = s.journalLossSeen;
+    const journalLossSeen: JournalLoss | undefined = covered || (accepting && done) ? undefined : Object.freeze({
+      heads: seen?.heads ?? Object.freeze(await Promise.all(inv.chains.map(async ({ chainId }) => Object.freeze({ chainId, block: await headOf(chainId) })))),
+      inventories: Object.freeze([digest, ...(result.nextInventory === null ? [] : [await inventoryDigest(result.nextInventory, o.subtle)])]), journalRecords: journal.length,
+    });
+    await write({ ...end, journalLossSeen }, true);
+    return result;
   } finally {
     if (held) {
       try {

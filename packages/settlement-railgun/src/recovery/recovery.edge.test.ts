@@ -76,6 +76,8 @@ describe('restore edge cases', () => {
     chains: [{ chainId: 31337, startBlock: 10, source: 'creation-block', checkpointBlock: 40, scannedToBlock: null, scannedAt: null }],
     reconciliations: [], ...over,
   });
+  const DIGEST = fingerprintOf(ADDRESS_A);
+  const LOSS = { heads: [{ chainId: 31337, block: 100 }], inventories: [DIGEST], journalRecords: 0 };
   const run = async (body: string, version: number) => {
     const sessions = new InMemoryRestoreSessionStore();
     await sessions.putIfAbsent({ key: restoreSessionKey(fingerprintOf(ADDRESS_A)), version: 1, payload: seal(body, version) });
@@ -94,7 +96,11 @@ describe('restore edge cases', () => {
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: 'gone' }] }),
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: null, detail: 'vibes' }] }),
       validBody({ journalLossSeen: 'x' }), validBody({ journalLossSeen: [{ chainId: 31337, block: -1 }] }), validBody({ journalLossSeen: [{ chainId: 0, block: 1 }] }), validBody({ journalLossSeen: [{ chainId: 31337 }] }),
+      // RV-C2-03: the record of a loss names the inventories it was found under and the journal size
+      ...[{ heads: 'x' }, { heads: [{ chainId: 31337, block: -1 }] }, { heads: [{ chainId: 0, block: 1 }] }, { heads: [{ chainId: 31337 }] }, { inventories: ['x'] }, { inventories: [] },
+        { inventories: Array.from({ length: 3 }, () => DIGEST) }, { journalRecords: -1 }, { extra: 1 }].map((x) => validBody({ journalLossSeen: { ...LOSS, ...x } })),
     ];
+    expect(await run(JSON.stringify(validBody({ journalLossSeen: LOSS })), version)).toBe('NO_ERROR');
     for (const b of bad) expect(await run(JSON.stringify(b), version), JSON.stringify(b).slice(0, 80)).toBe('INVALID_INPUT/SESSION_CORRUPT');
     expect(await run(JSON.stringify(validBody(), null, 1), version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
     expect(await run('{', version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
