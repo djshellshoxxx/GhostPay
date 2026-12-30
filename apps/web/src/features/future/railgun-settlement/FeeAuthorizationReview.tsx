@@ -6,7 +6,8 @@ import type { AuthorizationProps, FeeDisclosureProps } from './types';
 export interface FeeAuthorizationReviewProps {
   readonly fees: FeeDisclosureProps;
   readonly authorization: AuthorizationProps;
-  readonly onContinue: () => void;
+  /** Called with the `authorize` flags of the review once every item is confirmed (REG-09). */
+  readonly onContinue: (consent: AuthorizationProps['consent']) => void;
   readonly onCancel?: () => void;
 }
 
@@ -14,7 +15,7 @@ export interface FeeAuthorizationReviewProps {
 function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
   return JSON.stringify([
     f.status, f.summary, f.blockingReasons, f.lines.map((l) => [l.kind, l.amountText, l.payerText, l.howText, l.sourceText]), f.totals, f.asOfText, f.caveats,
-    a.headline, a.submissionText, a.gasPayer, a.observers, a.contacts, a.atRest, a.atRestNote, a.acknowledgements,
+    a.headline, a.submissionText, a.warnings, a.consent, a.gasPayer, a.observers, a.contacts, a.atRest, a.atRestNote, a.acknowledgements,
   ]);
 }
 
@@ -23,6 +24,8 @@ function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
  * and the fees are not blocked. Any change in the reviewed fees or authorization clears the ticks and says so.
  * R1: contract fees show their block and the governance caveat in full (W6-CRYPTO-04); what this device keeps
  * readable is its own section (RG-PRIV-02); the services consent is one of the acknowledgements (RG-PRIV-01).
+ * R2: a repeated payment or an accepted journal loss is a warning at the top (REG-09, REG-2), and a self-submitted
+ * transfer says what its payee can learn (DOC-4).
  */
 export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel }: FeeAuthorizationReviewProps): ReactNode {
   const headingId = useId();
@@ -53,6 +56,12 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       <h2 id={headingId}>Review before you continue</h2>
       <p><strong>{a.headline}</strong></p>
       <p className="hint">{a.operationText}. {a.submissionText}.</p>
+
+      {a.warnings.length > 0 && (
+        <Notice kind="warn" title="Read this first">
+          <ul className="plain-list">{a.warnings.map((w, i) => <li key={String(i)}>{w}</li>)}</ul>
+        </Notice>
+      )}
 
       <h3>Fees</h3>
       {blocked && (
@@ -111,6 +120,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       <p>{a.gasPayer.text}</p>
       <Notice kind="warn" title="Public link">
         <p>{a.gasPayer.linkWarning}</p>
+        {a.gasPayer.payeeText !== null && <p>{a.gasPayer.payeeText}</p>}
       </Notice>
 
       <h3>Who can see what</h3>
@@ -164,7 +174,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       <p className="status" aria-live="polite">{resetNote}</p>
       <p id={continueHintId} className="hint">{continueHint}</p>
       <div className="actions">
-        <button type="button" className="btn btn-primary" disabled={!ready} aria-describedby={continueHintId} onClick={() => { if (ready) onContinue(); }}>
+        <button type="button" className="btn btn-primary" disabled={!ready} aria-describedby={continueHintId} onClick={() => { if (ready) onContinue(a.consent); }}>
           Continue
         </button>
         {onCancel !== undefined && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}

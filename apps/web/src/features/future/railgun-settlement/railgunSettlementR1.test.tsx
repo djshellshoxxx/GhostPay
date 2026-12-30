@@ -242,12 +242,12 @@ describe('C recovery: restore report', () => {
     expect(screen.getByRole('note').textContent).toMatch(/not known/);
     expect(screen.getByText(/first activity block is not recorded/)).toBeTruthy();
     expect(screen.getByText('Stopped waiting, still watched').getAttribute('data-tone')).toBe('warning');
-    expect(screen.getByText('Not found yet')).toBeTruthy();
+    expect(screen.getByText('Not settled yet')).toBeTruthy();
     expect(screen.getByText('1 still watched, 1 not resolved yet.')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     await expectAccessible(container);
     cleanup();
-    render(<RestoreReport report={{ ...RESTORE, tone: 'danger', phaseLabel: 'Unknown restore state', journalWarning: null, flags: [], items: [], watchedCount: 0, unresolvedCount: 0 }} />);
+    render(<RestoreReport report={{ ...RESTORE, tone: 'danger', phaseLabel: 'Unknown restore state', journalWarning: null, networks: [], flags: [], items: [], watchedCount: 0, unresolvedCount: 0 }} />);
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByText(/still watched/)).toBeNull();
