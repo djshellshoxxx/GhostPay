@@ -34,6 +34,9 @@ export interface Canvas2dLike {
   ): {
     drawImage(src: never, x: number, y: number, w: number, h: number): void;
     getImageData(x: number, y: number, w: number, h: number): Frame;
+    /** Only used by the opt-in readback check; a context without them is simply not verified. */
+    fillStyle?: string;
+    fillRect?(x: number, y: number, w: number, h: number): void;
   } | null;
 }
 
@@ -234,6 +237,12 @@ export interface DecodeImageOptions {
   readonly maxBytes?: number;
   /** Default MAX_IMAGE_DIM. */
   readonly maxDim?: number;
+  /**
+   * When true and no QR was found by reading canvas pixels, draw a known pattern on a small canvas and read it back. If
+   * the pixel read throws or the pattern comes back changed (some browser privacy protections do this), reject with
+   * READBACK_UNRELIABLE instead of reporting that the image holds no QR. Default false: behaviour is unchanged.
+   */
+  readonly verifyReadback?: boolean;
   /** Injected for tests; defaults to globalThis. */
   readonly env?: DecodeImageEnv;
   /** Injected for tests; defaults to the lazily loaded jsQR decoder. */
@@ -262,6 +271,43 @@ function abortableWait<T>(start: () => Promise<T>, signal: AbortSignal | undefin
 
 function boundedText(text: string | null | undefined): string | null {
   return typeof text === 'string' && text.length > 0 && text.length <= MAX_SCAN_TEXT_LEN ? text : null;
+}
+
+const READBACK_SIDE = 8;
+
+/**
+ * False only when the canvas demonstrably does not return what was drawn. Eight solid rows are drawn on a fresh canvas and
+ * read back exactly; a context that cannot draw, or a check that throws (for example a canvas memory failure), is not
+ * verifiable and is treated as faithful (no behaviour change, no claim about the browser). A blocked read of the user's
+ * own image has already been reported before this runs, so a throw here is a failure of the check, not evidence.
+ */
+function readbackIsFaithful(doc: NonNullable<DecodeImageEnv['document']>): boolean {
+  let canvas: Canvas2dLike | null = null;
+  try {
+    canvas = doc.createElement('canvas') as Canvas2dLike;
+    canvas.width = READBACK_SIDE;
+    canvas.height = READBACK_SIDE;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (ctx === null || typeof ctx.fillRect !== 'function') return true;
+    const expected = new Uint8ClampedArray(READBACK_SIDE * READBACK_SIDE * 4);
+    for (let row = 0; row < READBACK_SIDE; row++) {
+      const rgb = [(row * 32 + 11) & 255, (255 - row * 29) & 255, (row * 53 + 5) & 255];
+      ctx.fillStyle = `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+      ctx.fillRect(0, row, READBACK_SIDE, 1);
+      for (let col = 0; col < READBACK_SIDE; col++) {
+        expected.set([...rgb, 255], (row * READBACK_SIDE + col) * 4);
+      }
+    }
+    const { data } = ctx.getImageData(0, 0, READBACK_SIDE, READBACK_SIDE);
+    return data.length === expected.length && expected.every((v, i) => data[i] === v);
+  } catch {
+    return true;
+  } finally {
+    if (canvas !== null) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
 }
 
 /**
@@ -390,14 +436,23 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx === null) throw new QrExchangeError('SCAN_FAILED');
     ctx.drawImage(bitmap as never, 0, 0, w, h);
-    const frame = ctx.getImageData(0, 0, w, h);
+    let frame: Frame;
+    try {
+      frame = ctx.getImageData(0, 0, w, h);
+    } catch (error) {
+      if (options.verifyReadback === true) throw new QrExchangeError('READBACK_UNRELIABLE');
+      throw error;
+    }
     const decoder = options.decoder ?? (await loadJsQrDecoder());
     throwIfAborted(signal);
+    let text: string | null;
     try {
-      return boundedText(decoder.decode(frame));
+      text = boundedText(decoder.decode(frame));
     } catch {
       throw new QrExchangeError('SCAN_FAILED');
     }
+    if (text === null && options.verifyReadback === true && !readbackIsFaithful(doc)) throw new QrExchangeError('READBACK_UNRELIABLE');
+    return text;
   } catch (error) {
     if (error instanceof QrExchangeError) throw error;
     throwIfAborted(signal);

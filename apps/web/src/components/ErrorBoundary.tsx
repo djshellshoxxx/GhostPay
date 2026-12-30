@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, useEffect, useRef, type ReactNode } from 'react';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { Notice } from './Common';
 
@@ -46,8 +46,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 function ErrorPanel(props: { readonly onBack: () => void; readonly reload: () => void }): ReactNode {
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panelRef.current?.focus();
+  }, []);
   return (
-    <section className="panel" aria-label={t('errorBoundary.title')}>
+    <section ref={panelRef} tabIndex={-1} className="panel" aria-label={t('errorBoundary.title')}>
       <Notice kind="error" title={t('errorBoundary.title')}>
         {t('errorBoundary.body')}
       </Notice>

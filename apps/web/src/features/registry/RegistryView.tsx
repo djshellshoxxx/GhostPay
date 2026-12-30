@@ -82,8 +82,11 @@ export function RegistryView(): ReactNode {
   }, [who, chainId, app.settings]);
   const [scannedMeta, setScannedMeta] = useState<string | undefined>();
   const [scanError, setScanError] = useState<DisplayMessage | undefined>();
+  const [hasScanInput, setHasScanInput] = useState(false);
   const [scanEpoch, setScanEpoch] = useState(0);
-  useEffect(() => { setScannedMeta(undefined); setScanError(undefined); }, [chainId, app.session]);
+  const scanEpochRef = useRef(0);
+  const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => { setScannedMeta(undefined); setScanError(undefined); setHasScanInput(false); }, [chainId, app.session]);
 
   // Any change to chain, consent or keys invalidates a prepared review and the wallet connection.
   const metaAddress = app.session?.metaAddress;
@@ -92,6 +95,11 @@ export function RegistryView(): ReactNode {
     setReviewAction(undefined);
     setWallet(undefined);
   }, [chainId, consent, metaAddress]);
+
+  const hasChain = chain !== undefined;
+  useEffect(() => {
+    if (reviewed !== undefined && hasChain) reviewHeadingRef.current?.focus();
+  }, [reviewed, hasChain]);
 
   const mounted = useRef(true);
   const busyRef = useRef(false);
@@ -107,7 +115,8 @@ export function RegistryView(): ReactNode {
     setWallet(undefined);
     setWallets(undefined);
     setWho('');
-    setScanEpoch((revision) => revision + 1);
+    scanEpochRef.current += 1;
+    setScanEpoch(scanEpochRef.current);
     setReviewed(undefined);
     setReviewAction(undefined);
     setPub(undefined);
@@ -115,6 +124,7 @@ export function RegistryView(): ReactNode {
     setLook(undefined);
     setScannedMeta(undefined);
     setScanError(undefined);
+    setHasScanInput(false);
     app.announce('');
   });
   /** `bindSettings: false` checks only that the view an operation started in is still open, to say how it ended. */
@@ -306,7 +316,12 @@ export function RegistryView(): ReactNode {
 
       <h3>{t('registry.publishHeading')}</h3>
       {metaAddress === undefined ? (
-        <p>{t('registry.loadKeysFirst')}</p>
+        <>
+          <p>{t('registry.loadKeysFirst')}</p>
+          <div className="actions">
+            <button type="button" className="btn" onClick={() => { app.setView('seller'); }}>{t('home.receive.setup')}</button>
+          </div>
+        </>
       ) : (
         // A published meta-address invites payments that only these keys can sweep: a backup or the typed waiver first (L1-01).
         <BackupGate paymentsOnly>
@@ -324,7 +339,9 @@ export function RegistryView(): ReactNode {
           </label>
           {consent && wallet === undefined && (
             <>
-              <p><button type="button" className="btn" onClick={onDiscover}>{t('registry.findWallets')}</button></p>
+              <div className="actions">
+                <button type="button" className="btn" onClick={onDiscover}>{t('registry.findWallets')}</button>
+              </div>
               {wallets?.length === 0 && <Notice kind="warn">{t('registry.noWallet')}</Notice>}
               {wallets !== undefined && wallets.length > 0 && (
                 <div className="actions">
@@ -338,15 +355,17 @@ export function RegistryView(): ReactNode {
           {wallet !== undefined && <p>{t('registry.walletLabel')} <Mono>{wallet.account}</Mono> {t('registry.onChain', { chain: chain?.name ?? String(wallet.chainId) })}</p>}
           {wallet !== undefined && reviewed === undefined && (
             <div className="actions">
-              <button type="button" className="btn" disabled={busy || !consent} onClick={() => { onReview('publish'); }}>{t('registry.reviewPublish')}</button>
-              <button type="button" className="btn" disabled={busy || !consent} onClick={() => { onReview('clear'); }}>{t('registry.reviewClear')}</button>
+              <button type="button" className="btn" disabled={busy || !consent} aria-busy={busy} onClick={() => { onReview('publish'); }}>{t('registry.reviewPublish')}</button>
+              <button type="button" className="btn" disabled={busy || !consent} aria-busy={busy} onClick={() => { onReview('clear'); }}>{t('registry.reviewClear')}</button>
             </div>
           )}
           {reviewed !== undefined && chain !== undefined && (
             <>
-              <h4>{t('registry.reviewHeading')}</h4>
+              <h4 ref={reviewHeadingRef} tabIndex={-1}>{t('registry.reviewHeading')}</h4>
               <CallPreview call={reviewed} chainName={chain.name} />
-              <button type="button" className="btn btn-primary" disabled={busy || !consent} onClick={onPublish}>{reviewAction === 'clear' ? t('registry.clearEntry') : t('registry.publishEntry')}</button>
+              <div className="actions">
+                <button type="button" className="btn btn-primary" disabled={busy || !consent} aria-busy={busy} onClick={onPublish}>{reviewAction === 'clear' ? t('registry.clearEntry') : t('registry.publishEntry')}</button>
+              </div>
             </>
           )}
         </BackupGate>
@@ -358,23 +377,55 @@ export function RegistryView(): ReactNode {
         <h3>{t('registry.qrHeadingH3')}</h3>
         <p className="hint">{t('registry.qrHint')}</p>
         <CameraImporter key={`${String(chainId)}:${String(scanEpoch)}`} label={t('registry.qrLabel')} scopeKey={app.session}
-          onInputChange={() => { setScannedMeta(undefined); setScanError(undefined); }}
+          onInputChange={() => {
+            if (scanEpochRef.current !== scanEpoch) return;
+            setHasScanInput(true);
+            setScannedMeta(undefined);
+            setScanError(undefined);
+          }}
           onText={(text, signal) => {
             if (signal.aborted) return false;
             try { setScannedMeta(parsePublicMetaQr(text)); setScanError(undefined); return true; }
             catch (e) { setScannedMeta(undefined); setScanError(captureUserMessage(e)); return false; }
           }} />
-        <button type="button" className="btn" onClick={() => { setScanEpoch((epoch) => epoch + 1); setScannedMeta(undefined); setScanError(undefined); }}>{t('registry.clearQr')}</button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={!hasScanInput && scannedMeta === undefined && scanError === undefined}
+            onClick={() => {
+              scanEpochRef.current += 1;
+              setScanEpoch(scanEpochRef.current);
+              setHasScanInput(false);
+              setScannedMeta(undefined);
+              setScanError(undefined);
+            }}
+          >
+            {t('registry.clearQr')}
+          </button>
+        </div>
         {scanError !== undefined && <Notice kind="error">{displayMessage(scanError, t)}</Notice>}
-        {scannedMeta !== undefined && <><h4>{t('registry.scannedHeading')}</h4><p><Mono>{scannedMeta}</Mono></p><CopyButton text={scannedMeta} label={t('registry.copyScanned')} /></>}
+        {scannedMeta !== undefined && (
+          <>
+            <h4>{t('registry.scannedHeading')}</h4>
+            <p><Mono>{scannedMeta}</Mono></p>
+            <div className="actions">
+              <CopyButton text={scannedMeta} label={t('registry.copyScanned')} />
+            </div>
+          </>
+        )}
       </section>
 
       <h3>{t('registry.lookupHeadingH3')}</h3>
       <p className="hint">{t('registry.ensHint')}</p>
-      <Field label={t('registry.lookupLabel')}>
-        {(id) => <input id={id} type="text" autoComplete="off" spellCheck={false} value={who} onChange={(e) => { setWho(e.target.value); }} />}
-      </Field>
-      <button type="button" className="btn" disabled={busy || who.trim() === ''} onClick={onLookup}>{t('registry.lookup')}</button>
+      <form onSubmit={(e) => { e.preventDefault(); onLookup(); }} className="stack" autoComplete="off">
+        <Field label={t('registry.lookupLabel')}>
+          {(id) => <input id={id} type="text" autoComplete="off" spellCheck={false} value={who} onChange={(e) => { setWho(e.target.value); }} />}
+        </Field>
+        <div className="actions">
+          <button type="submit" className="btn" disabled={busy || who.trim() === ''} aria-busy={busy}>{t('registry.lookup')}</button>
+        </div>
+      </form>
       {look !== undefined && (isNeedsRpcMessage(look.text) ? <NeedsRpcNotice kind="error">{displayMessage(look.text, t)}</NeedsRpcNotice> : <Notice kind={look.kind}>{displayMessage(look.text, t)}</Notice>)}
       {found !== undefined && chain !== undefined && (
         <>
@@ -389,7 +440,9 @@ export function RegistryView(): ReactNode {
                 {t('registry.registeredBy.body')}
               </Notice>
               <p><Mono>{found.meta}</Mono></p>
-              <p><CopyButton text={found.meta} label={t('registry.copyScanned')} /></p>
+              <div className="actions">
+                <CopyButton text={found.meta} label={t('registry.copyScanned')} />
+              </div>
             </>
           )}
         </>

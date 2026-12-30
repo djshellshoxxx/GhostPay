@@ -191,9 +191,9 @@ describe('atomic staged restore engine', () => {
 
     const keystorePayload = await keystoreApi.encryptKeystore(
       {
-        spendingKey: new Uint8Array(32).fill(0x11),
-        viewingKey: new Uint8Array(32).fill(0x22),
-        signingKey: new Uint8Array(32).fill(0x33),
+        spendingKey: keys.spendingSecret,
+        viewingKey: keys.viewingSecret,
+        signingKey: signerKeys.spendingSecret,
       },
       { metaAddress, signer: signerPubHex },
       PASS,

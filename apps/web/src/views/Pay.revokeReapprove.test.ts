@@ -92,7 +92,12 @@ describe('Pay: re-approval after a revoke on the exact-approval path', () => {
     setHash(fragment);
     renderApp(makeServices({ loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Continue' }));
+    const continueButton = await waitFor(() => {
+      const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' });
+      expect(button.disabled).toBe(false);
+      return button;
+    }, { timeout: 5000 });
+    await user.click(continueButton);
     await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
     await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });

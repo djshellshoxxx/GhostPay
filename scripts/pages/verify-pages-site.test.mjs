@@ -157,7 +157,7 @@ test('lean report: wrong profile, missing workers and excluded modules fail', ()
     assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] }), [], id);
   }
   // A tree-shaken (zero-length) reference is not rendered code.
-  assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/features/btc/x.ts', renderedLength: 0 }] }] }), []);
+  assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/main.tsx', renderedLength: 10 }, { id: 'src/features/btc/x.ts', renderedLength: 0 }] }] }), []);
 });
 
 test('manifests: testnets only; mainnet chain ids fail closed', () => {

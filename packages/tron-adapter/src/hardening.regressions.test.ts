@@ -704,6 +704,9 @@ describe('tron-adapter hardening regressions', () => {
         },
       });
       expect(await errCodeAsync(() => getTransactionInfo(fakeRpc({}), ''))).toBe('INVALID_INPUT');
+      // Hex ids compare case-insensitively; a different or non-string id is still refused.
+      expect((await getTransactionInfo(fakeRpc({ id: 'ab'.repeat(32) }), 'AB'.repeat(32))).id).toBe('AB'.repeat(32));
+      expect(await errCodeAsync(() => getTransactionInfo(fakeRpc({ id: 'cd'.repeat(32) }), 'AB'.repeat(32)))).toBe('INVALID_RESPONSE');
       expect(await errCodeAsync(() => getTransactionInfo(fakeRpc({ id: 'a', result: 123 }), 'a'))).toBe('INVALID_RESPONSE');
       expect(await errCodeAsync(() => getTransactionInfo(fakeRpc({ id: 'a', receipt: { result: 123 } }), 'a'))).toBe(
         'INVALID_RESPONSE',
