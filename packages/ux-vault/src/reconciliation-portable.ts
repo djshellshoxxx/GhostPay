@@ -61,7 +61,8 @@ export type MatchProposal =
   | {
       readonly kind: 'ambiguous';
       readonly candidates: readonly RegisteredInvoice[];
-      readonly reason: 'multiple-invoices' | 'multiple-payments' | 'late-observation' | 'missing-block-time';
+      readonly reason: 'multiple-invoices' | 'multiple-payments' | 'late-observation' | 'missing-block-time' |
+        'restored-link' | 'restored-link-late';
     }
   | { readonly kind: 'none' };
 
@@ -130,6 +131,11 @@ export interface ReconciliationState {
   readonly readOnly: boolean;
   readonly invoices: readonly RegisteredInvoice[];
   readonly receipts: readonly ArchivedReceipt[];
+  /**
+   * Ids whose invalidation is confirmed, present when there are any. `proposeInvoiceMatch` needs them to release a
+   * restored link; without them it would hold its invoice.
+   */
+  readonly tombstones?: readonly string[];
 }
 
 export interface ReconciliationImportPreview {
@@ -389,7 +395,7 @@ function registrationFromInvoice(invoice: Invoice, registeredAt = Date.now()): R
 }
 
 
-/** Historical annotations cannot establish or reserve a current invoice-to-payment association. */
+/** Historical annotations cannot establish a current invoice-to-payment association. */
 function verifiedLiveObservation(record: ContextRecord): boolean {
   return (
     record.evidenceStatus === 'verified-at-scan' &&
@@ -425,28 +431,53 @@ function lateFor(invoice: RegisteredInvoice, blockTimestamp: string | undefined)
   return blockTimestamp !== undefined && BigInt(blockTimestamp) >= BigInt(invoice.expiresAt);
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
- * A live linked record keeps its invoice while it can still be restored: quarantined (unverified) or pending evidence
- * is reversible, so releasing the invoice would let a second payment be linked and double-count it. Only a reorg
- * tombstone (invalidated-after-reorg) frees the invoice.
+ * Invalidation that a confirmed replaced block stands behind. A restored copy without a tombstone (`released`) was only
+ * marked as a precaution, by a reorg cutoff, and could not be checked either way.
  */
-function reservesInvoice(r: ContextRecord): boolean {
-  return r.invoiceDigest !== undefined && (verifiedLiveObservation(r) ||
-    ((r.evidenceStatus === 'unverified-at-scan' || r.evidenceStatus === 'pending-at-scan') &&
-      (r.provenance === undefined || r.provenance === 'live-scan')));
+function confirmedInvalid(r: ContextRecord, released: ReadonlySet<string>): boolean {
+  return r.evidenceStatus === 'invalidated-after-reorg' && (r.provenance !== 'imported-history' || released.has(r.id));
+}
+
+/**
+ * A linked record keeps its invoice until it is invalidated after a reorg. Quarantined (unverified) or pending evidence
+ * is reversible, and a link restored from a backup is only provisional until a scan verifies the payment: releasing
+ * either would let a second payment be linked and double-count the invoice. A precautionary invalidation holds it too.
+ * A reservation only withholds matching; it is never payment evidence.
+ */
+function reservesInvoice(r: ContextRecord, released: ReadonlySet<string> = NONE): boolean {
+  return r.invoiceDigest !== undefined && !confirmedInvalid(r, released);
 }
 
 
 /**
  * Proposes a registered invoice for one observation. `exact` needs a unique pairing in both directions within the
  * supplied context and an observation before expiry; every other overlap is `ambiguous` and must be resolved
- * by the seller. Invoices already linked to a current verified observation are not offered again.
+ * by the seller. Invoices another record still reserves are not offered again.
  */
 function proposeInvoiceMatch(
   record: ContextRecord,
   invoices: readonly RegisteredInvoice[],
   context: readonly ContextRecord[],
+  released?: ReadonlySet<string>,
 ): MatchProposal {
+  // The seller already chose the invoice. A late payment still needs the explicit decision to count, offered exactly
+  // when it would be offered for this payment and that invoice without the link.
+  if (record.invoiceDigest !== undefined) {
+    const { invoiceDigest, lateAcceptedAt, ...unlinked } = record;
+    const own = invoices.filter((i) => i.invoiceDigest === invoiceDigest && lateFor(i, record.blockTimestamp));
+    if (lateAcceptedAt !== undefined || own.length === 0) return { kind: 'none' };
+    // Other late links to this invoice that also lack the decision are rivals, not holders: as with unlinked late
+    // payments, the seller accepts one of them.
+    const others = context.filter((other) => other.id !== record.id && !(other.invoiceDigest === invoiceDigest &&
+      other.lateAcceptedAt === undefined && verifiedLiveObservation(other) &&
+      lateFor(own[0]!, other.blockTimestamp)));
+    const again = proposeInvoiceMatch(unlinked, own, others, released);
+    return again.kind === 'ambiguous' && (again.reason === 'late-observation' || again.reason === 'restored-link-late')
+      ? again : { kind: 'none' };
+  }
   if (!eligible(record)) return { kind: 'none' };
   // A direct router call carries a single payment. A conflicting copy of its inclusion cannot be credited again.
   if (context.some((other) => other.id !== record.id && other.chainId === record.chainId &&
@@ -455,11 +486,19 @@ function proposeInvoiceMatch(
   const byId = new Map<string, ContextRecord>();
   for (const item of [...context, record]) byId.set(item.id, item);
   const all = [...byId.values()];
-  const claimed = new Set(all.filter(reservesInvoice).map((r) => r.invoiceDigest));
-  const open = invoices.filter((invoice) => !claimed.has(invoice.invoiceDigest));
-  const candidates = open.filter((invoice) => candidate(invoice, record));
-  if (candidates.length === 0) return { kind: 'none' };
-  if (candidates.length > 1) return { kind: 'ambiguous', candidates, reason: 'multiple-invoices' };
+  const held = all.filter((r) => reservesInvoice(r, released));
+  const claimed = new Set(held.map((r) => r.invoiceDigest));
+  const matching = invoices.filter((invoice) => candidate(invoice, record));
+  let candidates = matching.filter((invoice) => !claimed.has(invoice.invoiceDigest));
+  // With nothing open, name the invoices held only by links restored from a backup, so the seller knows what to scan.
+  // They are never matched: only the seller's explicit late decision or manual link can use one.
+  const restored = candidates.length === 0;
+  if (restored) {
+    const heldLive = new Set(held.filter((r) => r.provenance !== 'imported-history').map((r) => r.invoiceDigest));
+    candidates = matching.filter((invoice) => !heldLive.has(invoice.invoiceDigest));
+    if (candidates.length === 0) return { kind: 'none' };
+  }
+  if (candidates.length > 1) return { kind: 'ambiguous', candidates, reason: restored ? 'restored-link' : 'multiple-invoices' };
   const invoice = candidates[0]!;
   const competing = all.filter((r) => r.id !== record.id && (
     (eligible(r) || ((r.evidenceStatus === 'pending-at-scan' || r.evidenceStatus === 'unverified-at-scan') &&
@@ -472,8 +511,10 @@ function proposeInvoiceMatch(
   // claim that a scan could not verify (a smart wallet call) usually stays one and cannot be credited, so it does not.
   const onlyLateRivals = competing.every((r) => lateFor(invoice, r.blockTimestamp) && (eligible(r) ||
     (r.evidenceStatus === 'unverified-at-scan' && r.evidenceSource === 'router-scan-candidate')));
-  if (competing.length > 0 && !(lateFor(invoice, record.blockTimestamp) && onlyLateRivals))
-    return { kind: 'ambiguous', candidates, reason: 'multiple-payments' };
+  const rivalled = competing.length > 0 && !(lateFor(invoice, record.blockTimestamp) && onlyLateRivals);
+  if (restored) return { kind: 'ambiguous', candidates,
+    reason: !rivalled && lateFor(invoice, record.blockTimestamp) ? 'restored-link-late' : 'restored-link' };
+  if (rivalled) return { kind: 'ambiguous', candidates, reason: 'multiple-payments' };
   // Wall-clock scan time cannot establish invoice timing. Missing legacy block time stays ambiguous.
   if (record.blockTimestamp === undefined)
     return { kind: 'ambiguous', candidates, reason: 'missing-block-time' };
@@ -725,19 +766,18 @@ function withSaved(document: Document, record: ReconciliationRecord): Document {
   if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
   if (document.tombstones.includes(record.id)) fail({ key: 'error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg' });
   const prior = document.records.find((r) => r.id === record.id);
+  // Saving would drop a restored link and any late decision: neither can be checked without the block time.
+  if (prior?.provenance === 'imported-history' && prior.invoiceDigest !== undefined && prior.blockTimestamp !== undefined &&
+      record.blockTimestamp === undefined)
+    fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   if (prior?.provenance === 'live-scan' && prior.evidenceStatus === 'verified-at-scan' && !sameTransfer(prior, record))
     fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
-  if (prior?.evidenceStatus === 'unverified-at-scan' && prior.evidenceSource === 'verified-router-scan')
+  if (prior?.provenance === 'live-scan' && prior.evidenceStatus === 'unverified-at-scan' &&
+      prior.evidenceSource === 'verified-router-scan')
     fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
   if (document.records.some((other) => other.id !== record.id && other.transactionHash === record.transactionHash &&
       verifiedLiveObservation(other)))
     fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
-  if (
-    prior?.invoiceDigest !== undefined &&
-    record.invoiceDigest !== undefined &&
-    prior.invoiceDigest !== record.invoiceDigest
-  )
-    fail({ key: 'error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation' });
   // Keep first-seen time for audit and reorg cutoffs. Imported or invalidated priors take fresh time when revived.
   const keepTime =
     prior !== undefined &&
@@ -749,15 +789,22 @@ function withSaved(document: Document, record: ReconciliationRecord): Document {
   )
     fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const blockTimestamp = record.blockTimestamp ?? (keepTime ? prior?.blockTimestamp : undefined);
-  const { lateAcceptedAt: _discardedDecision, ...observation } = record;
+  const { lateAcceptedAt: _discardedDecision, invoiceDigest: chosen, ...observation } = record;
   void _discardedDecision;
-  const next: VaultRecord = {
+  const live: VaultRecord = {
     ...observation,
     ...(keepTime ? { recordedAt: Math.min(prior.recordedAt, record.recordedAt) } : {}),
     ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
-    ...(prior?.invoiceDigest === undefined ? {} : { invoiceDigest: prior.invoiceDigest }),
-    ...(prior?.lateAcceptedAt === undefined ? {} : { lateAcceptedAt: prior.lateAcceptedAt }),
     provenance: 'live-scan',
+  };
+  const kept = prior?.provenance === 'imported-history' ? revalidated(live, prior) : prior;
+  if (kept?.invoiceDigest !== undefined && chosen !== undefined && kept.invoiceDigest !== chosen)
+    fail({ key: 'error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation' });
+  const invoiceDigest = kept?.invoiceDigest ?? chosen;
+  const next: VaultRecord = {
+    ...live,
+    ...(invoiceDigest === undefined ? {} : { invoiceDigest }),
+    ...(kept?.lateAcceptedAt === undefined ? {} : { lateAcceptedAt: kept.lateAcceptedAt }),
   };
   const records =
     prior === undefined ? [...document.records, next] : document.records.map((r) => (r.id === record.id ? next : r));
@@ -789,18 +836,22 @@ const invalidated = (record: VaultRecord): VaultRecord => ({ ...record, evidence
 
 /**
  * An already saved payment takes over the invoice link of the same payment in a backup, as it does when the backup is
- * restored first and the payment saved after it. Without the link it would be offered for another invoice. A local link,
- * different facts, an invalidated copy, another payment that holds the invoice here (`held`), or a late link without the
- * seller's decision all keep the local record as is.
+ * restored first and the payment saved after it. Without the link it would be offered for another invoice. It also
+ * takes the late decision that its own matching link lacks. A different local link or an existing decision, different
+ * facts, a confirmed invalidation of either copy, or another payment that holds the invoice here (`held`) keep the local
+ * record as is. So does a late link without a decision (for the `invoices` given): the payment then stays open for it.
  */
 function withImportedLink(
   local: VaultRecord, imported: VaultRecord, held: boolean, invoices: readonly RegisteredInvoice[],
+  released: ReadonlySet<string> = NONE,
 ): VaultRecord {
   const { invoiceDigest, lateAcceptedAt } = imported;
   const blockTimestamp = local.blockTimestamp ?? imported.blockTimestamp;
-  if (invoiceDigest === undefined || local.invoiceDigest !== undefined || held || !sameTransfer(local, imported) ||
+  const adds = local.invoiceDigest === undefined ||
+    (local.invoiceDigest === invoiceDigest && local.lateAcceptedAt === undefined && lateAcceptedAt !== undefined);
+  if (invoiceDigest === undefined || !adds || held || !sameTransfer(local, imported) ||
       (imported.blockTimestamp !== undefined && imported.blockTimestamp !== blockTimestamp) ||
-      local.evidenceStatus === 'invalidated-after-reorg' || imported.evidenceStatus === 'invalidated-after-reorg' ||
+      confirmedInvalid(local, released) || confirmedInvalid(imported, released) ||
       (lateAcceptedAt !== undefined && local.evidenceSource !== 'verified-router-scan') ||
       (lateAcceptedAt === undefined && invoices.some((i) => i.invoiceDigest === invoiceDigest && lateFor(i, blockTimestamp))))
     return local;
@@ -809,6 +860,18 @@ function withImportedLink(
     ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
     ...(lateAcceptedAt === undefined ? {} : { lateAcceptedAt }),
   };
+}
+
+/**
+ * A live observation takes over the link of the restored copy of the same inclusion only as far as its own facts support
+ * it (see `withImportedLink`). The copy's status is backup data and tombstoned ids never get here, so a precautionary
+ * invalidation does not drop the link. Without a live block time the copy's time and late decision cannot be checked.
+ * The copy's own link survives a payment that proves late: it is the seller's annotation, counts nothing until
+ * accepted, and `proposeInvoiceMatch` offers that decision.
+ */
+function revalidated(live: VaultRecord, restored: VaultRecord): VaultRecord {
+  if (live.blockTimestamp === undefined && restored.blockTimestamp !== undefined) return live;
+  return withImportedLink(live, { ...restored, evidenceStatus: live.evidenceStatus }, false, []);
 }
 
 /**
@@ -836,18 +899,22 @@ function mergeImport(document: Document, imported: Document): Document {
       invoices.push(invoice);
   // Several payments of one backup can share an invoice (paid in parts), so only a payment that this vault linked and the
   // backup did not actively link to the same invoice holds it against them.
+  const released = new Set(tombstones);
   const linkedThere = new Set(
-    imported.records
-      .filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' && r.invoiceDigest !== undefined)
-      .map((r) => `${r.id} ${r.invoiceDigest}`),
+    imported.records.filter((r) => reservesInvoice(r, released)).map((r) => `${r.id} ${r.invoiceDigest}`),
   );
-  const heldHere = new Set(records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' &&
-    r.invoiceDigest !== undefined && !linkedThere.has(`${r.id} ${r.invoiceDigest}`)).map((r) => r.invoiceDigest));
+  const heldHere = new Set(records.filter((r) => reservesInvoice(r, released) && !linkedThere.has(`${r.id} ${r.invoiceDigest}`))
+    .map((r) => r.invoiceDigest));
+  // A backup never adds a late decision to a saved payment beside one this vault already holds for that invoice.
+  const decidedHere = new Set(records.filter((r) => r.lateAcceptedAt !== undefined && reservesInvoice(r, released))
+    .map((r) => r.invoiceDigest));
   const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
     const index = known.get(record.id);
     if (index !== undefined) {
-      if (!saturated) records[index] = withImportedLink(records[index]!, record, heldHere.has(record.invoiceDigest), invoices);
+      const held = heldHere.has(record.invoiceDigest) ||
+        (record.lateAcceptedAt !== undefined && decidedHere.has(record.invoiceDigest));
+      if (!saturated) records[index] = withImportedLink(records[index]!, record, held, invoices, released);
       continue;
     }
     const next: VaultRecord = { ...record, provenance: 'imported-history' };
@@ -1117,8 +1184,8 @@ class ReconciliationVault {
     const revision = this.revision;
     const snapshot = await this.snapshot();
     this.guard(revision);
-    const { records, saturated, invoices, receipts } = snapshot.document;
-    return { records, readOnly: saturated, invoices, receipts };
+    const { records, saturated, invoices, receipts, tombstones } = snapshot.document;
+    return { records, readOnly: saturated, invoices, receipts, ...(tombstones.length === 0 ? {} : { tombstones }) };
   }
   public async save(value: ReconciliationRecord, actionGuard?: () => void): Promise<void> {
     const record = { ...validateReconciliationRecord(value) };
@@ -1139,7 +1206,9 @@ class ReconciliationVault {
         // unregistered digest: it cannot bypass late acceptance for any compatible invoice that is still open.
         const timed = { ...record, blockTimestamp };
         const target = document.invoices.find((invoice) => invoice.invoiceDigest === record.invoiceDigest);
-        const claimed = new Set(document.records.filter((r) => r.id !== record.id && reservesInvoice(r)).map((r) => r.invoiceDigest));
+        const released = new Set(document.tombstones);
+        const claimed = new Set(document.records.filter((r) => r.id !== record.id && reservesInvoice(r, released))
+          .map((r) => r.invoiceDigest));
         const refused = target !== undefined && (lateFor(target, blockTimestamp) || paymentNotBefore(target, timed))
           ? lateFor(target, blockTimestamp)
           : document.invoices.some((invoice) => !claimed.has(invoice.invoiceDigest) && candidate(invoice, timed) && lateFor(invoice, blockTimestamp));
@@ -1207,10 +1276,15 @@ class ReconciliationVault {
     if (page !== undefined) {
       const { document } = await this.snapshot();
       fencedGuard();
+      const released = new Set(document.tombstones);
       for (const record of document.records) {
         const block = BigInt(record.blockNumber);
-        if (block >= page.from && block <= page.through && record.evidenceStatus !== 'invalidated-after-reorg' &&
-          record.provenance === 'live-scan' && !observations.has(record.id)) {
+        // Every live observation that is not invalidated, and every restored link that still holds its invoice. A saturated
+        // vault cannot keep another tombstone, so it would rewrite an invalidated restored copy on every scan.
+        const open = record.provenance === 'live-scan'
+          ? record.evidenceStatus !== 'invalidated-after-reorg'
+          : reservesInvoice(record, released) && !(document.saturated && record.evidenceStatus === 'invalidated-after-reorg');
+        if (block >= page.from && block <= page.through && open && !observations.has(record.id)) {
           missing.set(record.id, record);
         }
       }
@@ -1222,7 +1296,7 @@ class ReconciliationVault {
           try {
             const canonical = await page.canonicalHash(BigInt(height));
             fencedGuard();
-            if (/^0x[0-9a-fA-F]{64}$/.test(canonical)) hash = canonical.toLowerCase();
+            if (typeof canonical === 'string' && /^0x[0-9a-fA-F]{64}$/.test(canonical)) hash = canonical.toLowerCase();
           } catch { /* A missing or disputed block leaves the old evidence unresolved. */ }
           checkedHashes.set(height, hash);
         }
@@ -1247,10 +1321,20 @@ class ReconciliationVault {
         if (page?.deep === false && !record.viewTagMatched && record.evidenceStatus === 'verified-at-scan' &&
             hash === record.blockHash) continue;
         const replaced = hash !== undefined && hash !== record.blockHash;
+        // A restored link was never verified here, so only a replaced block releases it; absence proves nothing. A block
+        // that could not be read is asked for again, or the checkpoint could pass over its replacement.
+        if (!replaced && record.provenance === 'imported-history') {
+          const height = BigInt(record.blockNumber);
+          if (hash === undefined && (retryHeight === undefined || height < retryHeight)) retryHeight = height;
+          continue;
+        }
         // A saved payment that no invoice claims is never replayed (see `replayable`), so only a replaced block changes it.
         if (!replaced && record.invoiceDigest === undefined && !document.invoices.some((invoice) => candidate(invoice, record))) continue;
         const evidenceStatus = replaced ? 'invalidated-after-reorg' : 'unverified-at-scan';
-        if (replaced) tombstones.add(record.id);
+        if (replaced && !tombstones.has(record.id)) {
+          tombstones.add(record.id);
+          changed = true;
+        }
         if (record.evidenceStatus !== evidenceStatus) {
           records.set(record.id, { ...record, evidenceStatus });
           changed = true;
@@ -1271,14 +1355,14 @@ class ReconciliationVault {
            BigInt(rec.blockTimestamp) >= BigInt(invoice.expiresAt)));
       const obsByTx = new Map<string, ReconciliationRecord[]>();
       const txActive = new Set<string>();
+      // Invalidated is final here, except for a restored link without a tombstone (marked only as a precaution).
+      const dead = (id: string): boolean => {
+        const prior = records.get(id);
+        return tombstones.has(id) || (prior?.evidenceStatus === 'invalidated-after-reorg' &&
+          !reservesInvoice(prior, tombstones));
+      };
       for (const rec of observations.values()) {
-        const priorRec = records.get(rec.id);
-        if (
-          tombstones.has(rec.id) ||
-          priorRec?.evidenceStatus === 'invalidated-after-reorg' ||
-          (priorRec?.provenance === 'imported-history' && priorRec.invoiceDigest !== undefined)
-        )
-          continue;
+        if (dead(rec.id)) continue;
         const list = obsByTx.get(rec.transactionHash) ?? [];
         list.push(rec);
         obsByTx.set(rec.transactionHash, list);
@@ -1293,9 +1377,14 @@ class ReconciliationVault {
           .filter((id) => id !== record.id).map((id) => records.get(id)!);
         const multiActiveObs = txActive.has(record.transactionHash) &&
           (obsByTx.get(record.transactionHash)?.some((other) => other.id !== record.id) ?? false);
-        if (tombstones.has(record.id) || prior?.evidenceStatus === 'invalidated-after-reorg' ||
-            (prior?.provenance === 'imported-history' && prior.invoiceDigest !== undefined) ||
-            (prior === undefined && !related && conflicting.length === 0 && !multiActiveObs)) continue;
+        if (dead(record.id) || (prior === undefined && !related && conflicting.length === 0 && !multiActiveObs)) continue;
+        // A restored copy is untrusted history: a write takes the live facts and never converts the copy's own.
+        const restored = prior?.provenance === 'imported-history' ? prior : undefined;
+        const live: VaultRecord = { ...record, provenance: 'live-scan' };
+        const fresh = restored === undefined ? live : revalidated(live, restored);
+        // A restored link changes only on verified evidence that carries at least its block time.
+        const waits = restored?.invoiceDigest !== undefined && (record.evidenceStatus !== 'verified-at-scan' ||
+          (record.blockTimestamp === undefined && restored.blockTimestamp !== undefined));
         if (conflicting.length > 0 || multiActiveObs) {
           for (const other of conflicting) {
             if (other.evidenceStatus === 'unverified-at-scan') continue;
@@ -1306,8 +1395,10 @@ class ReconciliationVault {
           // call with many tiny payments fill the ledger; the invoice-priced one still disputes the transaction.
           if (prior === undefined && record.evidenceSource === 'router-scan-candidate' &&
               !document.invoices.some((invoice) => candidate(invoice, record))) continue;
-          if ((!document.saturated || prior !== undefined) && prior?.evidenceStatus !== 'unverified-at-scan') {
-            records.set(record.id, { ...(prior ?? record), evidenceStatus: 'unverified-at-scan', provenance: 'live-scan' });
+          const untouched = restored !== undefined ? waits || document.saturated
+            : (document.saturated && prior === undefined) || prior?.evidenceStatus === 'unverified-at-scan';
+          if (!untouched) {
+            records.set(record.id, { ...(restored === undefined ? prior ?? live : fresh), evidenceStatus: 'unverified-at-scan' });
             index(record);
             changed = true;
           }
@@ -1326,13 +1417,12 @@ class ReconciliationVault {
             continue;
         }
         // Read-only vaults can lose credit, but cannot acquire or revive a payment.
-        if (document.saturated) continue;
-        records.set(record.id, {
-          ...record,
-          recordedAt: prior?.recordedAt ?? record.recordedAt,
-          ...(prior?.invoiceDigest === undefined ? {} : { invoiceDigest: prior.invoiceDigest }),
-          ...(prior?.lateAcceptedAt === undefined ? {} : { lateAcceptedAt: prior.lateAcceptedAt }),
-          provenance: 'live-scan',
+        if (document.saturated || waits) continue;
+        records.set(record.id, prior?.provenance !== 'live-scan' ? fresh : {
+          ...live,
+          recordedAt: prior.recordedAt,
+          ...(prior.invoiceDigest === undefined ? {} : { invoiceDigest: prior.invoiceDigest }),
+          ...(prior.lateAcceptedAt === undefined ? {} : { lateAcceptedAt: prior.lateAcceptedAt }),
         });
         index(record);
         changed = true;
@@ -1444,13 +1534,18 @@ class ReconciliationVault {
         item.asset === record.asset && item.amountMinorUnits === record.amountMinorUnits))
       fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
     await this.change((document) => {
+      // This inclusion's restored copy is judged by withSaved against the live facts, not by its own status or link.
       if (document.records.some((prior) => prior.transactionHash === record.transactionHash &&
+          (prior.id !== record.id || prior.provenance === 'live-scan') &&
           prior.lateAcceptedAt !== undefined && prior.invoiceDigest !== invoiceDigest))
         fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
       const before = document.records.find((r) => r.id === record.id);
       if (before?.evidenceStatus === 'invalidated-after-reorg')
         fail({ key: 'error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg' });
-      if (before?.invoiceDigest !== undefined || before?.evidenceStatus === 'unverified-at-scan')
+      // A linked record can only take the late decision its own link still lacks.
+      const decides = late && before?.invoiceDigest === invoiceDigest && before.lateAcceptedAt === undefined;
+      if (before?.provenance === 'live-scan' &&
+          ((before.invoiceDigest !== undefined && !decides) || before.evidenceStatus === 'unverified-at-scan'))
         fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
       const saved = withSaved(document, record);
       const current = saved.records.find((r) => r.id === record.id)!;
@@ -1459,9 +1554,10 @@ class ReconciliationVault {
       const proposal = proposeInvoiceMatch(current, saved.invoices, [
         ...saved.records,
         ...context.filter((r) => !stored.has(r.id)),
-      ]);
+      ], new Set(saved.tombstones));
       const proposed = late
-        ? proposal.kind === 'ambiguous' && proposal.reason === 'late-observation' ? proposal.candidates[0] : undefined
+        ? proposal.kind === 'ambiguous' && (proposal.reason === 'late-observation' || proposal.reason === 'restored-link-late')
+          ? proposal.candidates[0] : undefined
         : proposal.kind === 'exact' ? proposal.invoice : undefined;
       if (proposed?.invoiceDigest !== invoiceDigest)
         throw new UserFacingError(
@@ -1490,7 +1586,8 @@ class ReconciliationVault {
     this.guard(revision);
     const stored = new Set(document.records.map((r) => r.id));
     const context = [...document.records, ...currentRecords.filter((r) => !stored.has(r.id))];
-    return new Map(context.map((r) => [r.id, proposeInvoiceMatch(r, document.invoices, context)]));
+    const released = new Set(document.tombstones);
+    return new Map(context.map((r) => [r.id, proposeInvoiceMatch(r, document.invoices, context, released)]));
   }
   /** Opt-in registration of an invoice this seller created; only matching fields are kept. */
   public async registerInvoice(value: RegisteredInvoice): Promise<void> {
@@ -1603,9 +1700,12 @@ class ReconciliationVault {
     // Read canonical hashes against the same snapshot used for the write. A competing
     // writer changes the ciphertext, so CAS retries also verify any newly added heights.
     await this.change(async (document) => {
-      // Already invalid observations stay invalid; only the valid ones need their block checked.
+      // Already invalid observations stay invalid; only the valid ones need their block checked, and a restored link
+      // that was invalidated as a precaution, so that a replaced block releases it.
+      const released = new Set(document.tombstones);
       const heights = new Set(
-        [...document.records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg'), ...observedRecords]
+        [...document.records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' || reservesInvoice(r, released)),
+          ...observedRecords]
           .filter((r) => BigInt(r.blockNumber) >= block)
           .map((r) => r.blockNumber),
       );
@@ -1633,7 +1733,7 @@ class ReconciliationVault {
         return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
       };
       const at = this.now();
-      const cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
+      let cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
       const records = document.records.map((r): VaultRecord => (replaced(r) ? invalidated(r) : r));
       const tombstones = [
         ...new Set([
@@ -1642,7 +1742,37 @@ class ReconciliationVault {
           ...document.records.filter(replaced).map((r) => r.id),
         ]),
       ];
-      saturated = document.saturated || tombstones.length > MAX_RECONCILIATION_RECORDS;
+      const overflowed = tombstones.length > MAX_RECONCILIATION_RECORDS;
+      if (overflowed) {
+        // Widen the cutoff over every evicted tombstone, so an older backup cannot revive one of them.
+        const byId = new Map<string, ReconciliationRecord[]>();
+        for (const r of [...document.records, ...observedRecords]) {
+          const list = byId.get(r.id);
+          if (list === undefined) byId.set(r.id, [r]);
+          else list.push(r);
+        }
+        let minBlock: bigint | undefined;
+        let maxRecordedAt: number | undefined;
+        for (const id of tombstones.slice(MAX_RECONCILIATION_RECORDS)) {
+          const entries = byId.get(id);
+          if (entries === undefined) {
+            minBlock = 0n;
+            maxRecordedAt = undefined;
+            break;
+          }
+          for (const rec of entries) {
+            const b = BigInt(rec.blockNumber);
+            if (minBlock === undefined || b < minBlock) minBlock = b;
+            if (maxRecordedAt === undefined || rec.recordedAt > maxRecordedAt) maxRecordedAt = rec.recordedAt;
+          }
+        }
+        const overflowAt =
+          maxRecordedAt !== undefined && maxRecordedAt < Number.MAX_SAFE_INTEGER
+            ? Math.max(at, maxRecordedAt + 1)
+            : null;
+        cutoff = mergeCutoffs(cutoff, { from: minBlock ?? 0n, at: overflowAt });
+      }
+      saturated = document.saturated || overflowed;
       return {
         ...document,
         records,
@@ -1789,6 +1919,7 @@ class ReconciliationVault {
       return fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
     let value: unknown;
     try { value = parseStrictJson(text); } catch { return fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' }); }
+    if (object(value) && value.format === 'ghostpay-reconciliation' && isNewerVersion(value, 1)) fail(NEWER_VERSION);
     if (!object(value) || typeof value.sellerKeyId !== 'string' || typeof value.chainId !== 'number')
       return fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
     const scope = { sellerKeyId: value.sellerKeyId, chainId: value.chainId };

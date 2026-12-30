@@ -1,3 +1,9 @@
+## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
+
+Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts` and `packages/ux-vault/src/*reconciliation*.test.ts`; restored-link messages and proposal handling in `apps/web/src/components/ReconciliationLedger.tsx` (ambiguity table, late-decision view, confirmed-invalidation state; not the recheck refusal block, registration form or receipt export), `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`; `docs/user/reconciliation-and-receipts.md`; `apps/web/src/lib/reconciliationVault.ts` and its `.idb.test.ts` (vault-store hunk of PR #1292); new web, CLI and browser tests; `docs/adr/ADR-0026-local-reconciliation-and-receipt-archive.md`; this entry. Not owned: `scanClient.ts`, `Scan.tsx` (GP-1229-S2-SCANID), registration and receipt export UI (LEDGERREG claims).
+Acceptance: a restored invoice link provisionally reserves its invoice without ever counting as payment evidence; only a fresh verified scan or verified save promotes it; a replaced canonical block releases it; partial payments, late decisions, legacy backups, encrypted formats and seller isolation are preserved; regression tests for the defect fail on the base and pass with the change.
+
 ## Validate GPA1 tag archive and seller keystore inputs before encryption (2026-12-28)
 
 Worker: Antigravity (`fix/ux-vault-encode-validation-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
