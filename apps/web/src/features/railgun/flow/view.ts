@@ -116,6 +116,8 @@ function paymentOf(o: Open, r: JournalRecord, now: number): PaymentSnapshot {
   };
 }
 const byAge = (o: Open) => (a: JournalRecord, b: JournalRecord): number => (o.submissions.get(b.intentDigest)?.createdAt ?? 0) - (o.submissions.get(a.intentDigest)?.createdAt ?? 0);
+/** The payments of the list. One that was given up before it was sent is not in it. */
+const listedOf = (o: Open): JournalRecord[] => o.records.filter((r) => !r.released);
 export const recordOf = (o: Open, id: string | null): JournalRecord | undefined => o.records.find((r) => r.intentDigest === id);
 
 /** The review of "stop waiting" for one payment, from its own record. */
@@ -165,7 +167,7 @@ function recoveryOf(o: Open, c: Core): RecoverySnapshot {
       [REQUIREMENT.utxoTree]: scanned, [REQUIREMENT.notes]: scanned, [REQUIREMENT.nullifiers]: scanned, [REQUIREMENT.txidTree]: 'missing', [REQUIREMENT.poi]: 'missing',
     }, { watchedIntents: o.records.filter((r) => r.state === 'abandoned' && r.everSubmitted).map((r) => r.intentDigest) }),
     backup, local, file: { currentSequence: current, exportedSequence: exported, behind: exported === null || exported < current },
-    report: restored === null ? null : reportForThisApp(restoreReportView(restored.report, restored.inputs), viewOnly), viewOnly, loss: lossOf(o, policy),
+    report: restored === null ? null : reportForThisApp(restoreReportView(restored.report, restored.inputs), { viewOnly, listed: listedOf(o).length > 0 }), viewOnly, loss: lossOf(o, policy),
     possiblyPaid: phase.k === 'possibly-paid-review' && restored !== null ? possiblyPaidReviewView({ report: restored.report, inputs: restored.inputs, intentDigest: phase.intentDigest }) : null,
     unreadable: bindings === null || bindings.unreadable.length === 0 ? null : unreadableRecordsView({ bindings, chainId: LOCAL_CHAIN, previous: inventory }),
   };
@@ -225,7 +227,7 @@ export function derive(c: Core): ViewSnapshot {
     payRequest: seen !== null && (draft !== null || PAYING.includes(phase.k)) ? payRequestOf(seen) : null,
     review: (phase.k === 'review' || phase.k === 'authorizing') && seen !== null && draft !== null ? reviewOf(seen, draft, c) : null, progress: progressOf(phase, seen),
     payment: seen === null || current === undefined ? null : paymentOf(seen, current, now), abandon: phase.k === 'abandon-review' && seen?.current != null ? abandonOf(seen, seen.current) : null,
-    activity: seen === null ? [] : seen.records.filter((r) => !r.released).sort(byAge(seen)).map((r) => paymentOf(seen, r, now)), sepolia: c.sepolia,
+    activity: seen === null ? [] : listedOf(seen).sort(byAge(seen)).map((r) => paymentOf(seen, r, now)), sepolia: c.sepolia,
     stored: (phase.k === 'unsupported' || phase.k === 'unavailable') && c.stored,
   });
 }

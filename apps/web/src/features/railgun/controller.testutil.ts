@@ -202,7 +202,7 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
   const inventory = await inventoryOf('complete');
   const inputs = { inventory, journal: [{ intentDigest: OTHER_PAYMENT, state: 'submitted' as const, everSubmitted: true }] };
   const unresolvedReport = restoreReportView(await reportOf({ phase: 'reconciling', reconciliations: [UNRESOLVED], unresolved: [OTHER_PAYMENT] }), inputs);
-  const lossAt = async (kind: 'ready' | 'waiting' | 'switched-off'): Promise<ViewSnapshot> => at({ k: 'loss-review' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost') }, activity: [], recovery: recovery({ report: reportForThisApp(lossReport, kind === 'switched-off'), viewOnly: kind === 'switched-off', loss: await fakeLoss(kind) }) });
+  const lossAt = async (kind: 'ready' | 'waiting' | 'switched-off'): Promise<ViewSnapshot> => at({ k: 'loss-review' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost') }, activity: [], recovery: recovery({ report: reportForThisApp(lossReport, { viewOnly: kind === 'switched-off', listed: false }), viewOnly: kind === 'switched-off', loss: await fakeLoss(kind) }) });
   const pending = fakePayment(id, 'submitted', 'pending');
   const abandonInput = { payment: { intentDigest: id, chainId: 31337, amount: { value: AMOUNT, asset: { id: ASSET.address, symbol: ASSET.symbol, decimals: ASSET.decimals } } }, operation: 'private-transfer' as const, everSubmitted: true };
   const fatal = settlementErrorView(new RailgunSettlementError('SYNC_FAILED', 'synthetic'));
@@ -255,7 +255,7 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
     'loss-waiting': await lossAt('waiting'),
     'loss-switched-off': await lossAt('switched-off'),
     'possibly-paid-loss-accepted': await maybePaid('loss-accepted'),
-    'ready-view-only': at({ k: 'ready' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost'), canRequest: false }, activity: [], recovery: recovery({ report: reportForThisApp(lossReport, true), viewOnly: true }) }),
+    'ready-view-only': at({ k: 'ready' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost'), canRequest: false }, recovery: recovery({ report: reportForThisApp(lossReport, { viewOnly: true, listed: true }), viewOnly: true }) }),
     'ready-backup-old': at({ k: 'ready' }, {
       wallet: { ...WALLET, blocks: { deposit: null, 'private-transfer': 'backup-not-current', withdrawal: 'backup-not-current' } }, recovery: recovery({ backup: backupStatusView({ confirmedAt: FAKE_NOW - 100 * 86_400, now: FAKE_NOW }) }),
     }),

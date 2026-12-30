@@ -24,11 +24,14 @@ export function reviewForThisApp(s: AuthorizationSummary): AuthorizationSummary 
   };
 }
 
-const LISTED = 'The record of earlier payments on this device was lost or replaced. The payments that are still known are listed below. Later ones may be missing, and one of them may still go through.';
+const KNOWN = 'The record of earlier payments on this device was lost or replaced. The payments that are still known are in this report or in the list "Payments" of the open wallet. Later ones may be missing, and one of them may still go through.';
 const VIEW_ONLY_NEXT = 'Do not make a recent payment again before you have checked with the recipient. This version sends no payment from this wallet.';
-/** Where a loss cannot be accepted, the report must not send the user to that step (W4-PEOPLE-01). */
-export function reportForThisApp(r: RestoreReportView, viewOnly: boolean): RestoreReportView {
-  return !viewOnly || r.journal !== 'lost' ? r : { ...r, journalWarning: r.items.length > 0 ? LISTED : r.journalWarning, journalNextAction: VIEW_ONLY_NEXT };
+/**
+ * Where a loss cannot be accepted, the report must not send the user to that step (W4-PEOPLE-01). `listed`: whether the list of payments has
+ * any. The report itself names only the open ones, so a good file with settled payments leaves it empty (V4-FIXAPP-1).
+ */
+export function reportForThisApp(r: RestoreReportView, { viewOnly, listed }: { readonly viewOnly: boolean; readonly listed: boolean }): RestoreReportView {
+  return !viewOnly || r.journal !== 'lost' ? r : { ...r, journalWarning: listed || r.items.length > 0 ? KNOWN : r.journalWarning, journalNextAction: VIEW_ONLY_NEXT };
 }
 
 const RECOVERY_TEXT: Readonly<Record<string, string>> = {

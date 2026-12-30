@@ -43,6 +43,10 @@ describe('W4-PEOPLE-01: a restored wallet that can only be viewed', () => {
     expect(text(m)).toContain(tx('block.journalLost'));
     expect(text(m)).not.toMatch(ACCEPT);
     expect(screen.queryByRole('button', { name: tx('restore.again') })).toBeNull();
+    // V4-FIXAPP-1: the settled payment of the file is in the list, so the text below must not say that only the chain knows it.
+    expect(within(region('h.payments')).getAllByRole('button', { name: new RegExp(tx('activity.open')) })).toHaveLength(1);
+    expect(text(m)).not.toContain('can only be found on the chain');
+    if (!reloaded) expect(text(m)).toContain(`in the list "${tx('h.payments')}" of the open wallet`);
     await expectAccessible(m.container);
   });
 

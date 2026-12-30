@@ -675,7 +675,7 @@ describe('T18: restore', () => {
     expect(c.getSnapshot().recovery?.viewOnly).toBe(true);
   });
 
-  it('W4-PEOPLE-01: after a reload, when no report and no review is left, the wallet is still marked as one to view only', async () => {
+  it('W4-PEOPLE-01: after a restore from the words alone and a reload, when no report and no review is left, the wallet is still marked as one to view only', async () => {
     const words = await rig();
     const d = await start(words);
     expect(await d.restore({ kind: 'words', words: WORDS, passphrase: PASS })).toEqual(ok);

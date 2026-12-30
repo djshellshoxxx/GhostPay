@@ -113,6 +113,10 @@ describe('UnlockPanel', () => {
     expect(tx('restore.viewOnly')).toMatch(/In this version a restored wallet can only be viewed, with or without a backup file.*does not send payments from it.*another RAILGUN wallet app/);
     expect(tx('danger.understood')).toMatch(/this version cannot pay from a restored wallet/);
     expect(tx('backup.text')).toMatch(/does not bring back the ability to pay/);
+    // V4-FIXAPP-4: these say it without a condition too.
+    expect(tx('block.journalLost')).toMatch(/so this wallet can only be viewed/);
+    expect(tx('backup.browser')).toMatch(/in this version a restored wallet can only be viewed/);
+    expect(tx('backup.rollback')).toMatch(/That wallet can then only be viewed/);
     const m = await mount('no-vault');
     const form = region('h.restore');
     for (const how of ['restore.fromFile', 'restore.fromWords']) {
