@@ -4,9 +4,9 @@
  *
  * Fail closed: anything unknown or malformed needs review, and only a repair the provider can do is offered as one.
  */
-import { PRE_SUBMISSION_STATES, SETTLEMENT_STATES, lifecycleInvariantViolation, type SettlementState } from '@ghostpay/settlement-provider';
+import { SETTLEMENT_STATES, lifecycleInvariantViolation, type SettlementState } from '@ghostpay/settlement-provider';
 import type { RailgunRecoveryBindings } from './provider.js';
-import { isVerifiedInventory, type VerifiedRailgunInventory } from './recovery/inventory.js';
+import { intentClass, isVerifiedInventory, type VerifiedRailgunInventory } from './recovery/inventory.js';
 import { DEFAULT_MAX_BACKUP_AGE_SECONDS } from './recovery/safeguards.js';
 import { disclosure, say, sayAll, type DisclosureText, type Tone } from './ui-model-text.js';
 
@@ -75,19 +75,22 @@ function hasEvidence(previous: unknown, chainId: number, digest: string): boolea
   return ((known.npk ?? null) !== null || known.nullifiers.length > 0) && known.nullifiers.every((n) => n.treeNumber === tree);
 }
 
-function recordKind(i: UnreadableRecordsInput, digest: string): RecordKind {
+/** [kind, whether the spend gate is closed because of this record]. */
+function recordKind(i: UnreadableRecordsInput, digest: string): readonly [RecordKind, boolean] {
   const r: unknown = i.bindings.journal.find((x) => isObj(x) && x.intentDigest === digest);
-  if (!isObj(r) || !SETTLEMENT_STATES.includes(r['state'] as SettlementState) || typeof r['everSubmitted'] !== 'boolean') return 'unknown';
-  const state = r['state'] as SettlementState;
-  if (lifecycleInvariantViolation({ state, everSubmitted: r['everSubmitted'] }) !== null) return 'unknown';
-  if (PRE_SUBMISSION_STATES.includes(state)) return 'never-sent';
-  if (state === 'confirmed') return 'confirmed';
-  return hasEvidence(i.previous, i.chainId, digest) ? 'repairable' : 'no-evidence';
+  if (!isObj(r) || !SETTLEMENT_STATES.includes(r['state'] as SettlementState) || typeof r['everSubmitted'] !== 'boolean') return ['unknown', true];
+  const view = { state: r['state'] as SettlementState, everSubmitted: r['everSubmitted'] };
+  if (view.state === 'confirmed') return ['confirmed', false];
+  const c = intentClass(view);
+  // The provider does not list a record that ended without a payment.
+  if (lifecycleInvariantViolation(view) !== null || c === 'final') return ['unknown', true];
+  if (c === 'before-submission') return ['never-sent', false];
+  return [hasEvidence(i.previous, i.chainId, digest) ? 'repairable' : 'no-evidence', c === 'may-be-on-chain'];
 }
 
 /**
- * The payment records that do not open (`recoveryBindings().unreadable`) and what can be done for each. While one of them
- * may be on the chain, the spend gate stays closed. The provider checks the inventory again and refuses one of another
+ * The payment records that do not open (`recoveryBindings().unreadable`) and what can be done for each. While a sent one is
+ * not settled, the spend gate stays closed. The provider checks the inventory again and refuses one of another
  * wallet, and a locked wallet is `WALLET_UNAVAILABLE`, never a damaged record.
  */
 export function unreadableRecordsView(i: UnreadableRecordsInput): UnreadableRecordsView {
@@ -95,17 +98,18 @@ export function unreadableRecordsView(i: UnreadableRecordsInput): UnreadableReco
   if (!isObj(b) || !Array.isArray(b['journal']) || !Array.isArray(b['unreadable']) || !b['unreadable'].every((d) => typeof d === 'string')) {
     return freeze({ count: 0, tone: 'danger', summary: say('The payment records on this device could not be read. Spending stays blocked.'), records: freeze([]), afterRepair: freeze([]) });
   }
-  const kinds = i.bindings.unreadable.map((digest) => [digest, recordKind(i, digest)] as const);
+  const kinds = i.bindings.unreadable.map((digest) => [digest, ...recordKind(i, digest)] as const);
   const records = kinds.map(([intentDigest, kind]): UnreadableRecordView => {
     const [action, label, tone, summary, next] = RECORD_TEXT[kind];
     return freeze({ intentDigest, action, label: say(label), tone, explanation: disclosure(summary), nextAction: next === null ? null : say(next) });
   });
   const n = records.length;
-  const open = kinds.filter(([, k]) => k !== 'confirmed').length;
+  const open = kinds.some(([, k]) => k !== 'confirmed');
+  const blocks = kinds.some(([, , b]) => b);
   const head = n === 1 ? '1 payment record does not open any more.' : `${String(n)} payment records do not open any more.`;
   return freeze({
-    count: n, tone: open > 0 ? 'warning' : 'neutral',
-    summary: say(n === 0 ? 'All payment records on this device open.' : open === 0 ? `${head} Nothing needs to be done.` : `${head} Spending stays blocked until each open one is settled.`),
+    count: n, tone: open ? 'warning' : 'neutral',
+    summary: say(n === 0 ? 'All payment records on this device open.' : !open ? `${head} Nothing needs to be done.` : `${head} ${blocks ? 'Spending stays blocked until every payment that may be on the chain is settled.' : 'The list says what to do.'}`),
     records: freeze(records), afterRepair: records.some((r) => r.action === 'repair') ? sayAll(AFTER_REPAIR) : freeze([]),
   });
 }

@@ -295,6 +295,19 @@ describe('REG-04 / AB2-NEW-03: a payment record that does not open', () => {
     clean(v);
   });
 
+  it('REG-04: the summary says that spending is blocked for exactly the records for which the spend gate is closed', () => {
+    const all: readonly (readonly [SettlementState, boolean])[] = [['quoted', false], ['proving', false], ['submitted', true], ['included', true], ['confirmed', true], ['abandoned', true]];
+    for (const [state, everSubmitted] of all) {
+      const v = view({ bindings: { journal: [j(5, state, everSubmitted)], unreadable: [D(5)] } });
+      expect(/blocked/.test(v.summary), `${state} ${String(everSubmitted)}`).toBe(R.intentClass({ state, everSubmitted }) === 'may-be-on-chain');
+    }
+    expect(view({ bindings: { journal: [], unreadable: [D(5)] } }).summary).toMatch(/blocked/);
+    // The provider never lists an attempt that ended without a payment.
+    for (const [state, everSubmitted] of [['abandoned', false], ['failed', true], ['expired', false]] as const) {
+      expect(view({ bindings: { journal: [j(5, state, everSubmitted)], unreadable: [D(5)] } }).records[0]?.label, state).toBe('Needs review');
+    }
+  });
+
   it('REG-04: nothing unreadable is a plain sentence; an unknown record or malformed bindings need review', () => {
     expect(view({ bindings: { journal: [], unreadable: [] } })).toMatchObject({ count: 0, tone: 'neutral', records: [] });
     for (const bindings of [{ journal: [], unreadable: [D(5)] }, { journal: [j(5, 'new' as never, true)], unreadable: [D(5)] }, { journal: [j(5, 'submitted', false)], unreadable: [D(5)] }]) {
