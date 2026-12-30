@@ -40,7 +40,7 @@ The ERC-20 cap was raised to 30% at blocks 8719755 and 8719756. The app has to e
 
 ## One key controls the Entrypoint
 
-The Entrypoint is a UUPS proxy. `OWNER_ROLE` and `ASP_POSTMAN` are both held by one account, `0x696FE46495688fC9e99BAd2dAF2133B33de364eA`, which also deployed the contracts. It is an EIP-7702 delegated EOA (code `0xef0100` followed by `63c0c19a282a1b52b07dd5a65b58948a07dae32b`). We found no multisig and no timelock. Its role admin is `OWNER_ROLE`, and nothing holds the default admin role.
+The Entrypoint is a UUPS proxy. `OWNER_ROLE` and `ASP_POSTMAN` are both held by one account, `0x696FE46495688fC9e99BAd2dAF2133B33de364eA`, which also deployed the contracts. It is an EIP-7702 delegated EOA (code `0xef0100` followed by `63c0c19a282a1b52b07dd5a65b58948a07dae32b`). We found no multisig and no timelock. `OWNER_ROLE` administers every role, including the default admin role, which the log history below shows was never granted.
 
 That single key can upgrade the Entrypoint, register or remove pools, change minimums and fees, wind a pool down, and set the ASP root that relayed exits are checked against.
 
