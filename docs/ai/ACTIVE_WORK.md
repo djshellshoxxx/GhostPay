@@ -8670,3 +8670,6 @@ Accept when the six step cases fail before and pass after, with every existing P
 - Paths: apps/web/e2e/crash-midwrite.spec.ts, apps/web/src/lib/erc20Anvil.testutil.ts, scripts/beta/browser-devnet.sh.
 - Acceptance: browser SIGKILL during and after the first vault write is covered; the anvil fixture charges no L1 fee it claims to be zero.
 - Tests and test fixtures only, no product change.
+## GP-1229-S1-DEC24: residual port from #1084 (2026-12-29)
+
+Session 1 worker, branch `integration/s1-dec24-1229`, base `b7fe4e72a`. Ported only the chain order from `3a6333532`: views open on a chain with a bundled manifest (`apps/web/src/lib/defaultServices.ts` and its test). The default first-scan start block from the same commit belongs to Session 2 (`fix/first-scan-start-1229`). Checks: focused test (failed first), web typecheck, eslint on both files, desktop Playwright 303 passed, 3 skipped.
