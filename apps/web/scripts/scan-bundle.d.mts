@@ -12,3 +12,5 @@ export function scanBundle(
   options?: ScanOptions,
 ): string[];
 export function scanSourceSinks(text: string, fileName: string): string[];
+/** True when the text contains the Vite `import.meta.env` object fingerprint (BASE_URL, MODE, DEV and PROD keys together). */
+export function hasViteEnvObject(text: string): boolean;

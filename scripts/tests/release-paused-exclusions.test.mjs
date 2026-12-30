@@ -681,6 +681,32 @@ process.exit(1);
   }
 });
 
+test('checkPausedReportExclusions rejects exclusionTestOverride regardless of shape', () => {
+  assert.ok(checkPausedReportExclusions(report(['src/AppLean.tsx'], { exclusionTestOverride: ['VITE_X'] })).problems.some((p) => /exclusionTestOverride/.test(p)));
+  assert.ok(checkPausedReportExclusions(report(['src/AppLean.tsx'], { exclusionTestOverride: null })).problems.some((p) => /exclusionTestOverride/.test(p)));
+});
+
+test('checkPausedSiteExclusions detects paused markers in HTML/JSON/txt/map/CSS and with mixed case or entities/zero-width chars', () => {
+  const cases = [
+    ['index.html', '<!doctype html><script>/* Groth16 */</script>'],
+    ['meta.json', '{"prover":"snarkjs.groth16"}'],
+    ['notes.txt', 'P13&#95;SETTLEMENT_DISABLED'],
+    ['assets/app.css', '/* @zama-fhe/re\u200blayer-sdk */'],
+    ['assets/x.js.map', '{"sources":["@railgun-community/wallet"]}'],
+  ];
+  for (const [rel, body] of cases) {
+    const { dir, r } = siteWithReport();
+    try {
+      mkdirSync(join(dir, rel, '..'), { recursive: true });
+      writeFileSync(join(dir, rel), body);
+      const res = checkPausedSiteExclusions(dir, r);
+      assert.ok(res.problems.some((p) => p.includes(`${rel}: leaked paused-module marker`)), `expected marker hit for ${rel}: ${res.problems.join('; ')}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 // GP-1230-S8-RAILGUN, threat T15: the runtime is built locally and is never part of a published output.
 test('RT-G01 a release or Pages output holds no RAILGUN runtime file and no local config', () => {
   for (const [rel, needle] of [

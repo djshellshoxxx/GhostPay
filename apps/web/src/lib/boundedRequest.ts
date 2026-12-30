@@ -1,3 +1,5 @@
+import { isValidV3OnionHost } from '@ghostpay/net-transport/browser';
+
 /** A fixed, local failure classification. Remote exception objects and abort reasons never cross this boundary. */
 export class BoundedRequestError extends Error {
   public constructor(public readonly code: 'ABORTED' | 'TIMEOUT' | 'TOO_LARGE' | 'INVALID_OPTIONS' | 'TRANSPORT') {
@@ -15,6 +17,11 @@ export interface BoundedRequestOptions {
    * that classifies by status never waits for, buffers or reclassifies a remote error page. Default true.
    */
   readonly readErrorBody?: boolean;
+  /**
+   * Permit `http://` only for canonical lowercase Tor v3 `.onion` hosts (Tor authenticates v3 onion services
+   * end-to-end). Default false so clearnet HTTP remains blocked outside loopback.
+   */
+  readonly allowOnionHttp?: boolean;
 }
 
 export interface BoundedResponse {
@@ -44,7 +51,8 @@ export async function boundedRequest(
   let target: URL;
   try { target = new URL(url); } catch { throw new BoundedRequestError('INVALID_OPTIONS'); }
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
-  if ((target.protocol !== 'https:' && !(target.protocol === 'http:' && loopback)) || target.username !== '' || target.password !== '' || target.hash !== '') {
+  const onion = target.protocol === 'http:' && options.allowOnionHttp === true && isValidV3OnionHost(target.hostname);
+  if ((target.protocol !== 'https:' && !(target.protocol === 'http:' && (loopback || onion))) || target.username !== '' || target.password !== '' || target.hash !== '') {
     throw new BoundedRequestError('INVALID_OPTIONS');
   }
   const signals = Array.from(new Set([options.signal, init.signal].filter((signal): signal is AbortSignal => signal !== null && signal !== undefined)));

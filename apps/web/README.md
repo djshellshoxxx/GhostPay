@@ -45,7 +45,7 @@ npm run build -w @ghostpay/web       # tsc --noEmit && vite build; postbuild run
 npm run preview -w @ghostpay/web
 npm run typecheck -w @ghostpay/web
 npm run lint -w @ghostpay/web
-npm test -w @ghostpay/web            # vitest run --coverage
+npm test -w @ghostpay/web            # vitest run --coverage && vitest run --config vitest.nocov.config.ts
 npm run test:e2e -w @ghostpay/web    # Playwright (e2e/), needs Chromium
 ```
 

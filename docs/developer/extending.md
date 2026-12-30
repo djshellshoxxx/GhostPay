@@ -20,12 +20,15 @@ the relevant checklist is linked in the pull request. Do not enable mainnets: AD
    (checksummed, `decimals`, `permit` = ERC-2612 yes/no; DAI-style permit and USDT-without-permit are `false`). Test the real
    token against the router on a fork or testnet; fee-on-transfer, rebasing and ERC-777-style tokens are unsupported by design.
 4. Feeds (`quote.ts` `FEEDS`): add a `FeedConfig` only after verifying the address, decimals and heartbeat against the
-   oracle provider's page; set `heartbeatSeconds`, and `sequencerUptimeFeed` on L2s. `FEEDS` is empty today, which is why
-   fiat-priced invoices are unpayable (ADR-0012).
+   oracle provider's page; set `heartbeatSec`, and `sequencerFeed` on L2s (`PriceOptions`). Today `FEEDS` contains only
+   four testnet entries (Sepolia `11155111` and Base Sepolia `84532` `ETH/USD` and `USDC/USD`, from
+   `docs/chains/SOURCES-2026-11-04.md`) and no mainnets; those entries still require operator on-chain verification, and
+   fiat-quoted checkout remains disabled in the lean beta profile (`supportedOnly`, ADR-0012).
 5. Contracts: if it is a built-in testnet for the deploy scripts, add its id to the list in `script/DeployBase.s.sol`
    (`_chainAllowed`); mainnets use `ALLOWED_CHAIN_IDS` and need the audit. Deploy with `Deploy.s.sol` ([release-and-repro.md](release-and-repro.md#6-deploying-contracts)).
-6. Manifest: write and validate `deployments/<chainId>.json`; run `verifyManifest` against two providers; the web app serves
-   it from `apps/web/public/deployments/` today (runtime fetch; compile-in is designed, not built).
+6. Manifest: write and validate `apps/web/deployments/<chainId>.json`; run `verifyManifest` against two providers; the web
+   build (`apps/web/vite.config.ts`) validates manifests in `apps/web/deployments/<chainId>.json` (or `GHOSTPAY_DEPLOYMENTS_DIR`)
+   and compiles them into the bundle at build time via `__GHOSTPAY_MANIFESTS__` (never runtime-fetched).
 7. Relayer: add a `chains[]` entry (`rpcUrlEnv`, token list with `usdStable: true`, **measured** `gasUnits`, caps, budget);
    a non-testnet chain also needs `ALLOW_MAINNET=1` and a valid manifest in `DEPLOYMENTS_DIR`.
 8. Tests: update `packages/chain-adapters/src/config.test.ts` and fixtures, run `npm test` and `npm run build -w @ghostpay/web`

@@ -67,9 +67,11 @@ export function BrowserChecks(): ReactNode {
 
   return (
     <section className="browser-checks" aria-label={t('app.checks.title')}>
-      <details>
+      <details aria-busy={checks === undefined}>
         <summary>{t('app.checks.title')}: {summary}</summary>
-        {checks !== undefined && (
+        {checks === undefined ? (
+          <p className="hint" role="status">{t('app.checks.running')}</p>
+        ) : (
           <ul className="browser-checks-list">
             {checks.map((check) => {
               const explainId = `${idPrefix}-${check.id}`;

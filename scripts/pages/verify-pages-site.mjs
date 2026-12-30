@@ -229,6 +229,10 @@ function checkRef(rel, rawRef, isAnchor, problems) {
   // HTML strips leading/trailing ASCII whitespace and ignores ASCII tab/CR/LF inside URLs before scheme parsing.
   const ref = decodeHtmlRefs(rawRef).replace(/[\t\r\n]/g, '').trim();
   if (ref === '' || ref.startsWith('#')) return;
+  if (ref.includes('\\')) {
+    problems.push(`${rel}: non-relative reference "${ref.slice(0, 80)}"`);
+    return;
+  }
   if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
     if (!(isAnchor && /^https:\/\//i.test(ref))) problems.push(`${rel}: non-relative reference "${ref.slice(0, 80)}"`);
   } else if (/^[a-z][a-z0-9+.-]*:/i.test(ref) && !/^mailto:/i.test(ref)) {
@@ -245,6 +249,7 @@ export function checkHtml(rel, html) {
   for (const msg of scan.problems) problems.push(`${rel}: ${msg}`);
 
   const cspPolicies = [];
+  let sawOnHandler = false;
   const tagRe = /<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])/gi;
   for (let tm = tagRe.exec(liveHtml); tm !== null; tm = tagRe.exec(liveHtml)) {
     const tag = tm[1].toLowerCase();
@@ -255,6 +260,15 @@ export function checkHtml(rel, html) {
     }
     tagRe.lastIndex = parsed.end;
     const attrs = parsed.attrs;
+    for (const attrName of attrs.keys()) {
+      if (/^on[a-z]+$/.test(attrName) && !sawOnHandler) {
+        sawOnHandler = true;
+        problems.push(`${rel}: inline event handler attribute`);
+      }
+    }
+    if (tag === 'iframe' && attrs.has('srcdoc')) {
+      problems.push(`${rel}: iframe srcdoc attribute is not allowed`);
+    }
     if (tag === 'meta') {
       const equiv = (attrs.get('http-equiv') ?? '').toLowerCase();
       if (equiv === 'content-security-policy') {
@@ -306,7 +320,7 @@ export function checkHtml(rel, html) {
     if (!readTagAttrs(`${sc.attrs}>`, 0)?.attrs.has('src')) problems.push(`${rel}: inline <script> without src`);
     else if (sc.body.trim() !== '') problems.push(`${rel}: <script src> with an inline body`);
   }
-  if (/\son[a-z]+\s*=/i.test(liveHtml)) problems.push(`${rel}: inline event handler attribute`);
+  if (!sawOnHandler && /\son[a-z]+\s*=/i.test(liveHtml)) problems.push(`${rel}: inline event handler attribute`);
   if (/<base\b/i.test(liveHtml)) problems.push(`${rel}: <base> element (breaks relative references)`);
   return problems;
 }
@@ -322,22 +336,31 @@ export function checkText(rel, text) {
 /** Validates the lean module report written by apps/web/scripts/localBuildProfile.mjs. */
 export function checkLeanReport(report) {
   const problems = [];
-  if (report === null || typeof report !== 'object') return ['lean report is not an object'];
+  if (report === null || typeof report !== 'object' || Array.isArray(report)) return ['lean report is not an object'];
   if (report.format !== 'ghostpay-lean-build/1') problems.push('lean report has an unexpected format');
   if (report.profile !== 'lean') problems.push('site was not built with the lean profile');
+  if (Object.hasOwn(report, 'exclusionTestOverride')) {
+    const flags = Array.isArray(report.exclusionTestOverride) ? report.exclusionTestOverride.map(String).join(', ') : 'malformed marker';
+    problems.push(`lean report was built with exclusionTestOverride admitting stopped-product activation flag(s): ${flags}`);
+  }
+  if (Object.hasOwn(report, 'publicCopied') && !Array.isArray(report.publicCopied)) {
+    problems.push('lean report publicCopied is not a list');
+  }
   if (!Array.isArray(report.chunks) || report.chunks.length === 0) problems.push('lean report has no application chunks');
   if (!Array.isArray(report.workers) || report.workers.length === 0) problems.push('lean report has no worker evidence');
-  const groups = [...(Array.isArray(report.chunks) ? report.chunks : [])];
+  const groups = (Array.isArray(report.chunks) ? report.chunks : []).map((chunk) => ({ chunk, worker: false }));
   if (Array.isArray(report.workers)) {
     report.workers.forEach((w, i) => {
       if (w === null || typeof w !== 'object' || !Array.isArray(w.chunks) || w.chunks.length === 0) {
         problems.push(`lean report worker ${String(i)} has no chunks`);
       } else {
-        groups.push(...w.chunks);
+        for (const chunk of w.chunks) groups.push({ chunk, worker: true });
       }
     });
   }
-  for (const chunk of groups) {
+  let appModules = 0;
+  let workerModules = 0;
+  for (const { chunk, worker } of groups) {
     if (chunk === null || typeof chunk !== 'object' || !Array.isArray(chunk.modules) || chunk.modules.length === 0) {
       problems.push(`lean report chunk ${String(chunk?.fileName)} has no module list`);
       continue;
@@ -352,11 +375,21 @@ export function checkLeanReport(report) {
         problems.push(`lean report module ${id} has a missing or malformed renderedLength`);
         continue;
       }
+      if (m.renderedLength > 0) {
+        if (worker) workerModules += 1;
+        else appModules += 1;
+      }
       // Keep both interpretations because a path component can itself contain a raw # or ?.
       if (m.renderedLength > 0 && (EXCLUDED_MODULE.test(id) || EXCLUDED_MODULE.test(normalizeModuleId(id)))) {
         problems.push(`excluded module rendered into the site: ${id}`);
       }
     }
+  }
+  if (Array.isArray(report.chunks) && report.chunks.length > 0 && appModules === 0) {
+    problems.push('lean report has no rendered application module evidence');
+  }
+  if (Array.isArray(report.workers) && report.workers.length > 0 && workerModules === 0) {
+    problems.push('lean report has no rendered Worker module evidence');
   }
   return problems;
 }
@@ -378,6 +411,18 @@ export function checkManifestDir(files) {
 export function verifySite(siteDir, leanReport, o = {}) {
   const problems = [];
   const root = resolve(siteDir);
+  let rootStat;
+  try {
+    rootStat = lstatSync(root);
+  } catch (e) {
+    return { problems: [`cannot inspect site directory ${siteDir}: ${e instanceof Error ? e.message : String(e)}`], files: [] };
+  }
+  if (rootStat.isSymbolicLink()) {
+    return { problems: [`site directory is a symlink (refused): ${siteDir}`], files: [] };
+  }
+  if (!rootStat.isDirectory()) {
+    return { problems: [`site directory is not a directory: ${siteDir}`], files: [] };
+  }
   const files = walk(root, root, [], problems);
   if (!files.includes('index.html')) problems.push('index.html missing');
   if (!files.includes('.nojekyll')) problems.push('.nojekyll missing (Jekyll would drop files that start with _)');
@@ -397,18 +442,28 @@ export function verifySite(siteDir, leanReport, o = {}) {
       const text = readFileSync(join(root, rel), 'utf8');
       problems.push(...checkText(rel, text));
       if (ext === '.html') problems.push(...checkHtml(rel, text));
-      if (ext === '.js' && /\/\/# sourceMappingURL=/.test(text)) problems.push(`${rel}: sourceMappingURL comment`);
+      if (ext === '.js' && /\/\/[#@]\s*sourceMappingURL=/.test(text)) problems.push(`${rel}: sourceMappingURL comment`);
+      if (ext === '.css' && /\/\*[#@]\s*sourceMappingURL=/.test(text)) problems.push(`${rel}: sourceMappingURL comment`);
     }
   }
   if (files.includes('build-info.json')) {
+    let info;
+    let parsedOk = false;
     try {
-      const info = JSON.parse(readFileSync(join(root, 'build-info.json'), 'utf8'));
-      if (info.app !== 'ghostpay-web') problems.push('build-info.json: unexpected app');
-      if (o.expectCommit !== undefined && info.commit !== o.expectCommit) problems.push(`build-info.json: commit ${String(info.commit)} != ${o.expectCommit}`);
-      if (o.expectPagesOrigin !== undefined && info.pagesOrigin !== o.expectPagesOrigin) problems.push('build-info.json: hosting origin does not match the approved origin');
-      if (o.expectManifestsSha256 !== undefined && info.manifestsSha256 !== o.expectManifestsSha256) problems.push('build-info.json: manifest digest does not match the approved deployments directory');
+      info = JSON.parse(readFileSync(join(root, 'build-info.json'), 'utf8'));
+      parsedOk = true;
     } catch {
       problems.push('build-info.json: not valid JSON');
+    }
+    if (parsedOk) {
+      if (info === null || typeof info !== 'object' || Array.isArray(info)) {
+        problems.push('build-info.json: not an object');
+      } else {
+        if (info.app !== 'ghostpay-web') problems.push('build-info.json: unexpected app');
+        if (o.expectCommit !== undefined && info.commit !== o.expectCommit) problems.push(`build-info.json: commit ${String(info.commit)} != ${o.expectCommit}`);
+        if (o.expectPagesOrigin !== undefined && info.pagesOrigin !== o.expectPagesOrigin) problems.push('build-info.json: hosting origin does not match the approved origin');
+        if (o.expectManifestsSha256 !== undefined && info.manifestsSha256 !== o.expectManifestsSha256) problems.push('build-info.json: manifest digest does not match the approved deployments directory');
+      }
     }
   }
   problems.push(...checkLeanReport(leanReport));

@@ -4,7 +4,7 @@
 // static security/independence invariants, and deterministic reproducible single-file HTML builds.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createCipheriv, createHash, scryptSync } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -461,6 +461,51 @@ test('tag-archive (.gpa): decrypts all 5 valid vectors and refuses all 12 invali
     const bytes = hexToBytes(bad.archiveHex);
     await refuses(() => decryptTagArchive(bytes, bad.passphrase), errorMap[bad.error]);
   }
+});
+
+test('tag-archive (.gpa): parity with tag-archive-portable.ts for GPA2+, version order, chainId, and history keys', async () => {
+  const pass = 'offline-recovery-parity-passphrase';
+  const salt = Buffer.alloc(16, 0x11);
+  const iv = Buffer.alloc(12, 0x22);
+  const key = scryptSync(Buffer.from(pass.normalize('NFKC')), salt, 32, { N: 1 << 14, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  const seal = (doc) => {
+    const header = Buffer.concat([Buffer.from([0x47, 0x50, 0x41, 0x31, 1, 14, 8, 1]), salt]);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(header);
+    const enc = Buffer.concat([cipher.update(Buffer.from(JSON.stringify(doc), 'utf8')), cipher.final()]);
+    return new Uint8Array(Buffer.concat([header, iv, enc, cipher.getAuthTag()]));
+  };
+  const validRecord = {
+    chainId: 1,
+    createdAt: 100,
+    updatedAt: 100,
+    payload: {
+      stealthAddress: `0x${'1'.repeat(40)}`,
+      announcementId: `0x${'2'.repeat(64)}:0`,
+      logIndex: 0,
+      clientLabel: 'label',
+    },
+  };
+  const baseDoc = { version: 1, createdAt: 100, keyVersion: 1, records: [validRecord], history: { '1': '2026-01-01T00:00:00Z' } };
+
+  await refuses(() => inspectTagArchive(new Uint8Array([0x47, 0x50, 0x41, 0x32])), 'unsupportedVersion');
+  const oversizedGpa9 = new Uint8Array(LIMITS.tagArchiveBytes + 1);
+  oversizedGpa9.set([0x47, 0x50, 0x41, 0x39]);
+  await refuses(() => decryptTagArchive(oversizedGpa9, pass), 'unsupportedVersion');
+  // A complete GPA1 layout under a later magic is newer too, except the "GPA2" case that vector tags-bad-008 fixes.
+  const later = seal(baseDoc);
+  later[3] = 0x33;
+  await refuses(() => decryptTagArchive(later, pass), 'unsupportedVersion');
+
+  await refuses(() => decryptTagArchive(seal({ version: 2, entries: [] }), pass), 'unsupportedVersion');
+  await refuses(() => decryptTagArchive(seal({ ...baseDoc, version: 0 }), pass), 'invalidFile');
+  await refuses(() => decryptTagArchive(seal({ ...baseDoc, records: [{ ...validRecord, chainId: 0 }] }), pass), 'invalidFile');
+  await refuses(() => decryptTagArchive(seal({ ...baseDoc, history: { '0': '2026-01-01T00:00:00Z' } }), pass), 'invalidFile');
+  await refuses(() => decryptTagArchive(seal({ ...baseDoc, history: { '01': '2026-01-01T00:00:00Z' } }), pass), 'invalidFile');
+
+  const ok = await decryptTagArchive(seal(baseDoc), pass);
+  assert.equal(ok.records[0].chainId, 1);
+  assert.deepEqual(ok.history, { '1': '2026-01-01T00:00:00Z' });
 });
 
 // --- 6. Authenticated Encrypted Backup Inventory (ghostpay-backup-inventory-v1) ------------------------------------

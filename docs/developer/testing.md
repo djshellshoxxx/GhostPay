@@ -18,7 +18,7 @@ safety, **not** correctness or security (every package README says so).
 | Negative / hostile input | `negative.test.ts`, `hash-edge.test.ts`, `secrets.test.ts`, parser fuzz | malicious-token mocks in `test/mocks/`, `test/audit/*.sol` |
 | Real-contract integration | `apps/relayer/src/e2e.anvil.test.ts`, `packages/policy-scheme/src/anvil.test.ts` (local anvil) | deploy-script tests `Deploy*.t.sol` |
 | Component / UI | `apps/web/src/**/*.test.tsx` (vitest + jsdom + Testing Library) | n/a |
-| End to end | `apps/web/e2e/*.spec.ts` (Playwright, Chromium only) | n/a |
+| End to end | `apps/web/e2e/*.spec.ts` (Playwright: core suite uses Chromium; `apps/web/playwright.mobile.config.ts` also runs `iphone-webkit` and `ipad-webkit` via `.github/workflows/mobile-browser-qualification.yml`) | n/a |
 | Static | ESLint (type-checked), `tsc --noEmit`, `scan-bundle.mjs`, `scan-secrets.sh` | `forge fmt --check`, forge lint (inline `forge-lint:` justifications), `check-natspec.sh`, Slither |
 
 Naming and conventions you will meet:
@@ -166,5 +166,5 @@ See [local-setup.md](local-setup.md#5-anvil-anvil_bin-require_anvil) for the env
 ## 8. What is not tested anywhere (as of this page)
 
 Real wallets (`eth_signTypedData_v4` UIs, hardware wallets), real RPC providers or public testnets, mainnet-fork tests,
-Firefox/Safari, Mythril (nightly job exists, no green run yet), mutation testing, long Echidna campaigns, the relayer Docker image and systemd unit, the release
+Firefox, desktop Safari, Tor Browser, real iOS/Android hardware (scoped mobile WebKit `iphone-webkit` and `ipad-webkit` checks run via `apps/web/playwright.mobile.config.ts` and `.github/workflows/mobile-browser-qualification.yml`), Mythril (nightly job exists, no green run yet), mutation testing, long Echidna campaigns, the relayer Docker image and systemd unit, the release
 workflows on GitHub, BlindBit against a live oracle, Bitcoin Core acceptance of spends, an external audit.

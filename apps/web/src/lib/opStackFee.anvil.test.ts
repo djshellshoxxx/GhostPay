@@ -22,7 +22,7 @@ describe.skipIf(!erc20AnvilAvailable)('local OP Stack devnet: stubbed fee oracle
     expect(chain.chain.opStack).toBe(true);
     const from = privateKeyToAccount(KEYS.payer).address;
     const gasPrice = BigInt(await chain.raw('eth_gasPrice') as Hex);
-    const fields = { chainId: chain.chainId, nonce: await chain.nonce(from), ...sweepFeeFields(gasPrice), gas: 21_000n, to: TO, value: 1n, data: '0x' as Hex };
+    const fields = { chainId: chain.chainId, nonce: await chain.nonce(from), ...sweepFeeFields(gasPrice, chain.chainId), gas: 21_000n, to: TO, value: 1n, data: '0x' as Hex };
     const reserve = await sweepFeeReserve(chain.rpc, fields);
     const quoted = BigInt(await chain.raw('eth_call', [{ to: OP_STACK_GAS_PRICE_ORACLE, data: encodeFunctionData({ abi: oracleAbi, functionName: 'getL1Fee', args: ['0x'] }) }, 'latest']) as Hex);
 
