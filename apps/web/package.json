@@ -13,6 +13,7 @@
     "validate:deployments": "node scripts/validate-deployments.mjs",
     "test": "vitest run --coverage && vitest run --config vitest.nocov.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:railgun": "playwright test -c playwright.railgun.config.ts",
     "e2e:devnet": "bash ../../scripts/beta/browser-devnet.sh",
     "lint": "eslint --config ../../eslint.config.js src e2e"
   },

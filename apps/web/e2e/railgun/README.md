@@ -1,0 +1,46 @@
+# Browser tests of the RAILGUN view
+
+These specs run the built app with the real RAILGUN runtime and a local anvil chain (31337, test tokens only). They need no
+public network, and they use no real keys or funds. The view is experimental and has had no external review.
+
+```bash
+npm run test:e2e:railgun -w @ghostpay/web
+```
+
+The run starts only when these are there. It never skips a test: it stops and names what is missing.
+
+- `forge` and `anvil` v1.8.5 on `PATH`, or in `FORGE_BIN` and `ANVIL_BIN`
+- the built packages: `npm run build:libs`
+- the upstream contract source: `node scripts/integration/prepare-external-fixtures.mjs` (`RG_FIXTURES` names another folder)
+- the dependencies of `tools/railgun-qualification` and `tools/railgun-runtime`: `npm ci --ignore-scripts` in each of them
+- the runtime build: `npm run artifacts` and `npm run build` in `tools/railgun-runtime`
+- Chromium. `GHOSTPAY_CHROMIUM` or `RG_CHROMIUM` names the program.
+
+The run makes five builds in `apps/web/test-results/railgun/builds` and scans each of them with the bundle scan: the default
+build, the lean build, the build with the view and the pin of the runtime, one with a wrong pin, and one without a pin. Your
+own `apps/web/dist` stays as it is. The chain and the server use free ports on `127.0.0.1`.
+
+| Spec | What it covers |
+|---|---|
+| `railgun-gates.spec.ts` | RT-E01 to RT-E03: builds without the view, without a pin, with a wrong pin |
+| `railgun-payments.spec.ts` | RT-E04 to RT-E08, ASMV-F1 to ASMV-F3: deposit, request, withdrawal, reload, lock, wrong answers of the public wallet |
+| `railgun-recovery.spec.ts` | RT-R02 to RT-R05, V3-ASM-F2: lost and old databases, a restore that is stopped |
+| `railgun-storage.spec.ts` | RT-S07 to RT-S09: two tabs, an aborted transaction, no space left |
+| `railgun-layout.spec.ts` | RT-E09: axe, sideways scroll and 44 px targets on the desktop, Pixel 7, iPhone SE, iPad Mini and in Arabic |
+
+The device projects emulate the screen, touch and user agent on the Chromium engine. They are no test of WebKit or of a real
+device.
+
+Every spec also fails when a page asks another origin for something, or when the console has an error.
+
+The specs show and type recovery words. So there is no trace, no video and no screenshot, and the error texts are cleaned.
+Do not switch traces on for a run that you share.
+
+## Evidence
+
+```bash
+node apps/web/e2e/railgun/evidence.mjs
+```
+
+This turns the report of the last complete run into `evidence/railgun-browser.json`. It refuses a report from another commit,
+a tree with changes (`--allow-dirty` allows them and writes it down), and a run in which a required spec is missing, was skipped or failed.
