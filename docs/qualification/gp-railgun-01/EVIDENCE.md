@@ -842,7 +842,8 @@ harness has to be updated first (REG-INFO-1 and `OWNER_DECISIONS.md` Appendix B)
 ### 10.3 Sepolia, read again
 
 Read-only calls on 2026-12-30 through one public RPC (`ethereum-sepolia-rpc.publicnode.com`), at block 12441075. No
-transaction was sent. The result is not committed as a JSON file; `node sepolia/verify.mjs` in the harness repeats it.
+transaction was sent. Another agent of the same project made them; the result is not committed as a JSON file.
+`node sepolia/verify.mjs` in the harness repeats the read.
 
 | Item | Pin or earlier evidence | Read on 2026-12-30 |
 |---|---|---|
