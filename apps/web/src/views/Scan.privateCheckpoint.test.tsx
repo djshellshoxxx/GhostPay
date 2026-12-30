@@ -12,7 +12,7 @@ import { PrivateScanVault } from '../lib/privateScanStore';
 import type { ReconciliationVaultStore } from '../lib/reconciliationVault';
 import type { Services } from '../lib/services';
 import { SETTINGS_KEY } from '../lib/settings';
-import { FAKE_ANNOUNCER } from '../test/fakeManifest';
+import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
@@ -214,6 +214,56 @@ describe('private seller checkpoint UI', () => {
     expect(screen.queryByText(s.mine.stealthAddress)).toBeNull();
     expect(screen.queryByLabelText('Resume from checkpoint')).toBeNull();
     expect(createRpc).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', '100'])('keeps a saved start of %s on a blank rescan, including payments before the current router', async (block) => {
+    const s = setup();
+    const receipt = vi.fn(() => ({ status: '0x1', contractAddress: FAKE_ROUTER, blockNumber: '0x100' }));
+    const rpc = chainWithLogs(84532, 500, [s.mine.log], (method) => method === 'eth_getTransactionReceipt' ? receipt() : undefined);
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const { user } = await open({ ...s.services, createRpc: () => Promise.resolve(withManifestChain(rpc)) });
+    const field = screen.getByLabelText<HTMLInputElement>('Start block');
+    expect(field.value).toBe('');
+    await user.type(field, block);
+    const scan = async () => {
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      await screen.findByText(/Finished\./);
+      expect(screen.getByText(s.mine.stealthAddress)).toBeTruthy();
+    };
+    await scan();
+    expect(runner.mock.calls[0]?.[0].cursor.nextBlock).toBe(BigInt(block));
+    await user.clear(field);
+    await scan();
+    expect(runner.mock.calls[1]?.[0].cursor.nextBlock).toBeGreaterThan(120n);
+    await user.click(screen.getByLabelText('Resume from checkpoint'));
+    await scan();
+    expect(runner.mock.calls[2]?.[0].cursor.nextBlock).toBe(BigInt(block));
+    expect(screen.getByText(/where your saved scan history starts/).textContent).toContain(`block ${block},`);
+    // Nothing can be earlier than block 0. Any other saved start is compared with the deployment block.
+    expect(receipt).toHaveBeenCalledTimes(block === '0' ? 0 : 1);
+  });
+
+  it('a blank rescan recovers from a saved start that a wrong deploy receipt had set too late', async () => {
+    const s = setup();
+    let deployedAt = '0xc8'; // 200, after the payment in block 120.
+    const rpc = chainWithLogs(84532, 500, [s.mine.log], (method) => method === 'eth_getTransactionReceipt'
+      ? { status: '0x1', contractAddress: FAKE_ROUTER, blockNumber: deployedAt } : undefined);
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const { user } = await open({ ...s.services, createRpc: () => Promise.resolve(withManifestChain(rpc)) });
+    const scan = async () => {
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      await screen.findByText(/Finished\./);
+    };
+    await scan();
+    expect(runner.mock.lastCall?.[0].cursor.nextBlock).toBe(200n);
+    expect(screen.queryByText(s.mine.stealthAddress)).toBeNull();
+
+    deployedAt = '0x64';
+    await user.click(screen.getByLabelText('Resume from checkpoint'));
+    await scan();
+    expect(runner.mock.lastCall?.[0].cursor.nextBlock).toBe(100n);
+    expect(screen.getByText(/starts at block 100, the deployment block/)).toBeTruthy();
+    expect(screen.getByText(s.mine.stealthAddress)).toBeTruthy();
   });
 
   it('prefills the authenticated earlier start on a fresh page only when requested, without contacting a provider', async () => {

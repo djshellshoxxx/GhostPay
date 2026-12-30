@@ -8776,3 +8776,8 @@ Acceptance requires a read-only lower-bound check through the selected RPC befor
 Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns one entry in `keyDerivationTests` in `apps/web/vite.config.ts` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
 
 Acceptance: the sweep record file tests run in the pass without coverage, with the same cases, limits and key derivation cost. The journal test looks for calldata that random ids and digests cannot contain by chance.
+## GP-1229-S2-SCANSTART · Start a first scan at the router deployment block · 2026-12-29
+
+Branch `fix/first-scan-start-1229` from `aed7640a7` (scan identity branch on main `43937dc76`). Source: `334dcd2fb`, the port of #1084 inside #1252.
+Paths: `apps/web/src/lib/scanStart.ts`, `apps/web/src/views/Scan.tsx` (default start block), the Scan RPC row in `apps/web/src/lib/scanPrivacy.ts`, `scan.start*` texts in four locales and `securityKeys.ts`, the scan view tests, and two end-to-end expectations of the empty field.
+Acceptance: a typed start and a saved position always win, an unusable or disputed deployment receipt starts at block 0, the page says where the scan starts, and the extra RPC read goes only to the providers the user already chose.

@@ -62,17 +62,18 @@ describe('Scan privacy (spec 10)', () => {
     const createRpc = vi.fn<Services['createRpc']>();
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
     const input = screen.getByLabelText('Start block');
-    expectNoContacts();
-    for (const value of ['0', ' 123456789012345 ']) {
+    // Empty is valid: the scan asks these providers for the router deployment block.
+    expect(contacts().getAllByRole('listitem')).toHaveLength(2);
+    for (const value of ['0', ' 123456789012345 ', '  ']) {
       fireEvent.change(input, { target: { value } });
       expect(contacts().getAllByRole('listitem')).toHaveLength(2);
     }
-    for (const value of ['1234567890123456', 'not-a-block', '  ']) {
+    for (const value of ['1234567890123456', 'not-a-block']) {
       fireEvent.change(input, { target: { value } });
       expectNoContacts();
     }
     await user.clear(input);
-    expectNoContacts();
+    expect(contacts().getAllByRole('listitem')).toHaveLength(2);
     expect(createRpc).not.toHaveBeenCalled();
   });
 
@@ -83,6 +84,7 @@ describe('Scan privacy (spec 10)', () => {
     const services = makeServices({ loadManifest: loaded, createRpc });
     vi.spyOn(services.checkpoints, 'load').mockReturnValue({ nextBlock: 100n });
     const user = await openScan(services);
+    fireEvent.change(screen.getByLabelText('Start block'), { target: { value: 'not-a-block' } });
     expect(contacts().getAllByRole('listitem')).toHaveLength(2);
     const resume = screen.getByLabelText('Resume from checkpoint');
     await user.click(resume);
