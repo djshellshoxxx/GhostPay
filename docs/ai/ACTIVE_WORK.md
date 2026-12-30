@@ -1,3 +1,8 @@
+## CI: run native seller-vault and tags IndexedDB concurrency checks (`duet-e0ffe206cf`, 2026-12-27)
+
+Worker: Antigravity (`fix/ci-concurrency-checks-1227`). Base: `origin/main` (`b07732f0455ed2d4960c511c3b62a9592fdfc2cd`).
+Owned paths: `.github/workflows/ci.yml` (full-profile native IndexedDB check step only), `docs/ai/ACTIVE_WORK.md` (this additive entry).
+Acceptance: execute existing zero-egress Chromium two-tab scripts `apps/web/scripts/test-seller-vault-idb.mjs` (port `4194`) and `apps/web/scripts/test-tags-concurrency.mjs` (port `4197`) alongside `test-reconciliation-idb.mjs` (port `4193`) in the `e2e (full)` CI job; require owner review (`CODEOWNERS` covers `/.github/workflows/`), `check-actions-pinned.sh`, and green hosted `e2e (full)`.
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
 Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
