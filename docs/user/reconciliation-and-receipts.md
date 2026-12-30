@@ -13,7 +13,8 @@ a key; neither independently proves payment or establishes the seller's identity
 4. When more than one invoice or payment matches, the result is ambiguous. A payment whose verified block time is at or
    after invoice expiry, or a record with no verified block time, is shown for manual review and not proposed as a
    match. While a current scan shows a verified late payment, you can choose **Accept late payment for this invoice**
-   if you know it is the one the payer meant to pay.
+   if you know it is the one the payer meant to pay. The same choice appears when a payment you already linked turns out
+   to be late. Until you accept it, GhostPay keeps your link and does not count the payment.
    A typed invoice digest is only your annotation and is not validated payment evidence.
 
 Matching uses the payment's verified block time, not the time you scanned it, so saving a payment late does not make it

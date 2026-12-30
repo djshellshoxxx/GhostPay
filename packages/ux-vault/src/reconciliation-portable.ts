@@ -463,6 +463,16 @@ function proposeInvoiceMatch(
   context: readonly ContextRecord[],
   released?: ReadonlySet<string>,
 ): MatchProposal {
+  // The seller already chose the invoice. A late payment still needs the explicit decision to count, offered exactly
+  // when it would be offered for this payment and that invoice without the link.
+  if (record.invoiceDigest !== undefined) {
+    const { invoiceDigest, lateAcceptedAt, ...unlinked } = record;
+    const own = invoices.filter((i) => i.invoiceDigest === invoiceDigest && lateFor(i, record.blockTimestamp));
+    if (lateAcceptedAt !== undefined || own.length === 0) return { kind: 'none' };
+    const again = proposeInvoiceMatch(unlinked, own, context.filter((other) => other.id !== record.id), released);
+    return again.kind === 'ambiguous' && (again.reason === 'late-observation' || again.reason === 'restored-link-late')
+      ? again : { kind: 'none' };
+  }
   if (!eligible(record)) return { kind: 'none' };
   // A direct router call carries a single payment. A conflicting copy of its inclusion cannot be credited again.
   if (context.some((other) => other.id !== record.id && other.chainId === record.chainId &&
@@ -782,7 +792,7 @@ function withSaved(document: Document, record: ReconciliationRecord): Document {
     ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
     provenance: 'live-scan',
   };
-  const kept = prior?.provenance === 'imported-history' ? revalidated(live, prior, document.invoices) : prior;
+  const kept = prior?.provenance === 'imported-history' ? revalidated(live, prior) : prior;
   if (kept?.invoiceDigest !== undefined && chosen !== undefined && kept.invoiceDigest !== chosen)
     fail({ key: 'error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation' });
   const invoiceDigest = kept?.invoiceDigest ?? chosen;
@@ -823,7 +833,7 @@ const invalidated = (record: VaultRecord): VaultRecord => ({ ...record, evidence
  * An already saved payment takes over the invoice link of the same payment in a backup, as it does when the backup is
  * restored first and the payment saved after it. Without the link it would be offered for another invoice. A local link,
  * different facts, a confirmed invalidation of either copy, another payment that holds the invoice here (`held`), or a
- * late link without the seller's decision all keep the local record as is.
+ * late link without the seller's decision (for the `invoices` given) all keep the local record as is.
  */
 function withImportedLink(
   local: VaultRecord, imported: VaultRecord, held: boolean, invoices: readonly RegisteredInvoice[],
@@ -848,10 +858,12 @@ function withImportedLink(
  * A live observation takes over the link of the restored copy of the same inclusion only as far as its own facts support
  * it (see `withImportedLink`). The copy's status is backup data and tombstoned ids never get here, so a precautionary
  * invalidation does not drop the link. Without a live block time the copy's time and late decision cannot be checked.
+ * The copy's own link survives a payment that proves late: it is the seller's annotation, counts nothing until
+ * accepted, and `proposeInvoiceMatch` offers that decision.
  */
-function revalidated(live: VaultRecord, restored: VaultRecord, invoices: readonly RegisteredInvoice[]): VaultRecord {
+function revalidated(live: VaultRecord, restored: VaultRecord): VaultRecord {
   if (live.blockTimestamp === undefined && restored.blockTimestamp !== undefined) return live;
-  return withImportedLink(live, { ...restored, evidenceStatus: live.evidenceStatus }, false, invoices);
+  return withImportedLink(live, { ...restored, evidenceStatus: live.evidenceStatus }, false, []);
 }
 
 /**
@@ -1357,7 +1369,7 @@ class ReconciliationVault {
         // A restored copy is untrusted history: a write takes the live facts and never converts the copy's own.
         const restored = prior?.provenance === 'imported-history' ? prior : undefined;
         const live: VaultRecord = { ...record, provenance: 'live-scan' };
-        const fresh = restored === undefined ? live : revalidated(live, restored, document.invoices);
+        const fresh = restored === undefined ? live : revalidated(live, restored);
         // A restored link changes only on verified evidence that carries at least its block time.
         const waits = restored?.invoiceDigest !== undefined && (record.evidenceStatus !== 'verified-at-scan' ||
           (record.blockTimestamp === undefined && restored.blockTimestamp !== undefined));
@@ -1518,8 +1530,10 @@ class ReconciliationVault {
       const before = document.records.find((r) => r.id === record.id);
       if (before?.evidenceStatus === 'invalidated-after-reorg')
         fail({ key: 'error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg' });
+      // A linked record can only take the late decision its own link still lacks.
+      const decides = late && before?.invoiceDigest === invoiceDigest && before.lateAcceptedAt === undefined;
       if (before?.provenance === 'live-scan' &&
-          (before.invoiceDigest !== undefined || before.evidenceStatus === 'unverified-at-scan'))
+          ((before.invoiceDigest !== undefined && !decides) || before.evidenceStatus === 'unverified-at-scan'))
         fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
       const saved = withSaved(document, record);
       const current = saved.records.find((r) => r.id === record.id)!;

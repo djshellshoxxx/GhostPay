@@ -23,7 +23,7 @@ vi.mock('../lib/reconciliationVault', async (original) => ({
   createCurrentReconciliationVault: factory.create,
 }));
 
-const MESSAGE = 'A restored backup links this invoice to a different payment that this vault has not verified. Scan that payment\'s block again before matching.';
+const MESSAGE = 'A restored backup already links each candidate invoice to another payment that this vault has not verified. Scan the block of each linked payment again before matching.';
 const LATE_MESSAGE = 'A restored backup links this invoice to a different payment that this vault has not verified, and this payment arrived at or after invoice expiry. Scan the other payment\'s block again before accepting this one.';
 const CONFIRM = 'Confirm proposed invoice match';
 const ADD = 'Add verified payment to ledger';
@@ -129,6 +129,38 @@ describe('restored-link proposal in the ledger', () => {
     const registered = within(screen.getByRole('button', { name: 'Remove registration' }).closest('li')!);
     expect(registered.getByText('Verified late transfer — invoice decision pending')).toBeTruthy();
     expect(registered.queryByText('Possible payment. The evidence does not establish a unique invoice match.')).toBeNull();
+  });
+
+  it.each([
+    ['with a fresh scan of the payment', true],
+    ['from the saved list alone', false],
+  ])('keeps a restored link on a payment that proves late %s', async (_name, scanned) => {
+    const lateMatch = match(1, invoice.expiresAt + 10);
+    // Linked before the invoice was registered, so its expiry was unknown.
+    const source = await emptyVault();
+    await source.save(recordFromVerifiedMatch(lateMatch, keyId, invoice.invoiceDigest));
+    await source.registerInvoice(invoice);
+    await vault.activateImport(await vault.previewImport(await source.exportEncrypted()));
+    await vault.observeInvoicePayments([recordFromVerifiedMatch(lateMatch, keyId)]);
+    const user = await open(scanned
+      ? { matches: [lateMatch], freshLateMatches: [lateMatch], verifyLateEvidence: () => Promise.resolve(true) }
+      : { matches: [] });
+    expect((await vault.readState()).records)
+      .toMatchObject([{ provenance: 'live-scan', invoiceDigest: invoice.invoiceDigest }]);
+    const registered = within((await screen.findByRole('button', { name: 'Remove registration' })).closest('li')!);
+    expect(registered.getByText('Verified late transfer — invoice decision pending')).toBeTruthy();
+    const accept = screen.queryByRole('button', { name: 'Accept late payment for this invoice' });
+    if (!scanned) {
+      expect(accept).toBeNull();
+      expect(screen.getByText('Scan this payment again with complete verification to make a decision.')).toBeTruthy();
+      return;
+    }
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    await user.click(accept!);
+    expect(await registered.findByText('Verified late payment accepted by seller.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    const [record] = (await vault.readState()).records;
+    expect(record?.lateAcceptedAt).toBeGreaterThan(0);
   });
 
   it('releases the hold on screen once a fresh scan finds the restored payment\'s block replaced', async () => {

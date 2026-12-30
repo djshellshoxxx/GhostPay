@@ -294,15 +294,17 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const proposalFor = (record: ReconciliationRecord | undefined): MatchProposal | undefined => {
     if (record === undefined) return undefined;
     const stored = records.find((r) => r.id === record.id);
-    // Stored records that are linked, invalidated or imported show their own status instead.
+    const proposal = proposals.get(record.id);
+    // Stored records that are linked, invalidated or imported show their own status instead. A linked payment that
+    // proves late still gets the decision it lacks.
     if (
       stored !== undefined &&
-      (stored.invoiceDigest !== undefined ||
+      ((stored.invoiceDigest !== undefined && !awaitsLateDecision(proposal)) ||
         stored.provenance !== 'live-scan' ||
         stored.evidenceStatus !== 'verified-at-scan')
     )
       return undefined;
-    return proposals.get(record.id);
+    return proposal;
   };
   const setRecovery = (value: boolean): void => {
     unreadableRef.current = value;

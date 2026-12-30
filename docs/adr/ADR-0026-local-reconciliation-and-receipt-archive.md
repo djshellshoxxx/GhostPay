@@ -264,9 +264,10 @@ not involved.
   verification.
 - Revalidation. Only a fresh verified observation of the same inclusion (same transaction, recipient, block hash and log
   index) replaces the imported record, using the live facts (`observeInvoicePayments` in the web scan, `save` and
-  `confirmProposal` elsewhere). The link and late decision survive only under the `withImportedLink` rules: same block
-  number, asset and amount, agreeing block times, and a late payment only with the seller's decision. Otherwise the
-  record becomes an ordinary unlinked live observation. An imported block time is never used when the live observation
+  `confirmProposal` elsewhere). The link and late decision survive when the live facts agree with the restored copy:
+  same block number, asset and amount, and agreeing block times. Otherwise the record becomes an ordinary unlinked live
+  observation. A payment that proves late keeps its link: it is the seller's annotation and counts nothing until the
+  late decision (see "Confirmation and late payments"). An imported block time is never used when the live observation
   has none: a scan then writes nothing for an imported link that has a block time, and `save` is refused. During a scan,
   a pending or unverified observation leaves an imported link as it is, and a read-only vault promotes nothing. Conflicting copies of one transaction are disputed as live observations are.
 - Release. A web scan checks the block hash of imported linked observations in its range, and so does a confirmed
@@ -288,6 +289,7 @@ Known limits:
   `reconcile clear-records`) releases the link, together with every other stored observation. No action removes a single
   link. When restored links hold several matching invoices, a late payment gets no decision until the other
   registrations are removed.
+- A late link that the seller does not accept, or cannot because it is a part payment, keeps holding its invoice.
 - A saturated (read-only) vault cannot store another tombstone, so it keeps holding a restored link after a replaced
   block.
 - The CLI has no scan, so it never releases a restored link after a reorg, and it has no late acceptance.
@@ -340,6 +342,10 @@ Known limits:
   invoice the payment is on time for. A payment that predates the named invoice, such as a reissue created after a
   late payment, is judged like an unregistered digest: the link is refused while a compatible registered invoice that
   no other payment holds had expired by the payment's block time. The check uses the block time that will be stored.
+- A link can prove late after it was made: the invoice was registered afterwards, the record had no block time yet, or
+  the link came from a backup. The payment is not counted. `proposeInvoiceMatch` offers the late decision for the linked
+  invoice only, under the conditions that would apply to the payment without the link, so an on-time or unverified
+  rival, or another payment holding the invoice, withholds it.
 
 ## Consequences
 

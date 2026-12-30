@@ -227,10 +227,11 @@ describe('revalidation by a fresh verified scan observation', () => {
     expect(await proposalFor(vault, P2)).not.toMatchObject({ reason: 'restored-link' });
   });
 
-  it('leaves a late payment unlinked for the seller to decide when the backup holds no decision', async () => {
+  it('keeps a late link without a decision, counts nothing and leaves the decision to the seller', async () => {
     const { vault } = await profile({ backup: backupOf([linked(late)]) });
     await vault.observeInvoicePayments([late]);
-    expect(await vault.read()).toEqual([{ ...late, provenance: 'live-scan' }]);
+    expect(await vault.read()).toEqual([{ ...late, invoiceDigest: A.invoiceDigest, provenance: 'live-scan' }]);
+    expect(await credited(vault)).toMatchObject({ observedMinorUnits: '0' });
     expect((await vault.proposals()).get(late.id)).toMatchObject({ kind: 'ambiguous', reason: 'late-observation' });
     await vault.confirmProposal(late, A.invoiceDigest, { current: [late], acceptLate: true });
     expect(await credited(vault)).toMatchObject(paidOnce);
@@ -301,7 +302,6 @@ describe('save() applies the same link rules to a restored record', () => {
   it.each([
     ['another amount', linked(P1), payment(1, { amountMinorUnits: '99' })],
     ['another block time', linked(P1), payment(1, { blockTimestamp: '1600' })],
-    ['a late payment without a decision', linked(late), late],
   ] as const)('drops the link for %s', async (_name, history, live) => {
     const { vault } = await profile({ backup: backupOf([history]) });
     await vault.save(live);
@@ -560,7 +560,9 @@ describe('older backups and records without a block time', () => {
   it('judges lateness by the live block time when the restored record has none', async () => {
     const { vault } = await profile({ invoices: [A], backup: legacy(1) });
     await vault.observeInvoicePayments([late]);
-    expect(await vault.read()).toEqual([{ ...late, provenance: 'live-scan' }]);
+    // The annotation stays; the live time shows the payment is late, so it counts only after the seller's decision.
+    expect(await vault.read()).toEqual([{ ...late, invoiceDigest: A.invoiceDigest, provenance: 'live-scan' }]);
+    expect(await credited(vault)).toMatchObject({ observedMinorUnits: '0' });
   });
 });
 
@@ -880,5 +882,69 @@ describe('late decisions over restored history', () => {
     const { vault } = await profile({ invoices: [B], backup: backupOf([linked({ ...P1, amountMinorUnits: '99' })], []) });
     await vault.confirmProposal(P1, B.invoiceDigest, { current: [P1] });
     expect((await stored(vault, P1.id))?.invoiceDigest).toBe(B.invoiceDigest);
+  });
+});
+
+describe('a late link without a decision is the seller\'s annotation', () => {
+  const lateDecision = { kind: 'ambiguous' as const, reason: 'late-observation',
+    candidates: [expect.objectContaining({ invoiceDigest: A.invoiceDigest }) as unknown] };
+  const annotated = { ...late, invoiceDigest: A.invoiceDigest, provenance: 'live-scan' as const };
+  const decide = (vault: Vault, record = late, to: RegisteredInvoice = A, current = [record]) =>
+    vault.confirmProposal(record, to.invoiceDigest, { current, acceptLate: true });
+
+  it.each([
+    ['a save', (vault: Vault) => vault.save(late)],
+    ['a scan', (vault: Vault) => vault.observeInvoicePayments([late], undefined, page().value)],
+  ])('survives %s, also when the backup predates block times', async (_name, verify) => {
+    for (const held of [linked(late), linked(payment(1, { blockTimestamp: undefined }))]) {
+      const { vault } = await profile({ backup: backupOf([held]) });
+      await verify(vault);
+      expect(await stored(vault, late.id)).toEqual(annotated);
+      expect(await credited(vault)).toMatchObject({ kind: 'unlinked', observedMinorUnits: '0' });
+      expect(await proposalFor(vault, late)).toEqual(lateDecision);
+    }
+  });
+
+  it('offers the decision for a link the seller made before registering the invoice', async () => {
+    const { vault } = await profile();
+    await vault.save({ ...late, invoiceDigest: A.invoiceDigest });
+    await vault.registerInvoice(A);
+    await expect(vault.confirmProposal(late, A.invoiceDigest, { current: [late] })).rejects.toThrow(/SingleExact/);
+    await decide(vault);
+    expect(await stored(vault, late.id)).toEqual({ ...annotated, lateAcceptedAt: AT });
+    expect(await credited(vault)).toMatchObject(paidOnce);
+    expect(await proposalFor(vault, late)).toEqual({ kind: 'none' });
+    await expect(decide(vault)).rejects.toThrow(/SingleExact/);
+  });
+
+  it('names only the linked invoice, even when another open invoice has the same amount', async () => {
+    const { vault } = await profile({ invoices: [B], backup: backupOf([linked(late)]) });
+    await vault.save(late);
+    expect(await proposalFor(vault, late)).toEqual(lateDecision);
+    await expect(decide(vault, late, B)).rejects.toThrow(/SingleExact|DifferentInvoiceAnnotation/);
+    expect(await stored(vault, late.id)).toEqual(annotated);
+  });
+
+  it('offers none while another payment holds the invoice', async () => {
+    const { vault } = await profile({ backup: backupOf([linked(late)]) });
+    await vault.save(late);
+    await vault.save({ ...P2, invoiceDigest: A.invoiceDigest });
+    expect(await proposalFor(vault, late)).toEqual({ kind: 'none' });
+    await expect(decide(vault)).rejects.toThrow(/SingleExact/);
+  });
+
+  it('offers none while an on-time payment competes for the invoice', async () => {
+    const { vault } = await profile({ backup: backupOf([linked(late)]) });
+    await vault.save(late);
+    expect((await vault.proposals([late, P2])).get(late.id)).toEqual({ kind: 'none' });
+    await expect(decide(vault, late, A, [late, P2])).rejects.toThrow(/SingleExact/);
+  });
+
+  it('offers none for a linked part payment', async () => {
+    const part = payment(1, { blockTimestamp: '2500', amountMinorUnits: '40' });
+    const { vault } = await profile({ backup: backupOf([linked(part)]) });
+    await vault.save(part);
+    expect((await stored(vault, part.id))?.invoiceDigest).toBe(A.invoiceDigest);
+    expect(await proposalFor(vault, part)).toEqual({ kind: 'none' });
   });
 });
