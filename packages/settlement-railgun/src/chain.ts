@@ -168,52 +168,74 @@ export interface LogRead {
   readonly complete: boolean;
 }
 
+/** Block spans tried by {@link readLogs}, widest first. They include the usual `eth_getLogs` limits of RPC providers. */
+const LOG_SPANS: readonly bigint[] = [LOG_CHUNK_BLOCKS, 2_000n, 1_000n, 500n, 200n, 100n, 50n, 20n, 10n, 5n, 2n, 1n];
+/** Answers at one span before a wider one is tried again. Doubled each time that the wider one is refused. */
+const WIDEN_AFTER = 8;
+
 /**
  * Logs of `address` in `[fromBlock, toBlock]`, read in chunks. R2 (REG-08b): a chunk that fails or holds more than
- * {@link MAX_LOGS_PER_QUERY} logs is halved, down to one block; `keep` drops logs the caller does not need as they come.
- * AB2-NEW-02: the logs that were read are always returned. `complete` is false when the range is above
+ * {@link MAX_LOGS_PER_QUERY} logs is read in smaller ones, down to one block; `keep` drops logs the caller does not need
+ * as they come. AB2-NEW-02: the logs that were read are always returned. `complete` is false when the range is above
  * {@link MAX_LOG_RANGE_BLOCKS} (nothing is read), a block failed or is above the log limit (it is left out), or
- * {@link MAX_LOG_QUERIES} is used up.
+ * {@link MAX_LOG_QUERIES} is used up. AB2-R3-06: the span that was answered is kept for the next chunks, and
+ * `newestFirst` reads from `toBlock` backwards, so a search that runs out of queries has covered the newest blocks.
  * @throws RailgunSettlementError RPC_UNAVAILABLE when no query was answered, RECEIPT_INVALID for malformed logs.
  */
 export async function readLogs(
-  r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex, keep: (l: ChainLog) => boolean = () => true,
+  r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex, keep: (l: ChainLog) => boolean = () => true, newestFirst = false,
 ): Promise<LogRead> {
   if (toBlock < fromBlock) return { logs: [], complete: true };
   if (toBlock - fromBlock + 1n > MAX_LOG_RANGE_BLOCKS) return { logs: [], complete: false };
   const logs: ChainLog[] = [];
+  let left = toBlock - fromBlock + 1n;
   let queries = 0;
   let failedInRow = 0;
   let answered = false;
   let complete = true;
-  /** Depth first, in block order. @returns false when the search has to stop. */
-  const read = async (a: bigint, b: bigint): Promise<boolean> => {
-    if (queries === MAX_LOG_QUERIES) return (complete = false);
-    queries++;
+  let level = 0; // index in LOG_SPANS
+  let answers = 0; // at this level
+  let widenAfter = WIDEN_AFTER;
+  let widening = false; // the last answer was good enough to try the next wider span at once
+  while (left > 0n) {
+    if (queries++ === MAX_LOG_QUERIES) {
+      complete = false;
+      break;
+    }
+    const span = LOG_SPANS[level] as bigint;
+    const n = left < span ? left : span;
+    const a = newestFirst ? fromBlock + left - n : toBlock - left + 1n;
+    const b = a + n - 1n;
     let raw: unknown = null;
     try {
       raw = await rpc(() => r.getLogs({ address, fromBlock: a, toBlock: b, ...(topic0 === undefined ? {} : { topic0 }) }));
       answered = true;
       failedInRow = 0;
     } catch {
-      if (a === b) failedInRow++;
+      if (n === 1n) failedInRow++;
     }
     if (raw === null || (Array.isArray(raw) && raw.length > MAX_LOGS_PER_QUERY)) {
-      if (a === b) {
-        complete = false;
-        return failedInRow < MAX_FAILED_BLOCKS;
+      answers = 0;
+      if (n > 1n) {
+        if (widening) widenAfter *= 2;
+        widening = false;
+        level = LOG_SPANS.findIndex((x) => x < n);
+        continue;
       }
-      const mid = (a + b) / 2n;
-      return (await read(a, mid)) && read(mid + 1n, b);
+      complete = false; // this block is left out; it was the cause, not the span
+      widening = true;
+      if (failedInRow === MAX_FAILED_BLOCKS) break;
+    } else {
+      const got = checkLogs(raw, MAX_LOGS_PER_QUERY);
+      if (got.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
+      for (const l of got) if (keep(l)) logs.push(l);
+      widening = (widening || ++answers >= widenAfter) && level > 0;
+      if (widening) {
+        level--;
+        answers = 0;
+      }
     }
-    const got = checkLogs(raw, MAX_LOGS_PER_QUERY);
-    if (got.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
-    for (const l of got) if (keep(l)) logs.push(l);
-    return true;
-  };
-  for (let a = fromBlock; a <= toBlock; a += LOG_CHUNK_BLOCKS) {
-    const b = a + LOG_CHUNK_BLOCKS - 1n;
-    if (!(await read(a, b < toBlock ? b : toBlock))) break;
+    left -= n;
   }
   if (!answered) rgFail('RPC_UNAVAILABLE', 'chain read failed');
   return { logs, complete };

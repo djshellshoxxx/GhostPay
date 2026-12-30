@@ -1111,12 +1111,14 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
 
   /**
    * Proxy logs from `from` over at most one search window (R2, REG-08). `complete` is false when the window ends before
-   * `head` or the logs could not all be read: then "not in these logs" says nothing about the chain.
+   * `head` or the logs could not all be read: then "not in these logs" says nothing about the chain. AB2-R3-06: a payload
+   * rebuilt from the inventory is searched from the newest block back, unless the caller named the first one.
    */
-  async function searchLogs(from: bigint, head: bigint, topic: Hex, keep: (l: ChainLog) => boolean): Promise<LogRead> {
-    const last = from + MAX_LOG_RANGE_BLOCKS - 1n;
-    const { logs, complete } = await readLogs(o.reader, d.proxy, from, last < head ? last : head, topic, keep);
-    return { logs, complete: complete && last >= head };
+  async function searchLogs(p: JournalPayload, head: bigint, from: bigint | undefined, topic: Hex, keep: (l: ChainLog) => boolean): Promise<LogRead & { readonly whole: boolean }> {
+    const { start, whole } = searchStart(p, head, from);
+    const last = start + MAX_LOG_RANGE_BLOCKS - 1n;
+    const { logs, complete } = await readLogs(o.reader, d.proxy, start, last < head ? last : head, topic, keep, from === undefined && p.searchFrom !== undefined);
+    return { logs, complete: complete && last >= head, whole };
   }
 
   /**
@@ -1140,8 +1142,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
    */
   async function findShieldTx(p: JournalPayload, head: bigint, from?: bigint): Promise<ShieldSearch> {
     if (p.op !== 'deposit') return { own: null, matching: false, complete: true };
-    const { start, whole } = searchStart(p, head, from);
-    const { logs, complete } = await searchLogs(start, head, SHIELD_TOPIC, (l) => hasNote(l, p));
+    const { logs, complete, whole } = await searchLogs(p, head, from, SHIELD_TOPIC, (l) => hasNote(l, p));
     const exact = logs.filter((l) => matchesDeposit(l, p));
     const hashes = [...new Set([...exact, ...logs].map((l) => l.transactionHash))];
     let unknown = hashes.length > MAX_ATTRIBUTION_LOOKUPS;
@@ -1154,8 +1155,10 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
   }
 
   /** For `findShieldTx(..).catch`: an RPC that serves no logs has searched nothing. Any other failure stays one. */
-  const notSearched = (e: unknown): Promise<ShieldSearch> =>
-    (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? Promise.resolve({ own: null, matching: false, complete: false }) : Promise.reject(e as Error));
+  function notSearched(e: unknown): ShieldSearch {
+    if (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE') return { own: null, matching: false, complete: false };
+    throw e;
+  }
 
   /** Payloads of the other submitted records of this journal (unreadable ones are skipped). */
   async function otherPayloads(id: string): Promise<readonly JournalPayload[]> {
@@ -1222,7 +1225,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     const own = others.filter((x) => usesNotesOf(x, p)).flatMap((x) => (x.txHash === undefined || x.txHash === null ? [] : [x.txHash]));
     const known = await judge([...named, ...own]);
     if (known !== null) return known;
-    const { logs } = await searchLogs(searchStart(p, head, from).start, head, NULLIFIED_TOPIC, (l) => usesNotesOf(decodeNullifiedLog(l), p)).catch((e: unknown) =>
+    const { logs } = await searchLogs(p, head, from, NULLIFIED_TOPIC, (l) => usesNotesOf(decodeNullifiedLog(l), p)).catch((e: unknown) =>
       (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? { logs: [] } : Promise.reject(e as Error)));
     return judge(logs.map((l) => l.transactionHash));
   }
@@ -1404,7 +1407,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (p.op === 'deposit') {
       // R2 (REG-08): an incomplete search is never read as "not on chain". The user may stop waiting all the same, after
       // being told that the deposit may be on chain already; the record stays watched.
-      const s = await findShieldTx(p, head).catch((e: unknown) => (acknowledgeUnsearched === true ? notSearched(e) : Promise.reject(e as Error)));
+      const search = findShieldTx(p, head);
+      const s = await (acknowledgeUnsearched === true ? search.catch(notSearched) : search);
       if (s.own !== null) fail('RECONCILIATION_REQUIRED', 'the shield is on chain: reconcile it instead');
       if (s.matching && acknowledgeMatchingDeposit !== true) fail('RECONCILIATION_REQUIRED', 'a deposit of this amount to this note is on chain: it is most likely this one. Reconcile it, or acknowledge the match');
       if (!s.matching && !s.complete && acknowledgeUnsearched !== true) fail('RECONCILIATION_REQUIRED', 'the search could not cover the whole range: reconcile with the transaction hash, or acknowledge the unsearched part');

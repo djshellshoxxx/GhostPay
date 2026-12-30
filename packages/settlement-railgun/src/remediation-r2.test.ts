@@ -788,7 +788,7 @@ describe('AB2-NEW-02 / REG-03 / REG-08 / REG-08b: logs that were read count, als
   it('AB2-NEW-02 / REG-08: without an own shield the same limits still say "not searched", and only the acknowledgement opens the way', async () => {
     const a = await submitted('deposit');
     a.chain.block += 60_000n;
-    limitRange(a.chain, 500);
+    limitRange(a.chain, 100); // AB2-R3-06: a 500-block limit is covered now
     expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
     expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
     expect((await a.provider.abandon({ intentDigest: a.d, ...ack })).evidence).toBe('log-range-too-large');
@@ -902,7 +902,9 @@ describe('AB2-NEW-03 / REG-04: an open record whose payload is lost gets its evi
     a.chain.block += 2n * MAX_LOG_RANGE_BLOCKS;
     a.chain.logQueries.length = 0;
     expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
-    expect(a.chain.logQueries[0]?.fromBlock).toBe(a.chain.block - MAX_LOG_RANGE_BLOCKS + 1n);
+    // AB2-R3-06: from the head backwards, down to the start of the window
+    expect(a.chain.logQueries[0]?.toBlock).toBe(a.chain.block);
+    expect(a.chain.logQueries.at(-1)?.fromBlock).toBe(a.chain.block - MAX_LOG_RANGE_BLOCKS + 1n);
     a.chain.block += 5n;
     expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
     // The amount is not in the inventory: any shield to the note that cannot be bound may be this deposit.

@@ -1,10 +1,11 @@
 // R3 regression tests for the third pass on the provider (GP-RAILGUN-01, AB2-R3-01 to 08). Each test carries its finding id
 // and was written to fail on the code before its fix, unless its comment says that it is a control.
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { MAX_LOG_RANGE_BLOCKS } from './chain.js';
+import { MAX_LOG_QUERIES, MAX_LOG_RANGE_BLOCKS, SHIELD_TOPIC, readLogs } from './chain.js';
 import { CAPTURE } from './fixtures.testutil.js';
-import { DEPOSITOR, authorizeReviewed, lower, receiptOf, type HarnessOptions } from './testkit.testutil.js';
-import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, pinned, record, submitted, variant, vaultOf } from './remediation.testutil.js';
+import { DEPOSITOR, FakeChain, PROXY, authorizeReviewed, lower, receiptOf, type HarnessOptions } from './testkit.testutil.js';
+import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, limitRange, pinned, record, submitted, variant, vaultOf } from './remediation.testutil.js';
 
 const shieldHash = hashOf('deposit');
 
@@ -122,5 +123,76 @@ describe('AB2-R3-04 / AB2-R3-07: the search for a second copy of a reverted depo
     a.chain.down.add('getTransactionReceipt');
     expect(await err(a.provider.reconcile({ intentDigest: a.d, previous }))).toBe('DEPENDENCY_UNAVAILABLE/RPC_UNAVAILABLE');
     expect(await a.provider.recoveryBindings()).toMatchObject({ unreadable: [], intents: [{ state: 'included', txHash: hashOf('withdrawal'), includedBlock: 1000 }], ownActivity: { firstBlock: 1000, lastBlock: 1000 } });
+  });
+});
+
+describe('AB2-R3-06: the log budget is not spent on refused spans or on the wrong end', () => {
+  const counted = (c: FakeChain): readonly { readonly from: bigint; readonly to: bigint }[] => {
+    const ok: { from: bigint; to: bigint }[] = [];
+    const base = c.getLogs.bind(c);
+    c.getLogs = async (q) => {
+      const out = await base(q);
+      ok.push({ from: q.fromBlock, to: q.toBlock });
+      return out;
+    };
+    return ok;
+  };
+  it('AB2-R3-06: a whole window is read from an RPC that answers 500 blocks at most', async () => {
+    for (const newestFirst of [false, true]) {
+      const c = new FakeChain();
+      limitRange(c, 500);
+      const ok = counted(c);
+      expect(await readLogs(c, PROXY, 1n, MAX_LOG_RANGE_BLOCKS, SHIELD_TOPIC, undefined, newestFirst)).toEqual({ logs: [], complete: true });
+      expect(ok.reduce((n, q) => n + q.to - q.from + 1n, 0n)).toBe(MAX_LOG_RANGE_BLOCKS);
+      expect(ok[0]?.[newestFirst ? 'to' : 'from']).toBe(newestFirst ? MAX_LOG_RANGE_BLOCKS : 1n);
+    }
+  });
+  it('AB2-R3-06: a few refused blocks do not keep the span small for the rest of the search', async () => {
+    const c = new FakeChain();
+    const dead = [70n, 30_000n, 60_001n];
+    const base = c.getLogs.bind(c);
+    let queries = 0;
+    c.getLogs = (q) => (queries++, dead.some((b) => q.fromBlock <= b && q.toBlock >= b) ? Promise.reject(new Error('response too large')) : base(q));
+    c.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: 99_000n });
+    const r = await readLogs(c, PROXY, 1n, MAX_LOG_RANGE_BLOCKS, SHIELD_TOPIC);
+    expect({ hashes: r.logs.map((l) => l.transactionHash), complete: r.complete }).toEqual({ hashes: [shieldHash], complete: false });
+    expect(queries).toBeLessThan(160);
+  });
+  it('AB2-R3-06: whatever the RPC refuses, both directions read each block at most once and never call a gap complete', async () => {
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 30_000 }), fc.integer({ min: 1, max: 6_000 }), fc.array(fc.integer({ min: 0, max: 29_999 }), { maxLength: 4 }), fc.boolean(), async (blocks, limit, dead, newestFirst) => {
+      const c = new FakeChain();
+      limitRange(c, limit);
+      const base = c.getLogs.bind(c);
+      c.getLogs = (q) => (dead.some((b) => q.fromBlock <= BigInt(b) && q.toBlock >= BigInt(b)) ? Promise.reject(new Error('response too large')) : base(q));
+      const ok = counted(c);
+      const complete = await readLogs(c, PROXY, 0n, BigInt(blocks - 1), undefined, undefined, newestFirst).then((r) => r.complete, () => null);
+      const spans = [...ok].sort((x, y) => Number(x.from - y.from));
+      for (let i = 1; i < spans.length; i++) expect((spans[i] as { from: bigint }).from).toBeGreaterThan((spans[i - 1] as { to: bigint }).to);
+      const read = Number(spans.reduce((n, q) => n + q.to - q.from + 1n, 0n));
+      expect(c.logQueries.length).toBeLessThanOrEqual(MAX_LOG_QUERIES);
+      expect(complete).toBe(read === 0 ? null : read === blocks);
+    }), { numRuns: 300, seed: 20_261_230 });
+  });
+  it('AB2-R3-06: a repaired deposit is searched from the head backwards, by reconcile and by abandon', async () => {
+    const old = async () => {
+      const a = await submitted('deposit');
+      a.chain.block += 80_000n;
+      const previous = await vaultOf(a);
+      await damage(a);
+      limitRange(a.chain, 100); // 256 queries reach about 25,000 blocks
+      return { ...a, previous };
+    };
+    const land = (a: Awaited<ReturnType<typeof old>>): void => {
+      a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block - 3n });
+      a.chain.block += 20n;
+    };
+    const a = await old();
+    land(a);
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: a.previous })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    const b = await old();
+    expect(await b.provider.reconcile({ intentDigest: b.d, previous: b.previous })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large' });
+    b.chain.block += 5n;
+    land(b);
+    expect(await err(b.provider.abandon({ intentDigest: b.d, userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
   });
 });
