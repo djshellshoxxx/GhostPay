@@ -44,7 +44,7 @@ export function RecoveryPanel({ controller, view }: PanelProps): ReactNode {
           <English><JournalLossReview review={review} onAccept={() => undefined} /></English>
         )}
         {review !== null && !review.allowed && review.kind !== 'switched-off' && <RestoreAgain controller={controller} view={view} />}
-        <Panel title={t('railgun.recovery.viewOnly')}>{viewOnly}</Panel>
+        <div className="panel">{viewOnly}</div>
         <Report controller={controller} view={view} run={act.run} />
       </MainPanel>
     );
@@ -55,7 +55,7 @@ export function RecoveryPanel({ controller, view }: PanelProps): ReactNode {
       <p className="notice notice-warn">{t(RECOVERY_TEXT[phase.why])}</p>
       <Refused of={act} />
       {phase.why !== 'wallet-unseen' && <RestoreAgain controller={controller} view={view} />}
-      {phase.why === 'unresolved' && viewOnly}
+      {phase.why === 'unresolved' && <div className="panel">{viewOnly}</div>}
       <Unreadable controller={controller} recovery={recovery} run={act.run} />
       <Report controller={controller} view={view} run={act.run} />
     </MainPanel>
@@ -113,12 +113,7 @@ function AcceptLoss({ controller, view }: PanelProps): ReactNode {
   const words = useWithWords();
   const review = view.recovery?.loss?.review;
   if (review === undefined) return null;
-  return (
-    <>
-      <div className="panel">{words.field}</div>
-      <English><JournalLossReview review={review} onAccept={(consent) => { words.send((w) => controller.acceptLoss({ words: w, consent })); }} /></English>
-    </>
-  );
+  return <English><JournalLossReview review={review} onAccept={(consent) => { words.send((w) => controller.acceptLoss({ words: w, consent })); }}>{words.field}</JournalLossReview></English>;
 }
 
 function PossiblyPaid({ controller, view }: PanelProps): ReactNode {
@@ -131,7 +126,6 @@ function PossiblyPaid({ controller, view }: PanelProps): ReactNode {
   return (
     <MainPanel view={view} flat title={t('railgun.h.possiblyPaid')}>
       <Refused of={act} />
-      {needWords && <div className="panel">{words.field}</div>}
       {review !== null && (
         <English>
           <AbandonReview
@@ -140,7 +134,9 @@ function PossiblyPaid({ controller, view }: PanelProps): ReactNode {
               if (needWords) words.send((w) => controller.confirmPossiblyPaid({ words: w, consent }));
               else void act.run(controller.confirmPossiblyPaid({ words: null, consent }));
             }}
-          />
+          >
+            {needWords && words.field}
+          </AbandonReview>
         </English>
       )}
       {!allowed && <div className="actions"><button type="button" className="btn" onClick={back}>{t('railgun.back')}</button></div>}

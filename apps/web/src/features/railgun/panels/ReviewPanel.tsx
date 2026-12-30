@@ -28,7 +28,8 @@ export function ReviewPanel({ controller, view }: PanelProps): ReactNode {
       {!connected && wallet}
       {review !== null && (
         <>
-          <p>{t('railgun.review.ends', { time: timeText(review.expiresAt) })} {t('railgun.review.gas')}</p>
+          <p>{t('railgun.review.ends', { time: timeText(review.expiresAt) })}</p>
+          <p>{t('railgun.review.gas')}</p>
           <Refused of={act} />
           <English>
             {review.eligibility !== null && <EligibilityStatus eligibility={review.eligibility} />}

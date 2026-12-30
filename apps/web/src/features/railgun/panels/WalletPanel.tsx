@@ -63,7 +63,7 @@ function Move({ controller, view, wallet }: PanelProps & { readonly wallet: Shie
     <Panel title={t('railgun.h.move')}>
       {/* Each reason once. The buttons that it blocks point to it. */}
       {reasons.map((b) => <p key={b} id={`${id}-${b}`} className="notice notice-warn">{t(BLOCK_TEXT[b])}</p>)}
-      <ul className="plain-list rg-ops">
+      <ul className="rg-ops">
         {COMPOSE_OPERATIONS.map((op) => {
           const blocked = wallet.blocks[op];
           return (

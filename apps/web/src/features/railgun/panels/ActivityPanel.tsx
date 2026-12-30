@@ -14,7 +14,7 @@ export function PaymentList({ controller, view }: PanelProps): ReactNode {
   return (
     <Panel title={t('railgun.h.payments')}>
       {view.activity.length === 0 ? <p>{t('railgun.activity.none')}</p> : (
-        <ul className="plain-list">
+        <ul className="rg-ops">
           {view.activity.map((p, i) => (
             <li key={p.intentDigest}>
               <span id={`${id}-${String(i)}`}>{t(OP_TITLE[p.op])}{p.amountText !== null && <> <Ltr>{p.amountText}</Ltr></>}</span>{' '}
@@ -85,7 +85,8 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
           </English>
         </>
       )}
-      {phase.k === 'not-sent' && (payment?.canRetrySend === true ? <Retry controller={controller} view={view} /> : <p>{t('railgun.activity.noRetry')}</p>)}
+      {(phase.k === 'not-sent' || phase.k === 'submitted') && payment?.canRetrySend === true && <Retry controller={controller} view={view} />}
+      {phase.k === 'not-sent' && payment?.canRetrySend !== true && <p>{t('railgun.activity.noRetry')}</p>}
       {!checking && (
         <div className="actions">
           <button type="button" className="btn" disabled={busy} onClick={() => { void act.run(controller.reconcile()); }}>{t('railgun.activity.check')}</button>

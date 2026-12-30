@@ -36,6 +36,16 @@ export const timeText = (unixSeconds: number): string => SOURCE_TRANSLATOR.date(
 /** The heading of the main panel. `RailgunPanels` moves the focus to it when the phase changes. */
 export const MainHeading = createContext<RefObject<HTMLHeadingElement | null> | null>(null);
 
+/**
+ * Where an answer belongs. `key` names the phase on screen and `now` the phase of the controller. `late` is a refusal whose form is gone,
+ * because the phase changed while its action ran; the main panel shows it.
+ */
+export interface Answers { readonly key: string; readonly now: () => string; readonly late: Refusal | null; readonly setLate: (r: Refusal | null) => void }
+export const AnswersContext = createContext<Answers>({ key: '', now: () => '', late: null, setLate: () => undefined });
+
+/** Only what the user can correct. A stop or a lock was the user's own step, and the phase shows it. */
+const LATE: ReadonlySet<Refusal['why']> = new Set(['input', 'vault', 'stale']);
+
 /** `flat`: no border of its own, because the content brings its own panels. */
 export function Panel({ title, flat = false, children }: { readonly title: ReactNode; readonly flat?: boolean; readonly children: ReactNode }): ReactNode {
   const id = useId();
@@ -54,10 +64,14 @@ export function MainPanel({ title, view, flat = false, id: given, children }: {
   const own = useId();
   const id = given ?? own;
   const heading = useContext(MainHeading);
+  const { late } = useContext(AnswersContext);
+  // The phase or the error can already say what went wrong. Then it is said once.
+  const said = view.error !== null || ((view.phase.k === 'locked' || view.phase.k === 'no-vault') && view.phase.error !== null);
   return (
     <section aria-labelledby={id} className={flat ? 'rg-flat' : 'panel'}>
       <h3 id={id} ref={heading} tabIndex={-1}>{title}</h3>
       {view.error !== null && <English><SettlementErrorNotice error={view.error} /></English>}
+      <Alert>{said ? null : refusalText(late)}</Alert>
       {children}
     </section>
   );
@@ -73,14 +87,25 @@ export interface Action {
   readonly run: <T>(result: ActionResult<T> | Promise<ActionResult<T>>) => Promise<ActionResult<T>>;
 }
 
+/** A refusal is shown only in the phase it was given in. */
 export function useAction(): Action {
-  const [refusal, set] = useState<Refusal | null>(null);
+  const { key, now, setLate } = useContext(AnswersContext);
+  const [said, setSaid] = useState<{ readonly refusal: Refusal; readonly at: string } | null>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => { shown.current = false; };
+  }, []);
+  if (said !== null && said.at !== key) setSaid(null);
+  const set = (r: Refusal | null): void => { setSaid(r === null ? null : { refusal: r, at: now() }); };
   return {
-    refusal, set,
+    refusal: said !== null && said.at === key ? said.refusal : null, set,
     run: async (result) => {
       set(null);
+      setLate(null);
       const r = await result;
-      set(r.ok ? null : r);
+      if (shown.current) set(r.ok ? null : r);
+      else if (!r.ok && LATE.has(r.why)) setLate(r);
       return r;
     },
   };

@@ -370,6 +370,14 @@ describe('ActivityPanel', () => {
     expect(last(m)).toMatchObject({ name: 'openAbandon', allowed: true });
   });
 
+  it('offers the same request again also for a watched payment, but only while the transaction is in memory', async () => {
+    const m = await mount('submitted');
+    expect(screen.queryByRole('button', { name: tx('activity.retry') })).toBeNull();
+    const p = m.controller.getSnapshot().payment;
+    if (p !== null) m.patch({ payment: { ...p, canRetrySend: true } });
+    expect(button(tx('activity.retry')).disabled).toBe(true);
+  });
+
   it('checks the chain now, shows the hash, and offers to stop waiting through the review', async () => {
     const m = await mount('submitted');
     expect(text(m)).toContain(tx('activity.auto'));
@@ -589,6 +597,52 @@ describe('refusals', () => {
     expect(within(move()).queryByRole('alert')).toBeNull();
     await start({ ok: false, why: 'input', code: 'operation-blocked' });
     expect((await within(move()).findByRole('alert')).textContent).toBe(tx('input.operationBlocked'));
+  });
+
+  // The phase changes while such an action runs, so the form that started it is gone when the answer comes.
+  it.each([
+    ['no-vault', 'unlocking', 'restore', 'input.wordsWrong', { ok: false, why: 'input', code: 'words-wrong' }],
+    ['needs-recovery', 'restoring', 'restore', 'input.wordsWrong', { ok: false, why: 'input', code: 'words-wrong' }],
+    ['needs-recovery', 'restoring', 'restore', 'vault.quota', { ok: false, why: 'vault', code: 'quota' }],
+    ['needs-recovery', 'restoring', 'restore', null, { ok: false, why: 'cancelled' }],
+  ] as const)('%s: an answer after %s is shown under the main heading until the next action', async (from, between, action, key, refusal) => {
+    const m = await mount(from);
+    let answer: ((r: ActionResult) => void) | undefined;
+    m.answer(action, () => { m.show(between); return new Promise<ActionResult>((r) => { answer = r; }); });
+    if (from === 'no-vault') {
+      await m.user.click(screen.getByRole('radio', { name: tx('restore.fromWords') }));
+      const form = region('h.restore');
+      for (const k of ['words.label', 'pass.new', 'pass.repeat']) type(tx(k), WORDS, form);
+    } else {
+      type(tx('words.label'), WORDS);
+    }
+    await m.user.click(button(from === 'no-vault' ? tx('restore.button') : tx('restore.again')));
+    m.show(from);
+    await act(async () => { answer?.(refusal); await Promise.resolve(); });
+    const alerts = (): (string | null)[] => screen.queryAllByRole('alert').map((a) => a.textContent);
+    expect(alerts()).toEqual(key === null ? [] : [tx(key)]);
+    if (key !== null) expect(mainHeading(m.container).nextElementSibling?.textContent).toBe(tx(key));
+    // Another phase, or the next action, clears it.
+    m.show('locked');
+    m.show(from);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('does not repeat a storage problem that the phase already says', async () => {
+    const m = await mount('locked');
+    m.answer('unlock', () => { m.show('unlocking'); m.show('locked-wrong-passphrase'); return { ok: false, why: 'vault', code: 'wrong-passphrase' }; });
+    type(tx('pass.label'), 'x');
+    await m.user.click(button(tx('unlock.button')));
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([tx('vault.wrongPassphrase')]);
+  });
+
+  it('a refusal of one phase is not shown in the next one of the same panel', async () => {
+    const m = await mount('submitted');
+    m.answer('reconcile', { ok: false, why: 'busy' });
+    await m.user.click(button(tx('activity.check')));
+    expect((await screen.findByRole('alert')).textContent).toBe(tx('refusal.busy'));
+    m.show('result');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('disables the actions while one is running', async () => {

@@ -4,6 +4,7 @@ import { RuntimeSupportNotice } from '../ui/RuntimeSupportNotice';
 import { English, MainPanel, Refused, t, useAction, type PanelProps } from './shared';
 import { UNAVAILABLE_TEXT } from './texts';
 
+/** RAILGUN is the only provider of this view, so there is nothing to choose. The list shows what it is and why it is closed. */
 const nothing = (): void => undefined;
 
 /** Start checks, a missing browser feature, a closed gate, or another tab that holds RAILGUN. */
@@ -21,7 +22,7 @@ export function SetupPanel({ controller, view }: PanelProps): ReactNode {
         <button type="button" className="btn btn-primary" disabled={view.busy !== null} onClick={() => { void act.run(controller.recheck()); }}>{t('railgun.again')}</button>
       </div>
       <Refused of={act} />
-      {view.providers.length > 0 && <English><ProviderSelector entries={view.providers} value={null} onChange={nothing} /></English>}
+      {view.providers.length > 0 && <English><ProviderSelector entries={view.providers} value={view.providers[0]?.id ?? null} onChange={nothing} /></English>}
     </MainPanel>
   );
 }

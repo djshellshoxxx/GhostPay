@@ -12,6 +12,8 @@ export interface AbandonReviewComponentProps<Consent = AbandonConsentProps> {
    */
   readonly onConfirm: (consent: Consent) => void;
   readonly onCancel?: () => void;
+  /** A field that the confirmation needs, shown above the buttons. */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface AbandonReviewComponentProps<Consent = AbandonConsentProps> {
  * brings its own consent flags; without them nothing can be confirmed. UI-V2-07: it shows the payment it is about, and a
  * tick counts for that payment only; without a readable payment nothing can be confirmed.
  */
-export function AbandonReview<Consent = AbandonConsentProps>({ review: r, onConfirm, onCancel }: AbandonReviewComponentProps<Consent>): ReactNode {
+export function AbandonReview<Consent = AbandonConsentProps>({ review: r, onConfirm, onCancel, children }: AbandonReviewComponentProps<Consent>): ReactNode {
   const headingId = useId();
   const { consent } = r;
   if (!r.allowed) {
@@ -50,7 +52,9 @@ export function AbandonReview<Consent = AbandonConsentProps>({ review: r, onConf
         onConfirm={() => { if (consent !== null && r.payment !== null) onConfirm(consent); }}
         cancelText={r.kind === 'before-submission' ? 'Keep this attempt' : 'Keep waiting'}
         onCancel={onCancel}
-      />
+      >
+        {children}
+      </AcknowledgementForm>
     </section>
   );
 }

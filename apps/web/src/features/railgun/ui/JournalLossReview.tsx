@@ -8,6 +8,8 @@ export interface JournalLossReviewComponentProps {
   /** Called with the flag for the restore once the user confirmed every item. The restore checks the wait itself. */
   readonly onAccept: (consent: NonNullable<JournalLossReviewProps['consent']>) => void;
   readonly onCancel?: () => void;
+  /** A field that the confirmation needs, shown above the buttons. */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface JournalLossReviewComponentProps {
  * full. When the loss cannot be accepted now, it says why and offers no button. The review names the recovery record it is
  * about; for another record or wallet every tick is cleared (UI-V2-04, UI-V2-07).
  */
-export function JournalLossReview({ review: r, onAccept, onCancel }: JournalLossReviewComponentProps): ReactNode {
+export function JournalLossReview({ review: r, onAccept, onCancel, children }: JournalLossReviewComponentProps): ReactNode {
   const headingId = useId();
   const { consent } = r;
   return (
@@ -42,7 +44,9 @@ export function JournalLossReview({ review: r, onAccept, onCancel }: JournalLoss
           onConfirm={() => { if (consent !== null && r.subject !== null) onAccept(consent); }}
           cancelText="Not now"
           onCancel={onCancel}
-        />
+        >
+          {children}
+        </AcknowledgementForm>
       )}
     </section>
   );

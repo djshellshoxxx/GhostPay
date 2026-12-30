@@ -55,7 +55,7 @@ function ComposeForm({ controller, view, op }: PanelProps & { readonly op: Compo
             {view.assets.map((a) => <option key={a.address} value={a.address}>{a.symbol}</option>)}
           </select>
           {assetProblem !== null && <p className="notice notice-error" role="alert" id={`${id}-e`}>{assetProblem}</p>}
-          <p className="hint" id={`${id}-h`}>{t('railgun.compose.contract')} {chosen !== undefined && <Mono>{chosen.address}</Mono>}</p>
+          <p className="hint" id={`${id}-h`}>{t('railgun.compose.contract')}{chosen !== undefined && <><br /><Mono>{chosen.address}</Mono></>}</p>
         </div>
         <TextField kind="amount" label={t('railgun.compose.amount')} value={amountText} onChange={setAmount} onBlur={() => { show('amount'); }} error={problem('amount')} />
         {op !== 'deposit' && (

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { subscribeAppLock } from '../../../lib/appLock';
-import { ACTION_PHASES, PHASE_PANEL, type PanelName, type Phase, type RailgunController } from '../contract';
+import { ACTION_PHASES, PHASE_PANEL, type PanelName, type Phase, type RailgunController, type Refusal } from '../contract';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ActivityPanel, PaymentList } from './ActivityPanel';
 import { ComposePanel } from './ComposePanel';
@@ -13,7 +13,7 @@ import { ReviewPanel } from './ReviewPanel';
 import { SeedPanel } from './SeedPanel';
 import { SepoliaPanel } from './SepoliaPanel';
 import { SetupPanel } from './SetupPanel';
-import { MainHeading, t, useMainFocus, type PanelProps } from './shared';
+import { AnswersContext, MainHeading, t, useMainFocus, type Answers, type PanelProps } from './shared';
 import { UnlockPanel } from './UnlockPanel';
 import { PublicWallet, WalletPanel } from './WalletPanel';
 
@@ -45,30 +45,42 @@ export function RailgunPanels({ controller }: { readonly controller: RailgunCont
   // A lock of the app also locks here. The new key makes every panel again, so nothing that was typed or shown stays.
   useEffect(() => subscribeAppLock(() => { controller.lock(); setLocks((n) => n + 1); }), [controller]);
   const { phase } = view;
-  useMainFocus(focusKey(phase), root, heading);
+  const key = focusKey(phase);
+  useMainFocus(key, root, heading);
+  const [late, setLate] = useState<{ readonly refusal: Refusal; readonly at: string } | null>(null);
+  if (late !== null && late.at !== key) setLate(null);
+  const answers = useMemo((): Answers => {
+    const now = (): string => focusKey(controller.getSnapshot().phase);
+    return { key, now, late: late?.refusal ?? null, setLate: (r) => { setLate(r === null ? null : { refusal: r, at: now() }); } };
+  }, [controller, key, late]);
 
   const name = phase.k === 'compose' && phase.from === 'request' ? 'PayRequestPanel' : PHASE_PANEL[phase.k];
   const Main = MAIN[name];
   const p: PanelProps = { controller, view };
   const provider = name === 'SetupPanel' ? undefined : view.providers[0];
   const ready = phase.k === 'ready';
+  const open = !CLOSED.has(phase.k);
   return (
-    <div ref={root} className="rg-view">
-      <h2>{t('railgun.nav')}</h2>
-      <p className="notice notice-warn">{t('railgun.intro')}</p>
-      <div className="actions rg-head">
-        {provider !== undefined && <span lang="en" dir="ltr">{provider.name} <StatusBadge label={provider.badgeText} tone={provider.tone} /></span>}
-        {!CLOSED.has(phase.k) && <button type="button" className="btn" onClick={() => { controller.lock(); }}>{t('railgun.lock')}</button>}
+    <AnswersContext value={answers}>
+      <div ref={root} className="rg-view">
+        <h2>{t('railgun.nav')}</h2>
+        <p className="notice notice-warn">{t('railgun.intro')}</p>
+        {(provider !== undefined || open) && (
+          <div className="actions rg-head">
+            {provider !== undefined && <span lang="en" dir="ltr">{provider.name} <StatusBadge label={provider.badgeText} tone={provider.tone} /></span>}
+            {open && <button type="button" className="btn" onClick={() => { controller.lock(); }}>{t('railgun.lock')}</button>}
+          </div>
+        )}
+        <MainHeading value={heading}>
+          <div key={`${String(locks)} ${name}`}>
+            <Main {...p} />
+            {(ready || phase.k === 'compose' || phase.k === 'not-sent') && <PublicWallet {...p} />}
+            {ready && <><RequestPanel {...p} /><OpenRequest {...p} /><PaymentList {...p} /><RecoverySection {...p} /></>}
+            {phase.k !== 'wipe-failed' && ACTION_PHASES.wipeAll.includes(phase.k) && <DangerPanel {...p} />}
+          </div>
+        </MainHeading>
+        <SepoliaPanel {...p} />
       </div>
-      <MainHeading value={heading}>
-        <div key={`${String(locks)} ${name}`}>
-          <Main {...p} />
-          {(ready || phase.k === 'compose' || phase.k === 'not-sent') && <PublicWallet {...p} />}
-          {ready && <><RequestPanel {...p} /><OpenRequest {...p} /><PaymentList {...p} /><RecoverySection {...p} /></>}
-          {phase.k !== 'wipe-failed' && ACTION_PHASES.wipeAll.includes(phase.k) && <DangerPanel {...p} />}
-        </div>
-      </MainHeading>
-      <SepoliaPanel {...p} />
-    </div>
+    </AnswersContext>
   );
 }

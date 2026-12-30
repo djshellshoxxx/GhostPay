@@ -169,6 +169,9 @@ describe('languages', () => {
       if (arabic) expect(near(n, 'dir'), text).toBe('rtl');
       if (latin && !arabic && / [a-z]+ [a-z]+ /.test(text)) expect(near(n, 'lang'), text).toBe('en');
     }
+    // Two English texts side by side in one right-to-left block change places where a line wraps, so the words come out mixed.
+    const side = [...m.container.querySelectorAll('span[lang="en"][dir="ltr"] + span[lang="en"][dir="ltr"]')].filter((n) => near(n.parentElement as Element, 'dir') === 'rtl');
+    expect(side.map((n) => n.parentElement?.textContent)).toEqual([]);
     document.documentElement.removeAttribute('dir');
     document.documentElement.removeAttribute('lang');
   });
