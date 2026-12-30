@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, test } from './railgun/app';
+import { cleaner, expect, keptText, test, type App } from './railgun/app';
 import { WEB, distOf } from './railgun/setup';
 
 const files = (build: 'default' | 'lean' | 'flag'): string[] => readdirSync(distOf(build), { recursive: true, encoding: 'utf8' });
@@ -67,16 +67,67 @@ test('control: the checks of these specs see a request to another origin, a cons
   visitor.expected.push(/^404 \/no-such-file$/, /^a message of the test$/, /^Failed to load resource/);
 });
 
-test('control: evidence is refused for a wrong commit, a changed tree, a missing spec, a failed spec and a skipped one', async () => {
-  const { REQUIRED, makeEvidence } = await import(pathToFileURL(join(WEB, 'e2e/railgun/evidence.mjs')).href) as {
-    REQUIRED: ReadonlyArray<{ id: string; projects: readonly string[] }>;
+// V4E2E-5: a change of the page must not put words into what a failed run keeps.
+for (const [what, change] of [
+  ['shows 11 of the 12 words', 'drop'], ['shows the words in other markup', 'paragraph'], ['puts a number next to each word', 'number'],
+] as const) {
+  test(`control: no word is kept when the page ${what}`, async ({ site }) => {
+    const visitor = await site.person('visitor', '0');
+    const app = await visitor.open();
+    const shown = await changeSeed(app, change);
+    const error = await app.create().then(() => null, (e: unknown) => String(e));
+    const words = await shown();
+    expect(words.length, 'the words were on the page').toBeGreaterThan(9);
+    const kept = await keptText(visitor, app.page, cleaner([visitor]));
+    // Only booleans go into the messages here, because a text in them could be the words.
+    expect(error !== null, 'create() stops').toBe(true);
+    expect(words.some((w) => new RegExp(`\\b${w}\\b`).test(kept)), 'the kept text has a word').toBe(false);
+    // The second line of defence knows no words at all.
+    const raw = await app.page.locator('main').innerText();
+    const cleaned = cleaner([])(raw);
+    const row = words.map((_, i) => words.slice(i, i + 3)).filter((r) => r.length === 3).map((r) => new RegExp(r.join('[^a-z]*')));
+    expect(row.some((r) => r.test(raw)), 'the page has the words in a row').toBe(true);
+    expect(row.some((r) => r.test(cleaned) || r.test(cleaner([])(error ?? ''))), 'three words in a row are left').toBe(false);
+  });
+}
+/** Changes the list of words as soon as it is on the page. The result reads the words that the list had. */
+async function changeSeed({ page }: App, change: 'drop' | 'paragraph' | 'number'): Promise<() => Promise<string[]>> {
+  await page.evaluate((how) => {
+    const store = window as unknown as { __shown: string[] };
+    store.__shown = [];
+    const observer = new MutationObserver(() => {
+      const list = document.querySelector('.rg-seed');
+      if (list === null || list.children.length === 0) return;
+      observer.disconnect();
+      const items = [...list.children];
+      store.__shown = items.map((c) => c.textContent);
+      if (how === 'drop') items.at(-1)?.remove();
+      if (how === 'number') items.forEach((c, i) => { c.textContent = `${String(i + 1)}. ${c.textContent}`; });
+      if (how === 'paragraph') {
+        const text = document.createElement('p');
+        text.textContent = store.__shown.join(' ');
+        list.replaceWith(text);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }, change);
+  return () => page.evaluate(() => (window as unknown as { __shown: string[] }).__shown);
+}
+
+test('control: evidence is refused for a wrong commit, a changed tree and every required spec that did not pass at once', async () => {
+  const { REQUIRED, KNOWN_DEFECTS, makeEvidence } = await import(pathToFileURL(join(WEB, 'e2e/railgun/evidence.mjs')).href) as {
+    REQUIRED: ReadonlyArray<{ id: string; tests: number; projects: readonly string[] }>;
+    KNOWN_DEFECTS: ReadonlyArray<{ id: string }>;
     makeEvidence: (report: unknown, now: { head: string; changed: readonly string[]; allowDirty: boolean }) => { problems: string[]; evidence: { dirty: boolean; counts: unknown } };
   };
   const head = 'a'.repeat(40);
   const annotations = [{ type: 'browser', description: 'chromium 1.2.3' }, { type: 'contract-build', description: '0xabc some build' }];
-  const spec = (id: string, projectName: string, status = 'passed', expectedStatus = 'passed'): unknown =>
-    ({ title: `${id}: text`, tests: [{ projectName, expectedStatus, status: status === expectedStatus ? 'expected' : status === 'skipped' ? 'skipped' : 'unexpected', annotations, results: [{ status, duration: 1 }] }] });
-  const all = REQUIRED.flatMap(({ id, projects }) => projects.map((p) => spec(id, p)));
+  type Spec = { title: string; tests: Array<{ projectName: string; expectedStatus: string; status: string; annotations: unknown; results: unknown[] }> };
+  const spec = (id: string, projectName: string, status = 'passed', expectedStatus = 'passed', n = 0): Spec =>
+    ({ title: `${id}: text${n === 0 ? '' : String(n)}`, tests: [{ projectName, expectedStatus, status: status === expectedStatus ? 'expected' : status === 'skipped' ? 'skipped' : 'unexpected', annotations, results: [{ status, duration: 1 }] }] });
+  const required = REQUIRED.flatMap(({ id, tests, projects }) => projects.flatMap((p) => Array.from({ length: tests }, (_, n) => spec(id, p, 'passed', 'passed', n))));
+  const defect = spec('E2E-RG-01', 'railgun-desktop', 'failed', 'failed');
+  const all = [...required, defect];
   const problems = (specs: readonly unknown[], run = {}, changed: readonly string[] = [], allowDirty = false): string[] =>
     makeEvidence({ config: { metadata: { railgun: { commit: head, dirty: false, runtimeManifestSha256: 'b'.repeat(64), ...run } } }, suites: [{ specs }] }, { head, changed, allowDirty }).problems;
   expect(all.length).toBeGreaterThan(20);
@@ -85,9 +136,24 @@ test('control: evidence is refused for a wrong commit, a changed tree, a missing
   expect(problems(all, { dirty: true })).toEqual([expect.stringContaining('the tree has changes in the run')]);
   expect(problems(all, {}, ['apps/web/src/x.ts'])).toEqual(['the tree has changes: apps/web/src/x.ts']);
   expect(problems(all, { dirty: true }, ['apps/web/src/x.ts'], true)).toEqual([]);
-  expect(problems(all.slice(1))).toEqual(['RT-E01 did not run in railgun-desktop']);
-  expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'failed')])).toEqual(['RT-E04: text (railgun-desktop): failed']);
-  expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'skipped')])).toEqual(['RT-E04: text (railgun-desktop): skipped']);
-  expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'failed', 'failed')]), 'a known defect is counted apart').toEqual([]);
-  expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'passed', 'failed')])).toEqual(['RT-E04: text (railgun-desktop): known defect is gone']);
+  expect(problems(all, { runtimeManifestSha256: undefined })).toEqual(['the report names no runtime build']);
+  expect(problems(all.slice(1))).toEqual(['RT-E01 ran 1 of 2 tests in railgun-desktop']);
+  expect(problems(all.slice(2))).toEqual(['RT-E01 did not run in railgun-desktop']);
+  const one = (status: string, expectedStatus = 'passed'): string[] => problems([...all, spec('RT-E04', 'railgun-desktop', status, expectedStatus)]);
+  expect(one('failed')).toEqual(['RT-E04: text (railgun-desktop): failed']);
+  expect(one('skipped')).toEqual(['RT-E04: text (railgun-desktop): skipped']);
+  expect(one('passed', 'failed')).toEqual(['RT-E04: text (railgun-desktop): known defect is gone']);
+
+  // V4E2E-2: a required spec counts only when it passed, and at the first try.
+  expect(one('failed', 'failed')).toEqual(['RT-E04: text (railgun-desktop): known-defect, and passed is needed']);
+  const marked = required.map((s) => spec(s.title.split(':')[0] ?? '', s.tests[0]?.projectName ?? '', 'failed', 'failed', s.title.endsWith('1') ? 1 : 0));
+  expect(problems([...marked, defect])).toHaveLength(required.length);
+  const second = required.map((s) => ({ ...s, tests: s.tests.map((t) => ({ ...t, status: 'flaky', results: [{ status: 'failed', duration: 1 }, ...t.results] })) }));
+  expect(problems([...second, defect])).toHaveLength(required.length);
+  expect(problems([...second, defect])[1]).toBe('RT-E01: text1 (railgun-desktop): flaky');
+  expect(problems([...all, { ...spec('x', 'railgun-desktop', 'failed', 'failed'), title: 'control: text' }]), 'a mark on a spec without an id').toHaveLength(1);
+  // A known defect is one of the list, and the run has to show it.
+  expect(KNOWN_DEFECTS.map((d) => d.id)).toEqual(['E2E-RG-01']);
+  expect(problems(required)).toEqual(['E2E-RG-01 did not run in railgun-desktop']);
+  expect(problems([...required, spec('E2E-RG-01', 'railgun-desktop')])).toEqual(['E2E-RG-01: text (railgun-desktop): passed, and known-defect is needed']);
 });

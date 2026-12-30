@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
-import { OUT, runFacts } from './e2e/railgun/setup';
+import { OUT } from './e2e/railgun/setup';
 
 /*
  * The RAILGUN view in the built app, with the real RAILGUN runtime and a local anvil chain (31337, test tokens only):
@@ -24,8 +24,11 @@ const executablePath = CANDIDATES.find((p) => existsSync(p));
 // and Playwright writes no copy of the page next to an error. e2e/railgun/app.ts takes them out of error texts.
 process.env['PLAYWRIGHT_NO_COPY_PROMPT'] = '1';
 
-/** The names that every page of a run may resolve. A request to another host fails, and the specs also report it. */
-const LOOPBACK_ONLY = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost';
+/**
+ * A page of a run can reach 127.0.0.1 and localhost only. Another name does not resolve, and the specs also report it. With
+ * a proxy the proxy would resolve the name, so Chromium must not use the one of the environment.
+ */
+const LOOPBACK_ONLY = ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost', '--no-proxy-server'];
 
 const LAYOUT = /railgun-layout\.spec\.ts$/;
 // Chromium-engine emulation of viewport, touch and user agent only, as in playwright.config.ts. Not WebKit, not a real device.
@@ -40,7 +43,6 @@ export default defineConfig({
   testMatch: /railgun[^/]*\.spec\.ts$/,
   outputDir: `${OUT}/output`,
   globalSetup: './e2e/railgun/setup.ts',
-  metadata: { railgun: runFacts() },
   timeout: 300_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
@@ -50,7 +52,7 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: `${OUT}/report.json` }], ...(process.env['GITHUB_ACTIONS'] === 'true' ? [['github'] as const] : [])],
   use: {
     browserName: 'chromium',
-    launchOptions: { args: ['--no-sandbox', LOOPBACK_ONLY], ...(executablePath === undefined ? {} : { executablePath }) },
+    launchOptions: { args: ['--no-sandbox', ...LOOPBACK_ONLY], ...(executablePath === undefined ? {} : { executablePath }) },
     locale: 'en-US',
     serviceWorkers: 'block',
     actionTimeout: 30_000,

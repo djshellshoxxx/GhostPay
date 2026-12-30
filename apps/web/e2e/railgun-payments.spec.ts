@@ -180,20 +180,31 @@ test('ASMV-F2: a second refusal in the wallet is never shown as sent', async ({ 
   await app.compose('withdrawal', '2', exit);
   await app.authorize();
   await app.handOff();
-  const wasSent = /was sent and|Do not send it again|waiting for the chain/i;
-  await app.at('notSent');
-  await expect(app.view).not.toContainText(wasSent);
+  // The status and the chain check of the package have several texts for "sent". The app's own text says "nothing was sent".
+  const wasSent = /\bSent, |(?:transaction|deposit) was sent|was sent and|Do not (?:send it|deposit) again|waiting for the chain/i;
+  const chainCheck = app.view.getByRole('region', { name: /^Chain check/ });
+  const neverSent = async (when: string): Promise<void> => {
+    await app.at('notSent');
+    await expect(chainCheck, `${when}: a chain check speaks about a transaction`).toHaveCount(0);
+    await expect(app.view, when).not.toContainText(wasSent);
+  };
+  await neverSent('the first refusal');
   await again();
-  await app.at('notSent');
-  await expect(app.view, 'the chain check of the second try says nothing about a transaction').not.toContainText(wasSent);
+  await neverSent('the second refusal');
   await app.button(app.x('activity.check')).click();
-  await app.at('notSent');
   await expect(app.view).toContainText(app.x('activity.notSentOpen'));
-  await expect(app.view).not.toContainText(wasSent);
+  await neverSent('a check of the chain');
+  // The list of payments and the same payment opened from it.
+  await app.toWallet();
+  await expect(app.region('payments')).toContainText(app.h('notSent'));
+  await expect(app.region('payments')).not.toContainText(wasSent);
+  await app.openNewest();
+  await neverSent('opened from the list');
 
   wallet.answer = ANSWERS.sign;
   await again();
   await app.expectResult(CONFIRMED);
+  await expect(chainCheck, 'a payment that was sent has a chain check').toBeVisible();
   await app.toWallet();
   await app.expectBalance('7.975');
   expect(wallet.asked, 'two for the deposit, two refused, one sent').toHaveLength(5);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { Hash } from 'viem';
+import { english } from 'viem/accounts';
 import { startChain, type Chain, type PublicAccount, type TxRequest } from './chain';
 import { RUNTIME_DIST, distOf, loadTool, type BuildName } from './setup';
 import { textsOf, type MessageKey, type Say } from './texts';
@@ -88,6 +89,8 @@ const HEADER_NOTE = /^Error with Permissions-Policy header: Unrecognized feature
 /** One browser profile: its storage, its public wallet, and what its pages did. */
 export class Person {
   public words: readonly string[] = [];
+  /** The page may show words that are not in {@link words}, because the test did not read them (yet). */
+  public unreadWords = false;
   public address = '';
   public readonly foreign: string[] = [];
   public readonly console: string[] = [];
@@ -167,32 +170,44 @@ async function openSite(o: { build: BuildName; chain: Chain; browser: Browser; s
   return site;
 }
 
-/** Takes the words and passphrases out of everything that Playwright keeps about a failure. */
-function redact(info: TestInfo, people: readonly Person[]): (text: string) => string {
+const LISTED = `(?:${[...english].sort((a, b) => b.length - a.length).join('|')})`;
+/** `word` at least `min` times, with numbers, signs, line ends, tags or nothing between, and the cut word that can follow. */
+const listOf = (word: string, min: number): string => `${word}(?:(?:[^a-zA-Z<]|<[^<>]*>|listitem){0,24}${word}){${String(min - 1)},}(?:\\s*[a-z]{1,8}…)?`;
+/** Three words of the BIP-39 list in a row. It needs no knowledge of the words. */
+const ANY_WORDS = new RegExp(`(?<![a-z])${listOf(LISTED, 3)}`, 'g');
+
+/** Takes recovery words and passphrases out of a text. */
+export function cleaner(people: readonly Pick<Person, 'words'>[]): (text: string) => string {
   const words = people.flatMap((p) => p.words);
   const one = `(?:${words.join('|')})`;
   // A list on the page can come as one text without spaces, and Playwright cuts a long text in the middle of a word.
-  const run = new RegExp(`${one}(?:\\s*${one})+(?:\\s*[a-z]{1,8}…)?|\\b${one}\\b`, 'g');
-  const clean = (text: string): string => {
+  const known = new RegExp(`${listOf(one, 2)}|\\b${one}\\b`, 'g');
+  return (text) => {
     const t = text.replaceAll(PASS, '[passphrase]').replaceAll(FILE_PASS, '[passphrase]');
-    return words.length === 0 ? t : t.replace(run, '[words]');
+    return (words.length === 0 ? t : t.replace(known, '[words]')).replace(ANY_WORDS, '[words]');
   };
+}
+
+/** Cleans everything that Playwright keeps about a failure. */
+function redact(info: TestInfo, clean: (text: string) => string): void {
   for (const error of info.errors) {
     const e = error as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(e)) if (typeof v === 'string') e[k] = clean(v);
   }
-  return clean;
 }
 
 /**
- * Text of the open pages of a failed test, without words and passphrases. Typed text is no part of it. There is no
+ * Text of an open page for a failed test, without words and passphrases. Typed text is no part of it. There is no
  * picture: the masks of Playwright landed next to the fields on a scrolled page, so a picture could show the words.
+ * V4E2E-5: while the page may show words that the test has not read, nothing of the page is kept.
  */
+export async function keptText(person: Person, page: Page, clean: (text: string) => string): Promise<string> {
+  if (person.unreadWords) return 'The page may show recovery words that the test did not read, so its text is not kept.';
+  return clean(await page.locator('main').innerText({ timeout: 5_000 }).catch(() => 'no page'));
+}
 async function keepPages(info: TestInfo, people: readonly Person[], clean: (text: string) => string): Promise<void> {
-  for (const { name, context } of people) {
-    for (const [i, page] of context.pages().entries()) {
-      writeFileSync(info.outputPath(`${name}-${String(i)}.txt`), clean(await page.locator('main').innerText({ timeout: 5_000 }).catch(() => 'no page')));
-    }
+  for (const person of people) {
+    for (const [i, page] of person.context.pages().entries()) writeFileSync(info.outputPath(`${person.name}-${String(i)}.txt`), await keptText(person, page, clean));
   }
 }
 
@@ -213,10 +228,14 @@ export const test = base.extend<{ say: Say; openSite: (build: BuildName) => Prom
     );
     try {
       await use((build) => openSite({ build, chain, browser, say, undo, people }));
-      const clean = redact(info, people);
+      const clean = cleaner(people);
+      redact(info, clean);
       if (info.errors.length > 0) await keepPages(info, people, clean);
       // Every spec: nothing left the loopback origin, and the console has no error.
-      expect(people.flatMap((p) => p.surprises()).map(clean)).toEqual([]);
+      const surprises = people.flatMap((p) => p.surprises()).map(clean);
+      // V4E2E-4: `test.fail` accepts any error, also one from here. A known defect is no excuse for a surprise, so the mark ends.
+      if (surprises.length > 0) info.expectedStatus = 'passed';
+      expect(surprises).toEqual([]);
     } finally {
       for (const f of undo.reverse()) await f();
     }
@@ -286,10 +305,14 @@ export class App {
     await this.newPassphrase(this.region('create'), PASS);
     await this.button(this.x('create.button')).click();
     await this.at('seedShow');
+    this.person.unreadWords = true;
     await this.button(this.x('seed.show')).click();
-    const words = this.view.locator('.rg-seed li');
-    await expect(words).toHaveCount(12);
-    this.person.words = await words.allTextContents();
+    const items = this.view.locator('.rg-seed li');
+    await expect(items).toHaveCount(12);
+    const words = await items.allTextContents();
+    expect(words.every((w) => english.includes(w)), 'every item is a word of the BIP-39 list and nothing else').toBe(true);
+    this.person.words = words;
+    this.person.unreadWords = false;
     await look('recovery words');
     await this.button(this.x('seed.written')).click();
     await this.at('seedConfirm');

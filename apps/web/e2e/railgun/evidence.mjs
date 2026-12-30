@@ -5,7 +5,7 @@
 //   node apps/web/e2e/railgun/evidence.mjs [--allow-dirty] [--report <file>] [--out <file>]
 //
 // It refuses a report from another commit, a report or a tree with changes (unless --allow-dirty), and a report in which
-// a required spec is missing or did not pass.
+// a required spec is missing or did not pass at the first try. Only the known defects that are named below may fail.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -16,11 +16,16 @@ const REPO = resolve(HERE, '../../../..');
 const EVIDENCE = 'apps/web/e2e/railgun/evidence/';
 
 const range = (prefix, from, to) => Array.from({ length: to - from + 1 }, (_, i) => `${prefix}${String(from + i).padStart(2, '0')}`);
-/** Every spec that a complete run has, with the projects that have to run it. */
+/** Every spec that a complete run has, with the projects that have to run it. `tests` is the number of its tests in a project. */
 export const REQUIRED = [
-  ...[...range('RT-E', 1, 8), ...range('RT-R', 2, 5), ...range('RT-S', 7, 9), 'ASMV-F1', 'ASMV-F2', 'ASMV-F3', 'V3-ASM-F2'].map((id) => ({ id, projects: ['railgun-desktop'] })),
-  { id: 'RT-E09', projects: ['railgun-desktop', 'railgun-pixel-7', 'railgun-iphone-se', 'railgun-ipad-mini', 'railgun-pixel-7-arabic'] },
+  ...[...range('RT-E', 1, 8), ...range('RT-R', 2, 5), ...range('RT-S', 7, 9), 'ASMV-F1', 'ASMV-F2', 'ASMV-F3', 'V3-ASM-F2'].map((id) => ({ id, tests: id === 'RT-E01' ? 2 : 1, projects: ['railgun-desktop'] })),
+  { id: 'RT-E09', tests: 1, projects: ['railgun-desktop', 'railgun-pixel-7', 'railgun-iphone-se', 'railgun-ipad-mini', 'railgun-pixel-7-arabic'] },
 ];
+/**
+ * The defects that a complete run shows with a failing spec (`test.fail`). No other spec may be marked so. When one is
+ * fixed, its mark goes away and its id moves to {@link REQUIRED}.
+ */
+export const KNOWN_DEFECTS = [{ id: 'E2E-RG-01', tests: 1, projects: ['railgun-desktop'] }];
 
 const specsOf = (suite) => [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(specsOf)];
 
@@ -44,13 +49,21 @@ export function makeEvidence(report, { head, changed, allowDirty }) {
     for (const a of test.annotations ?? []) if (a.type in facts) facts[a.type].add(a.description);
     // A test that is expected to fail names a known defect. It counts as such and never as passed.
     const known = test.expectedStatus === 'failed';
-    const result = test.status !== 'expected' ? (known ? 'known defect is gone' : last?.status ?? 'not-run') : known ? 'known-defect' : last?.status ?? 'not-run';
+    const flaky = test.status === 'flaky' || (test.results.length > 1 && test.results.some((r) => r.status !== last.status));
+    const result = flaky ? 'flaky' : test.status !== 'expected' ? (known ? 'known defect is gone' : last?.status ?? 'not-run') : known ? 'known-defect' : last?.status ?? 'not-run';
     return { id: /^([A-Z0-9]+(?:-[A-Z0-9]+)+):/.exec(spec.title)?.[1] ?? null, title: spec.title, project: test.projectName, result, durationMs: last?.duration ?? 0 };
   }));
-  for (const { id, projects } of REQUIRED) {
-    for (const project of projects) if (!results.some((r) => r.id === id && r.project === project)) problems.push(`${id} did not run in ${project}`);
+  for (const { id, tests, projects } of [...REQUIRED, ...KNOWN_DEFECTS]) {
+    for (const project of projects) {
+      const ran = new Set(results.filter((r) => r.id === id && r.project === project).map((r) => r.title)).size;
+      if (ran === 0) problems.push(`${id} did not run in ${project}`);
+      else if (ran < tests) problems.push(`${id} ran ${ran} of ${tests} tests in ${project}`);
+    }
   }
-  for (const r of results) if (r.result !== 'passed' && r.result !== 'known-defect') problems.push(`${r.title} (${r.project}): ${r.result}`);
+  for (const r of results) {
+    const wanted = KNOWN_DEFECTS.some((d) => d.id === r.id) ? 'known-defect' : 'passed';
+    if (r.result !== wanted) problems.push(`${r.title} (${r.project}): ${r.result}${['passed', 'known-defect'].includes(r.result) ? `, and ${wanted} is needed` : ''}`);
+  }
   const one = (name) => {
     const [value, ...more] = facts[name];
     if (value === undefined || more.length > 0) problems.push(`the report names ${value === undefined ? 'no' : 'more than one'} ${name}`);
