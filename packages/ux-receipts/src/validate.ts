@@ -59,10 +59,10 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const BIDI_AND_INVISIBLE =
   /[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/u;
 const WHITESPACE = /\s/u;
-// Preserve valid UTS #51 emoji flag tag sequences (U+1F3F4 + printable tag chars + U+E007F)
-// while still rejecting standalone, unterminated, or invalid tag characters.
+// Preserve valid UTS #51 emoji subdivision flag tag sequences (e.g. gbeng, gbsct, gbwls)
+// while rejecting arbitrary invisible tag ASCII smuggling, standalone, unterminated, or invalid tags.
 const FLAG_OR_FORBIDDEN = new RegExp(
-  `(\\u{1F3F4}[\\u{E0020}-\\u{E007E}]+\\u{E007F})|(${CONTROL.source}|${BIDI_AND_INVISIBLE.source})`,
+  `(\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{2,6}\\u{E007F})|(${CONTROL.source}|${BIDI_AND_INVISIBLE.source})`,
   'gu',
 );
 

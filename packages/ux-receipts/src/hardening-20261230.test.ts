@@ -57,6 +57,11 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
     expect(sanitizeForDisplay('\u{1F3F4}\u{E007F}')).toBe('\u{1F3F4}\ufffd');
     expect(isSafeMemo('\u{1F3F4}\u{E0001}\u{E007F}')).toBe(false);
     expect(sanitizeForDisplay('\u{1F3F4}\u{E0001}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd\ufffd\ufffd\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0020}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}')).toBe(false);
 
     for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', `${england}\uFE0F`]) {
       expect(isSafeMemo(bad)).toBe(false);

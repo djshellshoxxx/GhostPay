@@ -5,9 +5,9 @@ describe('payment-uri hasMixedScript lookalike coverage', () => {
   it('flags Latin mixed with Armenian, Cherokee, Coptic, Lisu, and Canadian Syllabics', () => {
     expect(hasMixedScript('pay\u0585pal')).toBe(true); // Armenian small letter oh
     expect(hasMixedScript('p\u13AAy')).toBe(true); // Cherokee letter A
-    expect(hasMixedScript('pay\u2C9F')).toBe(true); // Coptic capital letter o
+    expect(hasMixedScript('pay\u2C9F')).toBe(true); // Coptic small letter o
     expect(hasMixedScript('p\uA4EEy')).toBe(true); // Lisu letter A
-    expect(hasMixedScript('p\u1449y')).toBe(true); // Canadian Syllabics C
+    expect(hasMixedScript('p\u1449y')).toBe(true); // Canadian Syllabics P
   });
 
   it('does not let non-ASCII spaces split a mixed-script token', () => {
