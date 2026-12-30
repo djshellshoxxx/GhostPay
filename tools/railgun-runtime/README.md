@@ -122,14 +122,14 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 
 ## Latest full run
 
-2026-12-30, commit `7b7ef038849beeb10e3160a55d48d0b794f48007`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
+2026-12-30, commit `965c19be5ff1a70875dcf5604ffeedf702ea0830`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
 159.0.8154.112 through `RG_CHROMIUM` (the Chromium of Playwright 1.64.1 is 156.0.8078.4), 4 vCPU at 2.10 GHz:
 
 | Command | Result |
 |---|---|
-| `npm test` | 123 passed, 0 failed, 0 skipped. Line coverage of all files 99.53 % |
-| `npm run test:browser` | 23 passed, 0 failed, 0 skipped |
-| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.2 to 4.5 seconds |
-| `npm run build`, twice | equal files, manifest SHA-256 `fb030b613f3edcbe6885a0b18681b7608d0271d2f6409948a6e7df000e8cd5aa` |
+| `npm test` | 129 passed, 0 failed, 0 skipped. Line coverage of all files 99.61 % |
+| `npm run test:browser` | 25 passed, 0 failed, 0 skipped |
+| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.3 to 4.2 seconds |
+| `npm run build`, twice | equal files, manifest SHA-256 `8ccd88e3cae790faf5ef451f9d843c28a9913c0431e20dd4706557ef420fa2c9` |
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).

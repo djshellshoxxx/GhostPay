@@ -107,14 +107,14 @@ wasm 3,936,627 B, vkey 3,421 B. Compressed downloads: 01x02 4,429,517 B, 02x02 5
 
 ### Latest runs (2026-12-30, 4 vCPU Xeon @ 2.10 GHz, 16 GB, warm cache)
 
-All three ran on commit `7b7ef038849beeb10e3160a55d48d0b794f48007` with no changed source files.
+All three ran on commit `0497a5010bea2029e5d9105fadff40a8e0b87b5b` with no changed source files.
 
 | | `npm run e2e` | `test/port.e2e.test.mjs` | `test/recovery.e2e.test.mjs` |
 |---|---|---|---|
 | Evidence | `evidence/local-e2e.json` | `evidence/port-e2e.json` | `evidence/recovery-e2e.json` |
 | Result | PASS 55/55 checks | PASS 80/80 checks, 1 accepted residual (W1c D1) | PASS 60/60 checks |
-| Time of the run | 11.2 s | 28.2 s | 15.3 s |
-| Proofs | 01x02 1,173 and 1,074 ms, 02x02 1,330 ms | 6 proofs, 1,188 to 1,417 ms | 3 proofs, 1,072 to 1,355 ms |
+| Time of the run | 13.0 s | 28.5 s | 14.9 s |
+| Proofs | 01x02 1,779 and 1,597 ms, 02x02 1,890 ms | 6 proofs, 1,214 to 1,933 ms | 3 proofs, 991 to 1,274 ms |
 
 The two files of 2026-12-16 above were not made again. A run with a clean cache would delete `.cache`, which several
 checkouts shared on that day.
@@ -209,14 +209,14 @@ not a byte-identical rebuild. See the evidence file for the commit list, verdict
 ## Sepolia read-only verification (`sepolia/verify.mjs`)
 
 `NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs --provenance evidence/provenance-sepolia-<day>.json` writes
-`sepolia/evidence/sepolia-verification-<day>.json`. It never signs or sends a transaction. Its egress is listed in the script header: the Sepolia RPC (read-only methods through
-`cast`), the IPFS gateway `ipfs-lb.com` through `curl` (vkeys and 3 sample zkey/wasm artifacts), and, only with
-`--poi-probe`, one `ppoi_health` POST to the public POI aggregator (off by default; not on the R1 egress allowlist).
-The implementation verdict is read from the `--provenance` file (without the option
-`evidence/provenance-sepolia.json`) and holds only while the live implementation has the same address, runtime SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is
-`null` when no artifact hash check ran, for example with `--skip-download` (W6S-02). Inputs come from the harness
-(`node_modules`, `.cache/sepolia-artifacts`, `.cache/rg-build/out`); `CAST`, `SEPOLIA_ARTIFACTS_DIR`, `RG_BUILD_OUT`
-and `SEPOLIA_RPC` override them.
+`sepolia/evidence/sepolia-verification-<day>.json`. It never signs or sends a transaction. Its egress is listed in the
+script header: the Sepolia RPC (read-only methods through `cast`), the IPFS gateway `ipfs-lb.com` through `curl` (vkeys
+and 3 sample zkey/wasm artifacts), and, only with `--poi-probe`, one `ppoi_health` POST to the public POI aggregator (off
+by default; not on the R1 egress allowlist). The implementation verdict is read from the `--provenance` file (without the
+option `evidence/provenance-sepolia.json`) and holds only while the live implementation has the same address, runtime
+SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is `null` when no artifact hash check ran, for example
+with `--skip-download` (W6S-02). Inputs come from the harness (`node_modules`, `.cache/sepolia-artifacts`,
+`.cache/rg-build/out`); `CAST`, `SEPOLIA_ARTIFACTS_DIR`, `RG_BUILD_OUT` and `SEPOLIA_RPC` override them.
 
 `evidence/provenance-sepolia.json` (block 12348244) and `sepolia/evidence/sepolia-verification.json` (block 12349130) are
 the reads of 2026-12-16. The adapter (`SEPOLIA_CANDIDATE.provenance`) and the qualification documents cite them with
@@ -226,7 +226,8 @@ their blocks, and an offline test compares the two. So a later read gets a file 
 
 | | Value |
 |---|---|
-| Chain and blocks | 11155111, block 12442975 (provenance) and 12442976 (verification, 2026-12-30T12:46:24Z) |
+| Evidence | `evidence/provenance-sepolia-2026-12-30.json`, `sepolia/evidence/sepolia-verification-2026-12-30.json`, both on `0497a5010` |
+| Chain and blocks | 11155111, block 12443161 (provenance) and 12443162 (verification, 2026-12-30T13:29:36Z) |
 | Implementation | `0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3`, named by the proxy slot, not paused |
 | Runtime code of the implementation | SHA-256 `caaeab321d8c7e3016fe03bfd108fef29b23cb248c2304931523892fbeb2b37f`, keccak `0xd9ed4f83c7592b5a366858ae7a4f6c764543373bf7465ab457b80edc3d74b016`, the same as on 2026-12-16 |
 | Runtime code of the proxy | keccak `0xe9bcdc3bea3cda0b9e8e9337899c43175a19aac915d12bde6fa519df72cb95a9` |
