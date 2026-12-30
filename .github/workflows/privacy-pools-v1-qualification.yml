@@ -1,7 +1,7 @@
 name: Privacy Pools V1 qualification
 
 # Testnet-only, opt-in route. Pull requests run it when the route or what builds it changes; main also runs it when shared
-# web code or libraries change. Everything runs against a local anvil chain with stand-ins
+# web code, English strings or libraries change. Everything runs against a local anvil chain with stand-ins
 # for the approval list and the relayer: no secrets, no public transaction, no RPC or relayer credential.
 # Nothing is uploaded: the circuit files, the upstream contracts and dist-privacypools/ must not be published.
 on:
@@ -21,6 +21,9 @@ on:
       - packages/secret-box/src/**
       - package-lock.json
       - apps/web/package.json
+      - apps/web/tsconfig.json
+      - tsconfig.base.json
+      - scripts/build-workspaces.mjs
       - .github/actions/setup-node-libs/**
       - scripts/integration/external-fixtures.pins.json
       - scripts/integration/prepare-external-fixtures.mjs
@@ -34,16 +37,19 @@ on:
       - apps/web/playwright.privacypools.config.ts
       - apps/web/scripts/build-privacy-pools.mjs
       - apps/web/src/**
-      - packages/chain-adapters/src/**
-      - packages/core-crypto/src/**
+      # The browser specs assert the English strings, and the web build bundles these libraries.
+      - apps/web/locales/en.json
+      - packages/*/src/**
+      - packages/*/package.json
       - apps/web/index.html
       - apps/web/public/_headers
       - apps/web/vite.config.ts
-      - packages/external-pools/src/**
       - packages/external-pools-privacypools/**
-      - packages/secret-box/src/**
       - package-lock.json
       - apps/web/package.json
+      - apps/web/tsconfig.json
+      - tsconfig.base.json
+      - scripts/build-workspaces.mjs
       - .github/actions/setup-node-libs/**
       - scripts/integration/external-fixtures.pins.json
       - scripts/integration/prepare-external-fixtures.mjs
