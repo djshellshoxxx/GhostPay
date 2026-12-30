@@ -11,7 +11,7 @@ export * from './poseidon.js';
 export * from './provider.js';
 export * from './verify.js';
 export * from './verifier-kat.js';
-export { BN254_BASE_FIELD, addressToField, shapeKey } from './util.js';
+export { BN254_BASE_FIELD, shapeKey } from './util.js';
 export * from './recovery/index.js';
 export * from './ui-model.js';
 export * from './request/index.js';

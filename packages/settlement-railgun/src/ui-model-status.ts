@@ -433,7 +433,8 @@ export function recoveryChecklistView(reqs: readonly RecoveryRequirement[], inve
 
 /**
  * `hint`: from synchronous `detectRuntime` (cannot see a Content-Security-Policy that blocks WebAssembly compilation or
- * blob: workers, W5). `active`: from `detectRuntimeAsync` with the blob: worker probe ({@link probeRuntimeSupport}).
+ * blob: workers, W5). `active`: from `detectRuntimeAsync` with the blob: worker probe ({@link probeRuntimeSupport}), run in
+ * the page that runs the prover.
  */
 export type RuntimeProbe = 'hint' | 'active';
 
@@ -449,7 +450,7 @@ export interface RuntimeSupportOptions {
   /**
    * How `report` was produced. Default `hint` (fail closed: proving features are then "not tested yet").
    * REG-INFO-2: a display hint. The view believes what the caller says here. Pass `active` only for a report from
-   * `detectRuntimeAsync` ({@link probeRuntimeSupport} does it), and never use the view as permission to prove or spend.
+   * `detectRuntimeAsync` in the page that runs the prover ({@link probeRuntimeSupport} does it), and never use the view as permission to prove or spend.
    */
   readonly probe?: RuntimeProbe;
 }
@@ -531,6 +532,8 @@ export interface RuntimeProbeInput {
  * R1 (W5): runs settlement-provider `detectRuntimeAsync` with the blob: worker probe and returns an `active` view.
  * Side effects: one empty WebAssembly instance and one short-lived blob: worker; nothing is fetched. Never rejects:
  * bad options or a failed probe give an unsupported view (fail closed).
+ * W4-COMPLETE-08: it tests the page it runs in. Call it in the frame that runs the prover. An app page whose policy forbids
+ * WebAssembly and blob: workers always gets `unsupported`, also when the prover works in a frame with its own policy.
  */
 export async function probeRuntimeSupport(required: readonly RuntimeFeature[], opts: RuntimeProbeInput = {}): Promise<RuntimeSupportView> {
   let report: RuntimeReport;
