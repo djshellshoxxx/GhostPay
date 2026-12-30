@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALLOWED_URLS, scanBundle } from '../scripts/scan-bundle.mjs';
+import { ALLOWED_URLS, hasViteEnvObject, scanBundle } from '../scripts/scan-bundle.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -44,6 +44,30 @@ describe('scan-bundle', () => {
       writeFileSync(join(b.dist, 'assets/a.js'), `globalThis.origin === "${approved}"; ${operation}`);
       expect(scanBundle(b.dist, b.src, b.cfg, approved)).toContainEqual(expect.stringContaining('unexpected origin'));
     }
+  });
+
+  it('rejects an inlined Vite env object, minified or not, in scripts and HTML', () => {
+    const minified = 'const e={BASE_URL:"./",DEV:!1,MODE:"production",PROD:!0,SSR:!1,VITE_SECRET:"zz"};f(e)';
+    const unminified = 'const env = {\n  "BASE_URL": "/",\n  "MODE": "production",\n  "DEV": false,\n  "PROD": true,\n  "SSR": false\n};';
+    const reordered = 'x={PROD:!0,SSR:!1,MODE:"production",DEV:!1,BASE_URL:"./"}';
+    const template = 'x={`BASE_URL`:1,\'MODE\':2,"DEV":3,PROD:4}';
+    for (const text of [minified, unminified, reordered, template]) {
+      const b = build({ 'dist/assets/a.js': text });
+      expect(scan(b)).toContainEqual(expect.stringContaining('Vite import.meta.env object inlined'));
+    }
+    const inHtml = build({}, { html: GOOD_HTML.replace('</body>', '<!-- {BASE_URL:"/",DEV:!1,MODE:"x",PROD:!0} --></body>') });
+    expect(scan(inHtml)).toContainEqual(expect.stringContaining('Vite import.meta.env object inlined'));
+    expect(scan(build({ 'dist/assets/b.mjs': minified }))).toContainEqual(expect.stringContaining('b.mjs'));
+  });
+
+  it('allows named VITE_ values and unrelated objects that are not the Vite env object', () => {
+    for (const text of ['x={VITE_EMBED_IFRAME:"1"}', 'x={MODE:"a",DEV:1}', 'x={BASE_URL:"/",PROD:!0}', 'const m=a.MODE;const d=a.DEV;const p=a.PROD;a.BASE_URL',
+      `${'y'.repeat(900)}{MODE:1}${'z'.repeat(900)}{BASE_URL:1,DEV:2,PROD:3}`]) {
+      expect(hasViteEnvObject(text)).toBe(false);
+    }
+    const b = build({ 'dist/assets/a.js': 'x={VITE_EMBED_IFRAME:"1"}' });
+    expect(scan(b)).toEqual([]);
+    expect(scan(build({ 'dist/build-info.json': '{"BASE_URL":"/","MODE":"production","DEV":false,"PROD":true}' }))).toEqual([]);
   });
 
   it('passes a clean build', () => {
