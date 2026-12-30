@@ -720,4 +720,144 @@ describe('local spend data and broadcast rejections', () => {
     // A refusal never carries the server's text (it could echo the transaction).
     expect(String((refused as Error).message)).not.toMatch(/missingorspent|0100/);
   });
+
+  it('ends on deadline or abort even when fetchFn, reader.read() or cancel() never settle', async () => {
+    // Non-cooperative fetch ignoring signal
+    let lateCancelled = false;
+    let resolveLate: ((r: Response) => void) | undefined;
+    const ignoringFetch = new EsploraClient({
+      baseUrl: BASE,
+      timeoutMs: 25,
+      fetchFn: () =>
+        new Promise<Response>((resolve) => {
+          resolveLate = resolve;
+        }),
+    });
+    expect(await codeOf(ignoringFetch.tipHeight())).toBe('TRANSPORT_FAILURE');
+    resolveLate?.(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          cancel() {
+            lateCancelled = true;
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lateCancelled).toBe(true);
+
+    // Non-cooperative reader.read() and hanging cancel()
+    let readCancelled = false;
+    const ac = new AbortController();
+    const stalled = new EsploraClient({
+      baseUrl: BASE,
+      timeoutMs: 5000,
+      fetchFn: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              pull() {
+                return new Promise<void>(() => undefined);
+              },
+              cancel() {
+                readCancelled = true;
+                return new Promise<void>(() => undefined);
+              },
+            }),
+            { status: 200 },
+          ),
+        ),
+    });
+    const pending = stalled.tipHeight(ac.signal);
+    await Promise.resolve();
+    await Promise.resolve();
+    ac.abort();
+    expect(await codeOf(pending)).toBe('ABORTED');
+    expect(readCancelled).toBe(true);
+
+    // Hanging cancel() on declared Content-Length > cap and streamed cap exceeded
+    let clCancelled = false;
+    const clOversize = new EsploraClient({
+      baseUrl: BASE,
+      timeoutMs: 1000,
+      fetchFn: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                clCancelled = true;
+                return new Promise<void>(() => undefined);
+              },
+            }),
+            { status: 200, headers: { 'content-length': String(16 * 1024 * 1024 + 1) } },
+          ),
+        ),
+    });
+    expect(await codeOf(clOversize.tipHeight())).toBe('INVALID_RESPONSE');
+    expect(clCancelled).toBe(true);
+
+    let streamCancelled = false;
+    const streamOversize = new EsploraClient({
+      baseUrl: BASE,
+      timeoutMs: 1000,
+      fetchFn: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              pull(controller) {
+                controller.enqueue(new Uint8Array(5000));
+              },
+              cancel() {
+                streamCancelled = true;
+                return new Promise<void>(() => undefined);
+              },
+            }),
+            { status: 200 },
+          ),
+        ),
+    });
+    expect(await codeOf(streamOversize.merkleProof('1'.repeat(64)))).toBe('INVALID_RESPONSE');
+    expect(streamCancelled).toBe(true);
+  });
+
+  it('refuses redirected responses and cancels redirected and non-2xx bodies', async () => {
+    let redirCancelled = false;
+    const redir = new EsploraClient({
+      baseUrl: BASE,
+      fetchFn: () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          redirected: true,
+          headers: new Headers(),
+          body: new ReadableStream<Uint8Array>({
+            cancel() {
+              redirCancelled = true;
+            },
+          }),
+        } as unknown as Response),
+    });
+    expect(await codeOf(redir.tipHeight())).toBe('TRANSPORT_FAILURE');
+    expect(redirCancelled).toBe(true);
+
+    let errCancelled = false;
+    const httpErr = new EsploraClient({
+      baseUrl: BASE,
+      fetchFn: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                errCancelled = true;
+              },
+            }),
+            { status: 502 },
+          ),
+        ),
+    });
+    expect(await codeOf(httpErr.tipHeight())).toBe('TRANSPORT_FAILURE');
+    expect(errCancelled).toBe(true);
+  });
 });
