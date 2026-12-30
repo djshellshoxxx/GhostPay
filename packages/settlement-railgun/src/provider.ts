@@ -1172,13 +1172,14 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
 
     // This intent's own transaction: the given hash, then the recorded one (R2, REG-05), then a deposit's Shield log.
     let own: ChainReceipt | null = null;
-    let unbound = false;
+    let unbound = false; // a receipt that is not this intent's
+    let misnamed = false; // the hash the caller gave has one: answered as such, without a search (W6-03)
     let recordedGone = false;
     let incomplete = false;
     if (given !== undefined) {
       const rc = await receiptFor(given);
       if (rc !== null && (await attributed(rc, p))) own = rc;
-      else unbound = rc !== null;
+      else misnamed = unbound = rc !== null;
       recordedGone = rc === null && given === p.txHash;
     }
     if (own === null && typeof p.txHash === 'string' && p.txHash !== given) {
@@ -1187,7 +1188,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
       else if (rc?.status === 'success') unbound = true;
       else recordedGone = true; // no receipt any more, or another sender's copy of the proof that now reverts
     }
-    if (own === null) {
+    if (own === null && !misnamed) {
       const h = await findShieldTx(p, head, from);
       if (h !== null && h !== 'range') own = await receiptFor(h);
       if (h !== null && own === null) incomplete = true; // not searched to the end, or a log without its receipt

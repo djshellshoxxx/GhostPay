@@ -507,6 +507,16 @@ describe('REG-05 / FV2-03: reconcile uses the recorded hash and never keeps a st
       expect(await a.provider.reconcile({ intentDigest: a.d, ...(named ? { txHash: shieldHash } : {}) })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'log-range-too-large', abandonable: false });
     }
   });
+  it('W6-03 / REG-05: a hash that is not this deposit is answered as such; the search runs when no hash is named', async () => {
+    const a = await submitted('deposit');
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
+    const approve = h32(0xaa);
+    a.chain.receipts.set(approve, { ...receiptOf(CAPTURE.shield), transactionHash: approve, blockNumber: a.chain.block, to: TOKEN, logs: [] });
+    a.chain.txs.set(approve, foreignTx(approve, '0x095ea7b3', DEPOSITOR, TOKEN));
+    a.chain.block += 3n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: approve })).toMatchObject({ status: 'needs-scan', evidence: 'receipt-not-bound', state: 'submitted' });
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+  });
   it('REG-05: an included record without a recorded hash keeps its state when the search cannot cover the range', async () => {
     const a = await submitted('deposit');
     const cur = await record(a, a.d);
