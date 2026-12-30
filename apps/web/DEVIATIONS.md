@@ -298,6 +298,16 @@ The view in `src/features/privacypools/` follows `docs/qualification/privacy-poo
 - `npm run test:e2e:privacy-pools -w @ghostpay/web` (`e2e-privacypools/`) checks the built output under those headers
   against a local chain. Its phone projects are emulation on desktop engines; no real device, public relayer or public
   approval list is used.
+- A note rebuilt from the seed has no stored signer reference. Returning it needs the seller keys that received the
+  payment and a Sepolia scan in the same session; the view says so.
+- A review shows the highest fee per gas a signature may offer (half as much again as the fee at that moment). Signing
+  refuses above it. Before a token approval the sender also asks for ETH for the deposit that follows, at a set
+  1,200,000 gas, because that call cannot be estimated before the approval is mined.
+- Unlocking the pool vault reconciles unfinished notes and deposits, which reads the approval list without a further
+  click. The private-path consent text and the egress inventory say so.
+- Restoring a backup over an existing vault copies the old records to a separate IndexedDB database
+  (`ghostpay-privacy-pools-v1-aside-<time>`) before removing them from the working one. No screen opens or deletes
+  that database; clearing the site's data removes it.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of
