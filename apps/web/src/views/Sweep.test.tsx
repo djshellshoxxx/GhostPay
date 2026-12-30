@@ -58,6 +58,8 @@ interface RawSink {
   /** Holds the eth_gasPrice read until the returned promise settles (takes precedence over `gasPrice`). */
   gasPriceHold?: () => Promise<string>;
   finalizedNonce?: string;
+  latestNonce?: string;
+  pendingNonce?: string;
   /** The dry-run eth_call (transfer or plain value call) fails the way a node without eth_call support answers. */
   dryRunBlind?: boolean;
   /** Index in `raws` of the transaction that is mined: only its hash has a receipt (overrides `receiptOk`). */
@@ -78,7 +80,8 @@ function extra(balance: bigint, nativeBalance: bigint, rawSink: RawSink) {
       case 'eth_gasPrice':
         return rawSink.gasPriceHold?.() ?? rawSink.gasPrice ?? '0x3b9aca00';
       case 'eth_getTransactionCount':
-        return params[1] === 'finalized' && rawSink.finalizedNonce !== undefined ? rawSink.finalizedNonce : '0x0';
+        if (params[1] === 'finalized') return rawSink.finalizedNonce ?? '0x0';
+        return (params[1] === 'pending' ? rawSink.pendingNonce ?? rawSink.latestNonce : rawSink.latestNonce) ?? '0x0';
       case 'eth_estimateGas':
         return rawSink.estimate ?? '0xc350';
       case 'eth_sendRawTransaction': {
@@ -486,7 +489,7 @@ describe('Sweep', () => {
     expect(screen.getByText(expectedHash)).toBeTruthy();
     expect(screen.queryByText('Submitted')).toBeNull();
     // The bytes may be on the network, so the page must not say that nothing was sent.
-    expect(screen.queryByText(/Nothing was sent/)).toBeNull();
+    expect(screen.queryByText(/Nothing was sent|sent nothing/)).toBeNull();
     const sends = countOf('eth_sendRawTransaction');
     const nonceReads = countOf('eth_getTransactionCount');
     expect(sends).toBe(1);
@@ -730,7 +733,7 @@ describe('Sweep', () => {
       await screen.findByRole('region', { name: 'Review direct sweep' });
       sink.gasPriceHold = () => Promise.reject(new ChainAdapterError('RPC_FAILURE', 'connection reset'));
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
-      expect((await screen.findByRole('alert')).textContent).toMatch(/Nothing was sent\. Review the sweep again before signing\./);
+      expect((await screen.findByRole('alert')).textContent).toMatch(/This attempt sent nothing\. Review the sweep again before signing\./);
       expect(screen.queryByRole('region', { name: 'Review direct sweep' })).toBeNull();
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' }).disabled).toBe(false);
@@ -738,6 +741,41 @@ describe('Sweep', () => {
       delete sink.gasPriceHold;
       await submitDirect(user);
       expect(await screen.findByText('Submitted')).toBeTruthy();
+      expect(sink.raws).toHaveLength(1);
+    });
+
+    // An earlier transfer moved the money, or may have: the page must not say that nothing was sent or ask for a new review.
+    const SENT_NOTHING = /sent nothing|Nothing was sent|Review the sweep again/;
+
+    it('a sweep that another browser may have sent is reported without advice to review again', async () => {
+      const sink: RawSink = { calls: [], raws: [] };
+      const user = await toSweep({ raw: sink });
+      await screen.findByText('5 USDC');
+      await fill(user);
+      await user.click(screen.getByRole('button', { name: 'Review direct sweep' }));
+      await screen.findByRole('region', { name: 'Review direct sweep' });
+      sink.pendingNonce = '0x1';
+      await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/may still be pending\. Check its status/);
+      expect(alert.textContent).not.toMatch(SENT_NOTHING);
+      expect(sink.raws).toEqual([]);
+    });
+
+    it('a replacement refused because the first sweep was mined is reported without advice to review again', async () => {
+      const sink: RawSink = { calls: [], raws: [], failSends: 1 };
+      const user = await toSweep({ raw: sink });
+      await screen.findByText('5 USDC');
+      await fill(user);
+      await submitDirect(user);
+      await screen.findByText('Outcome unknown');
+      await user.click(screen.getByRole('button', { name: 'Review replacement' }));
+      await screen.findByRole('region', { name: 'Review replacement' });
+      sink.latestNonce = '0x1';
+      await user.click(screen.getByRole('button', { name: RESIGN }));
+      const alert = await screen.findByText(/already on chain, so a replacement could never be included/);
+      expect(alert.textContent).not.toMatch(SENT_NOTHING);
+      expect(screen.queryByText(SENT_NOTHING)).toBeNull();
       expect(sink.raws).toHaveLength(1);
     });
 

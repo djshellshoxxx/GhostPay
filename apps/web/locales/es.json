@@ -217,7 +217,7 @@
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
     "sweep.direct.gasPrivacyWarning": "Financiar el gas desde una billetera conocida vincula públicamente esa billetera con este pago.",
     "sweep.direct.rpcDisclosure": "Al revisar, se envían la dirección de un solo uso, el destino y, para transferencias de tokens, el contrato del token a tu proveedor RPC configurado. La revisión no firma ni transmite ninguna transacción.",
-    "sweep.direct.reviewAgain": "No se envió nada. Vuelve a revisar el barrido antes de firmar. Si el saldo ha cambiado, léelo de nuevo primero.",
+    "sweep.direct.reviewAgain": "Este intento no envió nada. Vuelve a revisar el barrido antes de firmar. Si el saldo ha cambiado, léelo de nuevo primero.",
     "sweep.vaultCancelled": "Verificación de bóveda cancelada.",
     "sweep.chain": "Cadena",
     "sweep.oneTimeAddress": "Dirección de un solo uso",
