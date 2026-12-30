@@ -1,4 +1,4 @@
-// Synthetic props for the R2 tests of the dormant RAILGUN settlement UI. Written from the outputs of the view functions in
+// Synthetic props for the R2 tests of the RAILGUN settlement UI. Written from the outputs of the view functions in
 // packages/settlement-railgun/src/ui-model*.ts for local-chain (31337) inputs; synthetic digests and hashes only.
 import { PAYMENT } from './fixtures.testutil';
 import type {

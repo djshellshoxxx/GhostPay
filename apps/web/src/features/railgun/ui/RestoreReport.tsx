@@ -10,7 +10,7 @@ export interface RestoreReportComponentProps {
 }
 
 /**
- * Dormant restore report (R1, recovery). It shows the phase, journal and completeness warnings and each earlier payment
+ * Restore report (R1, recovery). It shows the phase, journal and completeness warnings and each earlier payment
  * with its next step. It never offers spending; only the recovery spend gate decides that. The one action opens the
  * review of an entry that may already be paid.
  */

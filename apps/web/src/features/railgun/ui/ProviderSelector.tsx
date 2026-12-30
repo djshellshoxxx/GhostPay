@@ -11,7 +11,7 @@ export interface ProviderSelectorProps {
 }
 
 /**
- * Dormant provider picker (radio group). Entries that cannot be chosen stay visible, disabled, with their badge and
+ * Provider picker (radio group). Entries that cannot be chosen stay visible, disabled, with their badge and
  * the reason in plain text, so the user can see why. Not imported by App, AppLean or any view.
  */
 export function ProviderSelector({ entries, value, onChange, legend = 'Settlement provider' }: ProviderSelectorProps): ReactNode {

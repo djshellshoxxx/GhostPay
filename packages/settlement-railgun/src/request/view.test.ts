@@ -123,6 +123,14 @@ describe('WP4-V1 what a refused request says', () => {
     expect(viewOf(e)).toMatchObject({ reason: 'chain-mismatch', summary: expect.stringMatching(/another network than the invoice, or a network that is not allowed here/) as string });
   });
 
+  it('WP4-V1 settlementErrorView gives the same text for the payer', () => {
+    for (const reason of REASONS) {
+      const e = new RailgunRequestError(reason, 'x');
+      expect(settlementErrorView(e)).toEqual({ ...viewOf(e), detail: null });
+    }
+    expect(settlementErrorView(Object.assign(new RailgunRequestError('expired', 'x'), { reason: 'new-reason' })).reason).toBeNull();
+  });
+
   it('WP4-V1 any other value has no request view, so the caller falls back to settlementErrorView', () => {
     const changed = (reason: unknown): RailgunRequestError => Object.assign(new RailgunRequestError('expired', 'x'), { reason });
     const real = new RailgunRequestError('expired', 'x');

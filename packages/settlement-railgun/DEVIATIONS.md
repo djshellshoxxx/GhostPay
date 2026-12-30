@@ -118,3 +118,53 @@ AB2-R3-05 is UI text and is not handled here.
 | R3SR-V2-03 | The model fuzz has more events (a creation block that is too late, received notes, an adapter without the Shield lookup) and more rules (a repeat must ask, a repair or a restore must not forget a landed payment, `abandon` must not refuse what `reconcile` just offered). | Several fixes above could be taken out without a failure in the model. | It is a model: one wallet, one chain, no fee changes and no hostile RPC answers. The tests by finding id cover those. |
 | R3SR-V2-03 (found by the longer runs of that model) | A restore does not call a reverted deposit `failed` when the adapter has no `findShieldTransaction`; it stays `unresolved` with `shield-search-missing`. | The same calldata can be sent twice. A copy that landed was reported as failed. | Four R1 tests now use a port with the lookup; what they expect did not change. ACCEPTED-RESIDUAL: without the lookup and without the journal such a deposit has no end, like C2V2-05. An adapter has to have the lookup. |
 | R3SR-V2-06 | The restore counts the recorded transaction as this payment when the inventory holds it with its block and calldata digests and it still carries the effect, whatever its target. The provider has the same rule after a repair. | A payment in a wrapper contract that the wallet had seen included became a conflict without a way out once the journal was lost. | A record without `txKeccak` stays `spender-unbindable` (REG-1). |
+
+## UI model
+
+Decisions of the view functions in `src/ui-model*.ts`. The header of `src/ui-model.ts` holds the same list, and
+`src/ui-model-r2.test.ts` (UI-V2-09) checks that this section has a row for each of them. All are defaults that the owner
+may change.
+
+| ID | Decision / residual | Why | Effect |
+|---|---|---|---|
+| R1-F-OBSERVER | The settlement-provider `Observer` stays network-only. `atRest` (`local-device`) is its own section with its own text and its own item to confirm. | What this device keeps is not what an outside party sees. | The review has a section "Kept on this device". |
+| R1-F-DEVICE-ACK | The `device-storage` item is always required. | A provider that states no `atRest` may still store something. | Such a provider is shown as "does not say what it keeps", never as storing nothing. |
+| R1-F-CONSENT | The services consent names every external party of the capability and of `visibleTo`, the RPC provider included, in a fixed order. | A consent has to name what is contacted. | One item, `external-services`, lists them. |
+| R1-F-AUTH | Off the local chain a provider can be selected only with `activation.authenticated === true`. | An approval that nobody authenticated is not an approval. | The entry is shown and cannot be selected. |
+| R1-F-RUNTIME | A synchronous runtime report is a hint. WebAssembly and workers count only after the active probe. | A Content-Security-Policy can block them without a sign. | The notice says "Not checked in this browser yet". |
+| R1-F-WATCHED | `abandoned` with unknown `everSubmitted` is shown as still watched. | It may still be included. | The text says that a signed transaction can still be included much later. |
+| R1-F-FEE-BLOCK | Without a valid fee block the fee reads "when quoted". The governance caveat is shown either way. | The contract fee can change after the quote. | None for a quote with a block. |
+| R1-F-ERRORS | Error views never show or copy the error message. | A message can hold data of another party. | Fixed text for each code, reason and detail. |
+| UI-MATCHING-DEPOSIT | The consent for a matching deposit holds `acknowledgeMatchingDeposit` and `acknowledgeUnsearched` (UI-V2-01). | `abandon` searches again from the submission block and may not reach the match, or the RPC serves no logs. Without the second flag it refused every time. | A third item to confirm says that the search may miss the deposit. A deposit that is certainly this one is still refused. |
+| UI-REVIEW-SUBJECT | Each review names its payment (digest and short line) or its recovery record, and refuses data of another one (UI-V2-07). | Ticks for one payment counted for the next one with the same texts. | `abandonReviewView` needs `payment`. Components clear every tick when it changes. |
+| UI-LOSS-INPUTS | The restore report and the review of a lost record take the inventory and journal that the restore was called with (UI-V2-02 to UI-V2-04). | The report alone cannot tell a loss that was accepted before from a new one. | Without them (`null`) the view shows a loss, which is the safe side. The view repeats the `covered` rule of `recovery/restore.ts`; tests with the real restore compare the two. |
+| UI-GIVE-UP | One payment of a lost record that may be made already can be given up alone (`possiblyPaidReviewView`, UI-V2-10). | The restore takes `possiblyPaidAcknowledged` for each payment (AB2-R3-02). | Never for a payment that the journal still holds. The text says that paying again can pay twice. The restore decides. |
+| UI-UNKNOWN | A value without a text blocks the review of a payment (UI-V2-06). | The review has to name everything it asks consent for. | `authorizationSummary` returns `blockedReason`, no items and no consent. Provider text with forbidden wording still throws. |
+| UI-BACKUP-LIMIT | A backup limit that the spend gate refuses is shown as a setting error (UI-V2-08). | The view said "Backup confirmed" while the gate refused every payment. | The largest limit is repeated in `ui-model-records.ts`; a test compares it with the gate. |
+
+## Isolated runtime client (WP1)
+
+| ID | Decision / residual | Why | Effect |
+|---|---|---|---|
+| WP1-SCAN-END | An aborted or stopped `scan` rejects after the checkpoint that is being written, at the latest after 5 s, and not at once as in the design. | A write after the rejection renewed the session lease and blocked the next restore for up to 300 s. | ACCEPTED-RESIDUAL: a write that hangs longer can still arrive and block the next attempt until the lease ends. |
+| WP1-VKEY | The app accepts the key text of `engine.artifacts` only with the nine fields of a snarkjs key and writes it again from the checked fields. | The text field took any JSON, also seed words. | ACCEPTED-RESIDUAL: a hostile worker can still hide data in numbers or calldata. The network rules of the worker are the control there. |
+| WP1-VALUES | A message holds at most 512 values, counted before an object is read. | A small message with shared references could stand for more than a billion values. | ACCEPTED-RESIDUAL: the browser copies a message before the client sees it, so a very large message or many small ones can still slow down the page. |
+| WP1-QUEUE | At most 32 calls wait for the worker. One more is refused with `busy`. | Calls that their caller had given up stayed in the queue and were sent later. | The UI must not poll while the state is `busy`. |
+| WP1-CREATE | A `wallet.create` whose answer is lost can leave a stored wallet with no known address. | The worker stores the wallet before it answers. | The UI offers `wallet.wipe`. No funds are at risk, because the address was never shown. |
+| WP1-START | `stop` waits for the `start` callback of the caller. | Only the callback knows whether a worker exists. | The callback needs its own time limit. |
+| WP1-VERIFIER | The proof verifier of the runtime is not independent of the prover. | Both run in one worker. | The key read from the contract and the simulated call stay the independent checks. |
+
+## WP4 payment request
+
+Tests: `src/request/*.test.ts`.
+
+| ID | Decision / residual | Why | Effect |
+|---|---|---|---|
+| WP4-D1 | `signRailgunRequest` and `decodeRailgunRequest` are asynchronous. The design shows them as synchronous. | viem `sign` and `recoverPublicKey` return promises. | The key is read before the first `await`, so `withSigningKey` can wipe its bytes at once. |
+| WP4-D2 | The signing key becomes a hex string that JavaScript cannot wipe. | viem takes the key as a string. | ACCEPTED-RESIDUAL: the string lives until it is garbage collected. |
+| WP4-D3 | `matchRequestToInvoice` accepts only an object that was verified in this process. | A plain copy could carry changed fields. | After storage or `structuredClone`, decode the text again. |
+| WP4-D4 / WP4-V2 | The request text is not encrypted. It shows the 0zk address, token, amount, network, times, invoice digest and invoice key, also when the invoice link has a passphrase. | Version 1 is a signed text that can be copied, without a key exchange. | ACCEPTED-RESIDUAL. Disclosed to the seller (`RAILGUN_REQUEST_DISCLOSURE`). |
+| WP4-D5 / WP4-V4 | The tests load `packages/invoice-schema/src` by relative path, without a package dependency. | They prove the format against real invoices, and this package must not depend on invoice-schema. | ACCEPTED-RESIDUAL: `scripts/agent/affected.mjs` does not list this package for a change in invoice-schema. CI runs every workspace. After a change there, run the tests of this package too. |
+| WP4-V1 | Each refusal reason has its own text for the payer and the seller. A term that differs from the invoice has the code `INVALID_INPUT`. | By code alone the UI said that a valid network or amount was wrong, and never that a changed request must not be paid. | None for callers that switch on `reason`. |
+| WP4-V3 | The expiry is checked only when `matchRequestToInvoice` runs. | The contract knows no expiry of a request. | Integration duty: limit the intent to the returned `expiresAt` and match again before the hand-off. |
+| WP4-T10 | A match shows that the invoice key signed the 0zk address, not who the seller is. | There is no identity in the invoice. | ACCEPTED-RESIDUAL: replacing both the invoice and the request is not detected. The payer sees the trust level of the invoice. |

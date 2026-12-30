@@ -83,9 +83,7 @@ interface DetailText {
   readonly detail: string;
 }
 /** RV-C2-04, REG-1, REG-2, REG-03 (recovery/restore.ts `ReconciliationDetail`): these replace the outcome and evidence texts. */
-/** The two R3 details (AB2-R3-02, C2V2-05) are named here because the recovery module may be older than these texts. */
-type KnownDetail = ReconciliationDetail | 'possibly-paid-acknowledged' | 'shield-search-missing';
-const DETAIL_TEXT: Readonly<Record<KnownDetail, DetailText>> = freeze({
+const DETAIL_TEXT: Readonly<Record<ReconciliationDetail, DetailText>> = freeze({
   'spender-unbindable': {
     outcome: 'unresolved', detail: 'One transaction spent all of these funds. The data that would show whether it is this payment is missing.',
     text: ['Funds spent, not matched', 'warning', 'The funds of this payment are spent on the chain, most likely by this payment itself, but that could not be proven.',
@@ -124,13 +122,13 @@ function itemText(rec: unknown): readonly [OutcomeText, string] | null {
   const detail = rec['detail'];
   if (detail === undefined) return [OUTCOME_TEXT[rec['outcome']], REC_EVIDENCE_TEXT[rec['evidence'] as ReconciliationEvidence]];
   if (typeof detail !== 'string' || !Object.hasOwn(DETAIL_TEXT, detail)) return null;
-  const d = DETAIL_TEXT[detail as KnownDetail];
+  const d = DETAIL_TEXT[detail as ReconciliationDetail];
   return d.outcome === rec['outcome'] ? [d.text, d.detail] : null;
 }
 
 /** The restore can end such an entry as possibly paid (AB2-R3-02). */
 const maybePaid = (x: Reconciliation): boolean =>
-  (x.evidence === 'nullifiers-spent' && (x.outcome === 'unresolved' || x.outcome === 'conflict')) || (x.evidence === 'receipt-unbound' && x.outcome === 'unresolved' && (x.detail as KnownDetail | undefined) !== 'shield-search-missing');
+  (x.evidence === 'nullifiers-spent' && (x.outcome === 'unresolved' || x.outcome === 'conflict')) || (x.evidence === 'receipt-unbound' && x.outcome === 'unresolved' && (x.detail) !== 'shield-search-missing');
 
 /** One restore reconciliation. Malformed or unknown entries are "needs review", never final (fail closed). */
 export function reconciliationItemView(rec: Reconciliation): ReconciliationItemView {
@@ -450,7 +448,7 @@ function openReasons(r: RestoreReport, inputs: RestoreInputs | null): readonly s
     const v = reconciliationItemView(x);
     if (v.final) continue;
     if (live.has(v.intentDigest)) held += 1;
-    else if ((x.detail as KnownDetail | undefined) === 'shield-search-missing') unsearched += 1;
+    else if ((x.detail) === 'shield-search-missing') unsearched += 1;
     else if (v.outcome !== 'unresolved' || x.detail !== undefined || HOLDS_UP.includes(x.evidence)) evidence += 1;
   }
   const count = (n: number, what: string, one: string, many: string): string => (n === 1 ? `1 ${what} ${one}` : `${String(n)} ${what}s ${many}`);

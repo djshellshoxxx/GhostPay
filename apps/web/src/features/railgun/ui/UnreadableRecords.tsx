@@ -11,7 +11,7 @@ export interface UnreadableRecordsComponentProps {
   readonly onCancelAttempt?: (intentDigest: string) => void;
 }
 
-/** Dormant list of payment records that do not open any more (REG-04, AB2-NEW-03), each with what can be done for it. */
+/** List of payment records that do not open any more (REG-04, AB2-NEW-03), each with what can be done for it. */
 export function UnreadableRecords({ records: r, onRepair, onCancelAttempt }: UnreadableRecordsComponentProps): ReactNode {
   const headingId = useId();
   const digestBase = useId();

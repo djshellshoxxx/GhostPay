@@ -20,7 +20,7 @@ function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
 }
 
 /**
- * Dormant fee disclosure and authorization review. Continue stays disabled until every acknowledgement is ticked
+ * Fee disclosure and authorization review. Continue stays disabled until every acknowledgement is ticked
  * and the fees are not blocked. Any change in the reviewed fees or authorization clears the ticks and says so.
  * R1: contract fees show their block and the governance caveat in full (W6-CRYPTO-04); what this device keeps
  * readable is its own section (RG-PRIV-02); the services consent is one of the acknowledgements (RG-PRIV-01).

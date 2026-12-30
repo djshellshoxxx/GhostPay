@@ -1,4 +1,4 @@
-// Synthetic props for the dormant RAILGUN settlement UI tests. Text copied from the outputs of
+// Synthetic props for the RAILGUN settlement UI tests. Text copied from the outputs of
 // packages/settlement-railgun/src/ui-model.ts for a local-chain (31337) mock operation; no real addresses or keys.
 // R1: regenerated from the R1 view-models (fee block and caveat, contacts, local-device storage, abandon, restore,
 // reconcile, error and runtime probe views); synthetic digests only. R2 fields added; the R2 views are in

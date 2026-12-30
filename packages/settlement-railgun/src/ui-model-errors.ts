@@ -10,14 +10,16 @@
 import { isSettlementError, type SettlementErrorCode } from '@ghostpay/settlement-provider';
 import { isRailgunError, type RailgunErrorReason } from './errors.js';
 import { isRecoveryError, type RecoveryDetail, type RecoveryReason } from './recovery/errors.js';
+import type { RailgunRequestReason } from './request/errors.js';
+import { railgunRequestErrorView } from './request/view.js';
 import { say, type Tone } from './ui-model-text.js';
 
 const freeze = Object.freeze;
 
 export interface SettlementErrorView {
   readonly code: SettlementErrorCode;
-  /** RAILGUN adapter or recovery reason, when the error carries one. */
-  readonly reason: RailgunErrorReason | RecoveryReason | null;
+  /** RAILGUN adapter, recovery or payment request reason, when the error carries one. */
+  readonly reason: RailgunErrorReason | RecoveryReason | RailgunRequestReason | null;
   /** REG-2: which condition of a recovery reason failed. `unknown` when this version has no text for it; null when there is none. */
   readonly detail: RecoveryDetail | 'unknown' | null;
   readonly title: string;
@@ -194,9 +196,12 @@ function recoveryView(code: SettlementErrorCode, reason: RecoveryReason, detail:
 /**
  * Fixed text for any thrown value. A `RailgunRecoveryError` keeps its `reason` and `detail`, a `RailgunSettlementError`
  * its `reason`; a plain `SettlementError` uses its code; anything else is `INVALID_INPUT` with a generic text.
+ * A `RailgunRequestError` gets the text for the payer (request/view.ts); the seller's panel calls `railgunRequestErrorView`.
  */
 export function settlementErrorView(e: unknown): SettlementErrorView {
   if (!isSettlementError(e) || !Object.hasOwn(CODE_TEXT, e.code)) return view('INVALID_INPUT', null, UNKNOWN);
+  const request = railgunRequestErrorView(e);
+  if (request !== null) return freeze({ ...request, detail: null });
   if (isRecoveryError(e)) return Object.hasOwn(RECOVERY_TEXT, e.reason) ? recoveryView(e.code, e.reason, e.detail) : view(e.code, null, UNKNOWN);
   if (isRailgunError(e)) return Object.hasOwn(RAILGUN_TEXT, e.reason) ? view(e.code, e.reason, RAILGUN_TEXT[e.reason]) : view(e.code, null, UNKNOWN);
   return view(e.code, null, CODE_TEXT[e.code]);

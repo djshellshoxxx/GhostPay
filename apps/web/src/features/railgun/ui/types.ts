@@ -1,5 +1,5 @@
 /**
- * Local prop types for the dormant RAILGUN settlement UI. They mirror, structurally, the view-models in
+ * Local prop types for the RAILGUN settlement UI. They mirror, structurally, the view-models in
  * packages/settlement-railgun/src/ui-model*.ts so a future container can pass those objects straight through.
  * Declared here on purpose: this directory imports no settlement package, SDK or prover code.
  */

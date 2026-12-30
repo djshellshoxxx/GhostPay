@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { Notice } from '../../../components/Common';
 import type { RecoveryChecklistProps } from './types';
 
-/** Dormant recovery checklist. Read-only: it shows what is checked; spending stays blocked until all required are. */
+/** Recovery checklist. Read-only: it shows what is checked; spending stays blocked until all required are. */
 export function RecoveryChecklist({ checklist: c }: { readonly checklist: RecoveryChecklistProps }): ReactNode {
   const headingId = useId();
   return (

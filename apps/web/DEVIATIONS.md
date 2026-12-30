@@ -281,6 +281,28 @@ Keep original files and browser data until the restored identity and history hav
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
 
+26. **Bundle scan exception for the opt-in RAILGUN view (GP-1230-S8-RAILGUN).** `scripts/scan-bundle.mjs` refuses the
+    strings `groth16` and `privacy-pools` in every emitted script. The settlement packages contain both words as names
+    of a proof system and of a provider family. The scan therefore accepts these two strings, and nothing else, in files
+    named `assets/RailgunView-<hash>.js`. This holds only if `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN` is exactly `1`, the
+    build profile is not lean, and the build records no commit (`GP_COMMIT` is empty). `scripts/release-build.sh` always
+    records a commit, so it writes no tarball with this chunk. Every other rule of the scan stays active for the chunk.
+    In every profile the scan also refuses files under `railgun-runtime/`, `railgun-local.json`, and any file that starts
+    like WebAssembly, a proving key, a constraint file or a witness. The runtime is built and served from its own folder on
+    the user's machine and is not part of a web build.
+
+## RAILGUN app storage (experimental, testnet only)
+
+- The app keeps its RAILGUN data in the IndexedDB database `ghostpay-railgun`. Records are encrypted with AES-GCM. The key is wrapped with a key derived from the passphrase (PBKDF2-SHA256, 600000 iterations). Someone who copies the database or a backup file can guess a weak passphrase offline.
+- An older copy of the database is noticed with a counter in localStorage. A copy of the whole browser profile holds the older counter too. The app cannot notice that.
+- After a rollback, a lost counter or an import, the journal takes no new payment. The user first runs a restore without the old journal and accepts that payments may be missing. The vault stores that acceptance and the new inventory in one transaction. Spends stay refused after that unless `allowAcceptedJournalLoss` is set (open owner decision OD-18).
+- Accepting a loss skips generations, so no lost copy can look newer than the accepted state. A missing counter is reported for a new vault too.
+- The backup file does not contain the recovery words or the keys that open the vault. It does contain the key of the payment tags. This departs from the design, which kept every store key out. Without it, a payment that is confirmed in the file could not be recognized when it is made again. The key opens no data. Whoever opens the file can use it to link tags to payment contents.
+- Payments made after the backup file was written are not in it. The app cannot warn about paying them again. The invoice link check covers only payments in the file, and only where the payment flow checks the links.
+- If the counter cannot be written, for example because localStorage is full, the vault opens for reading and for a backup only.
+- "Delete all RAILGUN data" removes the app database, the worker database and the counter. If another tab or a running worker holds a database open, it reports a failure after five seconds. The data is then not fully removed. Close the other tabs and try again.
+- The storage was checked in Chromium. Firefox and Safari were not checked.
+
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of
 them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks this). The second pass runs two groups:

@@ -15,7 +15,7 @@ export interface AbandonReviewComponentProps<Consent = AbandonConsentProps> {
 }
 
 /**
- * Dormant review for stopping an attempt (R1, W6-04). Every residual warning is shown in full before the confirm
+ * Review for stopping an attempt (R1, W6-04). Every residual warning is shown in full before the confirm
  * button, which stays disabled until each acknowledgement is ticked. When stopping is not allowed it says why and
  * offers no button (fail closed). Any change in the review clears the ticks and says so. R2 (AB2-R3-05): the review
  * brings its own consent flags; without them nothing can be confirmed. UI-V2-07: it shows the payment it is about, and a

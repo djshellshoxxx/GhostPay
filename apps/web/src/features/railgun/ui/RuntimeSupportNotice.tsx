@@ -4,7 +4,7 @@ import { MoreDetails } from './StatusBadge';
 import type { RuntimeSupportProps } from './types';
 
 /**
- * Dormant explanation of missing browser features (for example WebAssembly turned off by a hardened browser). R1 (W5):
+ * Explanation of missing browser features (for example WebAssembly turned off by a hardened browser). R1 (W5):
  * a synchronous hint with nothing missing is "not checked yet", not "cannot run".
  */
 export function RuntimeSupportNotice({ runtime: r }: { readonly runtime: RuntimeSupportProps }): ReactNode {

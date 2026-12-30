@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "30cf30ff311680b8eb96e1fa6dcf1dece3604da6",
+  "sourceCommit": "095e939803ad5ad727993b54f3ed29c860f0ff00",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 73,
@@ -142,6 +142,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/ux-receipts",
@@ -222,6 +224,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -331,6 +335,8 @@
         "packages/relayer-guard",
         "packages/sandbox",
         "packages/scan-source",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -412,6 +418,8 @@
         "packages/qr-exchange",
         "packages/relayer-guard",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review"
@@ -487,6 +495,8 @@
         "packages/qr-exchange",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -578,6 +588,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -657,6 +669,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -825,6 +839,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -924,6 +940,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -1374,6 +1392,7 @@
       "location": "packages/settlement-provider",
       "lifecycle": "paused-deferred-crypto",
       "usedBy": [
+        "apps/web",
         "packages/settlement-railgun"
       ]
     },
@@ -1383,6 +1402,9 @@
       "uses": [
         "packages/external-pools-railgun",
         "packages/settlement-provider"
+      ],
+      "usedBy": [
+        "apps/web"
       ]
     },
     {

@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { MoreDetails, StatusBadge } from './StatusBadge';
 import type { BackupStatusProps, LocalStateProps } from './types';
 
-/** Dormant status of the recovery phrase confirmation (FV-01). The button opens the re-entry step; it confirms nothing itself. */
+/** Status of the recovery phrase confirmation (FV-01). The button opens the re-entry step; it confirms nothing itself. */
 export function BackupStatus({ backup: b, onConfirmBackup }: { readonly backup: BackupStatusProps; readonly onConfirmBackup?: () => void }): ReactNode {
   const headingId = useId();
   return (
@@ -21,7 +21,7 @@ export function BackupStatus({ backup: b, onConfirmBackup }: { readonly backup: 
   );
 }
 
-/** Dormant check of the wallet data on this device against the recovery record (RG-REC-04). It never allows a payment. */
+/** Check of the wallet data on this device against the recovery record (RG-REC-04). It never allows a payment. */
 export function LocalWalletState({ local: l }: { readonly local: LocalStateProps }): ReactNode {
   const headingId = useId();
   return (

@@ -10,7 +10,7 @@ const STATE_MARK: Readonly<Record<StepState, string>> = { done: '✔', current: 
 const pct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);
 
 /**
- * Dormant determinate progress panel for proof generation or chain sync. The stage label is announced politely
+ * Determinate progress panel for proof generation or chain sync. The stage label is announced politely
  * (once per change); the numeric value is on the progress bar for assistive technology to read on demand.
  */
 export function SettlementProgressPanel({ title, progress: p }: { readonly title: string; readonly progress: ProgressProps }): ReactNode {

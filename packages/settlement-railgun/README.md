@@ -26,6 +26,14 @@ provider version 0.3.0) changed it again; see "R2 changes".
 | `disclosures.ts` | Disclosure texts and `guaranteeFor` (exported as `RAILGUN_DISCLOSURE_TEXT`, `railgunGuarantees`). |
 | `verifier-kat.ts` | `assertVerifierKnownAnswers`: known-answer test of the injected Groth16 verifier (captured 01x02 proof). |
 | `errors.ts` | `RailgunSettlementError` (a `SettlementError` with a precise `reason`). |
+| `request/errors.ts` | `RailgunRequestError` (a `SettlementError` with a `reason`) and the provider code of each reason. |
+| `request/request.ts` | Detached payment request: canonical text, signature, digest. |
+| `request/match.ts` | `matchRequestToInvoice`: binds a verified request to one invoice. |
+| `request/view.ts` | Texts for a refused request (payer and seller) and the disclosure for the request text. |
+| `runtime/protocol.ts` | Message protocol v1 between the app and the isolated RAILGUN runtime worker: closed schemas, limits, error codes. `protocol.vectors.json` holds the cases both validators share. |
+| `runtime/client.ts` | `createRuntimeClient`: `RailgunEnginePort`, `ProofVerifier`, wallet and recovery calls over one `MessagePort`. |
+| `runtime/json-rpc-reader.ts` | `createChainReader`: a `ChainReader` over JSON-RPC that checks every answer. |
+| `runtime/restore-port.ts` | `createRuntimeRestorePort`: the `RailgunRestorePort` for `restoreRailgunWallet`. |
 | `scripts/capture-fixtures.mjs` | Captures real SDK output on local anvil through the W1 harness and writes `src/fixtures/anvil-capture.json`. |
 
 `src/recovery/**` belongs to W4 and is re-exported unchanged from `index.ts`. The provider calls its
@@ -311,6 +319,21 @@ recipient before you pay again." The provider records settlement-provider `Possi
 the spender, name its hash in `txHashes`. The mark goes into the inventory (`InventoryIntent.possiblyPaid`), so a restore does not ask
 again. Better evidence that turns up later still confirms the payment.
 
+### Isolated runtime (`src/runtime`)
+
+The RAILGUN SDK runs in a worker outside this package (`tools/railgun-runtime`). This package holds only the protocol and the app side of it. No SDK code and no DOM type is imported. The runtime works on chain 31337 only.
+
+- The worker is not trusted. The client checks the shape of every message and the provider checks its meaning. A message that breaks the protocol ends the worker.
+- A request holds at most 64 KiB and a reply at most 1 MiB, counted over texts and buffers. A message is at most 6 levels deep and holds at most 512 values.
+- Seed words cross the port as bytes, in `wallet.import` and `wallet.derive` to the worker and once back in the answer to `wallet.create`. No other answer has a field for free text, bytes or a list of words. A hostile worker could still write words as numbers or calldata.
+- One call runs at a time and at most 32 wait. One more is refused with `busy`. Do not poll while the state is `busy`.
+- An abort of a sync, a scan or a proof ends the worker, because it cannot stop its work. Start it again and load the wallet.
+- `scan` writes one checkpoint after the other. When it ends early, no further checkpoint starts, and it rejects when the running one is done, at the latest after 5 s (`timeouts.checkpoint`). A checkpoint that fails while the worker scans ends the worker. One that fails after the worker has answered rejects the scan, and the runtime stays `ready`.
+- `wallet.wipe` runs in a fresh worker that is not booted, so it also works when the store is corrupt.
+- When `wallet.create` is stopped or runs out of time, the wallet may be stored although nobody has seen its words. The next start says `wallet: true`. `wallet.wipe` is the only way on.
+- The verifier runs in the same worker as the prover. It is not an independent check. The independent checks are the key read from the contract and the simulated call.
+- In a restore, the head, nullifiers, receipts and shield events come from the chain reader, never from the worker. Wait until an interrupted restore has rejected before you start the next one.
+
 ## Checks and their sources
 
 Upstream sources: Railgun-Privacy/contract @36bcf5ed (`contracts/logic/*.sol`); `@railgun-community/engine` 9.9.1
@@ -384,6 +407,48 @@ Every refusal is a `SettlementError`. `RailgunSettlementError.reason` gives the 
 
 The recovery spend gate refuses with settlement-provider `RECOVERY_SAFEGUARD_UNMET` (recovery `reason`).
 Messages are fixed text or public data. They never contain amounts, addresses, notes, nullifiers, proofs or keys.
+
+## Payment request (`src/request`)
+
+A seller can add a 0zk address to a signed GhostPay invoice without changing the invoice format. The request is a separate
+text. It names the invoice by its digest and is signed with the key that signed the invoice.
+
+```ts
+const signed = await signRailgunRequest({ invoiceDigest, chainId, token, amount, railgunAddress, issuedAt, expiresAt }, signingKey);
+const text = encodeRailgunRequest(signed);                  // the seller sends this text
+const request = await decodeRailgunRequest(text);           // the payer: form, canonical text and signature
+const pay = matchRequestToInvoice(request, facts, now);     // { recipient, token, amount, expiresAt }
+```
+
+- The text is the `JSON.stringify` form of the fields in a fixed order, at most 2048 bytes. Any other spelling of the same
+  values is refused. The digest is `keccak256("GhostPay.RailgunRequest.v1\0" || text without the signature)`. The signature
+  is `r || s` over secp256k1, with low s.
+- `matchRequestToInvoice` needs a signed `fixed_token` invoice in an ERC-20 token with the same digest, signer, chain,
+  token and amount. The request may not outlive the invoice. Times are unix seconds, and both expire at `expiresAt`.
+  `issuedAt` may be at most 300 s ahead.
+- It accepts only the object that `decodeRailgunRequest` or `signRailgunRequest` returned. After storage, decode the text
+  again.
+- The clock is read once per call. Nothing on the chain knows the expiry. Give the payment intent an `expiresAt` that is not
+  later than the returned one, and match again with a fresh clock before `authorize` and before each wallet hand-off.
+- A match means that the invoice key also signed this 0zk address. It does not say who the seller is. Someone who replaces
+  both the invoice and the request is not detected.
+- The seller can sign more than one request for an invoice. The app has to keep one record per invoice digest to stop a
+  second payment.
+- **The request text is not encrypted.** Whoever sees it learns the 0zk address, the token, the exact amount, the network,
+  the times, the invoice digest and the invoice key. This also holds when the invoice link has a passphrase: that link shows
+  only the chain id, the invoice key and the key derivation parameters. The address and the key also link the requests of one
+  seller to each other. Show `RAILGUN_REQUEST_DISCLOSURE` before the text is copied or saved.
+- `railgunRequestErrorView(error, 'payer' | 'seller')` gives the text for a refusal. It returns `null` for any other error;
+  use `settlementErrorView` then.
+
+| `RailgunRequestError.reason` | code |
+|---|---|
+| malformed, too-large, not-canonical, signature, invoice-mismatch, invoice-unsigned, signer-mismatch, chain-mismatch, token-mismatch, amount-mismatch, expired, not-yet-valid | INVALID_INPUT |
+| amount-not-fixed, native-token | CAPABILITY_UNSUPPORTED |
+| address-invalid | RECIPIENT_INVALID |
+
+`request.vectors.json` holds SYNTHETIC valid and invalid cases for other readers of the format. To write it again, run in
+`packages/settlement-railgun`: `npx vitest run src/request/request.test.ts --coverage=false -u`, then once more without `-u`.
 
 ## Privacy statements
 
@@ -485,4 +550,9 @@ The other tests replay the proofs snarkjs verified at capture time.
   histories of the findings, then 600 random ones with a fixed seed. No state without a way out, nothing paid twice without a
   question, no landed payment reported as failed or forgotten, no offered abandon refused.
   `RAILGUN_MODEL_RUNS` and `RAILGUN_MODEL_SEED` search deeper.
+- `request/request.test.ts` (RT-Q01 to RT-Q06, T10), `request/request.fuzz.test.ts` (RT-Q07, 13,300 seeded cases) and
+  `request/view.test.ts` (texts and disclosure). They load the source of `packages/invoice-schema` by relative path to build
+  real signed invoices.
+- `runtime/*.test.ts`: protocol vectors, limits and fuzz cases, the client over a real `MessageChannel` with a fake worker, the chain reader and the restore port. The provider conformance suite runs over the fake worker too.
+- `boundary.test.ts`: this package and `external-pools-railgun` share only two ABIs and the field size, and `src/runtime` names no DOM type.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.

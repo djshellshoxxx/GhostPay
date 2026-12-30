@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// R2 and R3 tests of lane UI (GP-RAILGUN-01) for the dormant RAILGUN settlement UI. Each test name starts with the finding id.
+// R2 and R3 tests of lane UI (GP-RAILGUN-01) for the RAILGUN settlement UI. Each test name starts with the finding id.
 import axe from 'axe-core';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

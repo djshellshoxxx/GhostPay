@@ -11,7 +11,7 @@ export interface JournalLossReviewComponentProps {
 }
 
 /**
- * Dormant review for accepting a lost payment record (REG-2). Shows what the loss means and how the wait works, both in
+ * Review for accepting a lost payment record (REG-2). Shows what the loss means and how the wait works, both in
  * full. When the loss cannot be accepted now, it says why and offers no button. The review names the recovery record it is
  * about; for another record or wallet every tick is cleared (UI-V2-04, UI-V2-07).
  */

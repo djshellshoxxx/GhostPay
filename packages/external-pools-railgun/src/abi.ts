@@ -1,4 +1,3 @@
-import { parseAbi } from 'viem';
 
 /**
  * Minimal ABI of the Railgun v2 `RailgunSmartWallet` (proxy), transcribed from `Railgun-Privacy/contract`
@@ -98,7 +97,10 @@ export const railgunAbi = [
   },
 ] as const;
 
-export const erc20Abi = parseAbi(['function approve(address spender, uint256 value) returns (bool)']);
+// A literal: `parseAbi` would pull its error texts with documentation links into a web bundle.
+export const erc20Abi = [
+  { type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ name: 'spender', type: 'address' }, { name: 'value', type: 'uint256' }], outputs: [{ name: '', type: 'bool' }] },
+] as const;
 
 /** `UnshieldType.NORMAL` of `Globals.sol` (0 is NONE, 2 is REDIRECT). */
 export const UNSHIELD_NORMAL = 1;

@@ -191,13 +191,9 @@ const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
   },
 };
 
-/** Lists of lane R3SR (AB2-R3-02), which is not merged yet. They may be missing; after the merge they belong in NOT_SHOWN. */
-const NOT_SHOWN_AFTER_MERGE: Readonly<Record<string, string>> = {
-  'settlement-provider/lifecycle:PossiblyPaidAbandonEvidence.receiptFound': 'one fixed value in the journal',
-};
-
 /** Closed lists that no view renders, each with the reason. */
 const NOT_SHOWN: Readonly<Record<string, string>> = {
+  'settlement-provider/lifecycle:PossiblyPaidAbandonEvidence.receiptFound': 'one fixed value in the journal',
   'artifacts.ts:Sha256Port.digest.algorithm': 'name of the hash for the browser',
   'deployment.ts:DeploymentStatus': 'the provider refuses a deployment that does not fit before it starts',
   'port.ts:ChainReceipt.status': 'engine port; the user sees the reconcile evidence',
@@ -277,7 +273,7 @@ describe('REG-2 / AB2-R3-05: every value that provider.ts and recovery/** can re
 
   it('exhaustive: each closed list in the source is rendered by a view or named with a reason, and nothing stale is listed', () => {
     const known = [...Object.keys(VIEWS), ...Object.keys(NOT_SHOWN)];
-    expect([...LISTS.keys()].filter((k) => !known.includes(k) && !Object.hasOwn(NOT_SHOWN_AFTER_MERGE, k)), 'new list without a UI text').toEqual([]);
+    expect([...LISTS.keys()].filter((k) => !known.includes(k)), 'new list without a UI text').toEqual([]);
     expect(known.filter((k) => !LISTS.has(k)), 'listed here but gone from the source').toEqual([]);
     expect(new Set(known).size).toBe(known.length);
   });

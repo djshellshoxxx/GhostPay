@@ -3,7 +3,7 @@ import { Mono } from '../../../components/Common';
 import { MoreDetails, StatusBadge } from './StatusBadge';
 import type { EligibilityProps, ReconcileStatusProps, TransactionStatusProps } from './types';
 
-/** Dormant eligibility badge with a plain explanation and whether spending is allowed. */
+/** Eligibility badge with a plain explanation and whether spending is allowed. */
 export function EligibilityStatus({ eligibility: e }: { readonly eligibility: EligibilityProps }): ReactNode {
   const headingId = useId();
   return (
@@ -16,7 +16,7 @@ export function EligibilityStatus({ eligibility: e }: { readonly eligibility: El
   );
 }
 
-/** Dormant transaction status with the one next action, announced politely when it changes. */
+/** Transaction status with the one next action, announced politely when it changes. */
 export function TransactionStatus({ status: s }: { readonly status: TransactionStatusProps }): ReactNode {
   const headingId = useId();
   return (
@@ -32,7 +32,7 @@ export function TransactionStatus({ status: s }: { readonly status: TransactionS
 }
 
 /**
- * Dormant chain check result (R1). "Stop waiting…" appears only when the provider's result allows it and a handler
+ * Chain check result (R1). "Stop waiting…" appears only when the provider's result allows it and a handler
  * is given; it opens the abandon review, it does not stop anything itself. R2 (AB2-R3-05, AB2-R3-02): a payment that is
  * probably on the chain, or may already be paid, has "Stop waiting anyway…" instead, because its review asks for more.
  */
