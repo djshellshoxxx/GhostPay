@@ -56,7 +56,7 @@ export function isRedactedAddress(s: unknown): s is string {
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const BIDI_AND_INVISIBLE = /[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+const BIDI_AND_INVISIBLE = /[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/u;
 
 /** Memo text rule: 1..140 UTF-16 units, well-formed Unicode, no control, bidi-override or zero-width chars. */
 export function isSafeMemo(s: unknown): s is string {
@@ -72,7 +72,7 @@ export function isSafeMemo(s: unknown): s is string {
 
 /** Strip control/bidi/zero-width characters for display of untrusted text. */
 export function sanitizeForDisplay(s: string): string {
-  return s.replace(new RegExp(CONTROL.source + '|' + BIDI_AND_INVISIBLE.source, 'g'), '�');
+  return s.replace(new RegExp(CONTROL.source + '|' + BIDI_AND_INVISIBLE.source, 'gu'), '�');
 }
 
 const FORBIDDEN_NAME = /key|seed|mnemonic|secret|viewing|spending|private|stealthmeta|scan/i;
