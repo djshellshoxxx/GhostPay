@@ -52,8 +52,8 @@ compact list of cleared payments: once this version has saved it, an older copy 
 wallet requests, and it cannot restore a backup that contains cleared payments.
 
 1. In **Pay**, connect the wallet you used and choose **Back up wallet attempts**. Set a strong, unique passphrase of at least 14 characters.
-2. Check that the encrypted file was saved. Keep the passphrase separately. Repeat for each account and network, and make a new backup after further attempts.
-3. Before paying from a new browser profile, open **Pay** and select **Restore wallet attempts**. Choose your own file, enter its passphrase and select **Restore and merge attempts**. This step works offline once the page has loaded.
+2. GhostPay reopens the new file in memory before the download starts. It cannot see whether your browser saved it, so check that. To compare your saved copy with the records in this browser, use step 3 and stop before merging. Keep the passphrase separately. Repeat for each account and network, and make a new backup after further attempts.
+3. Before paying from a new browser profile, open **Pay** and select **Restore wallet attempts**. Choose your own file, enter its passphrase and select **Check this file**. GhostPay shows how many records are new, already here or conflicting, and changes nothing. Select **Restore and merge attempts** to add the new records. Until then this browser cannot use them to stop a repeat payment. A file that conflicts with records here is refused. This step works offline once the page has loaded.
 4. Connect the matching wallet to review the records. Check the wallet and chain separately for the actual outcome. The file cannot recover keys or prove payment.
 
 Closing a private session, using New Identity in Tor Browser or clearing site data can erase local records.

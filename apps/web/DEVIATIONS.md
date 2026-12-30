@@ -130,7 +130,7 @@ Keep original files and browser data until the restored identity and history hav
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still
     contains the key directives and that the built `index.html` has no inline script/style/handler.
-20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https/wss.
+20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https.
     **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and

@@ -63,6 +63,7 @@ export const keyDerivationTests = [
   'src/lib/keyVault.test.ts',
   'src/lib/paymentKeyExport.recovery.test.ts',
   'src/lib/portableSeller.test.ts',
+  'src/lib/sweepJournalBackup.test.ts',
   'src/lib/tagArchive.test.ts',
 ];
 
