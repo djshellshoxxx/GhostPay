@@ -27,6 +27,7 @@ interface Transaction {
   objectStore(name: string): {
     get(key: IDBValidKey): Request<unknown>;
     put(value: unknown, key: IDBValidKey): Request<IDBValidKey>;
+    delete(key: IDBValidKey): Request<undefined>;
     getAllKeys(): Request<IDBValidKey[]>;
     openCursor(range?: IDBKeyRange): Request<Cursor | null>;
   };
@@ -113,6 +114,7 @@ export function memoryIndexedDb(): IDBFactory {
         return {
           get: (key) => { const id = stringKey(key); return request(() => records.get(id)); },
           put: (value, key) => { writable(); const id = stringKey(key); return request(() => { records.set(id, value); return id; }); },
+          delete: (key) => { writable(); const id = stringKey(key); return request(() => { records.delete(id); return undefined; }); },
           // IndexedDB orders string keys by code unit, as < does.
           getAllKeys: () => request(() => [...records.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))),
           openCursor: (range) => {

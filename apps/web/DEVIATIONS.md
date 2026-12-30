@@ -281,6 +281,19 @@ Keep original files and browser data until the restored identity and history hav
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
 
+## Privacy Pools V1: opt-in local build only
+The view in `src/features/privacypools/` follows `docs/qualification/privacy-pools-v1/DESIGN.md` (testnet, default off).
+- Only `npm run build:privacy-pools -w @ghostpay/web` mounts it (`VITE_GHOSTPAY_PRIVACY_POOLS_V1=1`, output
+  `dist-privacypools/`). That output is never deployed, uploaded or released: its circuit files and prover are GPL-3.0.
+  Lean and full builds do not contain the view, the SDK or the circuit files. Lean also strips its `privacyPools.`
+  catalog keys; the full build keeps those strings.
+- The local build runs no `postbuild` bundle scan, which rejects pool markers by design.
+- `assert` is aliased to `assert-shim.ts` for the SDK's browser build.
+- The CSP is not changed. Proving runs in a same-origin module worker under `vite preview`. It fails if the worker
+  script is served with the `public/_headers` policy, which does not allow WebAssembly. An SDK dependency also tries to
+  compile WebAssembly on the page when imported; the page CSP refuses it, the console shows one unhandled rejection and
+  nothing on the page uses that module.
+
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the
 150-case tag-archive fuzz (`src/lib/tagArchive.fuzz.nocov.test.ts`) does: v8 block coverage deoptimises scrypt ~10x (measured 13.9 s
