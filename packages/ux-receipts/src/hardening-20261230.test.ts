@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { canonicalJson } from './canonical.js';
+import { PRESETS, validatePolicy } from './disclose.js';
+import { isSafeMemo, sanitizeForDisplay } from './validate.js';
+
+describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', () => {
+  it('rejects out-of-range truncation values in validatePolicy', () => {
+    for (const form of [
+      { head: 0, tail: 4 },
+      { head: -1, tail: 4 },
+      { head: 4, tail: 0 },
+      { head: 17, tail: 4 },
+      { head: 4, tail: 17 },
+      { head: 999, tail: 999 },
+    ]) {
+      expect(() => validatePolicy({ ...PRESETS.full, sender: form })).toThrow(
+        expect.objectContaining({ code: 'INVALID_POLICY' }),
+      );
+    }
+    expect(() => validatePolicy({ ...PRESETS.full, sender: { head: 1, tail: 16 } })).not.toThrow();
+  });
+
+  it('rejects and strips expanded invisible, line-separator, private-use, and tag characters', () => {
+    for (const ch of [
+      '\u200b',
+      '\u200c',
+      '\u200d',
+      '\u2028',
+      '\u2029',
+      '\u2800',
+      '\u00ad',
+      '\u034f',
+      '\u2060',
+      '\ue000',
+      '\u{e0001}',
+      '\u{e0061}',
+      '\u{e007f}',
+    ]) {
+      expect(isSafeMemo(`a${ch}b`)).toBe(false);
+      expect(sanitizeForDisplay(`a${ch}b`)).toBe('a\ufffdb');
+    }
+    expect(isSafeMemo('Invoice #42')).toBe(true);
+  });
+
+  it('allows emoji variation selectors, keycaps, and flag tag sequences while rejecting standalone/malformed tags', () => {
+    const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+    for (const memo of ['\u2764\uFE0F thanks', '\u2600\uFE0E sun', '\u{1F3F3}\uFE0F flag', '1\uFE0F\u20E3 keycap', `Match ${england}`]) {
+      expect(isSafeMemo(memo)).toBe(true);
+      expect(sanitizeForDisplay(memo)).toBe(memo);
+    }
+
+    expect(isSafeMemo(`${england}\u{E0061}`)).toBe(false);
+    expect(sanitizeForDisplay(`${england}\u{E0061}`)).toBe(`${england}\ufffd`);
+    expect(isSafeMemo('\u{1F3F4}\u{E0067}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0067}')).toBe('\u{1F3F4}\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E007F}')).toBe('\u{1F3F4}\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0001}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0001}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd\ufffd\ufffd\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0020}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}')).toBe(false);
+
+    for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', `${england}\uFE0F`]) {
+      expect(isSafeMemo(bad)).toBe(false);
+    }
+    expect(sanitizeForDisplay('\uFE0F')).toBe('\ufffd');
+    expect(sanitizeForDisplay(' \uFE0F')).toBe(' \ufffd');
+    expect(sanitizeForDisplay('a\u200b\uFE0F')).toBe('a\ufffd\ufffd');
+    expect(sanitizeForDisplay('a\uFE0F\uFE0F')).toBe('a\uFE0F\ufffd');
+    expect(sanitizeForDisplay(`${england}\uFE0F`)).toBe(`${england}\ufffd`);
+  });
+
+  it('rejects circular references and DAG exponential blowups in canonicalJson', () => {
+    const cycle: Record<string, unknown> = {};
+    cycle['self'] = cycle;
+    expect(() => canonicalJson(cycle)).toThrow(expect.objectContaining({ code: 'NOT_CANONICALIZABLE' }));
+
+    let dag: unknown = { leaf: 1 };
+    for (let i = 0; i < 15; i++) dag = [dag, dag];
+    expect(() => canonicalJson(dag)).toThrow(expect.objectContaining({ code: 'NOT_CANONICALIZABLE' }));
+  });
+});

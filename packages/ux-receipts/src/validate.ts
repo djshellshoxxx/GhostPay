@@ -56,7 +56,24 @@ export function isRedactedAddress(s: unknown): s is string {
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const BIDI_AND_INVISIBLE = /[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+const BIDI_AND_INVISIBLE =
+  /[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/u;
+const WHITESPACE = /\s/u;
+// Preserve valid UTS #51 emoji subdivision flag tag sequences (e.g. gbeng, gbsct, gbwls)
+// while rejecting arbitrary invisible tag ASCII smuggling, standalone, unterminated, or invalid tags.
+const FLAG_OR_FORBIDDEN = new RegExp(
+  `(\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{2,6}\\u{E007F})|(${CONTROL.source}|${BIDI_AND_INVISIBLE.source})`,
+  'gu',
+);
+
+function previousCodePoint(s: string, index: number): string {
+  const unit = s.charCodeAt(index - 1);
+  if (unit >= 0xdc00 && unit <= 0xdfff && index >= 2) {
+    const high = s.charCodeAt(index - 2);
+    if (high >= 0xd800 && high <= 0xdbff) return s.slice(index - 2, index);
+  }
+  return s[index - 1] ?? '';
+}
 
 /** Memo text rule: 1..140 UTF-16 units, well-formed Unicode, no control, bidi-override or zero-width chars. */
 export function isSafeMemo(s: unknown): s is string {
@@ -65,14 +82,41 @@ export function isSafeMemo(s: unknown): s is string {
     s.length >= 1 &&
     s.length <= MAX_MEMO_LENGTH &&
     isWellFormedString(s) &&
-    !CONTROL.test(s) &&
-    !BIDI_AND_INVISIBLE.test(s)
+    sanitizeForDisplay(s) === s
   );
 }
 
-/** Strip control/bidi/zero-width characters for display of untrusted text. */
+/**
+ * Strip control/bidi/zero-width characters for display of untrusted text, keeping valid
+ * emoji variation selectors (VS15/VS16 after a visible char) and flag tag sequences.
+ */
 export function sanitizeForDisplay(s: string): string {
-  return s.replace(new RegExp(CONTROL.source + '|' + BIDI_AND_INVISIBLE.source, 'g'), '�');
+  let lastFlagEnd = -1;
+  let lastVsEnd = -1;
+  let lastRejectedEnd = -1;
+  return s.replace(
+    FLAG_OR_FORBIDDEN,
+    (match: string, flag: string | undefined, bad: string | undefined, offset: number) => {
+      if (flag !== undefined) {
+        lastFlagEnd = offset + match.length;
+        return match;
+      }
+      const ch = bad ?? match;
+      if (
+        (ch === '\uFE0E' || ch === '\uFE0F') &&
+        offset > 0 &&
+        lastRejectedEnd !== offset &&
+        lastVsEnd !== offset &&
+        lastFlagEnd !== offset &&
+        !WHITESPACE.test(previousCodePoint(s, offset))
+      ) {
+        lastVsEnd = offset + ch.length;
+        return ch;
+      }
+      lastRejectedEnd = offset + ch.length;
+      return '\uFFFD';
+    },
+  );
 }
 
 const FORBIDDEN_NAME = /key|seed|mnemonic|secret|viewing|spending|private|stealthmeta|scan/i;

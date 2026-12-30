@@ -133,7 +133,7 @@ export function decodeTx(tx: TxInput): Intent | UnknownIntent {
   if (authorizationList !== undefined) return unknown('UNSUPPORTED_TX_FEATURE');
   const to = strictAddress(rawTo);
   if (to === undefined) return unknown('INVALID_TX_FIELD');
-  if (typeof rawData !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(rawData)) return unknown('MALFORMED_CALLDATA');
+  if (typeof rawData !== 'string' || rawData.length > 131_074 || !/^0x(?:[0-9a-fA-F]{2})*$/.test(rawData)) return unknown('MALFORMED_CALLDATA');
   const data = rawData.toLowerCase() as Hex;
   if (data === '0x') return nativeSweep(tx, safeChainId, to, value);
   if (data.length < 10) return unknown('MALFORMED_CALLDATA');

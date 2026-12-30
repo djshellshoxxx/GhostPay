@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanMatch } from '../lib/scanClient';
 import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
 import type { RegisteredInvoice } from '../lib/reconciliationMatch';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { UserFacingError } from '../lib/errors';
-import { signReceipt } from '../lib/receipts';
+import { receiptDigest, signReceipt, type ReceiptPayload, type SignedReceipt } from '../lib/receipts';
 import { clearSession, generateSession } from '../lib/session';
 import { checkpointKeyId } from '../lib/scanClient';
 import { ReconciliationVault, type ReconciliationVaultStore } from '../lib/reconciliationVault';
@@ -268,7 +270,26 @@ describe('receipt archive UI', () => {
 
   it('renders an archived receipt whose issuedAt is outside the Date range without taking down the ledger (P12F-019)', async () => {
     // A signer can pick any safe integer for issuedAt; 9e12 s is past the Date limit, so toISOString would throw on render.
-    const hostile = signReceipt({ invoiceDigest: invoice(3).invoiceDigest, chainId: 84532, txHash: `0x${(0x203).toString(16).padStart(64, '0')}`, stealthAddress: ADDRESS, asset: 'native', amountMinorUnits: '2500000', issuedAt: 9_000_000_000_000 }, signingKey);
+    // Sign the archived fixture directly because signReceipt refuses timestamps past 9999-12-31T23:59:59Z.
+    const hostileFields = {
+      invoiceDigest: invoice(3).invoiceDigest,
+      chainId: 84532,
+      txHash: `0x${(0x203).toString(16).padStart(64, '0')}`,
+      stealthAddress: ADDRESS,
+      asset: 'native',
+      amountMinorUnits: '2500000',
+      issuedAt: 9_000_000_000_000,
+    };
+    expect(() => signReceipt(hostileFields, signingKey)).toThrow('Receipt issue time is invalid.');
+    const hostilePayload: ReceiptPayload = {
+      ...hostileFields,
+      version: 1,
+      signerPublicKey: bytesToHex(secp256k1.getPublicKey(signingKey, true)),
+    };
+    const hostile: SignedReceipt = {
+      ...hostilePayload,
+      signature: bytesToHex(secp256k1.sign(receiptDigest(hostilePayload), signingKey, { prehash: false, lowS: true })),
+    };
     await vault.archiveReceipt(hostile, Date.now());
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = await open({ matches: [] });

@@ -45,10 +45,17 @@ describe('canonicalJson', () => {
     expect(() => canonicalJson(v)).toThrow(ReceiptError);
     expect(() => canonicalJson({ k: v })).toThrow(ReceiptError);
   });
-  it('rejects cycles via depth limit', () => {
+  it('rejects cycles', () => {
     const a: Record<string, unknown> = {};
     a['a'] = a;
-    expect(() => canonicalJson(a)).toThrow(/too deep/);
+    let err: unknown;
+    try {
+      canonicalJson(a);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ReceiptError);
+    expect(err).toMatchObject({ code: 'NOT_CANONICALIZABLE', message: 'circular value' });
   });
   it('accepts null-prototype objects', () => {
     const o = Object.create(null) as Record<string, unknown>;
