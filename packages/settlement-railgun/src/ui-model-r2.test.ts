@@ -1,5 +1,6 @@
 // UI model tests for the W6 pass 2 and pass 3 findings and the merged R2 behaviour (GP-RAILGUN-01). Each test is named
 // with its finding id. Where it says "real provider", the view input comes from the provider over the synthetic chain.
+import { readFileSync } from 'node:fs';
 import {
   SettlementError, createIntent, detectRuntime, intentDigest, RUNTIME_PROFILES, type EligibilityResult, type JournalRecord, type Operation, type ProviderAvailability, type SettlementIntent,
   type SettlementState,
@@ -402,6 +403,8 @@ describe('F2 fail closed: a value this version does not know is never blank and 
     const odd = authorizeProgressView({ phase: NEW, fraction: Number.NaN });
     expect(odd).toMatchObject({ percent: 0, done: false, label: 'Working on this payment' });
     expect(authorizeProgressView(null as never)).toMatchObject({ percent: 0, label: 'Working on this payment' });
+    // Also true for a relayed payment: authorize only returns unsigned transactions.
+    for (const v of [sync, prove, odd]) expect(v.detail).toBe('Keep this page open. Nothing is sent to the chain during this step.');
     clean([sync, prove, odd]);
   });
 
@@ -414,6 +417,10 @@ describe('F2 fail closed: a value this version does not know is never blank and 
     expect(at({ ...a, status: 'available' })).toMatchObject({ badge: 'testnet-only', selectable: true });
     for (const bad of [{ ...a, status: 'new' }, { ...a, status: undefined }, null, 'available']) expect(at(bad)).toMatchObject({ badge: 'unavailable', selectable: false, tone: 'warning' });
     clean(degraded);
+    // The provider's own text for this state (provider.ts `availability`).
+    const own = 'No reachable Private POI node: spends wait until POI status can be read.';
+    expect(readFileSync(new URL('./provider.ts', import.meta.url), 'utf8')).toContain(own);
+    expect(at({ ...a, status: 'degraded', reason: own })?.why.details[0]).toBe(own);
   });
 });
 

@@ -153,7 +153,7 @@ export function authorizeProgressView(e: ProgressEvent): ProgressView {
   const estimated = known && e.phase === 'prove';
   return freeze({
     percent, label: say(label), valueText: say(`${label}, ${estimated ? 'about ' : ''}${String(percent)} percent`), steps: freeze([]),
-    detail: say('Keep this page open. Your wallet asks you before anything is sent.'), estimated, done: false, failed: false,
+    detail: say('Keep this page open. Nothing is sent to the chain during this step.'), estimated, done: false, failed: false,
   });
 }
 

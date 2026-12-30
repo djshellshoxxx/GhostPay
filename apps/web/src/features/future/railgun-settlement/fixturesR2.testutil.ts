@@ -495,7 +495,7 @@ export const PROGRESS_AUTHORIZE: ProgressProps = {
   label: 'Generating the proof on this device',
   valueText: 'Generating the proof on this device, about 50 percent',
   steps: [],
-  detail: 'Keep this page open. Your wallet asks you before anything is sent.',
+  detail: 'Keep this page open. Nothing is sent to the chain during this step.',
   estimated: true,
   done: false,
   failed: false,
