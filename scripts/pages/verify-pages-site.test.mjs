@@ -313,3 +313,12 @@ test('lean report: an excluded module below a directory named with # or ? is sti
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
 });
+
+// GP-1230-S8-RAILGUN, threat T15: the runtime is built locally and is never part of a published output.
+test('RT-G01 the Pages site holds no RAILGUN runtime file and no local config', (t) => {
+  for (const rel of ['railgun-runtime/index.html', 'railgun-runtime/manifest.json', 'x/Railgun-Runtime/a.js', 'railgun-local.json', 'x/RAILGUN-LOCAL.JSON']) {
+    const dir = site({ [rel]: '{}' });
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    assert.ok(verifySite(dir, REPORT).problems.includes(`${rel}: RAILGUN runtime file must not be published`), rel);
+  }
+});

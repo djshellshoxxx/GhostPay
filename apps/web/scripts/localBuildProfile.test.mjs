@@ -567,3 +567,14 @@ test('a lean build admitted by the exclusion-test override is marked in its repo
     }
   }
 });
+
+test('RT-G01 lean build refuses both RAILGUN variables, from a Vite env file or the process environment', () => {
+  const values = { VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN: '1', VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256: 'ab'.repeat(32) };
+  for (const [flag, value] of Object.entries(values)) {
+    const refusal = new RegExp(`lean build refuses stopped-product activation flag.*${flag}`);
+    const fromFile = () => leanEntry().configResolved({ env: { MODE: 'production', [flag]: value } });
+    const fromProcess = () => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [flag]: value }).configResolved({ env: {} });
+    assert.throws(fromFile, refusal, `${flag} from a Vite env file`);
+    assert.throws(fromProcess, refusal, `${flag} from the process environment`);
+  }
+});

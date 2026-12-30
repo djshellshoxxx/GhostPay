@@ -55,8 +55,8 @@
 | `sdk` | GhostPay typed SDK: client, invoice builder and verification, typed events, React hook factories. | invoice-schema | - | emit:schema |
 | `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, external-pools-railgun, payer-sponsor, pool-sdk, selective-disclosure | - |
 | `selective-disclosure` | GhostPay P12 (experimental, dormant): typed selective-disclosure statements and a local verifier. Not mounted in any app. | core-crypto, invoice-schema, secret-box | - | - |
-| `settlement-provider` | Provider-neutral, capability-based settlement provider contract (dormant, disabled by default, testnet/synthetic only). | - | settlement-railgun | - |
-| `settlement-railgun` | RAILGUN adapter for @ghostpay/settlement-provider (dormant, disabled by default, synthetic/testnet only). No upstream SDK dependency: the SDK is reached through an injected port. | external-pools-railgun, settlement-provider | - | - |
+| `settlement-provider` | Provider-neutral, capability-based settlement provider contract (dormant, disabled by default, testnet/synthetic only). | - | apps/web, settlement-railgun | - |
+| `settlement-railgun` | RAILGUN adapter for @ghostpay/settlement-provider (dormant, disabled by default, synthetic/testnet only). No upstream SDK dependency: the SDK is reached through an injected port. | external-pools-railgun, settlement-provider | apps/web | - |
 | `solana-stealth` | Proof of concept: dual-key ed25519 stealth payments (SOL + SPL) and Solana ChainAdapter for GhostPay (ADR-0017). Not audited. | - | apps/web | vectors |
 | `tron-adapter` | Proof of concept: TRON (TRX + TRC-20) stealth payments and ChainAdapter for GhostPay, reusing ERC-5564 scheme-1 secp256k1 derivation (ADR-0019). Not audited. Nile testnet only. | core-crypto | apps/web | vectors |
 | `tx-review` | Pre-sign transaction and typed-data decoder with allowlist review (closed intents, reason codes). | chain-adapters | apps/web | - |
@@ -78,7 +78,7 @@
 | `ux-schedule` | GhostPay usability: schedule (pure logic, no UI, no network). | - | - | - |
 | `ux-vault` | GhostPay usability: vault (pure logic, no UI, no network). | chain-adapters, core-crypto, invoice-schema | apps/web, cli | - |
 | `apps/relayer` | GhostPay gas-sponsorship relay service (node:http, viem). | chain-adapters, relayer-guard | - | start, ops, smoke:container |
-| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, preview, validate:deployments, test:e2e, e2e:devnet |
+| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, settlement-provider, settlement-railgun, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, preview, validate:deployments, test:e2e, e2e:devnet |
 
 ## Foundry projects (no package.json; run `forge` inside the directory)
 

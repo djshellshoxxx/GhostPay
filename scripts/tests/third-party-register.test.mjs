@@ -22,7 +22,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -90,6 +90,68 @@ test('THIRD_PARTY.md matches package-lock.json (generator --check exits 0)', () 
     `THIRD_PARTY.md is out of date relative to package-lock.json.\n${REMEDY}\n--- generator stderr ---\n${result.stderr}`,
   );
   assert.match(result.stdout, /THIRD_PARTY\.md is up to date/);
+});
+
+/**
+ * WP6-V3: dependencies in a workspace package.json that the lockfile does not record the same way, in both directions.
+ * `npm ci` does not report a missing workspace-to-workspace edge, and the register generator reads only the lockfile, so
+ * without this check the register goes stale while every gate is green.
+ */
+function lockfileEdgeDrift(root) {
+  const readJson = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
+  const locked = readJson('package-lock.json').packages;
+  const workspaces = [''];
+  for (const pattern of readJson('package.json').workspaces) {
+    assert.match(pattern, /^[a-z]+\/\*$/, 'this check expands only patterns of the form <dir>/*');
+    const parent = pattern.slice(0, -2);
+    for (const name of readdirSync(join(root, parent)).sort()) {
+      if (existsSync(join(root, parent, name, 'package.json'))) workspaces.push(`${parent}/${name}`);
+    }
+  }
+  const drift = [];
+  for (const path of workspaces) {
+    const label = path === '' ? 'package.json' : `${path}/package.json`;
+    if (locked[path] === undefined) {
+      drift.push(`${label}: no lockfile entry`);
+      continue;
+    }
+    const manifest = readJson(label);
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+      const want = manifest[field] ?? {};
+      const have = locked[path][field] ?? {};
+      for (const name of [...new Set([...Object.keys(want), ...Object.keys(have)])].sort()) {
+        if (want[name] !== have[name]) drift.push(`${label} ${field} ${name}: manifest ${want[name] ?? 'none'}, lockfile ${have[name] ?? 'none'}`);
+      }
+    }
+  }
+  return drift;
+}
+
+test('WP6-V3 package-lock.json records the dependencies of every workspace package.json', () => {
+  assert.deepEqual(
+    lockfileEdgeDrift(ROOT),
+    [],
+    'package-lock.json does not match the workspace manifests. Run `npm install --package-lock-only --ignore-scripts` and ' +
+      `keep only the lines named here (npm 10 also drops the libc fields). Then: ${REMEDY}`,
+  );
+});
+
+test('WP6-V3 a workspace dependency that is missing, extra or changed in the lockfile is detected', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ghostpay-lock-edges-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['packages/a', 'apps/web']) mkdirSync(join(dir, name), { recursive: true });
+  const write = (web, lockWeb, extra = {}) => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ workspaces: ['packages/*', 'apps/*'] }));
+    writeFileSync(join(dir, 'packages/a/package.json'), JSON.stringify({ name: 'a' }));
+    writeFileSync(join(dir, 'apps/web/package.json'), JSON.stringify(web));
+    writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ packages: { '': {}, 'packages/a': { name: 'a' }, 'apps/web': lockWeb, ...extra } }));
+    return lockfileEdgeDrift(dir);
+  };
+  assert.deepEqual(write({ dependencies: { a: '0.1.0' } }, { dependencies: { a: '0.1.0' } }), []);
+  assert.deepEqual(write({ dependencies: { a: '0.1.0' } }, {}), ['apps/web/package.json dependencies a: manifest 0.1.0, lockfile none']);
+  assert.deepEqual(write({}, { devDependencies: { a: '0.1.0' } }), ['apps/web/package.json devDependencies a: manifest none, lockfile 0.1.0']);
+  assert.deepEqual(write({ peerDependencies: { a: '0.1.0' } }, { peerDependencies: { a: '0.2.0' } }), ['apps/web/package.json peerDependencies a: manifest 0.1.0, lockfile 0.2.0']);
+  assert.deepEqual(write({}, {}, { 'packages/a': undefined }), ['packages/a/package.json: no lockfile entry']);
 });
 
 test('a clean checkout without node_modules regenerates the committed register byte for byte', (t) => {
