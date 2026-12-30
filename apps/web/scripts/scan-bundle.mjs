@@ -9,6 +9,7 @@ import ts from 'typescript';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PROFILE_ENV, parseProfile } from './localBuildProfile.mjs';
 import { parseReleaseKeys, validateDeployments } from './validate-deployments.mjs';
 
 /** Hosts/URLs that may appear as inert string literals. None is ever fetched; each has a reason. */
@@ -66,6 +67,19 @@ const PRESERVED_CODE_MARKERS = [
   { marker: 'groth16', reason: 'zero-knowledge pool prover' },
   { marker: 'privacy-pools', reason: '@ghostpay/external-pools exit route' },
 ];
+
+/**
+ * The one exception (GP-1230-S8-RAILGUN, see apps/web/DEVIATIONS.md): the settlement packages name the proof system and
+ * the other provider families, so the lazy view chunk of an opt-in full build may hold these two markers. Nothing else
+ * in that chunk is excused, and no other file is.
+ */
+const RAILGUN_VIEW_CHUNK = /^assets\/RailgunView-[A-Za-z0-9_-]+\.js$/;
+const RAILGUN_VIEW_MARKERS = new Set(['groth16', 'privacy-pools']);
+
+/** Options for the command line run: the exception needs the view flag set to exactly "1" and a build that is not lean. */
+export function scanOptionsFromEnv(env) {
+  return { railgunView: env['VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN'] === '1' && parseProfile(env[PROFILE_ENV]) !== 'lean' };
+}
 
 /**
  * Legacy text-manifest scheme (SEC-14 / D-09): sha256/ed25519 text signatures under this domain, and unsigned-dev
@@ -202,7 +216,7 @@ export function scanSourceSinks(text, fileName) {
 }
 
 /** Scans a built `dist` directory (and optionally the app source tree) and returns a list of problems. */
-export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
+export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin, options = {}) {
   const problems = [];
   if (!existsSync(distDir)) return [`dist directory not found: ${distDir}`];
   const files = walk(distDir);
@@ -226,6 +240,7 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
         }
         scanInnerHtml(text, r, problems);
         for (const { marker, reason } of PRESERVED_CODE_MARKERS) {
+          if (options.railgunView === true && RAILGUN_VIEW_MARKERS.has(marker) && RAILGUN_VIEW_CHUNK.test(r)) continue;
           if (text.includes(marker)) problems.push(`${r}: preserved-code marker "${marker}" (${reason}) is not part of the lean beta`);
         }
         for (const { marker, reason } of LEGACY_MANIFEST_MARKERS) {
@@ -288,7 +303,7 @@ if (isMain) {
     for (const p of deploymentProblems) console.error(` - ${p}`);
     process.exit(1);
   }
-  const problems = scanBundle(join(root, 'dist'), join(root, 'src'), join(root, 'vite.config.ts'), process.env['VITE_GHOSTPAY_PAGES_ORIGIN']);
+  const problems = scanBundle(join(root, 'dist'), join(root, 'src'), join(root, 'vite.config.ts'), process.env['VITE_GHOSTPAY_PAGES_ORIGIN'], scanOptionsFromEnv(process.env));
   if (problems.length > 0) {
     console.error('Bundle scan FAILED:');
     for (const p of problems) console.error(` - ${p}`);

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALLOWED_URLS, scanBundle } from '../scripts/scan-bundle.mjs';
+import { ALLOWED_URLS, scanBundle, scanOptionsFromEnv } from '../scripts/scan-bundle.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -236,5 +236,85 @@ describe('scan-bundle', () => {
     expect(scan(build({}, { headers: null })).join()).toMatch(/_headers missing/);
     expect(scan(build({}, { headers: '/*\n  X: y\n' })).join()).toMatch(/_headers: missing default-src/);
     expect(scan(build({}, { headers: `${GOOD_HEADERS}  Content-Security-Policy: script-src 'unsafe-eval'\n` })).join()).toMatch(/unsafe-inline\/eval/);
+  });
+});
+
+// GP-1230-S8-RAILGUN, threat T15. The settlement packages carry the two family and key-format words below, so the one
+// opt-in chunk of a flagged full build may hold them. Nothing else is relaxed.
+describe('scan-bundle RAILGUN view allowance', () => {
+  const CHUNK = 'dist/assets/RailgunView-Ab_9-x.js';
+  const BOTH = 'var p={protocol:"groth16"},id="privacy-pools"';
+  const scanWith = (b: ReturnType<typeof build>, railgunView: unknown): string[] =>
+    scanBundle(b.dist, b.src, b.cfg, undefined, { railgunView: railgunView as boolean });
+
+  it('RT-G02 a default bundle that holds groth16 or privacy-pools fails, in the RailgunView chunk too', () => {
+    for (const file of ['dist/assets/a.js', CHUNK]) {
+      const out = scan(build({ [file]: BOTH })).join('\n');
+      expect(out).toMatch(/preserved-code marker "groth16"/);
+      expect(out).toMatch(/preserved-code marker "privacy-pools"/);
+    }
+  });
+
+  it('RT-G03 a flagged full build may hold exactly the two markers in assets/RailgunView-<hash>.js', () => {
+    expect(scanWith(build({ [CHUNK]: BOTH }), true)).toEqual([]);
+  });
+
+  it('RT-G03 only the boolean true turns the allowance on', () => {
+    for (const value of [false, undefined, '1', 1, 'true']) {
+      expect(scanWith(build({ [CHUNK]: BOTH }), value)).toHaveLength(2);
+    }
+  });
+
+  it.each([
+    'dist/assets/a.js',
+    'dist/assets/index-RailgunView-abc.js',
+    'dist/assets/RailgunView.js',
+    'dist/assets/RailgunView-.js',
+    'dist/assets/RailgunView-abc.mjs',
+    'dist/assets/RailgunView-abc.def.js',
+    'dist/assets/railgunview-abc.js',
+    'dist/assets/nested/RailgunView-abc.js',
+    'dist/RailgunView-abc.js',
+    'dist/other/assets/RailgunView-abc.js',
+    'dist/assets/RailgunSession-abc.js',
+  ])('RT-G03 the flag does not excuse the markers in %s', (file) => {
+    const out = scanWith(build({ [file]: BOTH }), true).join('\n');
+    expect(out).toMatch(/preserved-code marker "groth16"/);
+    expect(out).toMatch(/preserved-code marker "privacy-pools"/);
+  });
+
+  it('RT-G03 a marker outside the chunk still fails while the chunk is excused', () => {
+    const out = scanWith(build({ [CHUNK]: BOTH, 'dist/assets/index-abc.js': BOTH }), true);
+    expect(out).toHaveLength(2);
+    for (const line of out) expect(line).toContain('assets/index-abc.js');
+  });
+
+  it.each([
+    ['another preserved-code marker', 'throw Error("PIR server request failed")', /preserved-code marker "PIR server request failed"/],
+    ['a legacy manifest marker', 'var d="GhostPay-deployment-manifest-v1"', /legacy text-manifest marker/],
+    ['eval', 'eval("1")', /eval/],
+    ['new Function', 'new Function("return 1")', /new Function/],
+    ['innerHTML', 'el.innerHTML = x', /innerHTML/],
+    ['importScripts', 'importScripts("x.js")', /importScripts/],
+    ['Math.random', 'var r=Math.random()', /Math\.random/],
+    ['an unknown host', 'fetch("https://tracker.example/x")', /unexpected origin/],
+    ['a documentation link', 'var u="https://abitype.dev/x"', /unexpected origin/],
+    ['a source map reference', '//# sourceMappingURL=x.map', /sourceMappingURL/],
+  ])('RT-G03 every other rule stays active for the excused chunk: %s', (_name, content, re) => {
+    const out = scanWith(build({ [CHUNK]: `${BOTH};\n${content}` }), true).join('\n');
+    expect(out).toMatch(re);
+    expect(out).not.toMatch(/"groth16"|"privacy-pools"/);
+  });
+
+  it('RT-G03 the command line turns the allowance on only for the flag "1" in a build that is not lean', () => {
+    const flag = 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN';
+    const profile = 'GHOSTPAY_LOCAL_BUILD_PROFILE';
+    expect(scanOptionsFromEnv({ [flag]: '1' })).toEqual({ railgunView: true });
+    expect(scanOptionsFromEnv({ [flag]: '1', [profile]: 'full' })).toEqual({ railgunView: true });
+    expect(scanOptionsFromEnv({ [flag]: '1', [profile]: 'lean' })).toEqual({ railgunView: false });
+    for (const value of [undefined, '', '0', 'true', ' 1', '1 ', 'yes']) {
+      expect(scanOptionsFromEnv({ [flag]: value })).toEqual({ railgunView: false });
+    }
+    expect(() => scanOptionsFromEnv({ [flag]: '1', [profile]: 'Lean' })).toThrow(/GHOSTPAY_LOCAL_BUILD_PROFILE/);
   });
 });
