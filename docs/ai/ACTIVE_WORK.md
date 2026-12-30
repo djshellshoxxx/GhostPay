@@ -8654,3 +8654,9 @@ Session 2 on `fix/checkout-approval-evidence-1229`, base main `6deec10b0` (conta
 Own only `apps/web/src/views/Pay.tsx` (step focus, scrolling, passphrase and RPC wording) and the new `Pay.stepFocus.test.tsx` and `Pay.masking.test.tsx`.
 Left out: the held #1135 status callback and dialog focus, #1137, #1139, and the second-RPC consent of #1090.
 Accept when the six step cases fail before and pass after, with every existing Pay view test unchanged and passing.
+## GP-1229-S2-RPCBLOCK · Refused second RPC stays blocked, settings transfer takes HTTPS RPC only · 2026-12-29
+
+- Branch: `fix/settings-websocket-blocker-1229`. Base: `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`.
+- Paths: `apps/web/src/lib/settings.ts`, `apps/web/src/lib/settings*.test.ts`, `packages/qr-exchange/src/settings-exchange.ts` and its test.
+- Sources: `fix/pay-bughunt-20261203-followup` 39fc1c082 and `fix/settings-import-https-only-20261203` 47948e37b.
+- Acceptance: a stored second RPC that is unreadable or holds credentials or a fragment stays blocked after reload without its text; the transfer library refuses WebSocket RPC entries in both maps. Held PR #1139 lines are untouched.
