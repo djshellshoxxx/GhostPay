@@ -97,4 +97,4 @@ If both do, GhostPay reports it cleanly and the note stays spendable, but the on
 - Proving and storage in a browser (acceptance check 7).
 - From acceptance check 3: unknown chain, unverified manifest, code-hash mismatch, artifact digest mismatch and unknown state root are left to the package tests.
 - The live lists are cut back to the fork block's roots. If the ASP ever removes or reorders old labels, the default block stops matching and a newer `--fork-block` is needed.
-- The stand-in tests are not picked up by CI.
+- The stand-in tests run in the qualification workflow (`Fork stand-in rules`).
