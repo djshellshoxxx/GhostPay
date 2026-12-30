@@ -110,9 +110,11 @@ describe('fundsShortfallError (localized, amounts only)', () => {
 });
 
 /** An RPC answering the reads a funds check makes. */
-function fundsRpc(answers: { balance?: unknown; token?: unknown; gasPrice?: unknown; estimate?: unknown; chainId?: number } = {}) {
+function fundsRpc(answers: { balance?: unknown; token?: unknown; gasPrice?: unknown; estimate?: unknown; code?: unknown; chainId?: number } = {}) {
   return mockRpc(answers.chainId ?? 11155111, (method, params) => {
     switch (method) {
+      // A plain account (no code) unless a test says otherwise: a fee-only shortfall is then proof.
+      case 'eth_getCode': { const code = 'code' in answers ? answers.code : '0x'; if (code instanceof Error) throw code; return code; }
       case 'eth_getBalance': if (answers.balance instanceof Error) throw answers.balance; return answers.balance;
       case 'eth_call': {
         const call = params[0] as { to: string };
@@ -131,7 +133,7 @@ describe('readFunds (strict, read-only RPC answers)', () => {
   it('reads native balance, gas price and estimated gas', async () => {
     const rpc = fundsRpc({ balance: qty(5n * 10n ** 18n), gasPrice: qty(2n * gwei), estimate: qty(50_000n) });
     expect(await readFunds(rpc, nativePlan(1n), direct)).toEqual({
-      nativeBalance: 5n * 10n ** 18n, fees: [100_000n * gwei], feePriceKnown: true, l1FeeKnown: true,
+      nativeBalance: 5n * 10n ** 18n, fees: [100_000n * gwei], feePriceKnown: true, l1FeeKnown: true, gasEstimated: true,
     });
     expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getBalance', 'eth_gasPrice', 'eth_estimateGas']);
     expect(rpc.calls.every((c) => !/^eth_send|sign/i.test(c.method))).toBe(true);
@@ -160,7 +162,8 @@ describe('readFunds (strict, read-only RPC answers)', () => {
   });
   it('marks fees unknown and floors them at zero when the gas price is unreadable', async () => {
     const r = await readFunds(fundsRpc({ balance: qty(1n), gasPrice: '0x', estimate: qty(21_000n) }), nativePlan(1n), direct);
-    expect(r).toEqual({ nativeBalance: 1n, fees: [0n], feePriceKnown: false, l1FeeKnown: true });
+    // No price, so no estimate is asked for: gasEstimated stays true (nothing failed to answer); feePriceKnown carries the gap.
+    expect(r).toEqual({ nativeBalance: 1n, fees: [0n], feePriceKnown: false, l1FeeKnown: true, gasEstimated: true });
   });
   it('propagates aborts and application refusals instead of hiding them as unverified', async () => {
     const abort = new ChainAdapterError('ABORTED', 'stopped');
@@ -194,6 +197,76 @@ describe('assertFundsSufficient', () => {
     expect(await assertFundsSufficient(fundsRpc({ balance: qty(10n ** 18n), gasPrice: null, estimate: qty(21_000n) }), nativePlan(1n), direct)).toBe('fees-unverified');
     expect(await assertFundsSufficient(fundsRpc({ balance: '0x' }), nativePlan(1n), direct)).toBe('unavailable');
     expect(await assertFundsSufficient(undefined, nativePlan(1n), direct)).toBe('unavailable');
+  });
+});
+
+describe('fee-only shortfalls and accounts with code (N3)', () => {
+  const SMART_CODE = '0xef0100' + '00'.repeat(20); // an EIP-7702 delegation designator, or any deployed code
+  // Covers the 1 wei amount but not the 21000 x 1 gwei fee: an 'estimated' (fee-only) shortfall.
+  const feeShort = (code: unknown) => fundsRpc({ balance: qty(1n), gasPrice: qty(gwei), estimate: qty(21_000n), code });
+
+  it('refuses a fee-only shortfall for a plain account, after asking eth_getCode at latest', async () => {
+    const rpc = feeShort('0x');
+    await expect(assertFundsSufficient(rpc, nativePlan(1n), direct)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.estimated } });
+    expect(rpc.calls.filter((c) => c.method === 'eth_getCode').map((c) => c.params)).toEqual([[ACCOUNT, 'latest']]);
+  });
+  it('reports the fees as unproven, not a refusal, for an account with code (a paymaster may pay)', async () => {
+    expect(await assertFundsSufficient(feeShort(SMART_CODE), nativePlan(1n), direct)).toBe('fees-unproven');
+    // ERC-20 checkout, token covered, no native coin for gas: a fee-only 'gas' shortfall.
+    const gas = fundsRpc({ balance: qty(0n), token: word(5n), gasPrice: qty(gwei), estimate: qty(21_000n), code: SMART_CODE });
+    expect(await assertFundsSufficient(gas, tokenPlan(5n), direct)).toBe('fees-unproven');
+  });
+  it('still refuses a token or value shortfall for an account with code', async () => {
+    const token = fundsRpc({ balance: qty(10n ** 18n), token: word(4n), gasPrice: qty(gwei), estimate: qty(21_000n), code: SMART_CODE });
+    await expect(assertFundsSufficient(token, tokenPlan(5n), direct)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.token } });
+    const value = fundsRpc({ balance: qty(0n), gasPrice: qty(gwei), estimate: qty(21_000n), code: SMART_CODE });
+    await expect(assertFundsSufficient(value, nativePlan(1n), direct)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.native } });
+    // A gas buffer the balance does not cover is value, not fee: refused whatever the account's code.
+    const buffer = fundsRpc({ balance: qty(6n), token: word(1n), gasPrice: qty(gwei), estimate: qty(21_000n), code: SMART_CODE });
+    await expect(assertFundsSufficient(buffer, tokenPlan(1n, [{ to: ROUTER, data: '0x', value: 7n }]), direct))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gasWithBuffer } });
+  });
+  it('does not refuse a fee-only shortfall when the code is unreadable or malformed', async () => {
+    for (const code of [new Error('down'), new ChainAdapterError('RPC_FAILURE', 'x'), null, undefined, 7, '', '0x0', '0xzz', 'abcd']) {
+      expect(await assertFundsSufficient(feeShort(code), nativePlan(1n), direct)).toBe('fees-unproven');
+    }
+  });
+});
+
+describe('balances decide before fees are read (N1)', () => {
+  const FEE_METHODS = ['eth_gasPrice', 'eth_estimateGas'];
+  it('reads no fee when the token balance is short', async () => {
+    const rpc = fundsRpc({ balance: qty(10n ** 18n), token: word(4n), gasPrice: qty(gwei), estimate: qty(21_000n) });
+    expect(await readFunds(rpc, tokenPlan(5n), direct)).toEqual({ nativeBalance: 10n ** 18n, tokenBalance: 4n, fees: [0n], feePriceKnown: false, l1FeeKnown: false });
+    expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getBalance', 'eth_call']);
+    expect(rpc.calls.some((c) => FEE_METHODS.includes(c.method))).toBe(false);
+  });
+  it('reads no fee when the native balance is below the values, and reports the amount short without a fee', async () => {
+    const rpc = fundsRpc({ balance: qty(3n), gasPrice: qty(gwei), estimate: qty(21_000n) });
+    await expect(assertFundsSufficient(rpc, nativePlan(10n), direct))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.native, values: { have: '0.000000000000000003', need: '0.00000000000000001', short: '0.000000000000000007' } } });
+    expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getBalance']);
+  });
+  it('still reads the fees when the balances cover the values', async () => {
+    const rpc = fundsRpc({ balance: qty(10n), gasPrice: qty(gwei), estimate: qty(21_000n) });
+    await readFunds(rpc, nativePlan(10n), direct);
+    expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getBalance', 'eth_gasPrice', 'eth_estimateGas']);
+  });
+});
+
+describe('unanswered gas estimates (N2)', () => {
+  it('reports fees unverified when eth_estimateGas has no usable answer', async () => {
+    for (const estimate of [new ChainAdapterError('RPC_FAILURE', 'reverted', { reverted: true }), '0x', null]) {
+      const rpc = fundsRpc({ balance: qty(10n ** 18n), gasPrice: qty(gwei), estimate });
+      expect((await readFunds(rpc, nativePlan(1n), direct))?.gasEstimated).toBe(false);
+      expect(await assertFundsSufficient(rpc, nativePlan(1n), direct)).toBe('fees-unverified');
+    }
+  });
+  it('treats a stand-in priced at its intrinsic gas as a deliberate floor, still checked', async () => {
+    const rpc = fundsRpc({ balance: qty(10n ** 18n), gasPrice: qty(gwei) });
+    const plan: FundsPlan = { ...nativePlan(1n), txs: [{ to: ROUTER, data: '0x', value: 1n, estimate: false }] };
+    expect(await assertFundsSufficient(rpc, plan, direct)).toBe('checked');
+    expect(rpc.calls.map((c) => c.method)).not.toContain('eth_estimateGas');
   });
 });
 

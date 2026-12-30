@@ -603,6 +603,7 @@ export const SECURITY_KEY_GROUPS = {
     'transaction.status.unsimulated',
     'transaction.status.fundsUnverified',
     'transaction.status.feesUnverified',
+    'transaction.status.feesShortUnlessSponsored',
     'transaction.postBroadcast',
     'transaction.detail.saveHash',
     'transaction.detail.rpcFailed',

@@ -4,6 +4,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { erc20Abi, type Hex } from '@ghostpay/chain-adapters';
+import { decodeFunctionData } from 'viem/utils';
+import { ATTEMPT_JOURNAL_KEY, readAttempts } from '../lib/duplicateAttemptJournal';
 import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
 import { resetPrivacyModeForTests } from '../lib/privacyMode';
 import { clearSession } from '../lib/session';
@@ -12,9 +15,10 @@ import type { Services } from '../lib/services';
 import type { WalletInfo } from '../lib/wallet';
 import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { USDC_84532, makeParsed } from '../test/invoiceFixtures';
+import { FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc } from '../test/mockRpc';
-import { MockWallet } from '../test/mockWallet';
+import { MockWallet, type RecordedCall } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 
@@ -34,6 +38,7 @@ const APPROVE = 'Approve exactly, then send payment in my wallet';
 const SEND = 'Send payment in my wallet';
 const OP_ORACLE = '0x420000000000000000000000000000000000000f';
 const BALANCE_OF = '0x70a08231';
+const ALLOWANCE = '0xdd62ed3e';
 const GAS_PRICE = 1_000_000_000n; // 1 gwei
 const GAS = 65_000n; // eth_estimateGas answer, above every checkout transaction's intrinsic gas
 const FEE = GAS * GAS_PRICE; // 0.000065 ETH per transaction (OP Stack oracle prices no L1 or operator fee here)
@@ -53,6 +58,8 @@ interface ChainState {
   nativeBalance: string;
   /** balanceOf answer for the invoice token. */
   tokenBalance?: bigint;
+  /** Router allowance of the invoice token (default zero); a mined approve sets it. */
+  allowance?: bigint;
 }
 
 /** The user's RPC: answers the checkout's funds, fee, dry-run and confirmation reads; anything else is a test failure. */
@@ -69,6 +76,7 @@ function fundsChain(wallet: MockWallet, state: ChainState) {
         if (state.tokenBalance === undefined) throw new Error('unexpected token balance read');
         return word(state.tokenBalance);
       }
+      if (call.to?.toLowerCase() === USDC_84532 && call.data?.startsWith(ALLOWANCE) === true) return word(state.allowance ?? 0n);
       // Allowance, permit domain and nonce reads are zero; a payment dry run returns no data (success).
       return call.to?.toLowerCase() === USDC_84532 ? word(0n) : '0x';
     }
@@ -77,17 +85,24 @@ function fundsChain(wallet: MockWallet, state: ChainState) {
       return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
     }
     if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
-    if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
+    if (method === 'eth_getTransactionReceipt') {
+      const s = wallet.sent;
+      if (s !== undefined && String(s['to']).toLowerCase() === USDC_84532) {
+        const tx = decodeFunctionData({ abi: erc20Abi, data: s['data'] as Hex });
+        if (tx.functionName === 'approve' && tx.args[0].toLowerCase() === FAKE_ROUTER.toLowerCase()) state.allowance = tx.args[1];
+      }
+      return checkoutReceipt(params[0], s);
+    }
     throw new Error(`unexpected ${method}`);
   });
 }
 
-async function openAndPrepare(wallet: MockWallet, state: ChainState, invoice: Parameters<typeof makeParsed>[0]) {
-  const { fragment } = await makeParsed(invoice);
+async function openAndPrepare(wallet: MockWallet, state: ChainState, invoice: Parameters<typeof makeParsed>[0] | string) {
+  const fragment = typeof invoice === 'string' ? invoice : (await makeParsed(invoice)).fragment;
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': RPC_URL } }));
   const rpc = fundsChain(wallet, state);
   setHash(fragment);
-  renderApp(makeServices({
+  const view = renderApp(makeServices({
     loadManifest: loaded(84532),
     createRpc: () => Promise.resolve(withManifestChain(rpc)),
     discoverWallets: () => Promise.resolve([walletInfo(wallet)]),
@@ -96,7 +111,7 @@ async function openAndPrepare(wallet: MockWallet, state: ChainState, invoice: Pa
   await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
-  return { user, rpc };
+  return { user, rpc, view };
 }
 
 const NATIVE = { token: 'native', tokenAmount: '0.5' } as const;
@@ -129,12 +144,13 @@ async function refusal(pattern: RegExp): Promise<string> {
 describe('Pay: insufficient funds are refused before the wallet is asked (GP-1230-S7-FUNDS)', () => {
   it('native invoice: a balance below the amount is refused at prepare with formatted amounts', async () => {
     const wallet = new MockWallet();
-    await openAndPrepare(wallet, { nativeBalance: hex(ETH / 10n) }, NATIVE);
+    const { rpc } = await openAndPrepare(wallet, { nativeBalance: hex(ETH / 10n) }, NATIVE);
     const text = await refusal(/Your account holds 0\.1 ETH/);
-    // short = 0.5 + 0.000065 - 0.1: the amount plus the estimated fee, exact to the wei.
-    expect(text).toContain(
-      'Your account holds 0.1 ETH, but this payment sends 0.5 ETH before its network fee. At least 0.400065 ETH is missing, including the estimated fee. Your wallet was not asked to sign or send anything for this step.',
-    );
+    // N1 changed this: once the balance is below the amount alone, no fee is read, so short = 0.5 - 0.1 exactly
+    // (formerly 0.400065, the amount plus the estimated fee). The fee and its calldata estimate are never requested.
+    expect(text).toContain('Your account holds 0.1 ETH, but this payment sends 0.5 ETH before its network fee. At least 0.4 ETH is missing, plus the network fee.');
+    expect(text).toContain('Your wallet was not asked to sign or send anything for this step.');
+    expect(rpc.calls.filter((c) => c.method === 'eth_gasPrice' || c.method === 'eth_estimateGas')).toEqual([]);
     expectNoWalletRequest(wallet);
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Prepare payment' }).disabled).toBe(false); });
   });
@@ -223,5 +239,130 @@ describe('Pay: insufficient funds are refused before the wallet is asked (GP-123
     expect(document.body.textContent).not.toContain('Your account holds');
     expect(document.body.outerHTML).not.toContain('Your account holds');
     expectNoWalletRequest(wallet);
+  });
+});
+
+const REVOKE = 'Revoke approval';
+const DUPLICATE = 'A previous wallet attempt for this action already exists in this browser profile.';
+const NEW_INVOICE = 'If you still need to pay, ask the seller for a new invoice.';
+const UNKNOWN_OUTCOME = /unknown outcome and may already have been submitted/i;
+const FUNDS_DETAIL = 'Your balance did not cover the next step, so your wallet was not asked for it.';
+
+const sends = (w: MockWallet): RecordedCall[] => w.calls.filter((c) => c.method === 'eth_sendTransaction');
+const alerts = (): string => screen.getAllByRole('alert').map((a) => a.textContent ?? '').join(' | ');
+
+describe('Pay: an existing allowance stays revocable when the funds would refuse the payment (GP-1230-S7-FUNDS B1)', () => {
+  it('partial allowance (10 of 100 USDC), 40 USDC held, gas for one transaction: Prepare offers Revoke and Revoke reaches the wallet', async () => {
+    const wallet = new MockWallet();
+    const state: ChainState = { nativeBalance: hex(FEE), tokenBalance: 40n * USDC, allowance: 10n * USDC };
+    const { user } = await openAndPrepare(wallet, state, {});
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    expect(screen.getByText(/The remaining allowance is 10 USDC/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Your account holds/);
+    expect(walletRequests(wallet)).toEqual([]);
+    await user.click(screen.getByRole('button', { name: REVOKE }));
+    await waitFor(() => { expect(state.allowance).toBe(0n); }, { timeout: 5000 });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: REVOKE })).toBeNull(); }, { timeout: 5000 });
+    expect(document.body.textContent).not.toMatch(/Your account holds/);
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    const sent = wallet.sent ?? {};
+    expect(String(sent['to']).toLowerCase()).toBe(USDC_84532);
+    const revoke = decodeFunctionData({ abi: erc20Abi, data: sent['data'] as Hex });
+    expect(revoke.functionName).toBe('approve');
+    expect(revoke.args).toEqual([FAKE_ROUTER, 0n]);
+  });
+
+  it('excessive allowance with too few tokens: Prepare offers Revoke; Send is refused for the token before the wallet', async () => {
+    const wallet = new MockWallet();
+    const { user } = await openAndPrepare(wallet, { nativeBalance: hex(ETH), tokenBalance: 40n * USDC, allowance: 1000n * USDC }, {});
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    expect(screen.getByText(/Allowance now: 1000 USDC/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: REVOKE })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Your account holds/);
+    // The payment step checks itself: the token shortfall refuses it before any wallet request.
+    await user.click(screen.getByRole('button', { name: SEND }));
+    const text = await refusal(/Your account holds 40 USDC/);
+    expect(text).toContain('Your account holds 40 USDC, but this payment needs 100 USDC.');
+    expect(walletRequests(wallet)).toEqual([]);
+    expect(screen.getByRole('button', { name: REVOKE })).toBeTruthy();
+  });
+});
+
+describe('Pay: a recorded payment attempt is refused as a duplicate, not as missing funds (GP-1230-S7-FUNDS B2)', () => {
+  /** The attempt is journaled, then the wallet fails the payment request with a JSON-RPC internal error: outcome unknown. */
+  class InternalErrorWallet extends MockWallet {
+    public override request(args: Parameters<MockWallet['request']>[0]): Promise<unknown> {
+      if (args.method !== 'eth_sendTransaction') return super.request(args);
+      this.calls.push({ method: args.method, params: args.params });
+      return Promise.reject(Object.assign(new Error('internal error'), { code: -32603 }));
+    }
+  }
+
+  async function sendWithUnknownOutcome() {
+    const wallet = new InternalErrorWallet();
+    const { fragment } = await makeParsed(NATIVE);
+    const state: ChainState = { nativeBalance: hex(ETH) };
+    const opened = await openAndPrepare(wallet, state, fragment);
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    await opened.user.click(screen.getByRole('button', { name: SEND }));
+    await screen.findByText(UNKNOWN_OUTCOME, undefined, { timeout: 5000 });
+    expect(sends(wallet)).toHaveLength(1);
+    expect(readAttempts()).toMatchObject([{ kind: 'payment' }]);
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: SEND }).disabled).toBe(false); });
+    // The balance drains after the request: a later check would now be short of the amount itself.
+    state.nativeBalance = hex(ETH / 10n);
+    return { ...opened, wallet, fragment, state };
+  }
+
+  it('the retry shows the duplicate-attempt refusal with new-invoice guidance, not the funds text', async () => {
+    const { user, wallet } = await sendWithUnknownOutcome();
+    await user.click(screen.getByRole('button', { name: SEND }));
+    await waitFor(() => { expect(alerts()).toContain(DUPLICATE); }, { timeout: 5000 });
+    expect(alerts()).toMatch(UNKNOWN_OUTCOME);
+    expect(document.body.textContent).toContain(NEW_INVOICE);
+    expect(document.body.textContent).not.toMatch(/Your account holds/);
+    expect(document.body.textContent).not.toContain(FUNDS_DETAIL);
+    expect(sends(wallet)).toHaveLength(1);
+  });
+
+  it('after a remount, Prepare for that invoice shows the duplicate refusal, not an add-funds message', async () => {
+    const { view, wallet, fragment, state } = await sendWithUnknownOutcome();
+    view.unmount();
+    clearSession();
+    const again = new MockWallet();
+    await openAndPrepare(again, state, fragment);
+    await screen.findByText(new RegExp(DUPLICATE.replace(/\./g, '\\.')), undefined, { timeout: 5000 });
+    expect(document.body.textContent).toContain(NEW_INVOICE);
+    expect(document.body.textContent).not.toMatch(/Your account holds|Add .* or use another account/);
+    expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull();
+    expect(sends(wallet)).toHaveLength(1);
+    expect(walletRequests(again)).toEqual([]);
+  });
+
+  it('an unreadable journal on the retry keeps the unknown-outcome warning with the insufficient-funds detail', async () => {
+    const { user, wallet } = await sendWithUnknownOutcome();
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, '{corrupt');
+    await user.click(screen.getByRole('button', { name: SEND }));
+    await waitFor(() => { expect(alerts()).toContain(FUNDS_DETAIL); }, { timeout: 5000 });
+    expect(alerts()).toMatch(UNKNOWN_OUTCOME);
+    // Restated without the refusal's own "not asked" claim for this step, and with no duplicate proof to show.
+    expect(document.body.textContent).not.toMatch(/Your account holds/);
+    expect(document.body.textContent).not.toContain(DUPLICATE);
+    expect(sends(wallet)).toHaveLength(1);
+  });
+
+  it('an unreadable journal at the first Send fails closed: unknown-outcome warning with the insufficient-funds detail', async () => {
+    const wallet = new MockWallet();
+    const state: ChainState = { nativeBalance: hex(ETH) };
+    const { user } = await openAndPrepare(wallet, state, NATIVE);
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    // Another tab's payment could hide behind an unreadable journal (Pay.tsx journalUnreadable path).
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, '{corrupt');
+    state.nativeBalance = hex(ETH / 10n);
+    await user.click(screen.getByRole('button', { name: SEND }));
+    await waitFor(() => { expect(alerts()).toContain(FUNDS_DETAIL); }, { timeout: 5000 });
+    expect(alerts()).toMatch(UNKNOWN_OUTCOME);
+    expect(document.body.textContent).not.toMatch(/Your account holds/);
+    expect(walletRequests(wallet)).toEqual([]);
   });
 });

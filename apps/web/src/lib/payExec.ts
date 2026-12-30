@@ -5,7 +5,7 @@ import { ChainAdapterError, classifyPermit, eip712DomainSeparator, parseQuantity
 import { PreparedPaymentStaleError, UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
 import { formatUnits } from './format';
-import { answer, assertFundsSufficient, fundsNoteStatus, type FundsPlan, type FundsTx, type FundsVerification } from './payFunds';
+import { FUNDS_REFUSAL_KEYS, answer, assertFundsSufficient, fundsNoteStatus, type FundsPlan, type FundsTx, type FundsVerification } from './payFunds';
 import { guardApprove, guardPermit, guardRouterPayment, simulateCall } from './txGuard';
 import {
   assertApproveTx,
@@ -25,7 +25,7 @@ import {
   type BufferQuote,
   type PayContext,
 } from './pay';
-import { DUPLICATE_ATTEMPT_MESSAGE, assertPermitPaymentAdmission, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, type AttemptStorage } from './duplicateAttemptJournal';
+import { DUPLICATE_ATTEMPT_MESSAGE, assertPermitPaymentAdmission, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, withAttemptJournal, type AttemptStorage } from './duplicateAttemptJournal';
 import {
   WalletBroadcastError,
   assertSubmissionMatches,
@@ -609,9 +609,34 @@ async function checkFunds(
   // A chain pin with no usable answer (transport failure, malformed eth_chainId) leaves the check incomplete, like any
   // other unread value: the step's own guards still fail closed. A proven chain change, an abort or a refusal propagates.
   const guard = currencyGuard(check);
-  const checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, guard.check)));
+  let checked: FundsVerification | undefined;
+  try {
+    checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, guard.check)));
+  } catch (e) {
+    guard.rethrow();
+    // A payment step (not a revocation) for an invoice that already has a payment attempt: the duplicate guard, its
+    // new-invoice advice and the unknown-outcome warning come first. Never ask for funds for an attempted invoice.
+    if (withToken && isFundsRefusal(e)) await assertNoRecordedPayment(ctx);
+    throw e;
+  }
   guard.rethrow();
   return checked ?? 'unavailable';
+}
+
+function isFundsRefusal(e: unknown): boolean {
+  return e instanceof UserFacingError && e.translation !== undefined && FUNDS_REFUSAL_KEYS.includes(e.translation.key);
+}
+
+/**
+ * Throws the duplicate-attempt refusal when the journal holds a payment attempt for this invoice. An unreadable or absent
+ * journal proves nothing here: the funds refusal stands and the caller's journal handling fails closed as before.
+ */
+async function assertNoRecordedPayment(ctx: PayContext): Promise<void> {
+  let recorded: boolean;
+  try {
+    recorded = await withAttemptJournal((store) => paymentAttemptRecorded(ctx.review.invoice, store));
+  } catch { return; }
+  if (recorded) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
 }
 
 /**
@@ -634,8 +659,10 @@ function currencyGuard(check?: () => void): { readonly check: () => void; readon
 }
 
 /**
- * Before the payer is offered any wallet request: the prepared payment, plus the approval it still needs (and the
- * revocation of a partial allowance before it). An unreadable allowance adds no step: the bound stays a lower bound.
+ * Before the payer is offered any wallet request: the prepared payment, plus the approval it still needs. With an
+ * allowance already in place (partial or more than enough) nothing is refused here: the preview must still offer to
+ * revoke it, and each later step (revoke, approve, pay) is checked before its own wallet request. An unreadable
+ * allowance adds no step: the bound stays a lower bound.
  */
 async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, check?: () => void): Promise<void> {
   const txs: FundsTx[] = [{ to: built.tx.to, data: built.tx.data, value: built.tx.value }];
@@ -648,10 +675,8 @@ async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built
     const guard = currencyGuard(check);
     const have = await answer(() => readOnBuyerChain(rpc, ctx.chain.chainId, () => readAllowance(rpc, address, session.account, spender), guard.check));
     guard.rethrow();
-    if (have !== undefined && have < ctx.request.grossAmount) {
-      txs.unshift(buildApproveTx(address, spender, ctx.request.grossAmount));
-      if (have > 0n) txs.unshift(buildApproveTx(address, spender, 0n));
-    }
+    if (have !== undefined && have > 0n) return;
+    if (have === 0n) txs.unshift(buildApproveTx(address, spender, ctx.request.grossAmount));
   }
   await checkFunds(session, ctx, rt, txs, check);
 }

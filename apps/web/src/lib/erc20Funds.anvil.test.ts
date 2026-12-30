@@ -3,8 +3,8 @@ import type { Address, Hex } from '@ghostpay/chain-adapters';
 import { stubJournalWindow } from '../test/locks';
 import { readAttempts } from './duplicateAttemptJournal';
 import { AnvilWallet, erc20AnvilAvailable, erc20AnvilRequired, startLocalChain, type LocalChain } from './erc20Anvil.testutil';
-import { approveIfNeeded, newSeller, noStatus, payerSetup, prepareAndSend, signedInvoice, type PayerSetup } from './erc20Flow.testutil';
-import { preparePayment, sendPayment } from './payExec';
+import { approveIfNeeded, approveRouter, newSeller, noStatus, payerSetup, prepareAndSend, signedInvoice, type PayerSetup } from './erc20Flow.testutil';
+import { grantApproval, planApproval, preparePayment, revokeApproval, sendPayment } from './payExec';
 import { FUNDS_ERROR_KEYS } from './payFunds';
 import { clearSession } from './session';
 
@@ -23,7 +23,8 @@ describe.skipIf(!erc20AnvilAvailable)('payer affordability checks on a real loca
   const store = { getItem: (k: string): string | null => durable.get(k) ?? null, setItem: (k: string, v: string): void => { durable.set(k, v); }, removeItem: (k: string): void => { durable.delete(k); } };
   // A fresh synthetic key per case, so no case inherits another's nonce, balance or allowance.
   let keyByte = 0xc0;
-  const freshKey = (): Hex => { keyByte += 1; return `0x${keyByte.toString(16).repeat(32)}`; };
+  let lastKey: Hex = '0x';
+  const freshKey = (): Hex => { keyByte += 1; lastKey = `0x${keyByte.toString(16).repeat(32)}`; return lastKey; };
 
   beforeAll(async () => { local = await startLocalChain(); }, 120_000);
   afterAll(() => { local?.stop(); });
@@ -103,6 +104,42 @@ describe.skipIf(!erc20AnvilAvailable)('payer affordability checks on a real loca
     expect(await local.nonce(wallet.account)).toBe(nonce + 2);
     expect(await local.balanceOf(local.usdc, wallet.account)).toBe(0n);
     expect(paymentAttempts()).toBe(1);
+  });
+
+  it('partial allowance, tokens short: prepare still resolves (so Revoke is offered), approval refused before any send, revoke works', async () => {
+    const parsed = await signedInvoice(local);
+    const probe = await payerSetup(local, parsed, await payer(10n ** 18n, 0n));
+    const gross = probe.ctx.request.grossAmount;
+    const wallet = await payer(10n ** 18n, gross - 1n);
+    await approveRouter(local, lastKey, local.usdc, gross / 2n);
+    expect(await allowance(wallet.account)).toBe(gross / 2n);
+    const setup = await payerSetup(local, parsed, wallet);
+    const token = setup.ctx.review.token!.address as Address;
+    const nonce = await local.nonce(wallet.account, 'pending');
+
+    // B1: an existing allowance skips the Prepare funds check, so the preview can still offer to revoke it.
+    await expect(prepare(setup)).resolves.toBeDefined();
+    const partial = await planApproval(setup.ctx, setup.session, token, setup.rt);
+    expect(partial).toMatchObject({ have: gross / 2n, required: true });
+    await expect(grantApproval(setup.session, setup.ctx, partial, setup.rt, noStatus)).rejects.toMatchObject(refusal('pay.error.reviewChanged'));
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toEqual([]);
+    expect(await local.nonce(wallet.account, 'pending')).toBe(nonce);
+
+    // The revocation needs only gas: it is sent once and verified on chain.
+    const generation = await revokeApproval(setup.session, setup.ctx, partial, setup.rt, noStatus);
+    expect(wallet.sendCount).toBe(1);
+    expect(await allowance(wallet.account)).toBe(0n);
+    expect(await local.nonce(wallet.account, 'pending')).toBe(nonce + 1);
+
+    // The fresh exact approval the revoke makes necessary is refused for the token shortfall, before the wallet is asked.
+    const fresh = { ...(await planApproval(setup.ctx, setup.session, token, setup.rt)), generation };
+    await expect(grantApproval(setup.session, setup.ctx, fresh, setup.rt, noStatus)).rejects.toMatchObject(refusal(FUNDS_ERROR_KEYS.token));
+    expect(wallet.sendCount).toBe(1);
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+    expect(await local.nonce(wallet.account, 'pending')).toBe(nonce + 1);
+    expect(await allowance(wallet.account)).toBe(0n);
+    expect(await local.balanceOf(local.usdc, wallet.account)).toBe(gross - 1n);
+    expect(paymentAttempts()).toBe(0);
   });
 
   describe('native payment', () => {

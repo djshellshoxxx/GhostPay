@@ -9,7 +9,10 @@
  * that. A part it cannot read lowers the bound (a fee price it cannot read counts as zero) and is reported, never
  * guessed upward, so an unreadable estimate cannot refuse a payment that may well be affordable. A balance it cannot
  * read is reported as unverified, the same way an unavailable dry run is (payExec `transaction.status.unsimulated`):
- * the node and the wallet still refuse an unfunded transaction without charging for it.
+ * the node and the wallet still refuse an unfunded transaction without charging for it. A shortfall of network fees
+ * alone refuses only an account the RPC reports as having no code: a smart or EIP-7702 delegated account may have
+ * its gas paid by a paymaster, so for it the fees are reported as unverified instead. Once the balances alone decide
+ * a refusal (token or value short), no fee is read, so no calldata is sent for an estimate.
  *
  * Privacy: every read goes through the caller's verified RPC (`Runtime.rpc`) inside the caller's chain and session
  * guard. Nothing is read through the wallet provider and no other endpoint is contacted. Refusal values carry amounts
@@ -62,6 +65,8 @@ export interface FundsReading {
   readonly feePriceKnown: boolean;
   /** False when an OP Stack fee oracle could not be read: that part is counted as zero. */
   readonly l1FeeKnown: boolean;
+  /** False when an `eth_estimateGas` had no usable answer: that transaction is counted at its intrinsic gas. */
+  readonly gasEstimated?: boolean;
 }
 
 /** A proven shortfall. `short` is always the total still missing, in the unit of the balance that is short. */
@@ -74,8 +79,12 @@ export type FundsShortfall =
   /** ERC-20 checkout: native coin for the fees (and any gas buffer, `buffer`) is short. */
   | { readonly kind: 'gas'; readonly have: bigint; readonly need: bigint; readonly short: bigint; readonly buffer: bigint };
 
-/** `checked`: balance and fees read. `fees-unverified`: balance read, a fee part counted as zero. `unavailable`: balance not read. */
-export type FundsVerification = 'checked' | 'fees-unverified' | 'unavailable';
+/**
+ * `checked`: balance and fees read. `fees-unverified`: balance read, a fee part counted as zero or at its floor.
+ * `fees-unproven`: the balance is below the estimated fees, but the account has code (or its code is unread), so a
+ * paymaster may pay them. `unavailable`: balance not read.
+ */
+export type FundsVerification = 'checked' | 'fees-unverified' | 'fees-unproven' | 'unavailable';
 
 export { FUNDS_ERROR_KEYS, FUNDS_REFUSAL_KEYS };
 
@@ -181,13 +190,33 @@ async function readToken(rpc: Rpc, token: Address, owner: Address): Promise<bigi
   return BigInt(r);
 }
 
-async function estimateGas(rpc: Rpc, from: Address, tx: FundsTx): Promise<bigint> {
+/** `estimated` is false only when the RPC gave no usable estimate; a stand-in (`estimate: false`) is a deliberate floor. */
+async function estimateGas(rpc: Rpc, from: Address, tx: FundsTx): Promise<{ readonly gas: bigint; readonly estimated: boolean }> {
   const floor = intrinsicGas(tx.data);
-  if (tx.estimate === false) return floor;
+  if (tx.estimate === false) return { gas: floor, estimated: true };
   const estimated = await answer(async () => parseQuantity(await rpc.request('eth_estimateGas', [
     { from, to: tx.to, data: tx.data, value: `0x${tx.value.toString(16)}` },
   ])));
-  return estimated === undefined || estimated < floor ? floor : estimated;
+  if (estimated === undefined) return { gas: floor, estimated: false };
+  return { gas: estimated < floor ? floor : estimated, estimated: true };
+}
+
+/**
+ * True only when the RPC answers that the payer account has no code. A smart account (or an EIP-7702 delegated one)
+ * may have its gas sponsored by a paymaster, so a fee shortfall is no proof for it; `undefined` (unread) proves nothing.
+ */
+async function provenPlainAccount(rpc: Rpc, account: Address, onChain: <T>(read: () => Promise<T>) => Promise<T>): Promise<boolean> {
+  const code = await onChain(() => answer(async () => {
+    const r = await rpc.request('eth_getCode', [account, 'latest']);
+    if (typeof r !== 'string' || !HEX_DATA.test(r)) throw new ChainAdapterError('RPC_FAILURE', 'malformed code');
+    return r;
+  }));
+  return code === '0x';
+}
+
+/** A shortfall made of network fees alone (the values are covered), which a paymaster could pay for. */
+function feeOnly(short: FundsShortfall): boolean {
+  return short.kind === 'estimated' || (short.kind === 'gas' && short.have >= short.buffer);
 }
 
 /** OP Stack L1 data and operator fee at today's oracle price, without the sweep's reserve multiple. `undefined`: unread. */
@@ -220,18 +249,28 @@ export async function readFunds(rpc: Rpc, plan: FundsPlan, onChain: <T>(read: ()
       // An unread token balance is left out: the native requirement can still be proven short without it.
       tokenBalance = await answer(() => readToken(rpc, token.address, plan.account));
     }
+    // Already decided by the balances: no fee read, so the payment calldata is not sent for an estimate it cannot change.
+    const values = plan.txs.reduce((sum, tx) => sum + tx.value, 0n);
+    const tokenShort = plan.token !== undefined && tokenBalance !== undefined && tokenBalance < plan.token.amount;
+    if (tokenShort || nativeBalance < values) {
+      return {
+        nativeBalance, ...(tokenBalance === undefined ? {} : { tokenBalance }), fees: plan.txs.map(() => 0n), feePriceKnown: false, l1FeeKnown: false,
+      };
+    }
     const gasPrice = await answer(async () => parseQuantity(await rpc.request('eth_gasPrice', [])));
     let l1FeeKnown = true;
+    let gasEstimated = true;
     const fees: bigint[] = [];
     for (const tx of plan.txs) {
       if (gasPrice === undefined) { fees.push(0n); continue; }
-      const gas = await estimateGas(rpc, plan.account, tx);
+      const { gas, estimated } = await estimateGas(rpc, plan.account, tx);
+      if (!estimated) gasEstimated = false;
       const l1 = await opStackFee(rpc, plan.chainId, gas, gasPrice, tx);
       if (l1 === undefined) l1FeeKnown = false;
       fees.push(gas * gasPrice + (l1 ?? 0n));
     }
     return {
-      nativeBalance, ...(tokenBalance === undefined ? {} : { tokenBalance }), fees, feePriceKnown: gasPrice !== undefined, l1FeeKnown,
+      nativeBalance, ...(tokenBalance === undefined ? {} : { tokenBalance }), fees, feePriceKnown: gasPrice !== undefined, l1FeeKnown, gasEstimated,
     };
   });
 }
@@ -246,20 +285,29 @@ export async function assertFundsSufficient(
   if (rpc === undefined) return 'unavailable';
   const reading = await readFunds(rpc, plan, onChain);
   if (reading === undefined) return 'unavailable';
+  // A fee-only shortfall is proof only for an account without code; otherwise it is reported as unproven.
+  const refuse = async (short: FundsShortfall): Promise<void> => {
+    if (feeOnly(short) && !(await provenPlainAccount(rpc, plan.account, onChain))) return;
+    throw fundsShortfallError(short, plan);
+  };
   if (plan.token !== undefined && reading.tokenBalance === undefined) {
     // Token unread: only the native side can be judged. Its values (any gas buffer) and fees must still fit.
     const short = assessFunds({ ...plan, token: { ...plan.token, amount: 0n } }, { ...reading, tokenBalance: 0n });
-    if (short !== undefined) throw fundsShortfallError(short, plan);
+    if (short !== undefined) await refuse(short);
     return 'unavailable';
   }
   const short = assessFunds(plan, reading);
-  if (short !== undefined) throw fundsShortfallError(short, plan);
-  return reading.feePriceKnown && reading.l1FeeKnown ? 'checked' : 'fees-unverified';
+  if (short !== undefined) {
+    await refuse(short);
+    return 'fees-unproven';
+  }
+  return reading.feePriceKnown && reading.l1FeeKnown && reading.gasEstimated !== false ? 'checked' : 'fees-unverified';
 }
 
 const NOTE_KEYS: Readonly<Record<Exclude<FundsVerification, 'checked'>, MessageKey>> = {
   unavailable: 'transaction.status.fundsUnverified',
   'fees-unverified': 'transaction.status.feesUnverified',
+  'fees-unproven': 'transaction.status.feesShortUnlessSponsored',
 };
 
 /**
@@ -277,4 +325,4 @@ export function fundsNoteStatus(status: TransactionStatusFn, verification: () =>
   };
 }
 
-// i18n-use: error.pay.fundsTokenShort error.pay.fundsNativeShort error.pay.fundsEstimatedShortfall error.pay.fundsGasShort error.pay.fundsGasAndBufferShort transaction.status.fundsUnverified transaction.status.feesUnverified transaction.detail.insufficientFunds
+// i18n-use: error.pay.fundsTokenShort error.pay.fundsNativeShort error.pay.fundsEstimatedShortfall error.pay.fundsGasShort error.pay.fundsGasAndBufferShort transaction.status.fundsUnverified transaction.status.feesUnverified transaction.status.feesShortUnlessSponsored transaction.detail.insufficientFunds

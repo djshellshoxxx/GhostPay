@@ -51,6 +51,8 @@ class FundsSim {
   /** The raw `eth_getBalance` result served for the payer. */
   balanceReply: string = quantity(10n * ETH);
   readonly balanceReads: string[] = [];
+  /** Every RPC method served, with the first parameter's address when it has one (lowercase). */
+  readonly rpcCalls: { readonly method: string; readonly first: string }[] = [];
   readonly walletMethods: string[] = [];
   readonly sentTxs: WalletTx[] = [];
   readonly unexpected: string[] = [];
@@ -88,6 +90,7 @@ class FundsSim {
   private async answer(route: Route): Promise<void> {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     const body = JSON.parse(route.request().postData() ?? '{}') as { id: number; method: string; params: unknown[] };
+    this.rpcCalls.push({ method: body.method, first: typeof body.params?.[0] === 'string' ? body.params[0].toLowerCase() : '' });
     const reply = (result: unknown): Promise<void> => route.fulfill({
       status: 200,
       headers: CORS,
@@ -246,10 +249,12 @@ test.describe('Checkout affordability (GP-1230-S7-FUNDS)', () => {
     await prepareNativeCheckout(page, 'Funds native short');
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Your account holds 0.1 ETH, but this payment sends 0.5 ETH before its network fee.');
-    // Shortfall = 0.4 ETH amount + 0.000065 ETH lower-bound fee.
-    await expect(alert).toContainText('At least 0.400065 ETH is missing, including the estimated fee.');
+    // N1: the balance alone decides this refusal, so no fee is read and the shortfall is the amount gap alone (0.4 ETH,
+    // formerly 0.400065 with the 0.000065 ETH lower-bound fee). No gas price or estimate (with the payment calldata) is sent.
+    await expect(alert).toContainText('At least 0.4 ETH is missing, plus the network fee.');
     await expect(alert).toContainText('Your wallet was not asked to sign or send anything for this step.');
     await expectNoWalletAuthorization(page, sim);
+    expect(sim.rpcCalls.filter((c) => c.method === 'eth_estimateGas' || c.method === 'eth_gasPrice')).toEqual([]);
 
     expect(sim.unexpected).toEqual([]);
     expect(errors).toEqual([]);
@@ -267,6 +272,8 @@ test.describe('Checkout affordability (GP-1230-S7-FUNDS)', () => {
     await expect(alert).toContainText('Your wallet sets the final fee.');
     await expect(alert).toContainText('Your wallet was not asked to sign or send anything for this step.');
     await expectNoWalletAuthorization(page, sim);
+    // N3: a fee-only shortfall refuses only once the RPC reports the payer account has no code (a plain account).
+    expect(sim.rpcCalls).toContainEqual({ method: 'eth_getCode', first: PAYER });
 
     expect(sim.unexpected).toEqual([]);
     expect(errors).toEqual([]);
