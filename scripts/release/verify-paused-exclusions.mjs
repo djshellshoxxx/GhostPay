@@ -56,6 +56,7 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
     status: 'paused',
     modules: [
       pkg('external-pools(?:-[^/]+)?'),
+      /\/src\/features\/privacypools(?:\/|$)/i,
       nm('@0xbow'),
       /\/@0xbow(?:\/|$)/i,
     ],
