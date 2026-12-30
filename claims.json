@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T14:34:29Z",
+  "updated_at": "2026-12-30T14:35:28Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3627,7 +3627,7 @@
       "id": "GP-1230-S2-SWEEPROUTETEST",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "in_progress",
+      "status": "ready_for_review",
       "base_sha": "6a70ba65e",
       "branch": "test/sweep-second-rpc-change-1230",
       "scope": "Follow-up to #1302, tests only: Sweep sends nothing when another tab changed only the second RPC.",
@@ -3636,7 +3636,8 @@
         "apps/web/src/views/Sweep.c01.test.tsx (one test)"
       ],
       "claimed_at": "2026-12-30T14:34:29Z",
-      "heartbeat_at": "2026-12-30T14:34:29Z"
+      "heartbeat_at": "2026-12-30T14:35:28Z",
+      "integration": "#1317"
     }
   ],
   "observed_external": [
