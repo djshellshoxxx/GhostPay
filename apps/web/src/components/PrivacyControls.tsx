@@ -38,9 +38,11 @@ export function PrivacyControls(): ReactNode {
       {saved === false && <Notice kind="warn">{t('privacyUx.notSaved')}</Notice>}
       {enabled && <>
         <p role="status">{t(masked ? 'privacyUx.hidden' : 'privacyUx.revealed')}</p>
-        <button type="button" className="btn" aria-keyshortcuts={masked ? undefined : SHORTCUT} onClick={masked ? reveal : hide}>
-          {masked ? t('privacyUx.reveal') : <>{t('privacyUx.hide')} (<kbd>{SHORTCUT}</kbd>)</>}
-        </button>
+        <div className="actions">
+          <button type="button" className="btn" aria-keyshortcuts={masked ? undefined : SHORTCUT} onClick={masked ? reveal : hide}>
+            {masked ? t('privacyUx.reveal') : <>{t('privacyUx.hide')} (<kbd>{SHORTCUT}</kbd>)</>}
+          </button>
+        </div>
       </>}
     </div>
   );

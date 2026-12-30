@@ -20,6 +20,14 @@ test('demo site is deterministic, relative and CSP-clean', () => {
   assert.ok(a.some((f) => f.path === '_headers'));
   assert.ok(a.some((f) => f.path === '.well-known/security.txt'));
   assert.ok(a.some((f) => f.path === 'about/index.html'));
+  const css = a.find((f) => /^assets\/demo-[0-9a-f]{10}\.css$/.test(f.path))?.data ?? '';
+  assert.match(index, /<a class="skip-link" href="#main-content">Skip to main content<\/a>/);
+  assert.match(index, /<main id="main-content" tabindex="-1"><div id="view">/);
+  const about = a.find((f) => f.path === 'about/index.html')?.data ?? '';
+  assert.match(about, /<a class="skip-link" href="#main-content">Skip to main content<\/a>/);
+  assert.match(about, /<main id="main-content" tabindex="-1">/);
+  assert.match(css, /:focus-visible\s*\{[^}]*outline:/);
+  assert.match(css, /\.skip-link:focus-visible\b/);
 });
 
 test('writeDemoSite refuses a non-empty directory', async () => {

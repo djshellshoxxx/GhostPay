@@ -15,7 +15,7 @@ function saved(raw: string) {
   return { getItem: () => text, setItem: (_key: string, value: string) => { text = value; } };
 }
 
-describe('stored WebSocket second RPCs', () => {
+describe('stored second RPCs that the app refuses', () => {
   afterEach(clearRpcSessionOnly);
 
   it.each([
@@ -42,6 +42,33 @@ describe('stored WebSocket second RPCs', () => {
     expect(loadSettings(storage)).toEqual({ ...loaded, theme: 'light' });
   });
 
+  it.each([
+    ['credentials', 'https://user:private@two.example/v2/'],
+    ['username only', ' https://private@two.example/ '],
+    ['fragment', 'https://two.example/#private'],
+    ['credentials on an I2P host', 'https://user:private@two.i2p/'],
+    ['fragment on an I2P host', 'https://two.i2p/#private'],
+    ['an onion host accepted before the v3 check', 'https://private.onion/rpc'],
+    ['malformed host', 'https://[bad/private'],
+    ['no scheme', 'two.example/private'],
+    ['unreadable text', 'private key pasted here'],
+  ])('blocks a stored second RPC with %s instead of silently using one provider', (_label, raw) => {
+    setRpcSessionOnly('secondary', '84532', 'https://session.example/');
+    const storage = saved(raw);
+    const loaded = loadSettings(storage);
+    expect(loaded.rpcUrlsSecondary).toEqual({ 84532: BLOCKED, 11155111: OTHER });
+    expect(loadEffectiveSettings(storage).rpcUrlsSecondary['84532']).toBe(BLOCKED);
+    expect(saveSettings({ ...loaded, theme: 'light' }, storage)).toBe(true);
+    expect(storage.getItem()).not.toContain('private');
+    expect(loadSettings(storage)).toEqual({ ...loaded, theme: 'light' });
+  });
+
+  it('treats an empty second RPC as not set, and never blocks the primary slot', () => {
+    const map = { 84532: '', 11155111: '  ' };
+    expect(sanitizeSettings({ rpcUrlsSecondary: map }).rpcUrlsSecondary).toEqual({});
+    expect(sanitizeSettings({ rpcUrls: { 84532: 'https://user:private@one.example/', 1: 'bad input' } }).rpcUrls).toEqual({});
+  });
+
   it('prevents session fallback and withholds only the blocked choice until repair or removal', () => {
     setRpcSessionOnly('secondary', '84532', 'https://session.example/');
     const storage = saved('wss://[bad/private');
@@ -66,12 +93,12 @@ describe('stored WebSocket second RPCs', () => {
     expect(loadEffectiveSettings(storage).rpcUrlsSecondary).toEqual({ 11155111: OTHER });
   });
 
-  it('keeps legitimate blocked spellings and long values trimmed, without adding primary or non-socket blockers', () => {
+  it('keeps legitimate blocked spellings and long values trimmed, and never blocks the primary slot', () => {
     const legacy = 'WSS://Two.Example:443/' + 'a'.repeat(4096);
     const map = { 84532: '  ' + legacy + ' ', 11155111: ' ws://localhost:8546 ', 1: 'bad input', 10: BLOCKED };
     const loaded = sanitizeSettings({ rpcUrls: map, rpcUrlsSecondary: map });
     expect(loaded.rpcUrls).toEqual({});
-    expect(loaded.rpcUrlsSecondary).toEqual({ 84532: legacy, 11155111: 'ws://localhost:8546', 10: BLOCKED });
+    expect(loaded.rpcUrlsSecondary).toEqual({ 84532: legacy, 11155111: 'ws://localhost:8546', 1: BLOCKED, 10: BLOCKED });
     expect(() => checkRpcUrl(legacy)).toThrow(/RPC URL rejected/);
   });
 });
