@@ -5,8 +5,11 @@ PR	head SHA9	class	proof	missing
 1212	1ab4cef38	superseded, closed	b35e1d853	
 1214	f3e04ea46	superseded, closed	b35e1d853	
 1138	0ebf45e17	open on purpose	deploy.sh and docs are on main	paused Privacy Pools part; harness finality from the chain config, needed only with #1127
-1207	df02da69c	close after batch 3	the waits are in #1304	
-1084	3b0038161	close after batch 3	start block in #1303	recheck first
-1155	e1fe465ba	close after batch 3	focus and hints in #1304 and #1299	HD-6 part waits for held #1135; recheck first
-780	66813814a	close after batch 3	leave guard in #1307	recheck first
+1207	df02da69c	superseded, closed	the waits are in #1304, on main 8b0e0c462	
+1084	3b0038161	superseded, closed	start block in #1303, on main 8b0e0c462	one test and two doc sentences, ported in #1324
+1155	e1fe465ba	superseded, closed	main 8b0e0c462, and the checkout half of HD-6 in #1135 84d38f710	#1135 is held for the owner
+780	66813814a	superseded, closed	leave guard in #1307, on main 8b0e0c462	mirror notice language and English-only link hint, passed to Session 4
 1105 1133 1152 1159		no free work left	differences are older forms of code on main, or belong to held #1134 #1135 #1139, #1127, #1104, #1148 and #1121 #1124 #1125	line check of product code; tests and documents not compared one by one
+1134	1eef8cc27	held for the owner	on main 8b0e0c462, uses the network check of main	owner decision
+1135	84d38f710	held for the owner	on main 8b0e0c462, HD-6 complete	owner decision
+1324	bfe2bd1c3	ready	test and docs from #1084	CI
