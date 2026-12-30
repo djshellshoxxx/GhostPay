@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T14:25:00Z",
+  "updated_at": "2026-12-30T14:30:09Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3601,6 +3601,26 @@
       ],
       "pr": 1315,
       "head_sha": "0c67782d"
+    },
+    {
+      "id": "GP-1230-S2-APPROVALCHECK",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "43937dc76",
+      "branch": "fix/approval-recheck-1230",
+      "scope": "Takes over GP-1229-S6-APPROVALRESUME (claude/s6-pay-resume-1229 23b0b61c0), silent for 24 h: the payer can check a slow token approval again without a wallet request. Not the other S6 pay claims on that branch.",
+      "paths": [
+        "apps/web/src/lib/payExec.ts (followBroadcast, recheckApproval)",
+        "apps/web/src/views/Pay.tsx (submitted approval panel)",
+        "apps/web/src/lib/payExec.recheckApproval.test.ts",
+        "apps/web/src/views/Pay.approvalRecheck.test.tsx",
+        "apps/web/locales/{ar,en,es,ja}.json (pay.approval.recheck*)",
+        "apps/web/src/i18n/securityKeys.ts (those keys)",
+        "docs/user/review-and-pay-an-invoice.md"
+      ],
+      "claimed_at": "2026-12-30T14:30:09Z",
+      "heartbeat_at": "2026-12-30T14:30:09Z"
     }
   ],
   "observed_external": [
