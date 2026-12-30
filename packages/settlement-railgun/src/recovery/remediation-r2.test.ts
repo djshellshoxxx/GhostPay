@@ -447,7 +447,7 @@ describe('REG-2: a lost journal has an explicit way out that the user takes and 
   });
 
   it('REG-2: a second loss is a new loss: the acceptance ends and the wait starts again', async () => {
-    const s = setup(inFlight);
+    const s = setup(inFlight, new FakeRestorePortWithShieldLookup()); // C2V2-05: giving up the deposit D needs the lookup
     const accepted = await seal((await accept(s)).nextInventory!);
     // normal use after the acceptance: the export keeps it
     const D = depositIntent(8);
@@ -816,8 +816,8 @@ describe('RV-C2-03: the wait before accepting a loss starts at that loss', () =>
 });
 
 describe('RV-C2-04: a successful receipt that may be the payment is never given up', () => {
-  const run = async (intent: InventoryIntent, receipt: ReceiptEvidence, over: Partial<RestoreArgs> = {}): Promise<RestoreReport> => {
-    const s = setup({ intents: [intent], journalRecordCount: 1 });
+  const run = async (intent: InventoryIntent, receipt: ReceiptEvidence, over: Partial<RestoreArgs> = {}, port?: FakeRestorePort): Promise<RestoreReport> => {
+    const s = setup({ intents: [intent], journalRecordCount: 1 }, port);
     s.chain.receipts.set(txN(5), receipt);
     await R.restoreRailgunWallet(await s.args(over));
     s.chain.head += 3;
@@ -842,7 +842,8 @@ describe('RV-C2-04: a successful receipt that may be the payment is never given 
     expect(recOf(await run(depositIntent(5), SHIELD), 5)).toMatchObject({ outcome: 'confirmed' });
     // a receipt that contradicts the intent, or a reverted one, proves no landing
     for (const receipt of [shieldReceipt('success', 150, 777, txN(1)), shieldReceipt('reverted', 150, 777, txN(1))]) {
-      const r = recOf(await run(depositIntent(5), receipt), 5);
+      // (C2V2-05: an adapter without the lookup cannot say so, and leaves the deposit unresolved)
+      const r = recOf(await run(depositIntent(5), receipt, {}, new FakeRestorePortWithShieldLookup()), 5);
       expect(r).toMatchObject({ evidence: 'receipt-unbound', outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
     }
   });
@@ -975,8 +976,10 @@ describe('RV-C2-08: activity blocks only widen', () => {
       return [c.firstActivityBlock, c.lastActivityBlock];
     };
     const own = (firstBlock: number, lastBlock: number) => ({ ownActivity: { firstBlock, lastBlock } });
-    expect(await first([included(5, 50)], {})).toEqual([null, 50]);
-    expect(await first([included(5, 50)], own(170, 170))).toEqual([null, 170]);
+    // C2V2-02: below the creation block (60) it is recorded, so the creation block stays unusable in every later export
+    expect(await first([included(5, 50)], {})).toEqual([50, 50]);
+    expect(await first([included(5, 50)], own(170, 170))).toEqual([50, 170]);
+    expect(await first([included(5, 65)], own(170, 170))).toEqual([null, 170]);
     expect(await first([included(5, 50)], own(50, 170))).toEqual([50, 170]);
     // a note received below the own activity, found by a scan that started late
     expect(await first([], { ...own(150, 150), receivedActivity: { firstBlock: 70, lastBlock: 90, scannedFromBlock: 60 } })).toEqual([null, 150]);

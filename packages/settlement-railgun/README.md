@@ -117,6 +117,17 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
 - Disclosures (`RAILGUN_DISCLOSURE_TEXT`, `guarantees`): the RPC provider sees the gas estimate, the simulation, the merkle root and the nullifiers
   before submission (DOC-3). The payee of a self-submitted private transfer can see the payer's public address (DOC-4).
 
+### R3 changes (third pass)
+
+- `ReconcileResult.possiblyPaidIn?: string` and `abandon({ acknowledgePossiblyPaid?: true })` (AB2-R3-02): a final transaction
+  spent the notes and nothing left on this device tells whether it was this payment. See "abandon". The abandoned record
+  then answers `authorize` of the same payment with `REPEAT_PAYMENT`, which so far only a confirmed payment did.
+- `recoveryBindings` also lists a **confirmed** payment while it shares a note with a watched one, in this journal or in
+  `previous` (C2V2-04).
+- `readLogs` takes `newestFirst?: boolean` and searches a large range in fewer queries (AB2-R3-06). A range that was refused by
+  chance is asked again (R3SR-V2-02).
+- The sealed payload has the optional fields `landedHash` (only after a repair) and `possiblyPaid`. Older payloads still open.
+
 ### Exporting the inventory
 
 After every journal write, build the next inventory with the recovery module's `nextInventoryFrom`
@@ -141,9 +152,14 @@ The way on for such a record that may be on chain, or that is watched, is `recon
   The state does not change. Then it reconciles as usual, and `abandon` works again.
 - The old payload is lost after that. So the call first checks that the sealer works and asks once more for the old payload.
 - The inventory does not hold the submission block. The depth for `abandon` counts from the repair. Logs are searched from
-  the wallet creation block, at most the newest 100,000 blocks; if that does not cover everything, the search counts as not complete.
+  the newest block back to the wallet creation block, at most 100,000 blocks (AB2-R3-06); if that does not cover everything, the search
+  counts as not complete. The creation block ends the range only where the recovery scan plan of `previous` starts from it:
+  a first activity is recorded and is not below it (AB2-R3-01, R3SR-V2-01). An included payment alone does not prove it.
+- A hash that the inventory holds together with its block counts as judged: it is this payment, whoever sent the transaction,
+  as long as its receipt still carries the notes or the deposit (AB2-R3-02).
 - The inventory does not hold the amount either. There is no fee check, and any shield to the note that is not bound to the
-  deposit counts as a matching one.
+  deposit counts as a matching one. It does not hold the outputs of a spend, so another transaction that spent the notes may
+  or may not be this payment: see `possiblyPaidIn` under "abandon".
 - Without evidence in `previous` it refuses with `RECONCILIATION_REQUIRED` and changes nothing. So never replace the last inventory with one
   built without `previous`.
 
@@ -196,8 +212,8 @@ its decoded keys, not by its text: another network prefix in the address, letter
 difference (R2, REG-02). The operation does count: a deposit to a 0zk address and a private transfer to it are two
 payments.
 
-Repeat (R2, REG-09): a payment that is already confirmed is refused with `REPEAT_PAYMENT`. Ask the user, then call again
-with `repeatPayment: true`. This never opens a payment that is still pending (`RECONCILIATION_REQUIRED`).
+Repeat (R2, REG-09): a payment that is already confirmed is refused with `REPEAT_PAYMENT`, and so is one that was given up
+as possibly paid (AB2-R3-02). Ask the user, then call again with `repeatPayment: true`. This never opens a payment that is still pending (`RECONCILIATION_REQUIRED`).
 
 Retry (W6-04): a new intent with the same payment content (`intentContentKey`) as an intent abandoned after
 submission must spend at least one nullifier of each such attempt, in the same UTXO tree (`RETRY_NOT_EXCLUSIVE`;
@@ -219,8 +235,10 @@ key, so a shield of another token or amount in somebody else's transaction is sk
   search counts as not complete.
 
 Log searches are bounded (R2, REG-08, REG-08b): at most 100,000 blocks from the submission block or `searchFromBlock`,
-256 queries and 10,000 logs per query. A query that is too large or refused is split in half. A single block that still
-fails is left out, and three of them in a row end the search. What was read always counts (AB2-NEW-02): the own
+256 queries and 10,000 logs per query. The first queries find the widest span that the provider answers (5,000 blocks at
+most), and the later ones keep it (AB2-R3-06). A refused range of a span that was answered before is asked up to three times
+in a row, without a pause, and then split in half; the next range has the old span again (R3SR-V2-02). A single block that
+still fails is left out, and three of them in a row end the search. An RPC that refuses many calls can still use up the queries. What was read always counts (AB2-NEW-02): the own
 transaction in it confirms the payment and refuses `abandon`. A search that did not cover its range is never read as
 "not on chain"; it gives `log-range-too-large`. For an older payment pass its `txHash`, or a `searchFromBlock` near it.
 
@@ -228,16 +246,18 @@ Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 o
 
 | Observation | Result (`status` / `evidence`) |
 |---|---|
-| Receipt not bound to this intent (other tx, other sender, other target), or its transaction cannot be read; notes unspent | `needs-scan` / `receipt-not-bound`; record unchanged |
+| Receipt not bound to this intent (other tx, other sender, other target), or its transaction cannot be read; notes unspent | `needs-scan` / `receipt-not-bound`; record unchanged. When you named the hash, call again without it: the answer is then about the payment itself |
+| Another sender's copy of this calldata reverted, named by the caller or recorded, or the recorded transaction is another one that reverts now (a wrapper) | It moved nothing. At depth it is ignored, and a recorded hash is removed (AB2-R3-03). Below depth the hash is kept, because the transaction can be mined again with success, and `abandonable` is false (R3SR-V2-05). The other rows then decide |
 | No own transaction, but a matching deposit in the logs | `needs-scan` / `receipt-not-bound` with `matchingDeposit: true`. `included` falls back to `submitted` when its recorded receipt is gone (AB2-NEW-07) |
 | Bound success receipt that carries this intent's nullifiers (`Nullified`) or note (`Shield` npk) | `included`, then `confirmed` at depth. Not "delivered": the recipient's scan is not observed |
 | Same, but the on-chain net amount or fee differs from the disclosure (`Unshield`, `Shield` fees) | `fee-discrepancy` (record `confirmed`, `feeCheck: 'discrepancy'`), W6-CRYPTO-04 |
 | Bound success receipt without this intent's effect | `RECEIPT_INVALID` |
 | Bound reverted receipt below depth | `pending` / `reverted-not-final` |
-| Bound reverted shield at depth | `failed`, when the logs show no other copy of it. The same calldata can be sent twice: a copy that landed is the deposit; a search that is not complete, or a match, keeps the record open (AB2-NEW-09) |
+| Bound reverted shield at depth | `failed`, when the logs show no other copy of it. The same calldata can be sent twice: a copy that landed is the deposit; a search that is not complete or fails (AB2-R3-04), or a match, keeps the record open (AB2-NEW-09). Residual (AB2-R3-08): `failed` is final. When the user sends the old calldata again later, from the wallet's own list for example, and it lands, the record still says `failed`. Tell the user to discard the reverted transaction. The money goes to their own balance |
 | Bound reverted spend at depth, nullifiers unspent | `pending` / `reverted-replayable`: the proof stays valid and anyone with the calldata can resend it; never `failed`. `abandonable` once the submission is `minConfirmations` deep (R1-INT). `included` falls back to `submitted` first (reorg; R2, FV2-03) |
 | A nullifier is spent, and the transaction that spent it carries this intent's own outputs (sent by anyone, or through another contract) | as a bound success receipt: `included`, then `confirmed` (R2, REG-03) |
 | A nullifier is spent at depth by a transaction with other inputs or outputs | `failed` / `nullifier-spent`: this attempt can never land. The payment can be made again (R2, REG-03) |
+| A nullifier is spent at depth by a transaction with the same notes, and the payload does not know the outputs (after a repair, or an older payload) | `needs-scan` / `nullifier-spent` with `possiblyPaidIn`, its hash. `included` falls back to `submitted` first. Only the user can tell; `abandon` with `acknowledgePossiblyPaid` ends it (AB2-R3-02) |
 | A nullifier is spent, spender not found, not final or not clear | `needs-scan` / `nullifier-spent`. Rescan the wallet; never retry blindly. Pass the spender's `txHash` or `searchFromBlock` if known |
 | No receipt, nothing spent | `pending` / `no-receipt`; `abandonable` once `minConfirmations` blocks passed since submission. `included` falls back to `submitted` (reorg) and keeps the recorded hash, which later calls read again (AB2-NEW-05) |
 | No receipt, and the `Shield` search was not complete | `pending` / `log-range-too-large`; `abandonable` is false. An `included` record keeps its state (`needs-scan`), unless its recorded receipt is gone (R2, REG-05) |
@@ -251,7 +271,7 @@ hash, other payments in this journal that share a note, and the `Nullified` logs
 
 ### abandon (W6-04)
 
-`abandon({ intentDigest, txHashes?, userAcknowledged: true, acknowledgeUnsearched?, acknowledgeMatchingDeposit? })`. Before submission it always
+`abandon({ intentDigest, txHashes?, userAcknowledged: true, acknowledgeUnsearched?, acknowledgeMatchingDeposit?, acknowledgePossiblyPaid? })`. Before submission it always
 succeeds, also when the payload cannot be opened. After submission it needs chain evidence: no receipt for any given or
 recorded hash, no own or matching `Shield` log for the note (deposit), no spent nullifier (spend), and at least `minConfirmations` blocks since submission. It records settlement-provider
 `AbandonEvidence`; the intent stays watched, and `reconcile` still moves it to `included`/`confirmed` if the signed
@@ -263,7 +283,8 @@ records `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`) a
 `reverted-replayable`. The old proof can still be replayed by anyone holding the calldata, so the record stays watched
 and the retry rule applies: a retry of the same payment must spend one of the same notes (the contract reverts the
 second transaction that spends a nullifier, so at most one lands), and no retry is accepted once those nullifiers are
-spent. Any other receipt, a shield, an unbound or shallow revert, or a spent nullifier is `RECONCILIATION_REQUIRED`.
+spent. Any other receipt, a shield, an unbound or shallow revert, or a spent nullifier is `RECONCILIATION_REQUIRED`. So do
+not name another sender's reverted copy in `txHashes`: `reconcile` ignores it (R3SR-V2-05), and `abandon` works without it.
 
 R2 (REG-08): when the `Shield` search of a deposit cannot cover the range from submission to head, `abandon` refuses with
 `RECONCILIATION_REQUIRED`. The user can still stop waiting: with `acknowledgeUnsearched: true` it records
@@ -280,6 +301,15 @@ hash that has a receipt always refuses.
 
 AB2-NEW-09: a hash of the deposit's own reverted transaction does not refuse when a second copy cannot be ruled out (a search that is not
 complete, or a match, each with its acknowledgement). When the search is complete and finds nothing, `reconcile` closes the record as `failed`.
+
+AB2-R3-02: a spend whose notes a final transaction spent can never land, but after a repair nobody can tell whether that
+transaction was this payment. `reconcile` then returns `possiblyPaidIn`. With `acknowledgePossiblyPaid: true` the user ends it, also
+when the record is watched already. Before that, show the hash and tell the user: "This payment may already have been made. Check with the
+recipient before you pay again." The provider records settlement-provider `PossiblyPaidAbandonEvidence`
+(`receiptFound: 'spender-unattributed'`, `possiblyPaid: true`), and the evidence of the result is `nullifier-spent`. The state is
+`abandoned`, never `failed`. The flag refuses while the spender is not final, not found, or can be told apart. When a search does not reach
+the spender, name its hash in `txHashes`. The mark goes into the inventory (`InventoryIntent.possiblyPaid`), so a restore does not ask
+again. Better evidence that turns up later still confirms the payment.
 
 ## Checks and their sources
 
@@ -449,4 +479,10 @@ The other tests replay the proofs snarkjs verified at capture time.
   count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),
   the reverted-replayable abandon and retry rule, and `atRest`.
 - `remediation-r2.test.ts`: one regression test or more per W6 pass 2 finding id, with a seal that binds its context.
+- `remediation-r3.test.ts`, here and in `src/recovery`: one regression test or more per finding of the third pass.
+- `model.fuzz.test.ts`: histories of one wallet (pay, land, revert, reorganise, abandon, export, lose the journal, get it back,
+  repair, restore, set up again with a creation block that is too late) over the real provider and recovery module: the known
+  histories of the findings, then 600 random ones with a fixed seed. No state without a way out, nothing paid twice without a
+  question, no landed payment reported as failed or forgotten, no offered abandon refused.
+  `RAILGUN_MODEL_RUNS` and `RAILGUN_MODEL_SEED` search deeper.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.

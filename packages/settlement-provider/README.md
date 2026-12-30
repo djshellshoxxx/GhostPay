@@ -157,10 +157,18 @@ transaction the adapter cannot bind to the intent. It is most likely this one, a
 nullifiers are still unspent: the proof inside it stays valid and can be replayed in another transaction. It is
 accepted only for spends, with the revert at least `minConfirmations` deep at `checkedAtBlock` and not after it, and
 `nullifiersUnspent: true`; a deposit or any other receipt is `RECONCILIATION_REQUIRED`. `validateAbandonEvidence`
-returns `SubmittedAbandonEvidence` (either variant). The record stays watched as above. This package does not bind
+returns `SubmittedAbandonEvidence` (one of the variants). The record stays watched as above. This package does not bind
 the evidence to a receipt or to the intent: **the adapter must** check that the receipt is the intent's own
 transaction, and must refuse a retry that does not spend at least one of the same notes (so at most one of the old
 proof and the retry can be included) and any retry once the old nullifiers are spent.
+
+**Abandon of a payment that may have been made (AB2-R3-02).** `PossiblyPaidAbandonEvidence`
+(`receiptFound: 'spender-unattributed'`, `spentAtBlock`, `nullifiersUnspent: false`, `possiblyPaid: true`) covers a spend whose
+notes were spent by a transaction at least `minConfirmations` deep that the adapter can neither bind to the intent nor tell
+apart from it, because its own record of the payment was lost. The proof can never be included again, so waiting does not
+help, but the payment may already have been made and the acknowledgement covers exactly that. Spends only; the record stays
+watched. **The adapter must** use it only when it cannot give a better answer, must show the transaction to the user, and
+must ask again before it pays the same content a second time.
 
 **Invariants (R1, W6-13).** `lifecycleInvariantViolation` rejects an unknown state, `everSubmitted` on a pre-submission
 state or `expired`, a missing `everSubmitted` on `submitted`/`included`/`confirmed`, `released` on a non-terminal
@@ -348,7 +356,8 @@ fee, eligibility and activation suites, plus 7,600 arbitrary-input robustness ca
 sources import only sibling modules and have no import cycles. Results are in the GP-RAILGUN-01 W2 report.
 R1 remediation tests are in `remediation-r1.test.ts`, named by finding id, with 5,000 more seeded property cases
 (evidence-gated state machine, journal invariants). R1 integration tests (journal view, `local-device` at-rest
-disclosure, reverted-bound abandon evidence) are in `integration-r1.test.ts`.
+disclosure, reverted-bound abandon evidence) are in `integration-r1.test.ts`. Later findings: `remediation-r2.test.ts`,
+`remediation-r3.test.ts`.
 
 ## Limitations
 

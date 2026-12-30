@@ -168,52 +168,93 @@ export interface LogRead {
   readonly complete: boolean;
 }
 
+/** Block spans tried by {@link readLogs}, widest first. They include the usual `eth_getLogs` limits of RPC providers. */
+const LOG_SPANS: readonly bigint[] = [LOG_CHUNK_BLOCKS, 2_000n, 1_000n, 500n, 200n, 100n, 50n, 20n, 10n, 5n, 2n, 1n];
+/** Answers at one span before a wider one is tried again. Doubled each time that the wider one is refused. */
+const WIDEN_AFTER = 8;
+/** Times a range is asked in a row when its span was answered before, or when it is one block (R3SR-V2-02). */
+const MAX_ASKS = 3;
+
 /**
  * Logs of `address` in `[fromBlock, toBlock]`, read in chunks. R2 (REG-08b): a chunk that fails or holds more than
- * {@link MAX_LOGS_PER_QUERY} logs is halved, down to one block; `keep` drops logs the caller does not need as they come.
- * AB2-NEW-02: the logs that were read are always returned. `complete` is false when the range is above
+ * {@link MAX_LOGS_PER_QUERY} logs is read in smaller ones, down to one block; `keep` drops logs the caller does not need
+ * as they come. AB2-NEW-02: the logs that were read are always returned. `complete` is false when the range is above
  * {@link MAX_LOG_RANGE_BLOCKS} (nothing is read), a block failed or is above the log limit (it is left out), or
- * {@link MAX_LOG_QUERIES} is used up.
+ * {@link MAX_LOG_QUERIES} is used up. AB2-R3-06: the span that was answered is kept for the next chunks, and
+ * `newestFirst` reads from `toBlock` backwards, so a search that runs out of queries has covered the newest blocks.
+ * R3SR-V2-02: a refusal at a span that was answered before may come from a busy provider, so the range is asked again. When
+ * it stays refused, only that range is halved, and the next chunk has the old span again. A span that no answer has shown to
+ * work is above the provider's limit: the next smaller one is used from then on.
  * @throws RailgunSettlementError RPC_UNAVAILABLE when no query was answered, RECEIPT_INVALID for malformed logs.
  */
 export async function readLogs(
-  r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex, keep: (l: ChainLog) => boolean = () => true,
+  r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex, keep: (l: ChainLog) => boolean = () => true, newestFirst = false,
 ): Promise<LogRead> {
   if (toBlock < fromBlock) return { logs: [], complete: true };
-  if (toBlock - fromBlock + 1n > MAX_LOG_RANGE_BLOCKS) return { logs: [], complete: false };
+  const total = toBlock - fromBlock + 1n;
+  if (total > MAX_LOG_RANGE_BLOCKS) return { logs: [], complete: false };
   const logs: ChainLog[] = [];
+  /** Halves of a range that stayed refused, the next one last. `at` counts from the end where the search starts. */
+  const halves: { readonly at: bigint; readonly n: bigint }[] = [];
+  let next = 0n; // where the next chunk starts, counted like `at`
   let queries = 0;
+  let asks = 0; // of the same range, in a row
   let failedInRow = 0;
   let answered = false;
   let complete = true;
-  /** Depth first, in block order. @returns false when the search has to stop. */
-  const read = async (a: bigint, b: bigint): Promise<boolean> => {
-    if (queries === MAX_LOG_QUERIES) return (complete = false);
-    queries++;
+  let level = 0; // index in LOG_SPANS
+  let answers = 0; // at this level
+  let widenAfter = WIDEN_AFTER;
+  let widening = false; // the last answer was good enough to try the next wider span at once
+  let proven = 0n; // widest span answered, counted anew when a chunk of that span stays refused
+  while (halves.length > 0 || next < total) {
+    if (queries++ === MAX_LOG_QUERIES) {
+      complete = false;
+      break;
+    }
+    const half = halves.at(-1);
+    const span = LOG_SPANS[level] as bigint;
+    const { at, n } = half ?? { at: next, n: total - next < span ? total - next : span };
+    const a = newestFirst ? toBlock - at - n + 1n : fromBlock + at;
+    const b = a + n - 1n;
     let raw: unknown = null;
     try {
       raw = await rpc(() => r.getLogs({ address, fromBlock: a, toBlock: b, ...(topic0 === undefined ? {} : { topic0 }) }));
       answered = true;
       failedInRow = 0;
     } catch {
-      if (a === b) failedInRow++;
+      if (answered && (n === 1n || (half === undefined && n <= proven)) && ++asks < MAX_ASKS) continue;
     }
-    if (raw === null || (Array.isArray(raw) && raw.length > MAX_LOGS_PER_QUERY)) {
-      if (a === b) {
-        complete = false;
-        return failedInRow < MAX_FAILED_BLOCKS;
+    asks = 0;
+    const unread = raw === null || (Array.isArray(raw) && raw.length > MAX_LOGS_PER_QUERY);
+    if (unread && n > 1n && half === undefined && n > proven) {
+      if (widening) widenAfter *= 2;
+      widening = false;
+      answers = 0;
+      level = LOG_SPANS.findIndex((x) => x < n);
+      continue;
+    }
+    if (half === undefined) next += n;
+    else halves.pop();
+    if (unread && n > 1n) {
+      if (half === undefined) proven = 0n;
+      halves.push({ at: at + n / 2n, n: n - n / 2n }, { at, n: n / 2n });
+    } else if (unread) {
+      complete = false; // this block is left out; it was the cause, not the span
+      widening = true;
+      if (raw === null && ++failedInRow === MAX_FAILED_BLOCKS) break;
+    } else {
+      const got = checkLogs(raw, MAX_LOGS_PER_QUERY);
+      if (got.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
+      for (const l of got) if (keep(l)) logs.push(l);
+      if (n > proven) proven = n;
+      if (half !== undefined) continue;
+      widening = (widening || ++answers >= widenAfter) && level > 0;
+      if (widening) {
+        level--;
+        answers = 0;
       }
-      const mid = (a + b) / 2n;
-      return (await read(a, mid)) && read(mid + 1n, b);
     }
-    const got = checkLogs(raw, MAX_LOGS_PER_QUERY);
-    if (got.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
-    for (const l of got) if (keep(l)) logs.push(l);
-    return true;
-  };
-  for (let a = fromBlock; a <= toBlock; a += LOG_CHUNK_BLOCKS) {
-    const b = a + LOG_CHUNK_BLOCKS - 1n;
-    if (!(await read(a, b < toBlock ? b : toBlock))) break;
   }
   if (!answered) rgFail('RPC_UNAVAILABLE', 'chain read failed');
   return { logs, complete };

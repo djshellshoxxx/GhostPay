@@ -69,6 +69,18 @@ export interface InventoryIntent {
    * deposit is confirmed only by a proxy `Shield` event carrying a commitment with this npk. `null` for spends.
    */
   readonly npk?: string | null;
+  /**
+   * AB2-R3-02: `true` when the user gave this payment up knowing that a final transaction spent its notes (or carries its
+   * deposit) and may be this payment (provider `acknowledgePossiblyPaid`, restore `possiblyPaidAcknowledged`). Kept only
+   * while the intent is `abandoned`. A restore then does not ask again. Omitted otherwise.
+   */
+  readonly possiblyPaid?: true;
+  /**
+   * C2V2-01: `true` when an accepted journal loss made this intent `abandoned` although no inventory had seen it submitted. It
+   * is watched all the same, because it may have been submitted after the last export. If that journal is readable again
+   * and says that it never was, the journal is right. Kept only while the intent is `abandoned`. Omitted otherwise.
+   */
+  readonly neverSeenSubmitted?: true;
 }
 
 /**
@@ -174,7 +186,7 @@ function nullifierRef(v: unknown): NullifierRef {
 }
 
 function intentRecord(v: unknown, chainIds: ReadonlySet<number>): InventoryIntent {
-  const i = shapeRecord(v, ['intentDigest', 'chainId', 'state', 'everSubmitted', 'txHash', 'nullifiers', 'includedBlock'], ['txKeccak', 'npk'], 'INVENTORY_MALFORMED', 'intent');
+  const i = shapeRecord(v, ['intentDigest', 'chainId', 'state', 'everSubmitted', 'txHash', 'nullifiers', 'includedBlock'], ['txKeccak', 'npk', 'possiblyPaid', 'neverSeenSubmitted'], 'INVENTORY_MALFORMED', 'intent');
   if (typeof i['intentDigest'] !== 'string' || !DIGEST_RE.test(i['intentDigest'])) bad('intent digest is invalid');
   if (typeof i['chainId'] !== 'number' || !chainIds.has(i['chainId'])) bad('intent names a chain the inventory does not list');
   const state = i['state'] as SettlementState;
@@ -197,9 +209,12 @@ function intentRecord(v: unknown, chainIds: ReadonlySet<number>): InventoryInten
   const npk = i['npk'] ?? null;
   if (!(npk === null || (typeof npk === 'string' && HASH_RE.test(npk)))) bad('intent note public key is invalid');
   if (npk !== null && nullifiers.length > 0) bad('a deposit (npk) has no nullifiers');
+  for (const m of ['possiblyPaid', 'neverSeenSubmitted'] as const) if (!(i[m] === undefined || i[m] === true)) bad('an intent mark must be true or omitted');
+  const marks = state === 'abandoned' && i['everSubmitted']; // both marks end with that state
   return Object.freeze({
     intentDigest: i['intentDigest'], chainId: i['chainId'], state, everSubmitted: i['everSubmitted'],
     txHash: i['txHash'], nullifiers: Object.freeze(nullifiers), includedBlock: i['includedBlock'], txKeccak: Object.freeze(txKeccak), npk,
+    ...(marks && i['possiblyPaid'] === true ? { possiblyPaid: true as const } : {}), ...(marks && i['neverSeenSubmitted'] === true ? { neverSeenSubmitted: true as const } : {}),
   });
 }
 
@@ -252,7 +267,7 @@ export function buildInventory(input: InventoryInput): RailgunRecoveryInventory 
 
 /**
  * Canonical body: fixed key order, sorted arrays, integers and restricted-alphabet strings only (no escaping occurs).
- * The R1 fields (`journalRecordCount`, `firstActivityBlock`, `txKeccak`, `npk`) and `journalLossAcceptance` (R2) are
+ * The R1 fields (`journalRecordCount`, `firstActivityBlock`, `txKeccak`, `npk`), `journalLossAcceptance` (R2), `possiblyPaid` and `neverSeenSubmitted` (R3) are
  * written only when they hold a non-default value, so an inventory written before them keeps its exact bytes and decodes with the conservative defaults.
  */
 function canonicalBody(inv: RailgunRecoveryInventory): string {
@@ -269,6 +284,7 @@ function canonicalBody(inv: RailgunRecoveryInventory): string {
       intentDigest: i.intentDigest, chainId: i.chainId, state: i.state, everSubmitted: i.everSubmitted, txHash: i.txHash,
       nullifiers: i.nullifiers.map((n) => ({ treeNumber: n.treeNumber, nullifier: n.nullifier })), includedBlock: i.includedBlock,
       ...opt('txKeccak', i.txKeccak, (i.txKeccak ?? []).length === 0), ...opt('npk', i.npk, (i.npk ?? null) === null),
+      ...opt('possiblyPaid', true, i.possiblyPaid !== true), ...opt('neverSeenSubmitted', true, i.neverSeenSubmitted !== true),
     })),
   });
 }

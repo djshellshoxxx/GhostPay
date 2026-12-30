@@ -67,6 +67,14 @@ Tests: `src/remediation-r2.test.ts`.
 | R2-NEW-06 | Not changed: a record tagged with content encoding v1 is not recognized as the same payment under v2. After an abandon, a retry over other notes could pay twice | ACCEPTED-RESIDUAL: no such journal exists |
 | R2-NEW-07 | `AbandonEvidence.matchingDeposit` (deposits only) | ACCEPTED-RESIDUAL: the deposit has most likely landed; only the user can decide to pay again |
 
+## R3 remediation (third pass)
+
+Tests: `src/remediation-r3.test.ts`.
+
+| Id | Change | Residual / owner decision |
+|---|---|---|
+| AB2-R3-02 | `PossiblyPaidAbandonEvidence` (`receiptFound: 'spender-unattributed'`), a third variant of `SubmittedAbandonEvidence`. Additive: the other two variants and their checks are unchanged | ACCEPTED-RESIDUAL: the payment may already have been made; only the user can find out. The state is `abandoned`, not `failed`, so a payment that landed is never reported as failed |
+
 ## Unverified
 
 - Privacy Pools v2 capabilities and transaction model: not characterized.
