@@ -167,7 +167,7 @@ Facts:
 - The harness also depends directly on `circomlibjs` 0.1.7 (GPL-3.0) for local Poseidon bytecode
   (`ev:licences.json` `direct`).
 - Upstream contracts: `UNLICENSED`, no LICENSE file (NOTICE.md:41-45). Circuits: "No License is provided for any party
-  under any circumstances" (`RESEARCH.md` section 3; the README text was read again on 2026-12-30). Artifact licence not
+  under any circumstances" (`RESEARCH.md` section 2; the README text was read again on 2026-12-30). Artifact licence not
   found [UNVERIFIED] (NOTICE.md:46-48).
 - GhostPay packages are `private` and `UNLICENSED` (`packages/settlement-railgun/package.json:4-5`).
 - No GPL module is a dependency of the packages (W6 W6S-09). The settlement-railgun real-snarkjs test imports snarkjs

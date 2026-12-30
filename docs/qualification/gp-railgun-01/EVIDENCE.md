@@ -813,7 +813,7 @@ Coverage is statements / branches / functions / lines. The thresholds are those 
 | `@ghostpay/settlement-provider` | `npx vitest run --coverage --maxWorkers=2` | 17 files, 178 passed, 0 skipped | 99.19 / 98.46 / 98.51 / 99.88 |
 | `@ghostpay/settlement-railgun` | same | 34 files, 1268 passed, 0 skipped | 98.94 / 97.04 / 99.77 / 99.93 |
 | `@ghostpay/external-pools` | same | 16 files, 248 passed, 0 skipped | 97.37 / 96.41 / 100 / 99.64 |
-| `@ghostpay/external-pools-railgun` | same, without `RG_CONTRACTS_OUT` | 8 files, 85 passed; 1 file with 1 test skipped (needs anvil and the compiled contracts) | 97.85 / 96.88 / 99.03 / 98.57 |
+| `@ghostpay/external-pools-railgun` | same, with `REQUIRE_ANVIL=1` and `RG_CONTRACTS_OUT` (compiled contracts of `36bcf5ed`) | 9 files, 86 passed, 0 skipped, among them the anvil test. Without the two variables that test is skipped | 97.99 / 97.04 / 100 / 98.57 |
 | `@ghostpay/web`, RAILGUN part only | `npx vitest run src/features/railgun src/scanBundle.test.ts --coverage=false --maxWorkers=2` | 14 files, 301 passed | not measured |
 | release and build gates | `node --test scripts/tests/lean-core-reachability.test.mjs scripts/tests/third-party-register.test.mjs scripts/tests/release-paused-exclusions.test.mjs apps/web/scripts/localBuildProfile.test.mjs` | 83 tests, 83 passed | not measured |
 
@@ -835,8 +835,9 @@ not committed. They are listed so that nobody takes them for the final run.
 | `@ghostpay/web`, all unit tests | `095e93980` with uncommitted work, 12:14 UTC | **3 failed**, 8294 passed, 63 skipped of 8360. All three were in `dormant.test.ts`, the old gate that forbade the settlement packages in the app. `0d8d5d3ba` replaced that gate on purpose (OD-21). The RAILGUN folder passes there (section 10.1), but the whole suite has no recorded run on it |
 
 The harness check `b.reconcileNoHash.needsScan` (`tools/railgun-qualification/src/port-e2e.mjs:220`) expects the
-behaviour from before pass 2. A run against `0d8d5d3ba` fails there until the harness is updated (REG-INFO-1 and
-`OWNER_DECISIONS.md` Appendix B).
+behaviour from before pass 2. A reviewer of pass 3 ran the port E2E at `25b336b9`: 72 of 73 checks passed and this one
+failed; the recovery E2E passed 60 of 60 (report of that session, not committed). No run on `0d8d5d3ba` exists. The
+harness has to be updated first (REG-INFO-1 and `OWNER_DECISIONS.md` Appendix B).
 
 ### 10.3 Sepolia, read again
 
