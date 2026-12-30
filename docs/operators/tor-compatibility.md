@@ -128,8 +128,10 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
 - Hostnames go to the proxy (`ATYP 0x03`); the proxy dial itself refuses local DNS; only `CONNECT`, never UDP
   `ASSOCIATE` or `BIND`.
 - No silent clearnet fallback when the proxy is down, refuses authentication or a request, or the self-test fails.
-- The transports that use Node's own `fetch` (Tor off) refuse `.onion` hosts before any lookup, so an onion name never
-  reaches your local DNS resolver.
+- The RPC transports that use Node's own `fetch` (Tor off), the default OHTTP relay request and `ops-monitor` mirrors,
+  metrics and webhooks refuse `.onion` hosts before any lookup, so the name never reaches your local DNS resolver. This
+  also applies on a system that routes everything through Tor. The relayer, `light-indexer`, `solana-stealth` and
+  `tron-adapter` have no such check: do not give them `.onion` endpoints.
 - Redirects (3xx) are refused. `Cookie`, `Referer`, `Host`, `Proxy-Authorization` and CR/LF header values are refused.
 - Error messages and self-test details do not echo hostnames, `.onion` addresses, paths, keys or SOCKS credentials.
 - TLS 1.2 or newer with certificate and hostname verification for `https` targets, also when

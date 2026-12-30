@@ -215,8 +215,9 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
 
 /**
  * True when `url` names a `.onion` host and this process is Node.js. There the global `fetch` would look the name up with
- * the local resolver, which RFC 7686 forbids (the lookup tells the resolver which onion service is used), and could never
- * connect. Browsers are not affected: Tor Browser's own `fetch` handles `.onion`.
+ * the local resolver, which RFC 7686 forbids: the lookup tells the resolver which onion service is used. Refused also where
+ * a gateway routes the whole system through Tor, because Node cannot tell. Browsers are not affected: Tor Browser's own
+ * `fetch` handles `.onion`.
  *
  * @param url Absolute URL about to be passed to the global `fetch`.
  */

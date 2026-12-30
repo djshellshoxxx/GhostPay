@@ -8,6 +8,7 @@ import {
   createDirectProfile,
   createFetchTransport,
   createTorTransportFactory,
+  fetchRelayPost,
   parseTorConfig,
   parseTorEnv,
 } from './index.js';
@@ -53,6 +54,8 @@ describe('Tor egress guards', () => {
       await expect(createFetchTransport({ allowOnionHttp: true }).send(`http://${DDG}/rpc`, READ, LIMITS)).rejects.toMatchObject({ code: 'ONION_URL' });
       await expect(fetchTransport.send(`https://${DDG}/rpc`, READ, LIMITS)).rejects.toMatchObject({ code: 'RPC_URL_REJECTED' });
       await expect(fetchTransport.send('https://anything.ONION./rpc', READ, LIMITS)).rejects.toMatchObject({ code: 'RPC_URL_REJECTED' });
+      const signal = new AbortController().signal;
+      await expect(fetchRelayPost(`https://${DDG}/relay`, new Uint8Array([1]), { signal, maxBytes: 4096 })).rejects.toMatchObject({ code: 'ONION_URL' });
       expect(lookup.calls).toEqual([]);
       expect(promisesLookup).not.toHaveBeenCalled();
       expect(connect).not.toHaveBeenCalled();

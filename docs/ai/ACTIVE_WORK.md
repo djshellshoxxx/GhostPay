@@ -1,7 +1,7 @@
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.
-- Paths: `apps/relayer/src/{ops,runtime}.ts` (viem client options only), `packages/chain-adapters/src/rpc.ts` (onion guard before the global `fetch` only), `packages/net-transport/src/{fetchTransport,request,torConfig}.ts`, `packages/scan-source/src/{indexer,pir2,range,validate,types}.ts`, `packages/relayer-guard/src/limiter.ts`, `scripts/agent/affected.mjs`, matching tests and docs.
+- Paths: `apps/relayer/src/{ops,runtime}.ts` (viem client options only), `packages/chain-adapters/src/rpc.ts` (onion guard before the global `fetch` only), `packages/net-transport/src/{fetchTransport,request,torConfig,profiles}.ts` (`fetchRelayPost` first line only), `packages/ops-monitor/src/{cli,fetcher}.ts`, `packages/scan-source/src/{indexer,pir2,range,validate,types}.ts`, `packages/relayer-guard/src/limiter.ts`, `scripts/agent/affected.mjs`, matching tests and docs.
 - Not touched: mid-handshake cancellation and deadlines (#1314).
 - Acceptance: the new tests fail on the base and pass here; typecheck, lint and affected suites pass.
 
