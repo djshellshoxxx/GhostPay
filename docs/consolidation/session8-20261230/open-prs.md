@@ -5,7 +5,7 @@ marked `batch 1 (ported)` (#1098, #1138, #1212, #1214) are still open.
 
 Later the same day: batch 2 (#1306) merged #1295, #1297, #1298, #1299, #1300 and #1302. Batch 3 takes #1301, #1303,
 #1304, #1305, #1307, #1308, #1309, #1310, #1311, #1312 and #1313. #1314 and #1315 were sent back. #1292 and #1293 stay
-with their own sessions. Batch 3 (#1318) merged. Batch 4 takes #1316, #1317, #1320 and #1321; #1319 stays open. Batch 5 takes #1324 and #1325. The table below is the first census and does not list pull requests opened after it.
+with their own sessions. Batch 3 (#1318) merged. Batch 4 takes #1316, #1317, #1320 and #1321; #1319 stays open. Batch 5 takes #1324 and #1325. Batch 6 takes #1322. The table below is the first census and does not list pull requests opened after it.
 
 | PR | head | branch | disposition | note |
 |---|---|---|---|---|

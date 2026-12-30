@@ -113,6 +113,14 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
   refuted as present, rejected, excluded or harmless. Dormant features (key roles, the selective disclosure store, HPKE,
   the secret-box browser lane) stay owner decisions.
 
+## Batch 6
+
+- #1322 (its own session): relayer SSRF through `OffchainLookup`, Tor and `.onion` leaks, hidden scan conflicts and
+  other leftovers. Three separate agents reviewed it by area; no blocking finding.
+- Session 8 added one fix found in that review: the relayer's RPC transports refuse redirects (test first, reviewed by
+  a second agent). It also completed the list of paths without an `.onion` guard.
+- #1326 waits: its new waiting-button style made the Start scan label unreadable during a scan.
+
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
@@ -120,7 +128,7 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 | #1292 reconciliation and vault fixes | reconciliation session | needs test fixes |
 | #1314 transport hardening | its own session | sent back, re-review on a new head |
 | #1315 validation and hygiene caps | its own session | sent back, re-review on a new head |
-| #1322 relayer SSRF, Tor leaks, hidden scan conflicts | its own session | draft, review when ready |
+| #1326 approval recheck notes | Session 2 | sent back, re-review on a new head |
 | #1294 RAILGUN | its own session | deferred scope, not merged |
 | Scan window cache after a tolerated chain check (payment passed over, one RPC) | reconciliation session | fix assigned |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
@@ -159,6 +167,9 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
 - After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds.
 - From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof.
+- The SDK merchant client follows redirects; give it `redirect: 'error'`.
+- The Bitcoin payjoin v1 sender resolves a payee-supplied `.onion` URL locally unless a fetch is injected.
+- `pool-relayer` (frozen) follows redirects and `OffchainLookup`.
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
 - Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065

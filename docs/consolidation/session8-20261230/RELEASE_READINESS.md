@@ -60,12 +60,14 @@ The completion gate files the professional audit under "mainnet or public launch
 - HD-6, medium, open: a checkout tab left open keeps saying "included in block" after the payment is reorged out
   (`apps/web/src/views/Pay.tsx`). Known to the reorg test matrix. A fix is proposed in draft #1135, which waits on the
   owner's decision.
-- The relayer follows ERC-3668 `OffchainLookup` reverts, so a dishonest RPC or a token can make it request internal
-  URLs (medium). Not part of the static Pages beta; it blocks any relayer deployment. Fix in open #1322, which also
-  covers these low to medium items, all confirmed on `main`: a misspelt `GHOSTPAY_TOR_*` variable is ignored and the CLI
-  connects directly; `NODE_TLS_REJECT_UNAUTHORIZED=0` disables certificate checks over Tor; Node fetch paths resolve
-  `.onion` names locally; two unused scan sources hide contradicting records; one relayer client can drain the shared
-  rate limit bucket.
+- Fixed in batch 6 (#1322 and a follow-up): the relayer no longer follows ERC-3668 `OffchainLookup` reverts or HTTP
+  redirects from an RPC; a misspelt `GHOSTPAY_TOR_*` variable is refused; `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer
+  disables certificate checks over Tor; more Node fetch paths refuse `.onion`; two unused scan sources report
+  contradicting records; a full rate limit table no longer leaves one shared bucket.
+- Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; the SDK merchant
+  client follows redirects and re-sends the body; several paths have no `.onion` guard (listed in
+  `docs/operators/tor-compatibility.md`). One takes a URL from the payee: the Bitcoin payjoin v1 sender, so paying such
+  a request can show the `.onion` name to the payer's DNS resolver.
 - The scheduled Nightly on `43937dc76` (run 52734205698) failed its dependency signature check
   (`EMISSINGSIGNATUREKEY`, `semver@5.7.3`, a dev dependency). The same lockfile entry passed the day before. Cause not
   established. `npm audit signatures` passed locally later the same day (653 packages), so a failed key fetch is
