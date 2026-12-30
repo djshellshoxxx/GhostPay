@@ -287,7 +287,7 @@ describe('direct sweep review lifetime', () => {
     const h = directInput((method) => { onRequest(method, clock); });
     return { ...h, clock, input: { ...h.input, nowSeconds: () => clock.wall, monotonicNow: () => clock.monotonic } };
   }
-  const expectNothingSigned = (h: ReturnType<typeof directInput>): void => {
+  const expectNothingSigned = (h: Pick<ReturnType<typeof directInput>, 'rpc' | 'handoff'>): void => {
     expect(vi.mocked(deriveStealthSecret).mock.calls.length).toBe(0);
     expect(vi.mocked(signDigest).mock.calls.length).toBe(0); expect(h.handoff).not.toHaveBeenCalled();
     expect(h.rpc.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
