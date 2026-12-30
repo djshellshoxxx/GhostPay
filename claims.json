@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T14:31:13Z",
+  "updated_at": "2026-12-30T14:31:15Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2280,7 +2280,7 @@
       "id": "GP-1229-S2-SWEEPFEE",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/sweep-fee-review-1229",
       "scope": "Finish the direct sweep fee review from primary/sweep-review-20261128 e0b8dafd7 and repair/ghostpay-native-fee-recovered-20261119 cbc96840c: show the per-gas cap and where unused fee stays, and expire a review by a monotonic clock. Takes over idle P-M1-sweep-review for these lines.",
@@ -2294,8 +2294,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-30T08:50:23Z",
-      "integration": "PR #1298 a9811732e"
+      "heartbeat_at": "2026-12-30T14:31:15Z",
+      "integration": "PR #1298 merged by #1306 (6a70ba65e)"
     },
     {
       "id": "GP-1229-S2-RPCBLOCK",
