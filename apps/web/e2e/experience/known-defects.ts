@@ -14,7 +14,6 @@ export const KNOWN = {
   'pay-unlock-reading': 'views/Pay.tsx: a protected invoice says "Reading invoice…" while it waits for the passphrase',
   'pay-rpc-text': 'views/Pay.tsx: an unreachable RPC is reported as a code, without naming the provider or Settings',
   'first-screen-320': 'components/AppShell.tsx and scripts/pages: at 320 px the banner and header fill the first screen, so the message is below it',
-  'scan-focus': 'views/Scan.tsx: keyboard focus falls back to the page after Start scan',
   'sweep-focus': 'views/Sweep.tsx: keyboard focus falls back to the page after the review and after signing',
   'sweep-silent': 'views/Sweep.tsx: a balance that was read and an opened review are not announced',
   'sweep-reason': 'views/Sweep.tsx: the disabled review button does not say that the balance has to be read first',

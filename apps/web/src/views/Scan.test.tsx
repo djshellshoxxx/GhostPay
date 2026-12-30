@@ -895,7 +895,11 @@ describe('Scan and receive', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     act(() => { clearSession(); importSession(keys); });
     release(withManifestChain(chainWithLogs(84532, 500, [])));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await waitFor(() => {
+      const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+      expect(start.disabled).toBe(false);
+      expect(start.getAttribute('aria-disabled')).toBeNull();
+    });
     expect(createWorker).not.toHaveBeenCalled();
     expect(screen.queryByText(/Finished\./)).toBeNull();
   });

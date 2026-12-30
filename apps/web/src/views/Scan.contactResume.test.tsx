@@ -90,7 +90,8 @@ describe('Scan contact disclosure when a private checkpoint appears after render
     expect(screen.queryByRole('list', { name: 'RPC privacy' })).toBeNull();
     expect(start.hasAttribute('aria-describedby')).toBe(false);
     fireEvent.click(start);
-    await waitFor(() => expect(start.disabled).toBe(false));
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBeNull());
+    expect(start.disabled).toBe(false);
     expectNoDispatch();
     expect(auto.checked).toBe(false);
     expect(input.value).toBe(value);
