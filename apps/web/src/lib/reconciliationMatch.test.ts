@@ -156,27 +156,29 @@ describe('local invoice matching', () => {
 
   it('historical annotations can only withhold a live proposal across bounded random contexts', () => {
     fc.assert(fc.property(
-      fc.array(fc.boolean(), { minLength: 1, maxLength: 30 }),
+      fc.array(fc.constantFrom('verified', 'precaution', 'confirmed'), { minLength: 1, maxLength: 30 }),
       fc.boolean(),
       fc.boolean(),
-      (invalidated, hasLiveClaim, hasCompetitor) => {
-        const history = invalidated.map((reorg, index) => ({
+      (states, hasLiveClaim, hasCompetitor) => {
+        const history = states.map((state, index) => ({
           ...rec(index + 10, {
             invoiceDigest: invoice.invoiceDigest,
-            evidenceStatus: reorg ? 'invalidated-after-reorg' : 'verified-at-scan',
+            evidenceStatus: state === 'verified' ? 'verified-at-scan' : 'invalidated-after-reorg',
           }),
           provenance: 'imported-history' as const,
         }));
+        // Only a confirmed replacement is listed; a precautionary invalidation is not.
+        const released = new Set(history.filter((_, index) => states[index] === 'confirmed').map((r) => r.id));
         const live = [
           ...(hasLiveClaim ? [rec(2, { invoiceDigest: invoice.invoiceDigest })] : []),
           ...(hasCompetitor ? [rec(3)] : []),
         ];
-        // Invalidated history has no effect. Other history holds the invoice, but never changes a live claim.
-        const expected = !hasLiveClaim && invalidated.includes(false)
+        // Confirmed invalid history has no effect. Other history holds the invoice, but never changes a live claim.
+        const expected = !hasLiveClaim && states.some((state) => state !== 'confirmed')
           ? { kind: 'ambiguous', candidates: [invoice], reason: 'restored-link' }
           : proposeInvoiceMatch(rec(1), [invoice], live);
-        expect(proposeInvoiceMatch(rec(1), [invoice], [...history, ...live])).toEqual(expected);
-        expect(proposeInvoiceMatch(rec(1), [invoice], [...live, ...history].reverse())).toEqual(expected);
+        expect(proposeInvoiceMatch(rec(1), [invoice], [...history, ...live], released)).toEqual(expected);
+        expect(proposeInvoiceMatch(rec(1), [invoice], [...live, ...history].reverse(), released)).toEqual(expected);
       },
     ), { numRuns: 150, seed: 20261116 });
   });

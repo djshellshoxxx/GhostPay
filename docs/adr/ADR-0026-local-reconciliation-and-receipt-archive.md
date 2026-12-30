@@ -163,8 +163,8 @@ Encrypted backup:
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
 - An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
-  has no link of its own, states the same transfer, neither copy is invalidated and no payment that only this vault
-  linked holds that invoice. The order of restoring and scanning therefore does not change which invoice a payment
+  has no link of its own, states the same transfer, neither copy is invalidated for a confirmed replaced block and no
+  payment that only this vault linked holds that invoice. The order of restoring and scanning therefore does not change which invoice a payment
   belongs to. One exception: a link without a late decision is not taken over when the invoice is registered here (or in
   the backup) and the payment is late for it, so the seller can still accept it.
 - A link that arrives only in a backup is untrusted history until a scan verifies its payment (see "Links restored
@@ -258,28 +258,34 @@ not involved.
   payment of the same amount is not offered or confirmed for it. That includes a copy invalidated only as a precaution,
   by a reorg cutoff (for example after `discardUnreadable`). The seller can still link another on-time payment by hand,
   as with a link this vault made itself (partial and top-up payments stay possible), and can accept a late one by the
-  explicit late decision.
+  explicit late decision. That decision is offered only when no other matching invoice is open, exactly one matching
+  invoice is held by restored links, and no on-time or unverified payment competes for it.
 - Revalidation. Only a fresh verified observation of the same inclusion (same transaction, recipient, block hash and log
   index) replaces the imported record, using the live facts (`observeInvoicePayments` in the web scan, `save` and
   `confirmProposal` elsewhere). The link and late decision survive only under the `withImportedLink` rules: same block
   number, asset and amount, agreeing block times, and a late payment only with the seller's decision. Otherwise the
   record becomes an ordinary unlinked live observation. An imported block time is never used when the live observation
-  has none. During a scan, a pending or unverified observation leaves an imported link as it is, and a read-only vault
-  promotes nothing. Conflicting copies of one transaction are disputed as live observations are.
+  has none: a scan then writes nothing for an imported link that has a block time, and `save` is refused. During a scan,
+  a pending or unverified observation leaves an imported link as it is, and a read-only vault promotes nothing. Conflicting copies of one transaction are disputed as live observations are.
 - Release. A web scan checks the block hash of imported linked observations in its range, and so does a confirmed
-  rollback. A confirmed replaced block invalidates and tombstones the observation, which frees the invoice. A missing log, an unchanged block or an
-  unreadable block hash changes nothing. `readState` reports the tombstones so that a caller of `proposeInvoiceMatch`
+  rollback. A confirmed replaced block invalidates and tombstones the observation, which frees the invoice. A missing
+  log, an unchanged block or an unreadable block hash changes nothing; after an unreadable hash the scan is asked to
+  read that block again. A sighting that could not be verified asks for no replay of its own: rescan from the block. `readState` reports the tombstones so that a caller of `proposeInvoiceMatch`
   releases the same links the vault does.
 
-Accepted residual: if the seller links another payment to an invoice before restoring a backup that links the original
-payment, both links are kept after verification and the invoice shows an amount above the expected one. Nothing is
-hidden or dropped.
+Accepted residual: if the seller links another payment to an invoice (by hand or by a late decision) while the original
+payment's restored link is still unverified, or before restoring the backup that carries it, both links are kept after
+verification and the invoice shows an amount above the expected one. Nothing is hidden or dropped.
 
 Known limits:
 
 - A restored link whose payment can never be verified keeps its invoice. A different payment can still be linked by
-  hand when on time, or accepted late. "Delete encrypted observations" (`clearRecords`; CLI `reconcile clear-records`)
-  releases the link, together with every other stored observation. No action removes a single link.
+  hand when on time, or accepted late under the conditions above. "Delete encrypted observations" (`clearRecords`; CLI
+  `reconcile clear-records`) releases the link, together with every other stored observation. No action removes a single
+  link. When restored links hold several matching invoices, a late payment gets no decision until the other
+  registrations are removed.
+- A saturated (read-only) vault cannot store another tombstone, so it keeps holding a restored link after a replaced
+  block.
 - The CLI has no scan, so it never releases a restored link after a reorg, and it has no late acceptance.
 
 ## Why a seller-signed receipt is never payment evidence

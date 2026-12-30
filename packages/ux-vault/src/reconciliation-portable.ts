@@ -431,17 +431,24 @@ function lateFor(invoice: RegisteredInvoice, blockTimestamp: string | undefined)
   return blockTimestamp !== undefined && BigInt(blockTimestamp) >= BigInt(invoice.expiresAt);
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Invalidation that a confirmed replaced block stands behind. A restored copy without a tombstone (`released`) was only
+ * marked as a precaution, by a reorg cutoff, and could not be checked either way.
+ */
+function confirmedInvalid(r: ContextRecord, released: ReadonlySet<string>): boolean {
+  return r.evidenceStatus === 'invalidated-after-reorg' && (r.provenance !== 'imported-history' || released.has(r.id));
+}
+
 /**
  * A linked record keeps its invoice until it is invalidated after a reorg. Quarantined (unverified) or pending evidence
  * is reversible, and a link restored from a backup is only provisional until a scan verifies the payment: releasing
- * either would let a second payment be linked and double-count the invoice. A restored copy that is invalidated without
- * a tombstone (`released`) was only marked as a precaution, so it holds its invoice too. A reservation only withholds
- * matching; it is never payment evidence.
+ * either would let a second payment be linked and double-count the invoice. A precautionary invalidation holds it too.
+ * A reservation only withholds matching; it is never payment evidence.
  */
-function reservesInvoice(r: ContextRecord, released?: ReadonlySet<string>): boolean {
-  if (r.invoiceDigest === undefined) return false;
-  return r.evidenceStatus !== 'invalidated-after-reorg' ||
-    (r.provenance === 'imported-history' && released !== undefined && !released.has(r.id));
+function reservesInvoice(r: ContextRecord, released: ReadonlySet<string> = NONE): boolean {
+  return r.invoiceDigest !== undefined && !confirmedInvalid(r, released);
 }
 
 
@@ -744,6 +751,10 @@ function withSaved(document: Document, record: ReconciliationRecord): Document {
   if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
   if (document.tombstones.includes(record.id)) fail({ key: 'error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg' });
   const prior = document.records.find((r) => r.id === record.id);
+  // Saving would drop a restored link and any late decision: neither can be checked without the block time.
+  if (prior?.provenance === 'imported-history' && prior.invoiceDigest !== undefined && prior.blockTimestamp !== undefined &&
+      record.blockTimestamp === undefined)
+    fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   if (prior?.provenance === 'live-scan' && prior.evidenceStatus === 'verified-at-scan' && !sameTransfer(prior, record))
     fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
   if (prior?.provenance === 'live-scan' && prior.evidenceStatus === 'unverified-at-scan' &&
@@ -811,17 +822,18 @@ const invalidated = (record: VaultRecord): VaultRecord => ({ ...record, evidence
 /**
  * An already saved payment takes over the invoice link of the same payment in a backup, as it does when the backup is
  * restored first and the payment saved after it. Without the link it would be offered for another invoice. A local link,
- * different facts, an invalidated copy, another payment that holds the invoice here (`held`), or a late link without the
- * seller's decision all keep the local record as is.
+ * different facts, a confirmed invalidation of either copy, another payment that holds the invoice here (`held`), or a
+ * late link without the seller's decision all keep the local record as is.
  */
 function withImportedLink(
   local: VaultRecord, imported: VaultRecord, held: boolean, invoices: readonly RegisteredInvoice[],
+  released: ReadonlySet<string> = NONE,
 ): VaultRecord {
   const { invoiceDigest, lateAcceptedAt } = imported;
   const blockTimestamp = local.blockTimestamp ?? imported.blockTimestamp;
   if (invoiceDigest === undefined || local.invoiceDigest !== undefined || held || !sameTransfer(local, imported) ||
       (imported.blockTimestamp !== undefined && imported.blockTimestamp !== blockTimestamp) ||
-      local.evidenceStatus === 'invalidated-after-reorg' || imported.evidenceStatus === 'invalidated-after-reorg' ||
+      confirmedInvalid(local, released) || confirmedInvalid(imported, released) ||
       (lateAcceptedAt !== undefined && local.evidenceSource !== 'verified-router-scan') ||
       (lateAcceptedAt === undefined && invoices.some((i) => i.invoiceDigest === invoiceDigest && lateFor(i, blockTimestamp))))
     return local;
@@ -867,18 +879,18 @@ function mergeImport(document: Document, imported: Document): Document {
       invoices.push(invoice);
   // Several payments of one backup can share an invoice (paid in parts), so only a payment that this vault linked and the
   // backup did not actively link to the same invoice holds it against them.
+  const released = new Set(tombstones);
   const linkedThere = new Set(
-    imported.records
-      .filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' && r.invoiceDigest !== undefined)
-      .map((r) => `${r.id} ${r.invoiceDigest}`),
+    imported.records.filter((r) => reservesInvoice(r, released)).map((r) => `${r.id} ${r.invoiceDigest}`),
   );
-  const heldHere = new Set(records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' &&
-    r.invoiceDigest !== undefined && !linkedThere.has(`${r.id} ${r.invoiceDigest}`)).map((r) => r.invoiceDigest));
+  const heldHere = new Set(records.filter((r) => reservesInvoice(r, released) && !linkedThere.has(`${r.id} ${r.invoiceDigest}`))
+    .map((r) => r.invoiceDigest));
   const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
     const index = known.get(record.id);
     if (index !== undefined) {
-      if (!saturated) records[index] = withImportedLink(records[index]!, record, heldHere.has(record.invoiceDigest), invoices);
+      if (!saturated)
+        records[index] = withImportedLink(records[index]!, record, heldHere.has(record.invoiceDigest), invoices, released);
       continue;
     }
     const next: VaultRecord = { ...record, provenance: 'imported-history' };
@@ -1243,9 +1255,11 @@ class ReconciliationVault {
       const released = new Set(document.tombstones);
       for (const record of document.records) {
         const block = BigInt(record.blockNumber);
-        // Every live observation that is not invalidated, and every restored link that still holds its invoice.
+        // Every live observation that is not invalidated, and every restored link that still holds its invoice. A saturated
+        // vault cannot keep another tombstone, so it would rewrite an invalidated restored copy on every scan.
         const open = record.provenance === 'live-scan'
-          ? record.evidenceStatus !== 'invalidated-after-reorg' : reservesInvoice(record, released);
+          ? record.evidenceStatus !== 'invalidated-after-reorg'
+          : reservesInvoice(record, released) && !(document.saturated && record.evidenceStatus === 'invalidated-after-reorg');
         if (block >= page.from && block <= page.through && open && !observations.has(record.id)) {
           missing.set(record.id, record);
         }
@@ -1283,8 +1297,13 @@ class ReconciliationVault {
         if (page?.deep === false && !record.viewTagMatched && record.evidenceStatus === 'verified-at-scan' &&
             hash === record.blockHash) continue;
         const replaced = hash !== undefined && hash !== record.blockHash;
-        // A restored link was never verified here, so only a replaced block releases it; absence proves nothing.
-        if (!replaced && record.provenance === 'imported-history') continue;
+        // A restored link was never verified here, so only a replaced block releases it; absence proves nothing. A block
+        // that could not be read is asked for again, or the checkpoint could pass over its replacement.
+        if (!replaced && record.provenance === 'imported-history') {
+          const height = BigInt(record.blockNumber);
+          if (hash === undefined && (retryHeight === undefined || height < retryHeight)) retryHeight = height;
+          continue;
+        }
         // A saved payment that no invoice claims is never replayed (see `replayable`), so only a replaced block changes it.
         if (!replaced && record.invoiceDigest === undefined && !document.invoices.some((invoice) => candidate(invoice, record))) continue;
         const evidenceStatus = replaced ? 'invalidated-after-reorg' : 'unverified-at-scan';

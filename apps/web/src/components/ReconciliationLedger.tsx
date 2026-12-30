@@ -221,7 +221,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [records, setRecords] = useState<readonly VaultRecord[]>([]);
   const [invoices, setInvoices] = useState<readonly RegisteredInvoice[]>([]);
   const [receipts, setReceipts] = useState<readonly ArchivedReceipt[]>([]);
-  // Confirmed invalidations: without them a restored link marked only as a precaution would look released.
+  // Confirmed invalidations: only these release a restored link that is marked invalidated.
   const [released, setReleased] = useState<ReadonlySet<string>>(new Set());
   const [legacy, setLegacy] = useState<readonly ReconciliationRecord[] | undefined>(undefined);
   const [query, setQuery] = useState('');

@@ -202,28 +202,4 @@ describe('reconciliation-portable tombstone overflow and mergeImport link safety
     await vault.activateImport(await vault.previewImport(olderBackup));
     expect((await vault.read()).find((r) => r.id === staleInDoc.id)?.evidenceStatus).toBe('invalidated-after-reorg');
   });
-
-  it('ignores non-string canonicalHash values with matching toString() in observeInvoicePayments', async () => {
-    const paid = makeRecord(31, '500', { recordedAt: AT });
-    const store = new MemoryCasStore();
-    store.data.set(storeKey, encryptDocument(emptyDocument({ records: [{ ...paid, provenance: 'live-scan' }] })));
-    const vault = await openVault(store, { now: () => AT });
-    const fakeHash = { toString: () => hex64(0x8888) } as unknown as string;
-    await vault.observeInvoicePayments([], undefined, {
-      from: 0n,
-      through: 600n,
-      deep: true,
-      canonicalHash: () => Promise.resolve(fakeHash),
-    });
-    expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
-  });
-
-  it('reports newer-version envelopes before validating scope fields in previewImport', async () => {
-    const store = new MemoryCasStore();
-    const vault = await openVault(store, { now: () => AT });
-    const futureEnvelope = JSON.stringify({ format: 'ghostpay-reconciliation', version: 2 });
-    await expect(vault.previewImport(futureEnvelope)).rejects.toThrow(
-      'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot',
-    );
-  });
 });

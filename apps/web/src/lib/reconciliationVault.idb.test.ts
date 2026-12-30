@@ -179,8 +179,11 @@ describe('atomic private scan namespace invalidation', () => {
     const values = new Map([[`${prefix}a`, 'history-a'], [`${prefix}b`, 'history-b'], ['reconciliation', 'keep']]);
     const fake = cursorDatabase(values); let settled = false;
     const task = new IdbReconciliationVaultStore().replacePrefix(prefix, () => 'fresh-tombstone').then(() => { settled = true; });
+    const opened = vi.spyOn(fake.db, 'transaction');
     requests[0]!.result = fake.db; requests[0]!.onsuccess?.();
     await vi.waitFor(() => expect(fake.ready()).toBe(true));
+    // Tombstoning a whole namespace asks for the same durability as a compare-and-swap.
+    expect(opened).toHaveBeenCalledWith('vaults', 'readwrite', { durability: 'strict' });
     expect(settled).toBe(false);
     expect(values.get(`${prefix}a`)).toBe('history-a');
     fake.commit(); await task;

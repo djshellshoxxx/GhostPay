@@ -110,6 +110,12 @@ describe.each(policies)('fee-boundary reconciliation for %s', (feePolicy) => {
       await expect(recovered.confirmProposal(current, invoice.invoiceDigest, { current: [current] }))
         .rejects.toThrow('error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch');
       expect(summarizeInvoicePayments(invoice, (await recovered.readState()).records, scope)).toMatchObject({ kind: 'unlinked', observationCount: 0 });
+
+      // A fresh observation of the restored payment itself is evidence: counted once, at the exact maximum amount.
+      await recovered.observeInvoicePayments([record(expectedNet, asset, 1)]);
+      expect(summarizeInvoicePayments(invoice, (await recovered.readState()).records, scope)).toEqual({
+        kind: 'equal', observedMinorUnits: expectedNet.toString(), expectedMinorUnits: expectedNet.toString(), observationCount: 1,
+      });
       recovered.lock();
     });
   });
