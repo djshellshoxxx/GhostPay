@@ -71,13 +71,13 @@ window.rg = {
   log: (name) => runs.get(name).log.map((m) => (m.value?.mnemonic instanceof ArrayBuffer ? { ...m, value: { ...m.value, mnemonic: '[seed]' } } : m)),
   lockFree,
   /** Ends the worker as the app does, then waits for the lock. Returns the times in ms. */
-  async terminate(name) {
+  async terminate(name, { waitForLock = true } = {}) {
     const run = runs.get(name);
     const at = performance.now();
     run.frame.contentWindow.postMessage({ p: HOST_P, v: 1, t: 'terminate', epoch: run.epoch }, location.origin);
     while (!run.host.includes('terminated')) await new Promise((r) => { setTimeout(r, 5); });
     const terminated = performance.now() - at;
-    while (!await lockFree()) {
+    while (waitForLock && !await lockFree()) {
       if (performance.now() - at > 10_000) throw new Error('the engine lock is still held');
       await new Promise((r) => { setTimeout(r, 20); });
     }

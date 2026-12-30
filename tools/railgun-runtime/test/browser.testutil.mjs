@@ -14,6 +14,9 @@ import { startServer } from '../serve/server.mjs';
 
 export const HEADER_MODES = Object.freeze(['none', 'hosting']);
 const REPO = join(import.meta.dirname, '..', '..', '..');
+/** The adapter that will use this runtime, and the provider rules, from the built packages. */
+export const RG = await import(join(REPO, 'packages/settlement-railgun/dist/index.js'));
+export const SP = await import(join(REPO, 'packages/settlement-provider/dist/index.js'));
 
 /** Counts requests that reach a foreign loopback origin. */
 async function startTrap() {
@@ -23,6 +26,26 @@ async function startTrap() {
   server.on('connection', () => { hits += 1; });
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
   return { url: `http://127.0.0.1:${server.address().port}`, hits: () => hits, close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
+}
+
+/** Stands between the server and anvil. It lists the methods and can answer in place of the chain. */
+async function startRpcTap(url) {
+  const tap = { methods: [], answer: null };
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    const one = async (call) => {
+      tap.methods.push(call.method);
+      const own = await tap.answer?.(call);
+      if (own !== undefined) return { jsonrpc: '2.0', id: call.id, ...own };
+      return (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(call) })).json();
+    };
+    const out = Array.isArray(body) ? await Promise.all(body.map(one)) : await one(body);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(out));
+  });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  return Object.assign(tap, { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) });
 }
 
 /** Everything a test file needs. Call `close` in `after`. */
@@ -42,9 +65,11 @@ export async function startAll() {
     undo.push(stack.close);
     const config = join(dir, 'railgun-local.json');
     writeFileSync(config, JSON.stringify(stack.config));
+    const tap = await startRpcTap(stack.url);
+    undo.push(tap.close);
     const servers = {};
     for (const headers of HEADER_MODES) {
-      servers[headers] = await startServer({ web, runtime, rpc: stack.url, config, headers });
+      servers[headers] = await startServer({ web, runtime, rpc: tap.url, config, headers });
       undo.push(servers[headers].close);
     }
     const trap = await startTrap();
@@ -52,7 +77,7 @@ export async function startAll() {
     const { RG_CHROMIUM } = process.env;
     const browser = await chromium.launch(RG_CHROMIUM ? { executablePath: RG_CHROMIUM } : {});
     undo.push(() => browser.close());
-    return { stack, servers, trap, browser, built, runtime, web, config, dir, close };
+    return { stack, servers, tap, trap, browser, built, runtime, web, config, dir, close };
   } catch (e) {
     await close();
     throw e;
@@ -108,5 +133,8 @@ export async function sendTx(payer, tx) {
   assert.equal(receipt.status, 1);
   return receipt;
 }
+const DECIMAL = ['value', 'gasLimit', 'maxFeePerGas', 'maxPriorityFeePerGas'];
+/** A transaction or an output from the wire in the form of the adapter. */
+export const fromWire = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, DECIMAL.includes(k) ? BigInt(v) : v]));
 /** What the contract keeps from a deposit or a withdrawal: 25 basis points, rounded down. */
 export const feeOf = (amount) => (amount * 25n) / 10_000n;

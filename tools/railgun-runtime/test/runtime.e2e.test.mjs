@@ -2,7 +2,10 @@
 // protocol only. Run in both header modes.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HEADER_MODES, feeOf, newKey, newPayer, openPage, sendTx, startAll } from './browser.testutil.mjs';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { HEADER_MODES, RG, SP, feeOf, fromWire, newKey, newPayer, openPage, sendTx, startAll } from './browser.testutil.mjs';
 
 let env;
 before(async () => { env = await startAll(); });
@@ -10,6 +13,16 @@ after(async () => { await env?.close(); });
 
 const ZERO = { Spendable: '0', ShieldPending: '0', ProofSubmitted: '0', MissingInternalPOI: '0', MissingExternalPOI: '0', ShieldBlocked: '0', Spent: '0' };
 const C = { chainId: 31337 };
+const mpk = (address) => RG.decodeRailgunAddress(address).masterPublicKey;
+
+/** The checks of the adapter on a proved spend: calldata, recipient, amounts, output notes, shape and nullifiers. */
+function checkSpend(kind, proved, { token, amount, recipient, sender }) {
+  const { deployment } = env.stack.config;
+  return RG.checkTransact(fromWire(proved.transaction), { nullifiers: proved.nullifiers, outputs: proved.outputs.map((o) => ({ ...fromWire(o) })) }, {
+    kind, chainId: 31337, proxy: deployment.proxy, token, amount, minGasPrice: 0n, shapes: Object.keys(deployment.artifacts), senderMasterPublicKey: mpk(sender),
+    ...(kind === 'transfer' ? { recipientMasterPublicKey: mpk(recipient) } : { unshieldTo: recipient }),
+  });
+}
 
 for (const mode of HEADER_MODES) {
   test(`RT-W03 e2e (${mode} headers): create, deposit, sync, transfer to a second wallet, withdraw, restart`, async (t) => {
@@ -40,6 +53,7 @@ for (const mode of HEADER_MODES) {
       const s = await a.ok('a', 'engine.populateShield', { ...C, token, amount: String(amount), recipient: walletA.address, from: payer.address.toLowerCase() });
       assert.equal(s.shield.gasLimit, quote.gasLimit);
       assert.equal(s.approval.to, token);
+      RG.checkShieldTx(fromWire(s.shield), fromWire(s.approval), s.random, { chainId: 31337, proxy: env.stack.config.deployment.proxy, token, amount, recipientMasterPublicKey: mpk(walletA.address) });
       await sendTx(payer, s.approval);
       await sendTx(payer, s.shield);
     }
@@ -59,10 +73,15 @@ for (const mode of HEADER_MODES) {
       assert.equal(proved.ok, true, proved.code);
       assert.equal(proved.value.transaction.gasLimit, quote.gasLimit);
       t.diagnostic(`${mode} ${op}: proof answered in ${proved.ms} ms`);
+      assert.deepEqual([proved.events.at(-1), proved.events.every((n, i) => i === 0 || n > proved.events[i - 1])], [10_000, true]);
+      const checked = checkSpend(op, proved.value, { token, amount, recipient, sender: from === a ? walletA.address : walletB.address });
       const shape = { nullifiers: proved.value.nullifiers.length, commitments: 2 };
       const files = await from.ok(from === a ? 'a' : 'b', 'engine.artifacts', shape);
       const pin = env.stack.config.deployment.artifacts[`0${shape.nullifiers}x02`];
       assert.deepEqual([files.zkeySha256, files.wasmSha256], [pin.zkeySha256, pin.wasmSha256]);
+      const verify = (publicSignals) => from.ok(from === a ? 'a' : 'b', 'prover.verify', { vkey: files.vkey, publicSignals, proof: JSON.stringify(checked.proof) });
+      assert.deepEqual(await verify([...checked.publicSignals]), { valid: true });
+      assert.deepEqual(await verify([...checked.publicSignals.slice(0, -1), '1']), { valid: false });
       const receipt = await sendTx(payer, proved.value.transaction);
       for (const n of proved.value.nullifiers) assert.equal(await env.stack.railgun.nullifiers(0, n), true);
       return { proved: proved.value, receipt, files };
@@ -109,3 +128,76 @@ for (const mode of HEADER_MODES) {
     assert.equal(env.trap.hits(), 0);
   });
 }
+
+test('e2e: each shipped circuit makes a proof that the contract accepts', async (t) => {
+  const p = await openPage(env);
+  t.after(() => p.close());
+  const token = env.stack.config.assets[0].address;
+  const payer = await newPayer(env, 5000n);
+  await p.boot('r', newKey());
+  const other = await p.ok('r', 'wallet.derive', { mnemonic: { $text: 'test test test test test test test test test test test junk' } });
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await env.stack.provider.getBlockNumber() });
+  for (let i = 0; i < 5; i++) {
+    const s = await p.ok('r', 'engine.populateShield', { ...C, token, amount: '1000', recipient: address, from: payer.address.toLowerCase() });
+    await sendTx(payer, s.approval);
+    await sendTx(payer, s.shield);
+  }
+  const each = 1000n - feeOf(1000n);
+  let left = 5n * each;
+  const self = { sendWithPublicWallet: true };
+  // The SDK takes the smallest notes first: three deposits, then the change of 1 and one deposit. 01x02: the test above.
+  for (const [amount, notes] of [[3n * each - 1n, 3], [500n, 2]]) {
+    const quote = await p.ok('r', 'engine.estimateGas', { ...C, operation: 'transfer', token, amount: String(amount), recipient: other.address, ...self });
+    const { gasLimit, ...gas } = quote;
+    const proved = await p.ok('r', 'engine.proveTransfer', { ...C, token, amount: String(amount), recipient: other.address, ...self, gas });
+    assert.equal(proved.transaction.gasLimit, gasLimit);
+    assert.equal(proved.nullifiers.length, notes);
+    checkSpend('transfer', proved, { token, amount, recipient: other.address, sender: address });
+    await sendTx(payer, proved.transaction);
+    await p.ok('r', 'engine.sync', C);
+    left -= amount;
+    assert.equal((await p.ok('r', 'engine.balances', { ...C, token })).Spendable, String(left));
+  }
+});
+
+test('local-stack: the config has the agreed form, a valid deployment and an approval that is bound to it', async () => {
+  const { config } = env.stack;
+  assert.deepEqual(Object.keys(config).sort(), ['approval', 'assets', 'chainId', 'deployment', 'deploymentBlock', 'format', 'rpcPath']);
+  assert.deepEqual([config.format, config.chainId, config.rpcPath], ['ghostpay.railgun-local/v1', 31337, '/rpc']);
+  assert.ok(Number.isSafeInteger(config.deploymentBlock) && config.deploymentBlock > 0);
+  assert.equal(await env.stack.provider.getCode(config.deployment.proxy, config.deploymentBlock - 1), '0x');
+  assert.equal(config.assets.length, 1);
+  assert.deepEqual(Object.keys(config.assets[0]).sort(), ['address', 'decimals', 'symbol']);
+  const read = JSON.parse(JSON.stringify(config));
+  const deployment = RG.validateDeployment(read.deployment);
+  assert.deepEqual([deployment.chainId, deployment.status, Object.keys(deployment.artifacts)], [31337, 'synthetic', ['01x02', '02x02', '03x02']]);
+  const official = RG.officialArtifactPins();
+  for (const shape of Object.keys(deployment.artifacts)) assert.deepEqual({ ...deployment.artifacts[shape] }, { ...official[shape] });
+  const decision = await SP.evaluateBoundActivation(RG.railgunProviderDescriptor?.() ?? { id: RG.RAILGUN_PROVIDER_ID, version: RG.RAILGUN_PROVIDER_VERSION, chainIds: [31337], enabledByDefault: false, maturity: 'experimental' },
+    31337, read.approval, Math.floor(Date.now() / 1000), { deploymentDigest: await RG.railgunDeploymentDigest(deployment), deploymentStatus: 'synthetic' });
+  assert.equal(decision.enabled, true, decision.reason);
+});
+
+test('local-stack: the command writes the config file and stops its anvil at the end', async (t) => {
+  const file = join(env.dir, 'cli.json');
+  const holder = `0x${'42'.repeat(20)}`;
+  const child = spawn(process.execPath, ['serve/local-stack.mjs', '--config', file, '--mint', `${holder}=12345`], { cwd: join(import.meta.dirname, '..'), stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => child.kill('SIGKILL'));
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  const closed = new Promise((r) => { child.on('exit', r); });
+  await new Promise((resolve, reject) => {
+    child.stdout.on('data', () => { if (out.includes('stop with Ctrl-C')) resolve(); });
+    child.on('exit', () => reject(new Error(`ended early: ${out}`)));
+  });
+  assert.ok(existsSync(file));
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  RG.validateDeployment(config.deployment);
+  const url = /anvil (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+  const rpc = async (method, params) => (await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+  const balance = await rpc('eth_call', [{ to: config.assets[0].address, data: `0x70a08231${holder.slice(2).padStart(64, '0')}` }, 'latest']);
+  assert.equal(BigInt(balance), 12345n);
+  child.kill('SIGINT');
+  await closed;
+  await assert.rejects(rpc('eth_chainId', []), 'anvil is gone');
+});
