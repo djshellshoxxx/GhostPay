@@ -8,16 +8,7 @@ import { test } from '@playwright/test';
  * the entry and the wrapper together. A test with such an annotation is a finding, not a pass.
  */
 export const KNOWN = {
-  'pay-focus': 'views/Pay.tsx: keyboard focus falls back to the page after Continue, Connect and Prepare payment',
-  'pay-result-view': 'views/Pay.tsx: after the wallet answers, the result is outside the visible part of the page',
-  'pay-no-wallet': 'locales pay.noWallet: says to reload, but a reload drops the invoice',
-  'pay-unlock-reading': 'views/Pay.tsx: a protected invoice says "Reading invoice…" while it waits for the passphrase',
-  'pay-rpc-text': 'views/Pay.tsx: an unreachable RPC is reported as a code, without naming the provider or Settings',
   'first-screen-320': 'components/AppShell.tsx and scripts/pages: at 320 px the banner and header fill the first screen, so the message is below it',
-  'sweep-focus': 'views/Sweep.tsx: keyboard focus falls back to the page after the review and after signing',
-  'sweep-silent': 'views/Sweep.tsx: a balance that was read and an opened review are not announced',
-  'sweep-reason': 'views/Sweep.tsx: the disabled review button does not say that the balance has to be read first',
-  'create-chain': 'lib/defaultServices.ts: a new invoice starts on a network without a deployment in this build',
   'create-line-name': 'lib/errors.ts: the field path of a refused description is dropped, so the message does not name the line',
   'arabic-english': 'i18n/context.tsx and scripts/pages/build-pages.sh: text that falls back to English, and the English mirror banner, are not marked lang="en"',
   'pages-banner': 'scripts/pages/build-pages.sh: the mirror banner and the skip link are outside every landmark',

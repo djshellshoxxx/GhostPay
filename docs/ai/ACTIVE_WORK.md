@@ -8812,3 +8812,9 @@ Acceptance: a failed `eth_chainId` read on the page of a saved block leaves that
 Session 2 on `fix/https-only-rpc-leftovers-1230` from `43937dc76`. Owns one URL in `packages/qr-exchange/qualification/stress-input-qa.mjs`, the RPC URL lines in `docs/operators/{hosting,local-scanner-and-rpc,mirror-hosting}.md` and `docs/qr/DEVELOPER_REFERENCE.md`, item 19 of `packages/chain-adapters/DEVIATIONS.md` and item 20 of `apps/web/DEVIATIONS.md`.
 
 Acceptance: the input QA script runs to the end, and no current guide tells a user to enter a `wss://` RPC URL.
+
+## GP-1230-S2-EXPCLEAN · Browser experience suite passes again in Chromium · 2026-12-30
+
+Session 2 on `fix/experience-checks-1230` from #1304 (`783c825a4`). Owns `apps/web/e2e/experience/{a11y.exp,states.exp,known-defects}.ts`, the group name in `apps/web/src/components/{PortableSeller,BackupInventory}.tsx` with one test in `BackupInventory.layout.test.tsx`, and one list rule in `apps/web/src/styles/app.css`.
+
+Acceptance: a defect that is fixed is checked without the `heldDefect()` wrapper. In Arabic the About page does not scroll sideways at 320 and 390 px. The two "Clear selection" buttons in Seller keys belong to groups with different names.
