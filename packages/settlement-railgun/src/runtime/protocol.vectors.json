@@ -200,7 +200,7 @@
         {"name":"public recipient","set":{"args.recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981"}},
         {"name":"no from","drop":"args.from"},
         {"name":"uppercase from","set":{"args.from":"0x25dA1e4A5737dCEcF681F8eb80F71dBaDe289d4c"}},
-        {"name":"signature from the app","set":{"args.shieldPrivateKey":"0x0000000000000000000000000000000000000000000000000000000000000001"}},
+        {"name":"signature from the app","set":{"args.shieldPrivateKey":"0x01"}},
         {"name":"other chain","set":{"args.chainId":1}}
       ]
     },
@@ -476,7 +476,7 @@
         {"name":"no approval key","drop":"value.approval"},
         {"name":"null shield","set":{"value.shield":null}},
         {"name":"random without prefix","set":{"value.random":"ffffffffffffffffffffffffffffffff"}},
-        {"name":"shield key as well","set":{"value.shieldPrivateKey":"0x0000000000000000000000000000000000000000000000000000000000000001"}},
+        {"name":"shield key as well","set":{"value.shieldPrivateKey":"0x01"}},
         {"name":"from in a transaction","set":{"value.shield.from":"0x25da1e4a5737dcecf681f8eb80f71dbade289d4c"}},
         {"name":"fractional chain","set":{"value.shield.chainId":31337.5}}
       ]
