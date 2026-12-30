@@ -8737,3 +8737,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-TORLOCK · Tor Browser check leaves the idle lock at 1 minute · 2026-12-30
+
+Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/tor-driver-probe.patch`, which the Tor Browser workflow applies to its pinned harness.
+
+Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
