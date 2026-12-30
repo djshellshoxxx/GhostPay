@@ -205,7 +205,7 @@
           <li>After the transaction is sent, GhostPay shows its state. Save the transaction reference and the local record before you close the tab.</li>
         </ol>
         <p><strong>An unknown outcome may already be on-chain.</strong> After GhostPay asks your wallet to send, a timeout, rejection or disconnected provider can leave the outcome unknown. Check your wallet and the chain before you start another payment. Clearing a payment hides it but keeps a local record to block a duplicate. It cannot cancel a transaction.</p>
-        <p>Before closing a private session or using New Identity in Tor Browser, choose <strong>Back up wallet attempts</strong> in Pay for each account and network. Save the encrypted file and its passphrase separately. Use <strong>Restore wallet attempts</strong> in a fresh profile before paying. The file cannot cover later attempts.</p>
+        <p>Before closing a private session or using New Identity in Tor Browser, choose <strong>Back up wallet attempts</strong> in Pay for each account and network. Save the encrypted file and its passphrase separately. In a fresh profile, open <strong>Restore wallet attempts</strong> before paying. <strong>Check this file</strong> changes nothing. Then select <strong>Restore and merge attempts</strong> to add the records. The file cannot cover later attempts.</p>
         <details>
           <summary>Technical details: states GhostPay records</summary>
           <div class="technical">
@@ -288,7 +288,7 @@
         <ul>
           <li><strong>Use HTTPS for both RPC URLs.</strong> The provider must allow browser requests from this site. Replace older WebSocket addresses. A saved WebSocket address for the second provider blocks scans that need it.</li>
           <li><strong>Test</strong> checks the chain ID reported by the primary endpoint (<code>eth_chainId</code>). It uses the address you entered even before you save it. The request includes any key in the URL. It omits browser credentials and refuses redirects.</li>
-          <li><strong>A second provider is optional.</strong> It sees scan queries and cross-checks results. If it is unavailable or disagrees, the scan can stop before saving its progress. It does not take over if the primary fails, verify deployments or send payments.</li>
+          <li><strong>A second provider is optional.</strong> It sees scan queries and cross-checks results. If it is unavailable or disagrees, the scan can stop before saving its progress. It also cross-checks the contracts before you pay or sweep. It does not take over if the primary fails, and it does not send payments.</li>
           <li><strong>What a provider learns:</strong> your IP address, the addresses and transaction data your requests name, and when you ask. A provider can log this. Choose an operator you trust, or run your own node if you can.</li>
           <li><strong>Keep secrets out of saved URLs.</strong> Saved settings are plaintext. To keep a primary or second RPC in page memory, tick <strong>this session only</strong> beside that endpoint and choose <strong>Save settings</strong>. Reloading clears it. This option does not cover scan overrides.</li>
         </ul>
