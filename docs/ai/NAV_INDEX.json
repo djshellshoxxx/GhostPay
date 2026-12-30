@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "45a749798921ff2e89e9b94647be7b06e1cf920f",
+  "sourceCommit": "0f0bdcff3719602011c7c9943c3ab292bb540335",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
-    "npmWorkspaces": 71,
+    "npmWorkspaces": 73,
     "forgeProjects": 3,
     "subsystems": 11,
     "tools": 4,
@@ -16,7 +16,7 @@
       "frozen-crypto": 5,
       "full-profile-experimental": 15,
       "lean-beta-core": 12,
-      "paused-deferred-crypto": 3,
+      "paused-deferred-crypto": 5,
       "stopped-archived": 2
     }
   },
@@ -69,7 +69,7 @@
     "full-profile-experimental": "Experimental, non-EVM, relayer, or full-profile-only workspaces excluded from the lean Pages beta build.",
     "dormant-optional": "Preserved pure-logic or optional workspaces not mounted in the lean browser beta.",
     "stopped-archived": "Excluded under 2026-11-25 owner stop-work directive (STOP_WORK_20261125.md); keep dormant/disabled and preserve source.",
-    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or deferred (RAILGUN) under 2026-12-15 owner scope; keep dormant.",
+    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or dormant and default-off (RAILGUN, development approved by the 2026-12-29 owner directive); never activate without owner approval.",
     "frozen-crypto": "Custom P14 shielded pool frozen under 2026-12-15 owner scope; preserve code/tests/evidence only.",
     "canceled-crypto": "P13 FHE canceled under 2026-12-15 owner scope; never reactivate or implement."
   },
@@ -1082,6 +1082,9 @@
       "lifecycle": "paused-deferred-crypto",
       "uses": [
         "packages/external-pools"
+      ],
+      "usedBy": [
+        "packages/settlement-railgun"
       ]
     },
     {
@@ -1361,6 +1364,21 @@
         "packages/core-crypto",
         "packages/invoice-schema",
         "packages/secret-box"
+      ]
+    },
+    {
+      "location": "packages/settlement-provider",
+      "lifecycle": "paused-deferred-crypto",
+      "usedBy": [
+        "packages/settlement-railgun"
+      ]
+    },
+    {
+      "location": "packages/settlement-railgun",
+      "lifecycle": "paused-deferred-crypto",
+      "uses": [
+        "packages/external-pools-railgun",
+        "packages/settlement-provider"
       ]
     },
     {

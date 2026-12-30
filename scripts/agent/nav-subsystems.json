@@ -6,7 +6,7 @@
     "full-profile-experimental": "Experimental, non-EVM, relayer, or full-profile-only workspaces excluded from the lean Pages beta build.",
     "dormant-optional": "Preserved pure-logic or optional workspaces not mounted in the lean browser beta.",
     "stopped-archived": "Excluded under 2026-11-25 owner stop-work directive (STOP_WORK_20261125.md); keep dormant/disabled and preserve source.",
-    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or deferred (RAILGUN) under 2026-12-15 owner scope; keep dormant.",
+    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or dormant and default-off (RAILGUN, development approved by the 2026-12-29 owner directive); never activate without owner approval.",
     "frozen-crypto": "Custom P14 shielded pool frozen under 2026-12-15 owner scope; preserve code/tests/evidence only.",
     "canceled-crypto": "P13 FHE canceled under 2026-12-15 owner scope; never reactivate or implement."
   },
@@ -31,6 +31,8 @@
     "packages/external-pools": "paused-deferred-crypto",
     "packages/external-pools-privacypools": "paused-deferred-crypto",
     "packages/external-pools-railgun": "paused-deferred-crypto",
+    "packages/settlement-provider": "paused-deferred-crypto",
+    "packages/settlement-railgun": "paused-deferred-crypto",
     "packages/hops": "dormant-optional",
     "packages/hygiene": "dormant-optional",
     "packages/i18n": "core-supporting",

@@ -16,7 +16,7 @@ The owner has stopped GhostStore, GhostTeams, GhostTips, merchant dashboard/anal
 
 ## Owner scope update — 2026-12-15
 
-The owner selected an established-cryptography-first policy: Privacy Pools v2 is the selected future confidential settlement protocol, and its integration is **paused** until official SDK access exists (no reimplementation, no substitute). RAILGUN is deferred, custom P14 shielded-pool circuits, settlement and contracts are frozen, and FHE and hybrid FHE are canceled. Existing code, tests and evidence are preserved and dormant. The beta targets standard payments, recovery and release qualification; GhostPay still does not offer confidential settlement. See the [owner scope](docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [scope reconciliation](docs/ai/SCOPE_RECONCILIATION_20261216.md).
+The owner selected an established-cryptography-first policy: Privacy Pools v2 is the selected future confidential settlement protocol, and its integration is **paused** until official SDK access exists (no reimplementation, no substitute). RAILGUN is in testnet-only, default-off development under the [2026-12-29 owner directive](docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md) and is not part of the beta, custom P14 shielded-pool circuits, settlement and contracts are frozen, and FHE and hybrid FHE are canceled. Existing code, tests and evidence are preserved and dormant. The beta targets standard payments, recovery and release qualification; GhostPay still does not offer confidential settlement. See the [owner scope](docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [scope reconciliation](docs/ai/SCOPE_RECONCILIATION_20261216.md).
 
 ## Status (read this first)
 

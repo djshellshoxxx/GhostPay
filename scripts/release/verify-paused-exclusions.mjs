@@ -2,7 +2,7 @@
 // Emitted-artifact paused/canceled/frozen/experimental module exclusion gate
 // (2026-12-15 Owner Scope Decision, PR #1008 / PR #1009 Open Item 4).
 //
-// Enforces exclusion of canceled (FHE/P13), paused (Privacy Pools), deferred (RAILGUN),
+// Enforces exclusion of canceled (FHE/P13), paused (Privacy Pools), dormant (RAILGUN, 2026-12-29 owner directive),
 // frozen (custom P14 ZK & GPL-3.0 provers), and unapproved experimental/non-beta modules
 // on any `ghostpay-lean-build/1` module report + optional emitted site directory.
 // Completely independent of `verify-release-exclusions.mjs` so both gates run in sequence.
@@ -43,9 +43,12 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
   {
     id: 'RAILGUN',
     name: 'RAILGUN shielded pool',
-    status: 'deferred',
+    status: 'dormant, default off',
     modules: [
       pkg('external-pools-railgun'),
+      pkg('settlement-(?:provider|railgun)'),
+      /\/tools\/railgun-[^/]+(?:\/|$)/i,
+      /\/src\/features\/(?:future\/)?railgun(?:-settlement)?(?:\/|$)/i,
       nm('@railgun-community'),
       /\/@railgun-community(?:\/|$)/i,
     ],
@@ -113,6 +116,8 @@ const EMITTED_PAUSED_MARKERS = Object.freeze([
   { marker: 'fhevmjs', reason: 'P13/FHE fhevmjs runtime' },
   { marker: '@0xbow/privacy-pools-core-sdk', reason: 'Privacy Pools v2 SDK' },
   { marker: '@railgun-community/', reason: 'RAILGUN SDK' },
+  { marker: 'ghostpay.railgun-deployment/v1', reason: 'RAILGUN deployment manifest format' },
+  { marker: 'ghostpay.settlement-intent/v1', reason: 'settlement-provider intent format' },
   { marker: 'snarkjs.groth16', reason: 'GPL-3.0 snarkjs prover' },
   { marker: 'groth16', reason: 'Zero-knowledge pool prover' },
   { marker: 'P13_SETTLEMENT_DISABLED', reason: 'P13/FHE settlement gate' },

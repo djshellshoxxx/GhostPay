@@ -30,7 +30,7 @@ const NOTES = {
   '@0xbow/privacy-pools-core-sdk': ['Historical adapter dependency in external-pools-privacypools.', 'Apache-2.0. The installed version does not qualify Privacy Pools v2. Integration remains paused and excluded.'],
   '@zk-kit/poseidon-cipher': ['Permutation import in the preserved external-pools-privacypools adapter.', 'MIT. Paused adapter only, excluded from the lean build.'],
   '@zk-kit/lean-imt': ['Tree container in pool-sdk and test dependency of pool-circuits.', 'MIT. Frozen P14 source only, excluded from the lean build.'],
-  'poseidon-lite': ['Hash dependency of pool-sdk and pool-circuits.', 'MIT. Frozen P14 and paused dependency trees stay out of the lean build.'],
+  'poseidon-lite': ['Hash dependency of pool-sdk and pool-circuits, and the independent commitment check in settlement-railgun.', 'MIT. Frozen P14, paused and dormant RAILGUN dependency trees stay out of the lean build.'],
   snarkjs: ['Runtime prover dependency of pool-prover and development dependency of pool-circuits.', 'GPL-3.0. Both copies are excluded from the lean profile. See section 7 before considering distribution.'],
   circomlib: ['Circuit library used by pool-circuits.', 'GPL-3.0. Frozen development dependency, excluded from the lean profile.'],
   ffjavascript: ['Field arithmetic dependency of the dormant proving toolchain.', 'GPL-3.0. Excluded from the lean profile, including nested copies.'],

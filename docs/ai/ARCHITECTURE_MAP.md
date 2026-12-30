@@ -11,7 +11,7 @@ GhostPay's beta/v1.0 target is a **static GitHub Pages browser client** (`apps/w
 
 Binding scope directives (override older specs, handoffs, trackers, and branch prompts):
 - Ten stopped/deferred products + mandatory shared-core privacy preservation: [AGENTS.md](../../AGENTS.md) and [STOP_WORK_20261125.md](STOP_WORK_20261125.md).
-- Established-cryptography-first scope (Privacy Pools v2 paused pending official SDK, RAILGUN deferred, custom P14 frozen, FHE canceled): [OWNER_SCOPE_20261215_PPV2_HOLD.md](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [SCOPE_RECONCILIATION_20261216.md](SCOPE_RECONCILIATION_20261216.md).
+- Established-cryptography-first scope (Privacy Pools v2 paused pending official SDK, custom P14 frozen, FHE canceled): [OWNER_SCOPE_20261215_PPV2_HOLD.md](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [SCOPE_RECONCILIATION_20261216.md](SCOPE_RECONCILIATION_20261216.md). The [2026-12-29 owner directive](OWNER_SCOPE_20261229_SUPPLEMENTAL.md) reverses the RAILGUN deferral for testnet-only, default-off development.
 
 ## Active subsystems
 
@@ -40,7 +40,7 @@ Do not assume every directory under `packages/` is shipped in the beta or author
 | **Full-profile / experimental / non-beta** (`full-profile-experimental`) | 15 | `apps/relayer`, `packages/{btc-family,btc-payjoin,btc-silent-payments,chain-evm-extra,chain-solana,chain-tron,light-indexer,payer-hiding-contracts,payer-sponsor,pir-two-server,policy-scheme,relayer-guard,solana-stealth,tron-adapter}` |
 | **Dormant / optional pure logic** (`dormant-optional`) | 30 | `packages/{amount-blur,donation,hops,hygiene,merchant-billing,merchant-ledger,merchant-multisig,metadata-hardening,metadata-timing-policy,net-harness,ops-monitor,plugin-api,privacy-pipeline,privacy-profiles,sandbox,selective-disclosure}` plus 14 dormant `ux-*` (`ux-{connect,core,export,fees,flow,guide,i18n,intake,links,notify,presets,privacy,sandbox,schedule}`; note `ux-links/src/tip.ts` is stopped F01) |
 | **Stopped / archived products** (`stopped-archived`) | 2 | `packages/merchant-hooks` (F09 GhostPOS), `packages/ux-fiat` (F13 fiat conversion); plus stopped UI/feature patterns guarded in `apps/web/scripts/stoppedProducts.mjs` |
-| **Paused / deferred external pools** (`paused-deferred-crypto`) | 3 | `packages/external-pools`, `packages/external-pools-privacypools` (Privacy Pools v2 paused pending official SDK), `packages/external-pools-railgun` (deferred) |
+| **Paused / deferred external pools** (`paused-deferred-crypto`) | 5 | `packages/external-pools`, `packages/external-pools-privacypools` (Privacy Pools v2 paused pending official SDK), `packages/external-pools-railgun`, `packages/settlement-provider`, `packages/settlement-railgun` (RAILGUN: dormant, default off, never in the lean build) |
 | **Frozen custom ZK pool** (`frozen-crypto`) | 5 | `packages/{pool-circuits,pool-contracts,pool-prover,pool-relayer,pool-sdk}` (custom P14 frozen; GPL-3.0 toolchain isolated) |
 | **Canceled FHE** (`canceled-crypto`) | 2 | `packages/{confidential-amounts,confidential-contracts}` (P13 FHE **canceled** — never reactivate) |
 
