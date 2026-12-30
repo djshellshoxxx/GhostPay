@@ -79,6 +79,7 @@ function withKnownEvidence(p: InventoryIntent, i: InventoryIntent): InventoryInt
   return {
     ...i, txHash: i.txHash ?? p.txHash, nullifiers: i.nullifiers.length > 0 ? i.nullifiers : p.nullifiers, includedBlock: i.includedBlock ?? p.includedBlock,
     txKeccak: digests.length > 0 && !p.everSubmitted ? digests : [...new Set([...digests, ...(p.txKeccak ?? [])])], npk: npk ?? before,
+    ...(p.possiblyPaid === true ? { possiblyPaid: true as const } : {}), // dropped again with the state `abandoned`
   };
 }
 

@@ -4,8 +4,10 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_QUERIES, MAX_LOG_RANGE_BLOCKS, SHIELD_TOPIC, readLogs } from './chain.js';
 import { CAPTURE } from './fixtures.testutil.js';
-import { DEPOSITOR, FakeChain, PROXY, authorizeReviewed, lower, receiptOf, type HarnessOptions } from './testkit.testutil.js';
-import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, limitRange, pinned, record, submitted, variant, vaultOf } from './remediation.testutil.js';
+import {
+  DEPOSITOR, EXIT, FakeChain, PROXY, authorizeReviewed, capturedVerifier, harness, lower, mutateTransact, receiptOf, spendReceipt, transferProved, type HarnessOptions,
+} from './testkit.testutil.js';
+import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, limitRange, pinned, record, sealed, submitted, variant, vaultOf, type Submitted } from './remediation.testutil.js';
 
 const shieldHash = hashOf('deposit');
 
@@ -194,5 +196,174 @@ describe('AB2-R3-06: the log budget is not spent on refused spans or on the wron
     b.chain.block += 5n;
     land(b);
     expect(await err(b.provider.abandon({ intentDigest: b.d, userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
+  });
+});
+
+describe('AB2-R3-02: a repaired spend whose notes are spent always has a way on', () => {
+  const T = h32(0xb0b);
+  const W = h32(0x77);
+  const NOTE = lower(CAPTURE.transfer.nullifiers[0] as string);
+  const ack = { userAcknowledged: true, acknowledgePossiblyPaid: true } as const;
+  /** Another payment (perhaps of another device) spent the only note of the transfer in `T`. */
+  const spentByAnother = (a: Submitted): void => {
+    a.chain.receipts.set(T, spendReceipt(T, a.chain.block + 1n, [[NOTE]], [h32(8)]));
+    a.chain.txs.set(T, foreignTx(T));
+    a.chain.spent.add(`0:${NOTE}`);
+    a.chain.block += 1n;
+  };
+  /** The withdrawal landed inside `W`, a transaction of a wrapper contract. */
+  const wrapped = (a: Submitted): void => {
+    a.chain.receipts.set(W, { ...receiptOf(CAPTURE.unshield), transactionHash: W, blockNumber: a.chain.block, to: EXIT });
+    a.chain.txs.set(W, foreignTx(W, '0xdeadbeef', EXIT, EXIT));
+    a.chain.spent.add(`0:${lower(CAPTURE.unshield.nullifiers[0] as string)}`);
+  };
+  const repaired = async (op: 'transfer' | 'withdrawal') => {
+    const a = await submitted(op, pinned);
+    const previous = await vaultOf(a);
+    await damage(a);
+    (op === 'transfer' ? spentByAnother : wrapped)(a);
+    return { ...a, previous, hash: op === 'transfer' ? T : W };
+  };
+
+  it('AB2-R3-02: the user can end it once the spending transaction is final, and is told that it may already be paid', async () => {
+    for (const op of ['transfer', 'withdrawal'] as const) {
+      const a = await repaired(op);
+      const early = await a.provider.reconcile({ intentDigest: a.d, previous: a.previous });
+      expect(early).toMatchObject({ status: 'needs-scan', state: 'submitted', evidence: 'nullifier-spent', abandonable: false });
+      expect(early).not.toHaveProperty('possiblyPaidIn');
+      expect(await err(a.provider.abandon({ intentDigest: a.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+      a.chain.block += 2n;
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'needs-scan', state: 'submitted', evidence: 'nullifier-spent', abandonable: false, possiblyPaidIn: a.hash });
+      expect(await a.provider.reconcile({ intentDigest: a.d, txHash: a.hash })).toMatchObject({ status: 'needs-scan', possiblyPaidIn: a.hash });
+      for (const q of [{ userAcknowledged: true }, { userAcknowledged: true, acknowledgeUnsearched: true, acknowledgeMatchingDeposit: true }] as const) {
+        expect(await err(a.provider.abandon({ intentDigest: a.d, ...q }))).toBe('RECONCILIATION_REQUIRED');
+      }
+      expect(await err(a.provider.abandon({ intentDigest: a.d, ...ack, acknowledgePossiblyPaid: 'yes' } as never))).toBe('INVALID_INPUT');
+      expect(await a.provider.abandon({ intentDigest: a.d, ...ack })).toMatchObject({ status: 'abandoned', state: 'abandoned', evidence: 'nullifier-spent', possiblyPaidIn: a.hash });
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'abandoned', state: 'abandoned', evidence: 'nullifier-spent', possiblyPaidIn: a.hash });
+      expect((await authorizeReviewed(a, intentOf('deposit'), contextOf('deposit'))).operation).toBe('deposit');
+    }
+  });
+
+  it('AB2-R3-02: paying the same again needs the repeat question, because the first may be paid', async () => {
+    const a = await repaired('transfer');
+    a.chain.block += 2n;
+    await a.provider.reconcile({ intentDigest: a.d, previous: a.previous });
+    await a.provider.abandon({ intentDigest: a.d, ...ack });
+    const p = transferProved();
+    const otherNotes = { ...p, nullifiers: [h32(2)], transaction: { ...p.transaction, data: mutateTransact(p.transaction.data, (t) => ({ ...t, nullifiers: [h32(2)] })) } };
+    let armed = false;
+    const next = await harness({
+      chain: a.chain, journal: a.journal, portOver: { proveTransfer: () => Promise.resolve(otherNotes) },
+      over: { ...sealed, ...pinned.over, verifier: (vk, sig, proof) => (armed ? Promise.resolve(true) : capturedVerifier(vk, sig, proof)) },
+    });
+    armed = true;
+    expect(await err(authorizeReviewed(next, intentOf('transfer'), contextOf('transfer')))).toBe('DUPLICATE_AUTHORIZATION/REPEAT_PAYMENT');
+    expect((await authorizeReviewed(next, intentOf('transfer'), { ...contextOf('transfer'), repeatPayment: true })).operation).toBe('private-transfer');
+  });
+
+  it('AB2-R3-02: a payload that can tell the spender apart never takes this way', async () => {
+    const other = await submitted('transfer', pinned);
+    spentByAnother(other);
+    other.chain.block += 5n;
+    expect(await err(other.provider.abandon({ intentDigest: other.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await other.provider.reconcile({ intentDigest: other.d })).toMatchObject({ status: 'failed', evidence: 'nullifier-spent' });
+    const own = await submitted('withdrawal', pinned);
+    wrapped(own);
+    own.chain.block += 5n;
+    expect(await err(own.provider.abandon({ intentDigest: own.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await own.provider.reconcile({ intentDigest: own.d })).toMatchObject({ status: 'confirmed' });
+    // Its own transaction, found by its calldata after a repair, is still the payment.
+    const back = await submitted('withdrawal', pinned);
+    const previous = await vaultOf(back);
+    await damage(back);
+    back.chain.receipts.set(hashOf('withdrawal'), { ...receiptOf(CAPTURE.unshield), blockNumber: back.chain.block });
+    back.chain.spent.add(`0:${lower(CAPTURE.unshield.nullifiers[0] as string)}`);
+    back.chain.block += 5n;
+    expect(await back.provider.reconcile({ intentDigest: back.d, previous })).toMatchObject({ status: 'confirmed' });
+    // Notes that nobody spent: the usual evidence rules, whatever was acknowledged.
+    const free = await submitted('transfer', pinned);
+    expect(await err(free.provider.abandon({ intentDigest: free.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+    free.chain.block += 3n;
+    expect(await free.provider.abandon({ intentDigest: free.d, ...ack })).toMatchObject({ status: 'abandoned', evidence: 'no-receipt' });
+    expect(await err(free.provider.abandon({ intentDigest: free.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+  });
+
+  it('AB2-R3-02: a hash that the inventory holds with its block is judged landed already', async () => {
+    for (const depth of [0n, 5n]) {
+      const a = await submitted('withdrawal', pinned);
+      wrapped(a);
+      expect(await a.provider.reconcile({ intentDigest: a.d, txHash: W })).toMatchObject({ status: 'included', state: 'included' });
+      const previous = await vaultOf(a);
+      await damage(a);
+      a.chain.block += depth;
+      expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: depth === 0n ? 'included' : 'confirmed', evidence: 'receipt' });
+      expect((await a.provider.recoveryBindings()).ownActivity).toEqual({ firstBlock: 1000, lastBlock: 1000 });
+    }
+    // The same transaction without the payment in it (its inner call failed after a reorganisation) proves nothing.
+    const b = await submitted('withdrawal', pinned);
+    wrapped(b);
+    await b.provider.reconcile({ intentDigest: b.d, txHash: W });
+    const previous = await vaultOf(b);
+    await damage(b);
+    b.chain.spent.clear();
+    b.chain.receipts.set(W, { ...receiptOf(CAPTURE.unshield), logs: [], transactionHash: W, blockNumber: b.chain.block, to: EXIT });
+    b.chain.block += 5n;
+    expect((await b.provider.reconcile({ intentDigest: b.d, previous })).status).not.toBe('confirmed');
+  });
+
+  it('AB2-R3-02: an included record repaired from an older inventory steps back and gets the same way on', async () => {
+    const a = await submitted('withdrawal', pinned);
+    const older = await vaultOf(a);
+    wrapped(a);
+    await a.provider.reconcile({ intentDigest: a.d, txHash: W });
+    await damage(a);
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: older })).toMatchObject({ status: 'needs-scan', state: 'submitted', possiblyPaidIn: W });
+    expect(await a.provider.abandon({ intentDigest: a.d, ...ack })).toMatchObject({ status: 'abandoned', possiblyPaidIn: W });
+  });
+
+  it('AB2-R3-02: a spending transaction outside the searched window is reached by its block or its hash', async () => {
+    const a = await repaired('transfer');
+    a.chain.block += MAX_LOG_RANGE_BLOCKS;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: a.previous })).not.toHaveProperty('possiblyPaidIn');
+    expect(await err(a.provider.abandon({ intentDigest: a.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await a.provider.reconcile({ intentDigest: a.d, searchFromBlock: 1000 })).toMatchObject({ possiblyPaidIn: T });
+    expect(await a.provider.abandon({ intentDigest: a.d, txHashes: [T], ...ack })).toMatchObject({ status: 'abandoned', possiblyPaidIn: T });
+  });
+
+  it('AB2-R3-02: a watched record gets it too, and the acknowledgement survives export, repair and restore', async () => {
+    const a = await submitted('transfer', pinned);
+    a.chain.block += 5n;
+    await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true });
+    const watched = await vaultOf(a);
+    await damage(a);
+    spentByAnother(a);
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: watched })).toMatchObject({ status: 'needs-scan', state: 'abandoned', possiblyPaidIn: T });
+    expect(await err(authorizeReviewed(a, intentOf('transfer'), contextOf('transfer')))).toBe('RECONCILIATION_REQUIRED/NULLIFIER_SPENT');
+    expect(await a.provider.abandon({ intentDigest: a.d, ...ack })).toMatchObject({ status: 'abandoned', state: 'abandoned', possiblyPaidIn: T });
+    const kept = await vaultOf(a);
+    expect(kept.intents[0]).toMatchObject({ state: 'abandoned', possiblyPaid: true });
+    await damage(a);
+    expect((await a.provider.recoveryBindings({ previous: kept })).intents[0]).toMatchObject({ possiblyPaid: true });
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: kept })).toMatchObject({ status: 'abandoned', possiblyPaidIn: T });
+  });
+
+  it('AB2-R3-02: evidence that turns up later still wins over the acknowledgement', async () => {
+    const a = await submitted('withdrawal', pinned);
+    const previous = await vaultOf(a);
+    await damage(a);
+    const own = hashOf('withdrawal');
+    a.chain.receipts.set(own, { ...receiptOf(CAPTURE.unshield), blockNumber: a.chain.block });
+    a.chain.spent.add(`0:${lower(CAPTURE.unshield.nullifiers[0] as string)}`);
+    const tx = a.chain.txs.get(own);
+    a.chain.txs.delete(own); // the node does not return the transaction
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: 'needs-scan', possiblyPaidIn: own });
+    await a.provider.abandon({ intentDigest: a.d, ...ack });
+    a.chain.txs.set(own, tx);
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    expect((await a.provider.recoveryBindings()).intents).toEqual([]);
   });
 });

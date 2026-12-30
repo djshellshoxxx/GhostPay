@@ -154,8 +154,10 @@ export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-s
  * accepted that: it is abandoned and stays watched.
  * R2 (REG-03). `notes-spent-elsewhere`: the intent was abandoned and another transaction spent one of its notes for
  * good (for example its confirmed retry), so it can never land.
+ * R3 (AB2-R3-02). `possibly-paid-acknowledged`: a final transaction spent all of its notes, nobody can tell whether it was this
+ * payment, and the user gave it up knowing that (`InventoryIntent.possiblyPaid`).
  */
-export type ReconciliationDetail = 'spender-unbindable' | 'receipt-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere';
+export type ReconciliationDetail = 'spender-unbindable' | 'receipt-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere' | 'possibly-paid-acknowledged';
 
 export interface Reconciliation {
   readonly intentDigest: string;
@@ -295,7 +297,7 @@ const EVIDENCE: readonly ReconciliationEvidence[] = [
   'receipt-success', 'receipt-reverted', 'nullifiers-spent', 'nullifiers-partially-spent', 'not-found', 'write-ahead-not-submitted',
   'receipt-unbound', 'shield-event', 'journal-missing', 'journal-conflict',
 ];
-const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'receipt-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere'];
+const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'receipt-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere', 'possibly-paid-acknowledged'];
 const OUTCOMES: readonly ReconciliationOutcome[] = ['confirmed', 'included', 'failed', 'not-sent', 'unresolved', 'conflict', 'abandoned-watched'];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -658,7 +660,8 @@ interface IntentContext {
  *    several transactions): `conflict`. Nullifiers spent by an unknown transaction: `unresolved`. Nullifiers spent by
  *    one transaction that cannot be bound for lack of inputs (R2, REG-1): `unresolved` with `spender-unbindable`,
  *    unless the inventory recorded another hash (`conflict`). For an abandoned intent, a note that another transaction
- *    provably spent for good ends it (R2, REG-03): `abandoned-watched` with `notes-spent-elsewhere`.
+ *    provably spent for good ends it (R2, REG-03): `abandoned-watched` with `notes-spent-elsewhere`. So does the user's word
+ *    that it may already be paid, once all notes are spent for good (AB2-R3-02): `possibly-paid-acknowledged`.
  * 4. Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
  *    `failed` at the finality depth, unless the Shield lookup names another transaction with its note (RV-C2-04).
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
@@ -721,6 +724,8 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   else if (success !== undefined) out = spent.length > 0 && !allSpent ? make(success[1], 'conflict', success[0].block, null) : included(success[1], success[0].block!);
   else if (!noneSpent && (watched || ctx.lossAccepted) && (await spentElsewhere())) {
     return abandoned(make(allSpent ? 'nullifiers-spent' : 'nullifiers-partially-spent', 'abandoned-watched', Math.max(...spentAt), null), 'notes-spent-elsewhere');
+  } else if (watched && i.possiblyPaid === true && allSpent && final(Math.max(...spentAt))) {
+    return abandoned(make('nullifiers-spent', 'abandoned-watched', Math.max(...spentAt), null), 'possibly-paid-acknowledged');
   } else if (!noneSpent && !allSpent) out = make('nullifiers-partially-spent', 'conflict', null, null);
   else if (allSpent) {
     const block = Math.max(...spentAt);
