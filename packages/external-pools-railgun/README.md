@@ -27,16 +27,16 @@ Status: **proof of concept, not wired into any app, and the SDK glue is not buil
 - **EP-RG-4** `shieldFee()` / `unshieldFee()` are read from the proxy and capped (default 100 bps); the emergency exit ignores the cap so a governance fee change cannot trap funds.
 - **EP-RG-5** Broadcaster fee must be in the note's token and within `maxBroadcasterFeeBps` (default 100) and the user's limit; the unshield calldata is decoded: exactly one transaction with one plain unshield (`NORMAL`, never `REDIRECT`), no relay adapt target, bound to the chain, token = note token, destination = the chosen address, value within the note, amounts equal to the quote.
 - **EP-RG-6** Self-broadcast needs the N3 acknowledgement and builds the unshield for a gas-funded address; `prepareEmergencyExit` needs no broadcaster, PPOI call or fetch.
-- **EP-RG-7** `ppoiStatus` from the port is carried in the quote. Only `valid` and `unsupported` are submitted to a broadcaster; `pending`, `blocked`, missing and unknown values are refused. A self-broadcast quote shows the status, or `unknown` when no list provider answers within 5 s.
-- `executeExit` returns `newState: 'exiting'`. A broadcaster hash is not a receipt. The note becomes `exited` when a rescan sees it spent, or when the app has checked the receipt.
-- A mined shield is always recorded: as `pending` when the wallet cannot confirm ownership yet. A later rescan moves it to `confirmed`.
+- **EP-RG-7** `ppoiStatus` from the port is carried in the quote and read again before the proof and before the hand-over. Only `valid` is submitted to a broadcaster; `pending`, `blocked`, `unsupported`, missing and unknown values are refused. A self-broadcast quote shows the status, or `unknown` when no list provider answers within 5 s.
+- `executeExit` returns `newState: 'exiting'` once the transaction may have left the device. A broadcaster hash is not a receipt, and `txHash: null` means that the outcome is unknown. The note becomes `exited` when a rescan sees the spend with enough confirmations, or when the app has checked the receipt.
+- A mined shield with a valid receipt is recorded as `pending` when the wallet cannot confirm ownership within 10 s. A later rescan moves it to `confirmed`, and also finds a shield that was never recorded.
 - Text of SDK and RPC errors is replaced by a fixed message, because it can quote keys or endpoints.
 
 Only ERC-20 tokens are supported (native coin would need a wrap step: not implemented).
 
 ## Tests
 
-2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 62 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
+2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 76 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
 
 ```bash
 export PATH=/home/user/tools:$PATH

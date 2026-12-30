@@ -20,10 +20,15 @@ Spec: `external-pools.md` sections 3.2, 6.4. Date 2026-10-21.
 11. EP-VAULT-2 for Railgun depends on `scanShields` from an engine rescan (glue); if it throws, `recoverNotes` marks the scope incomplete (tested). The spec's `lost-sync` fallback is the vault's scope status, not a note state written by this adapter.
 12. `ExitQuote.expiresAt` for broadcaster quotes is a 60 s clock window set by the adapter (the real broadcaster fee commitment lifetime is unknown).
 
-## Review of 2026-12-30 (findings EP-RG-R01 to EP-RG-R15, tests in `ep-review.test.ts`)
+## Review of 2026-12-30 (findings EP-RG-R01 to EP-RG-R15 and EP-V01 to EP-V11, tests in `ep-review.test.ts`)
 
 13. `ExitResult.newState` is `exiting` after a broadcast, where the mock and Privacy Pools adapters report `exited`. `exited` is final in the vault and allows the key of the one-time address to be purged, so it needs a receipt or a rescan.
 14. New dependency edge: `@ghostpay/secret-box` (workspace), used to check the root seed before it is lent out.
+15. Only the status `valid` goes to a broadcaster. `unsupported` means that the wallet cannot check the status, as in `@ghostpay/settlement-railgun`, and is refused. The status is read again before the proof and before the hand-over, and so is the expiry of the quote.
+16. A failed or missing reply after the hand-over is an unknown outcome: `executeExit` returns `exiting` with `txHash: null` instead of an error. One adapter instance gives a note to a broadcaster once. The port can throw `RELAYER_NOT_ALLOWED` when nothing left the device; only then the note stays usable.
+17. `ScannedShield.spentBlock` is new. The glue must fill it from the receipt of the engine's `spendtxid`. Without it a spent note stays `pending` or `exiting` and never becomes `exited`.
+18. The engine picks coins by amount (`spendsByAmount`). After an exit, the vault counts spent coins per amount and does not tie a note to one coin. Two equal notes can therefore swap their coins; the totals stay right.
+19. Values that the caller passes (request, note, quote, options) are read once at the start of a call.
 
 Known limits:
 
@@ -31,7 +36,10 @@ Known limits:
 - Private outputs (change, broadcaster fee) of an unshield are not checked against note preimages here. `@ghostpay/settlement-railgun` does that. A wrong private output from the SDK is not detected by this package.
 - If a broadcaster never submits, the note stays `exiting`. The emergency exit still works for it; a new broadcaster quote does not.
 - The emergency exit needs a `verified` manifest entry and matching artifact digests. An entry that is set back to `unverified` also blocks it.
-- Calls into the SDK port have no time limit, except the status that is only shown. The glue must bound them.
+- Calls into the SDK port have no time limit, except: the status that is only shown (5 s), the ownership check of a mined shield (10 s), the reply of a broadcaster (120 s) and closing the scan (1 s). The glue must bound the others. When the ownership check runs out of time, the entropy stays in memory until the SDK call ends.
+- One rescan reads at most 10,000 shields of the user and 250,000 rows in total. Above that the scan reports an error, the shields found so far are kept, and the scope stays `incomplete`, which blocks new deposits on this route.
+- The swap of equal notes assumes that all of them belong to one wallet (one root seed per vault).
+- `recordEntry` needs a valid clock. With a broken clock the mined shield is not recorded; a rescan finds it.
 
 ## Coverage
 
