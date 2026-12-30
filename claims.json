@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T11:41:17Z",
+  "updated_at": "2026-12-30T13:47:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3501,10 +3501,11 @@
       "scope": "Two web tests on main that fail at random in CI: sweep record file tests run into their 60 s limit under coverage, and a journal test looks for four hex digits in random hex.",
       "paths": [
         "apps/web/vite.config.ts (keyDerivationTests)",
-        "apps/web/src/lib/walletJournal.durable.test.ts (one test)"
+        "apps/web/src/lib/walletJournal.durable.test.ts (one test)",
+        "apps/web/DEVIATIONS.md"
       ],
       "claimed_at": "2026-12-30T10:41:50Z",
-      "heartbeat_at": "2026-12-30T10:41:50Z"
+      "heartbeat_at": "2026-12-30T13:47:12Z"
     },
     {
       "id": "GP-1230-S2-EXPCLEAN",
