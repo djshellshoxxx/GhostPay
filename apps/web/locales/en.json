@@ -3200,6 +3200,8 @@
     "railgun.recovery.restoreRequired": "A restore was started and is not finished.",
     "railgun.recovery.unresolved": "The result of at least one earlier payment is not known yet.",
     "railgun.recovery.walletUnseen": "A wallet was made, but its recovery words were never shown. Delete it below and make a new one. Its address was never shown, so nobody can have paid to it.",
+    "railgun.recovery.importUnfinished": "A wallet was being restored or made in this browser, and that did not finish. If it was a restore, the wallet and its balance on the chain are not changed. Delete the unfinished data and start again. For a restore you need the 12 words again, and the backup file if you used one.",
+    "railgun.recovery.startOver": "Delete the unfinished data and start again",
     "railgun.recovery.viewOnly": "Continue without payments",
     "railgun.recovery.viewOnlyHint": "You see the balance. Payments stay blocked.",
     "railgun.recovery.atBlock": "The scan is at block {block}.",

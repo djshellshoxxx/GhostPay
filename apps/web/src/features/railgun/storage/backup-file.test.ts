@@ -32,6 +32,7 @@ async function filled(): Promise<AppVault> {
   await put({ ...base, intentDigest: D('2'), version: 6, state: 'confirmed', released: true, sealedFor: { version: 3, state: 'submitted' } },
     await v.seal(utf8('payload two'), { intentDigest: D('2'), version: 3, state: 'submitted' }));
   await put({ ...base, intentDigest: D('3'), version: 3, state: 'submitted' }, new Uint8Array(40).fill(9));
+  await v.docs.put('origin', utf8('how the old vault began'));
   await v.docs.put('profile', utf8('profile of the old vault'));
   await v.docs.put('backup-confirmation', utf8('words were written down'));
   await v.docs.put('inventory', utf8('inventory bytes'));
@@ -62,6 +63,7 @@ async function reseal(file: string, change: (plain: Record<string, unknown>) => 
 describe('backup file', () => {
   it('RT-S11: a backup restores journal and documents into a new vault, resealed, and asks for chain evidence', async () => {
     const { file, v: fresh } = await moved();
+    await fresh.docs.put('origin', utf8('how the new vault began'));
     await fresh.docs.put('profile', utf8('profile of the new vault'));
     expect(await importRailgunBackup(fresh, FILE_PASS, file, ADDRESS)).toEqual({ address: ADDRESS, sequence: 7 });
     const check = async (v: AppVault): Promise<void> => {

@@ -167,7 +167,7 @@ export interface FakeSnapshots {
   readonly phases: Readonly<Record<PhaseKey, ViewSnapshot>>;
   /** Other states of the same phases that a panel has to show. */
   readonly variants: Readonly<Record<
-    | 'unavailable-not-approved' | 'locked-wrong-passphrase' | 'locked-corrupt' | 'seed-confirm-lost' | 'seed-recheck' | 'recovery-wallet-unseen' | 'recovery-unresolved' | 'loss-waiting' | 'loss-switched-off'
+    | 'unavailable-not-approved' | 'locked-wrong-passphrase' | 'locked-corrupt' | 'seed-confirm-lost' | 'seed-recheck' | 'recovery-wallet-unseen' | 'recovery-import-unfinished' | 'recovery-unresolved' | 'loss-waiting' | 'loss-switched-off'
     | 'possibly-paid-loss-accepted' | 'ready-view-only' | 'ready-backup-old' | 'ready-storage-full' | 'ready-unreadable' | 'compose-deposit' | 'compose-withdrawal' | 'compose-invalid' | 'compose-request' | 'compose-error' | 'review-deposit' | 'review-withdrawal' | 'review-request'
     | 'review-repeat' | 'review-fees-blocked' | 'review-no-wallet' | 'authorizing-prepare' | 'wallet-approval-confirming' | 'submitted-pending' | 'result-failed' | 'result-abandoned' | 'abandon-blocked' | 'sepolia-matches' | 'sepolia-failed', ViewSnapshot>>;
 }
@@ -249,6 +249,7 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
     'seed-confirm-lost': early({ k: 'seed-confirm', purpose: 'first', attemptsLeft: 4, canShowAgain: false }),
     'seed-recheck': at({ k: 'seed-confirm', purpose: 'recheck', attemptsLeft: MAX_WORD_ATTEMPTS, canShowAgain: false }),
     'recovery-wallet-unseen': early({ k: 'needs-recovery', why: 'wallet-unseen' }),
+    'recovery-import-unfinished': early({ k: 'needs-recovery', why: 'import-unfinished' }),
     'recovery-unresolved': at({ k: 'needs-recovery', why: 'unresolved' }, { wallet: { ...WALLET, blocks: allBlocked('restore-unfinished') }, recovery: recovery({ report: unresolvedReport }) }),
     'loss-waiting': await lossAt('waiting'),
     'loss-switched-off': await lossAt('switched-off'),

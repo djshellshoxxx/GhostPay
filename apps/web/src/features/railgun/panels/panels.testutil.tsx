@@ -49,7 +49,7 @@ export async function mount(start: Shown = 'ready', wrap: (ui: ReactNode) => Rea
 }
 
 export const VARIANT_KEYS = [
-  'unavailable-not-approved', 'locked-wrong-passphrase', 'locked-corrupt', 'seed-confirm-lost', 'seed-recheck', 'recovery-wallet-unseen', 'recovery-unresolved', 'loss-waiting', 'loss-switched-off',
+  'unavailable-not-approved', 'locked-wrong-passphrase', 'locked-corrupt', 'seed-confirm-lost', 'seed-recheck', 'recovery-wallet-unseen', 'recovery-import-unfinished', 'recovery-unresolved', 'loss-waiting', 'loss-switched-off',
   'possibly-paid-loss-accepted', 'ready-view-only', 'ready-backup-old', 'ready-storage-full', 'ready-unreadable', 'compose-deposit', 'compose-withdrawal', 'compose-invalid', 'compose-request',
   'compose-error', 'review-deposit', 'review-withdrawal', 'review-request', 'review-repeat', 'review-fees-blocked', 'review-no-wallet', 'authorizing-prepare', 'wallet-approval-confirming',
   'submitted-pending', 'result-failed', 'result-abandoned', 'abandon-blocked', 'sepolia-matches', 'sepolia-failed',

@@ -89,7 +89,7 @@ export const BLOCK_TEXT: Readonly<Record<OperationBlock | 'wallet-not-connected'
   'not-eligible': 'railgun.block.notEligible',
 };
 
-// i18n-use: railgun.recovery.engineEmpty railgun.recovery.engineCorrupt railgun.recovery.rolledBack railgun.recovery.anchorMissing railgun.recovery.restoreRequired railgun.recovery.unresolved railgun.recovery.walletUnseen
+// i18n-use: railgun.recovery.engineEmpty railgun.recovery.engineCorrupt railgun.recovery.rolledBack railgun.recovery.anchorMissing railgun.recovery.restoreRequired railgun.recovery.unresolved railgun.recovery.walletUnseen railgun.recovery.importUnfinished
 export const RECOVERY_TEXT: Readonly<Record<RecoveryReasonCode, MessageKey>> = {
   'engine-empty': 'railgun.recovery.engineEmpty',
   'engine-corrupt': 'railgun.recovery.engineCorrupt',
@@ -98,6 +98,7 @@ export const RECOVERY_TEXT: Readonly<Record<RecoveryReasonCode, MessageKey>> = {
   'restore-required': 'railgun.recovery.restoreRequired',
   unresolved: 'railgun.recovery.unresolved',
   'wallet-unseen': 'railgun.recovery.walletUnseen',
+  'import-unfinished': 'railgun.recovery.importUnfinished',
 };
 
 // i18n-use: railgun.bucket.spendable railgun.bucket.shieldPending railgun.bucket.shieldBlocked railgun.bucket.proofSubmitted railgun.bucket.missingInternal railgun.bucket.missingExternal railgun.bucket.spent

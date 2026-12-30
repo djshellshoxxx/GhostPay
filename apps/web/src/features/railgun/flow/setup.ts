@@ -11,7 +11,7 @@ import { SEED_WORD_COUNT, MAX_WORD_ATTEMPTS, type ActionResult, type BackupDownl
 import { checkRuntimeFiles } from '../runtime/frame';
 import { RAILGUN_BACKUP_FILE_NAME, RailgunVaultError, type AppVault, type LossReport } from '../storage';
 import { badInput, errorView, hasCode, refuse, runtimeFailed, type Core, type Open, type Run } from './core';
-import { decodeProfile, decodeSubmission, encodeProfile } from './records';
+import { decodeProfile, decodeSubmission, encodeOrigin, encodeProfile, isNewWallet } from './records';
 import { firstInventory, followJournal, loadInventory, saveInventory } from './recovery';
 import { lossOf, spendPolicy } from './view';
 
@@ -346,18 +346,23 @@ export function createSetup(core: Core): Setup {
 
   /**
    * Makes a vault and fills it with `fill`. When that fails, nothing of it stays: the app never keeps a vault without a wallet. Only a lock
-   * in between can leave one, and the next unlock then offers the wipe.
+   * in between can leave one, and the next unlock then offers the wipe. `made` is stored first, so that the next unlock can tell a wallet that
+   * nobody saw from one that has funds.
    */
-  async function newVault(r: Run, passphrase: string, fill: (o: Open) => Promise<void>): Promise<Open> {
+  async function newVault(r: Run, passphrase: string, made: 'new' | 'restored', fill: (o: Open) => Promise<void>): Promise<Open> {
     let o: Open | null = null;
     try {
       if (await r.of(storage.vaultExists())) throw new RailgunVaultError('vault-exists');
       await r.of(storage.deleteAll()); // a store of the runtime without a vault, from a wipe that was stopped
       o = await vaultFrom(r, storage.createVault(passphrase));
-      const made = o;
-      await quietly(made, () => fill(made));
+      const v = o;
+      await quietly(v, async () => {
+        await v.vault.docs.put('origin', encodeOrigin(made));
+        r.check();
+        await fill(v);
+      });
       r.check();
-      return made;
+      return v;
     } catch (e) {
       r.check();
       const left = await removeVault(o);
@@ -396,7 +401,7 @@ export function createSetup(core: Core): Setup {
   const createWallet: RailgunController['createWallet'] = (passphrase) => core.act('createWallet', async (r) => {
     core.send({ t: 'unlock-start', doing: 'create' });
     if (!await enter(r)) return null;
-    await newVault(r, passphrase, async (o) => {
+    await newVault(r, passphrase, 'new', async (o) => {
       await r.of(engineOf(o));
       const { address, mnemonic } = await o.client.wallet.create(o.config.deploymentBlock);
       o.seed = mnemonic;
@@ -425,8 +430,12 @@ export function createSetup(core: Core): Setup {
       throw e;
     }
     let profile: ReturnType<typeof decodeProfile>;
+    let madeHere = false;
     try {
-      profile = decodeProfile(await r.of(o.vault.docs.get('profile')));
+      const stored = await r.of(o.vault.docs.get('profile'));
+      profile = decodeProfile(stored);
+      if (stored !== null && profile === null) throw new RailgunVaultError('corrupt');
+      madeHere = isNewWallet(await r.of(o.vault.docs.get('origin')));
       o.inventory = await r.of(loadInventory(o.vault));
       o.confirmation = await r.of(readConfirmation(o));
       await r.of(readPhase(o));
@@ -434,7 +443,7 @@ export function createSetup(core: Core): Setup {
       r.check();
       return lockAgain(e, 'unavailable');
     }
-    if (profile === null) return needs('wallet-unseen');
+    if (profile === null) return needs(madeHere ? 'wallet-unseen' : 'import-unfinished');
     const { address } = profile;
     Object.assign(o, profile);
     let engine: Awaited<ReturnType<typeof engineOf>>;
@@ -452,7 +461,9 @@ export function createSetup(core: Core): Setup {
     const problem = await r.of(o.serial(() => (engine === 'wallet' && o.vault.freshness === 'ok' ? follow(o) : readRecords(o))).then(() => null, (e: unknown) => ({ e })));
     if (o.vault.freshness !== 'ok') return needs(o.vault.freshness);
     if (engine !== 'wallet') return needs(engine === 'empty' ? 'engine-empty' : 'engine-corrupt');
-    if (o.inventory === null || (o.restorePhase !== null && o.restorePhase !== 'restored')) return needs('restore-required');
+    // Only a wallet that was made here may have no restore on record, and only such a one may ask for its words as new ones.
+    const restored = o.restorePhase === 'restored' && (madeHere || o.confirmation !== null);
+    if (o.inventory === null || (!restored && !(madeHere && o.restorePhase === null))) return needs('restore-required');
     core.send(o.confirmation === null ? { t: 'seed-needed', purpose: 'first', canShowAgain: false, attemptsLeft: o.wordsLeft } : { t: 'unlocked' });
     if (problem !== null) core.show(problem.e);
     return null;
@@ -621,7 +632,7 @@ export function createSetup(core: Core): Setup {
     const again = input.kind === 'again';
     const no = core.guard('restore');
     if (no !== null) return Promise.resolve(no);
-    if (again === (core.phase.k === 'no-vault') || (core.phase.k === 'needs-recovery' && core.phase.why === 'wallet-unseen')) return Promise.resolve(NOT_READY);
+    if (again === (core.phase.k === 'no-vault') || (core.phase.k === 'needs-recovery' && (core.phase.why === 'wallet-unseen' || core.phase.why === 'import-unfinished'))) return Promise.resolve(NOT_READY);
     return core.act('restore', async (r) => {
       const words = wordsOf(input.words) ?? badInput('words-malformed');
       await withWords(words, async (copy) => {
@@ -636,7 +647,7 @@ export function createSetup(core: Core): Setup {
   async function restoreNew(r: Run, copy: () => Bytes, input: Exclude<RestoreInput, { readonly kind: 'again' }>): Promise<void> {
     core.send({ t: 'unlock-start', doing: 'import' });
     if (!await enter(r)) return;
-    const o = await newVault(r, input.passphrase, async (made) => {
+    const o = await newVault(r, input.passphrase, 'restored', async (made) => {
       const { vault } = made;
       await r.of(engineOf(made));
       const address = made.address = await r.of(addressOf(made, copy));

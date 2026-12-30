@@ -446,12 +446,13 @@ describe('ActivityPanel', () => {
 describe('RecoveryPanel', () => {
   const camel = (s: string): string => s.replace(/-(.)/g, (_, c: string) => c.toUpperCase());
 
-  it('names each reason, and offers the restore for each one but an unseen wallet', async () => {
+  it('names each reason, and offers the restore for each one that has a wallet', async () => {
     const m = await mount('needs-recovery');
     for (const why of RECOVERY_REASONS) {
       phase(m, { k: 'needs-recovery', why });
       expect(text(m), why).toContain(tx(`recovery.${camel(why)}`));
-      expect(screen.queryByRole('button', { name: tx('restore.again') }) !== null, why).toBe(why !== 'wallet-unseen');
+      expect(screen.queryByRole('button', { name: tx('restore.again') }) !== null, why).toBe(why !== 'wallet-unseen' && why !== 'import-unfinished');
+      expect(screen.queryByRole('button', { name: tx('recovery.startOver') }) !== null, why).toBe(why === 'import-unfinished');
       expect(screen.queryByRole('button', { name: tx('recovery.viewOnly') }) !== null, why).toBe(why === 'unresolved');
       expect(screen.queryByRole('button', { name: tx('danger.button') })).not.toBeNull();
     }
@@ -461,6 +462,15 @@ describe('RecoveryPanel', () => {
     fireEvent.click(button(tx('restore.again')));
     expect(last(m)).toMatchObject({ name: 'restore', args: [{ kind: 'again', words: WORDS }], allowed: true });
     expect(valueOf(tx('words.label'))).toBe('');
+  });
+
+  it('V3-ASM-F2: an unfinished import says that the wallet on the chain is untouched, and one button leads back to the restore', async () => {
+    const m = await mount('recovery-import-unfinished');
+    expect(text(m)).not.toContain(tx('recovery.walletUnseen'));
+    expect(tx('recovery.importUnfinished')).toMatch(/did not finish.*not changed.*12 words/);
+    expect(tx('recovery.importUnfinished')).not.toMatch(/nobody|never shown/);
+    await m.user.click(button(tx('recovery.startOver')));
+    expect(last(m)).toMatchObject({ name: 'wipeAll', args: [{ understood: true }], allowed: true });
   });
 
   it('shows the restore as progress with its block and can stop it', async () => {

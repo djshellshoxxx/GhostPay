@@ -2738,6 +2738,8 @@ export const SECURITY_KEY_GROUPS = {
     'railgun.recovery.restoreRequired',
     'railgun.recovery.unresolved',
     'railgun.recovery.walletUnseen',
+    'railgun.recovery.importUnfinished',
+    'railgun.recovery.startOver',
     'railgun.recovery.viewOnly',
     'railgun.recovery.viewOnlyHint',
     'railgun.recovery.atBlock',

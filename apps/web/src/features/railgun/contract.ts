@@ -52,8 +52,10 @@ export type LockReason = (typeof LOCK_REASONS)[number];
  * - `unresolved`: the last restore ended, but a payment has no final result yet.
  * - `wallet-unseen`: the runtime holds a wallet whose address the app never stored, because the reply to "create" was lost.
  *   Nobody saw its words or its address. `wipeAll` is the only way on.
+ * - `import-unfinished`: a restore into a new vault stopped before the app stored the address, so nothing here can go on. The wallet may
+ *   have funds and payments. `wipeAll` deletes what was begun, and then the same restore can be started again (V3-ASM-F2).
  */
-export const RECOVERY_REASONS = Object.freeze(['engine-empty', 'engine-corrupt', 'rolled-back', 'anchor-missing', 'restore-required', 'unresolved', 'wallet-unseen'] as const);
+export const RECOVERY_REASONS = Object.freeze(['engine-empty', 'engine-corrupt', 'rolled-back', 'anchor-missing', 'restore-required', 'unresolved', 'wallet-unseen', 'import-unfinished'] as const);
 export type RecoveryReasonCode = (typeof RECOVERY_REASONS)[number];
 
 /** Why an operation cannot be started now. The panel disables the button and shows the reason. */

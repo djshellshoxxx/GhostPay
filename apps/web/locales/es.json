@@ -3200,6 +3200,8 @@
     "railgun.recovery.restoreRequired": "Se inició una restauración y no ha terminado.",
     "railgun.recovery.unresolved": "Aún no se conoce el resultado de al menos un pago anterior.",
     "railgun.recovery.walletUnseen": "Se creó una cartera, pero sus palabras de recuperación nunca se mostraron. Elimínala abajo y crea otra. Su dirección nunca se mostró, así que nadie puede haberle pagado.",
+    "railgun.recovery.importUnfinished": "Se estaba restaurando o creando una cartera en este navegador y eso no terminó. Si era una restauración, la cartera y su saldo en la cadena no han cambiado. Elimina los datos incompletos y empieza de nuevo. Para una restauración necesitas otra vez las 12 palabras, y el archivo de copia de seguridad si usaste uno.",
+    "railgun.recovery.startOver": "Eliminar los datos incompletos y empezar de nuevo",
     "railgun.recovery.viewOnly": "Continuar sin pagos",
     "railgun.recovery.viewOnlyHint": "Ves el saldo. Los pagos siguen bloqueados.",
     "railgun.recovery.atBlock": "La lectura va por el bloque {block}.",

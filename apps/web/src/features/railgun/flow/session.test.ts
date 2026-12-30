@@ -198,6 +198,87 @@ describe('a new wallet', () => {
   });
 });
 
+describe('V3-ASM-F2: a restore that was stopped is not called a new wallet', () => {
+  /** What happens in a restore, in order: writes of documents and calls of the runtime. `stop` is called at each one, before it is done. */
+  async function watched(stop: (step: string) => void): Promise<Rig> {
+    vi.restoreAllMocks(); // the rig before this one has put its spies in
+    const x: { r?: Rig } = {};
+    const own = (step: string, answer: (r: Rig) => unknown) => () => { stop(step); return answer(x.r as Rig); };
+    const r = x.r = await rig({ on: {
+      'wallet.derive': own('derive', () => ({ address: PAYER_0ZK })),
+      'wallet.import': own('import', (q) => { q.engine.address = PAYER_0ZK; return { address: PAYER_0ZK }; }),
+      'restore.scan': own('scan', (q) => { q.engine.scanned = Number(q.chain.block); return { scannedToBlock: q.engine.scanned }; }),
+    } });
+    r.tap.put = (key) => { stop(`put ${key}`); };
+    return r;
+  }
+  async function backupFile(): Promise<{ readonly text: string; readonly passphrase: string }> {
+    const { c } = await ready();
+    const file = await c.exportBackup(FILE_PASS);
+    if (!file.ok) throw new Error('no file');
+    await c.dispose();
+    return { text: file.value.text, passphrase: FILE_PASS };
+  }
+
+  it.each(['words', 'file'] as const)('with %s: a lock at every step leads to a phase that says so, and the restore can be done again', async (kind) => {
+    const file = await backupFile();
+    const input = kind === 'words' ? { kind, words: WORDS, passphrase: PASS } : { kind, words: WORDS, passphrase: PASS, file };
+    const steps: string[] = [];
+    const whole = await watched((s) => { steps.push(s); });
+    const first = await start(whole);
+    expect(await first.restore(input)).toEqual(ok);
+    const end = phase(first);
+    expect(steps).toEqual(expect.arrayContaining(['put origin', 'derive', 'put profile', 'import', 'scan']));
+    await first.dispose();
+
+    const seen: string[] = [];
+    for (let n = 0; n < steps.length; n += 1) {
+      const x: { c?: RailgunController } = {};
+      let at = 0;
+      const r = await watched(() => { if (at === n) x.c?.lock(); at += 1; });
+      const c = x.c = await start(r);
+      const where = `step ${String(n)}: ${steps[n] ?? ''}`;
+      expect(await c.restore(input), where).toMatchObject({ ok: false });
+      at = steps.length + 1; // no more locks
+      if (phase(c).k === 'locked') expect(await c.unlock(PASS), where).toEqual(ok);
+      const p = phase(c);
+      seen.push(p.k === 'needs-recovery' ? p.why : p.k);
+      if (p.k === 'needs-recovery') expect(p.why, where).not.toBe('wallet-unseen');
+      if (p.k === 'needs-recovery' && p.why === 'import-unfinished') {
+        expect(await c.restore({ kind: 'again', words: WORDS }), where).toEqual({ ok: false, why: 'not-allowed' });
+        expect(await c.wipeAll({ understood: true }), where).toEqual(ok);
+      }
+      expect(phase(c).k, where).not.toBe('seed-confirm'); // its text says that nobody saw the address
+      vi.setSystemTime(Date.now() + 301_000); // the end of the lease of a restore that was cut off
+      expect(await c.restore(phase(c).k === 'no-vault' ? input : { kind: 'again', words: WORDS }), where).toEqual(ok);
+      expect(phase(c), where).toEqual(end);
+      expect(c.getSnapshot().wallet?.address, where).toBe(PAYER_0ZK);
+      await c.dispose();
+    }
+    expect(seen).toContain('import-unfinished');
+  });
+
+  it('says of a wallet that was made here that nobody can have paid, and of nothing else', async () => {
+    // A vault without the note of its start: it can be either, so it gets the careful text.
+    const r = await rig({ on: { 'wallet.create': () => NEVER } });
+    r.tap.put = (key) => { if (key === 'origin') x.c?.lock(); };
+    const x: { c?: RailgunController } = {};
+    const c = x.c = await start(r);
+    expect(await c.createWallet(PASS)).toMatchObject({ ok: false });
+    r.tap.put = () => undefined;
+    expect(await c.unlock(PASS)).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'import-unfinished' });
+  });
+
+  it('a profile that this version cannot read is damaged data, not an unseen wallet', async () => {
+    const { r, c } = await ready();
+    await r.vault?.docs.put('profile', new TextEncoder().encode('{"v":2}'));
+    const d = await reload(r, c);
+    expect(await d.unlock(PASS)).toEqual({ ok: false, why: 'vault', code: 'corrupt' });
+    expect(phase(d)).toEqual({ k: 'locked', error: 'corrupt' });
+  });
+});
+
 describe('unlock', () => {
   it('opens the same wallet after a reload, with the inventory it left', async () => {
     const { r, c } = await ready();

@@ -54,6 +54,10 @@ export function decodeProfile(bytes: Uint8Array | null): ProfileRecord | null {
   return isText(address, ADDRESS) && (n === null || isCount(n)) ? { address, exportedSequence: n } : null;
 }
 
+/** `origin`: what the vault was made for. Without a profile this is all that is known about it (V3-ASM-F2). */
+export const encodeOrigin = (made: 'new' | 'restored'): Uint8Array => write({ made });
+export const isNewWallet = (bytes: Uint8Array | null): boolean => read(bytes, ['made'])?.['made'] === 'new';
+
 export const encodeSubmission = (s: SubmissionRecord): Uint8Array =>
   write({ op: s.op, asset: s.asset, amount: s.amount.toString(), createdAt: s.createdAt, steps: s.steps, hashes: s.hashes, invoice: s.invoice });
 export function decodeSubmission(bytes: Uint8Array | null): SubmissionRecord | null {

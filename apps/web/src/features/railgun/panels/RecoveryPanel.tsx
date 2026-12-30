@@ -47,11 +47,26 @@ export function RecoveryPanel({ controller, view }: PanelProps): ReactNode {
   return (
     <MainPanel view={view} flat title={t('railgun.h.needsRecovery')}>
       <p className="notice notice-warn">{t(RECOVERY_TEXT[phase.why])}</p>
-      {phase.why !== 'wallet-unseen' && <RestoreAgain controller={controller} view={view} />}
+      {phase.why === 'import-unfinished' && <StartOver controller={controller} view={view} />}
+      {phase.why !== 'wallet-unseen' && phase.why !== 'import-unfinished' && <RestoreAgain controller={controller} view={view} />}
       {phase.why === 'unresolved' && <ViewOnly controller={controller} view={view} />}
       <Unreadable controller={controller} view={view} home={main} />
       <Report controller={controller} view={view} />
     </MainPanel>
+  );
+}
+
+/**
+ * The way on after a restore that stopped before the app knew the address. What it left cannot be used and is only a copy, so there is no
+ * second question. Then the restore form is there again.
+ */
+function StartOver({ controller, view }: PanelProps): ReactNode {
+  const act = useAction();
+  return (
+    <div className="panel">
+      <div className="actions"><button type="button" className="btn btn-primary" disabled={view.busy !== null} onClick={() => { void act.run(controller.wipeAll({ understood: true })); }}>{t('railgun.recovery.startOver')}</button></div>
+      <Refused of={act} />
+    </div>
   );
 }
 

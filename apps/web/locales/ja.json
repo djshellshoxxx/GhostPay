@@ -3200,6 +3200,8 @@
     "railgun.recovery.restoreRequired": "復元が始まりましたが、終わっていません。",
     "railgun.recovery.unresolved": "以前の支払いのうち少なくとも一つの結果がまだ分かりません。",
     "railgun.recovery.walletUnseen": "ウォレットは作られましたが、復元用の単語が一度も表示されていません。下で削除して新しく作ってください。アドレスは一度も表示されていないので、誰も支払っていません。",
+    "railgun.recovery.importUnfinished": "このブラウザーでウォレットの復元または作成が行われていましたが、完了しませんでした。復元だった場合、ウォレットとチェーン上の残高は変わっていません。未完了のデータを削除して、もう一度始めてください。復元には12個の単語がもう一度必要です。バックアップファイルを使った場合はそのファイルも必要です。",
+    "railgun.recovery.startOver": "未完了のデータを削除してやり直す",
     "railgun.recovery.viewOnly": "支払いなしで続ける",
     "railgun.recovery.viewOnlyHint": "残高は見えます。支払いはブロックされたままです。",
     "railgun.recovery.atBlock": "読み取りはブロック {block} まで進みました。",
