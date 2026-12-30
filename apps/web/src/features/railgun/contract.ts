@@ -178,12 +178,15 @@ export type FlowEvent =
   | { readonly t: 'possibly-paid'; readonly intentDigest: string }
   | { readonly t: 'view-only' }
   | { readonly t: 'compose'; readonly op: ComposeOperation; readonly from: 'form' | 'request' }
-  | { readonly t: 'quote' } | { readonly t: 'quoted'; readonly repeat: boolean } | { readonly t: 'terms-changed' }
+  | { readonly t: 'quote' } | { readonly t: 'quoted'; readonly repeat: boolean }
+  /** `to`: the `compose` phase that the quote came from. The phases in between do not hold its fields. */
+  | { readonly t: 'terms-changed'; readonly to: Phase }
   /** `to` is the phase that `back` leads to when the flow keeps it, for example after a review of an earlier phase. */
   | { readonly t: 'back'; readonly to: Phase }
   | { readonly t: 'repeat-required' } | { readonly t: 'authorize' }
   | { readonly t: 'progress'; readonly step: 'sync' | 'prove'; readonly fraction: number }
-  | { readonly t: 'cancel-work' }
+  /** `to`: `compose` after a quote or proof, `needs-recovery` after a restore. */
+  | { readonly t: 'cancel-work'; readonly to: Phase }
   | { readonly t: 'authorized'; readonly total: number; readonly step: 'approval' | 'settlement' }
   | { readonly t: 'wallet-step'; readonly index: number; readonly step: 'approval' | 'settlement'; readonly stage: 'ask' | 'confirming' }
   | { readonly t: 'all-sent' } | { readonly t: 'wallet-rejected' } | { readonly t: 'wallet-unknown' } | { readonly t: 'retry-send' }
