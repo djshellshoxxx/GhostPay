@@ -213,10 +213,29 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
   return fail('RPC_URL_REJECTED', 'only https (or explicit localhost opt-in) allowed');
 }
 
-/** Default transport on top of global `fetch`: HTTP(S) only, streamed size cap, abort-based timeout. */
+/**
+ * True when `url` names a `.onion` host and this process is Node.js. There the global `fetch` would look the name up with
+ * the local resolver, which RFC 7686 forbids (the lookup tells the resolver which onion service is used), and could never
+ * connect. Browsers are not affected: Tor Browser's own `fetch` handles `.onion`.
+ *
+ * @param url Absolute URL about to be passed to the global `fetch`.
+ */
+export function isUnroutableOnionFetch(url: string): boolean {
+  const g = globalThis as { readonly process?: { readonly versions?: { readonly node?: unknown } }; readonly window?: unknown };
+  if (typeof g.process?.versions?.node !== 'string' || g.window !== undefined) return false;
+  try {
+    return new URL(url).hostname.replace(/\.+$/, '').endsWith('.onion');
+  } catch {
+    return false;
+  }
+}
+
+/** Default transport on top of global `fetch`: HTTP(S) only, streamed size cap, abort-based timeout. No `.onion` in Node. */
 export const fetchTransport: RpcTransport = {
   async send(url, body, init) {
     if (!url.startsWith('https:') && !url.startsWith('http:')) return fail('RPC_URL_REJECTED', 'fetch transport needs http(s)');
+    // Before the resolver sees the name: an onion endpoint is reachable only through a Tor transport.
+    if (isUnroutableOnionFetch(url)) return fail('RPC_URL_REJECTED', 'onion endpoints need a Tor transport');
     const aborted = (): boolean => init.signal?.aborted === true;
     if (aborted()) return fail('ABORTED', 'request aborted');
     const ctl = new AbortController();

@@ -88,7 +88,9 @@ you. Transaction submissions are never retried, and the CLI does not broadcast t
 
 ### 2.4 Environment variables (`GHOSTPAY_TOR_*`)
 
-Read only inside explicitly online CLI commands. Flags win over variables.
+Read only inside explicitly online CLI commands. Flags win over variables. Any other non-empty `GHOSTPAY_TOR` or
+`GHOSTPAY_TOR_*` name is refused (`INVALID_CONFIG`), with or without a Tor flag, so a misspelt name cannot leave you on a
+direct connection without a warning. The two container image names in `deploy/docker-compose.yml` are ignored.
 
 | Variable | Default | Values | Used by the CLI |
 |---|---|---|---|
@@ -126,9 +128,12 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
 - Hostnames go to the proxy (`ATYP 0x03`); the proxy dial itself refuses local DNS; only `CONNECT`, never UDP
   `ASSOCIATE` or `BIND`.
 - No silent clearnet fallback when the proxy is down, refuses authentication or a request, or the self-test fails.
+- The transports that use Node's own `fetch` (Tor off) refuse `.onion` hosts before any lookup, so an onion name never
+  reaches your local DNS resolver.
 - Redirects (3xx) are refused. `Cookie`, `Referer`, `Host`, `Proxy-Authorization` and CR/LF header values are refused.
 - Error messages and self-test details do not echo hostnames, `.onion` addresses, paths, keys or SOCKS credentials.
-- TLS 1.2 or newer with hostname verification for `https` targets; `http://*.onion` relies on Tor's v3 onion
+- TLS 1.2 or newer with certificate and hostname verification for `https` targets, also when
+  `NODE_TLS_REJECT_UNAUTHORIZED=0` is set; `http://*.onion` relies on Tor's v3 onion
   authentication.
 - Only read-only JSON-RPC methods (`isIdempotentJsonRpcBody`) are retried, each retry on a fresh circuit and only for
   transient failures (see 2.3); `eth_sendRawTransaction` and other writes run once.
