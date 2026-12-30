@@ -1,7 +1,9 @@
 # RAILGUN browser runtime (local chain 31337 only)
 
 This project puts the upstream RAILGUN SDK into its own browser worker. The web app talks to it through a small message
-protocol. The SDK, the wallet seed and the prover never run in the app page.
+protocol. The SDK and the prover never run in the app page. The recovery words do pass through it: the worker makes them
+and sends them to the page once, so that the page can show them, and the page sends them back for an import, a restore or
+an address check. A script in the app page can read them at these moments.
 
 Limits, please read them first:
 
@@ -22,7 +24,7 @@ Limits, please read them first:
 | Upstream contract source and test token | `node scripts/integration/prepare-external-fixtures.mjs` in the repository root. `RG_FIXTURES` names another folder. |
 | Dependencies of the qualification harness | `npm ci --ignore-scripts` in `tools/railgun-qualification`. `RG_HARNESS` names another copy. |
 | Built packages | `npm run build:libs` in the repository root |
-| Chromium | The one of Playwright 1.64.1. `RG_CHROMIUM` names another executable. |
+| Chromium | The one of Playwright 1.64.1. `RG_CHROMIUM` names another executable. No other browser was tested. |
 
 Nothing is skipped when one of these is missing. The command fails and says what is missing.
 
@@ -84,11 +86,12 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 | `src/index.html` | Hidden page with the policy: only the own origin, no `eval`, workers only from a Blob |
 | `src/host.mjs` | Checks manifest and worker by SHA-256, starts one worker, passes the message port on, ends the worker |
 | `src/worker.mjs` | Start order: guards, policy self-check, engine lock, chain and proxy check, store, SDK |
-| `src/guards.mjs` | Limits `fetch` to the own origin, removes other network functions, proves that the policy is active |
+| `src/guards.mjs`, `src/csp.mjs` | Limits `fetch` to the own origin, removes other network functions, proves that the browser enforces exactly the agreed policy |
 | `src/protocol.mjs` | Own validator of protocol v1. Every message in and out passes it. |
 | `src/dispatcher.mjs` | Order of operations, one heavy operation at a time, first failure ends the runtime |
 | `src/store.mjs` | Engine database: AES-GCM records and a sealed manifest in IndexedDB |
-| `src/engine.mjs`, `src/engine-port.mjs`, `src/prover.mjs`, `src/artifacts.mjs` | SDK, operations, proofs in one thread, circuit files checked by SHA-256 |
+| `src/scan.mjs` | Rules for a complete scan: SDK result, head, wallet, and a comparison with the contract |
+| `src/engine.mjs`, `src/engine-port.mjs`, `src/prover.mjs`, `src/artifacts.mjs`, `src/rpc.mjs` | SDK, operations, proofs in one thread, circuit files checked by SHA-256 |
 | `build.mjs` | One worker file, equal output for equal input. Refuses run-time code loading and foreign input files. |
 | `serve/server.mjs`, `serve/local-stack.mjs` | Loopback server, local chain |
 
@@ -99,7 +102,12 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 - A spend of exactly the value of the chosen notes leaves no change. It needs a circuit that is not included, so it is
   refused in the same way. Choose a slightly smaller amount.
 - A proof takes about 6 to 10 seconds on a 4-core machine. After a stop in the middle of a proof the browser needs about
-  2 seconds until the engine lock is free.
+  2 seconds until the engine lock is free. This also happens after a reload of the page. A new start waits up to 6 seconds
+  for the lock, so `store-locked` for a second open tab also comes after 6 seconds.
+- The policy check finds a page or a server with a wrong policy. It does not help against someone who can change the files
+  of the page, because that person can also remove the check.
+- After each scan the stored notes are compared with the contract through the same RPC path. This finds missing logs. It
+  does not find a node that gives wrong logs and wrong contract values that fit them.
 - The proof check in the worker uses the same code as the prover. The independent checks are in the settlement provider.
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).
