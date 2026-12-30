@@ -3378,10 +3378,10 @@
       "coordinator": "Session 8 (consolidation coordinator, owner-assigned)",
       "status": "in_progress",
       "claimed_at": "2026-12-30T05:12:38Z",
-      "heartbeat_at": "2026-12-30T08:54:53Z",
-      "base_sha": "43937dc76735df3cb885709c0c7af08d5081ff92",
+      "heartbeat_at": "2026-12-30T14:24:12Z",
+      "base_sha": "6a70ba65e80fc1f983c938c258b34faf0658bd8d",
       "branch": "nodata/youthful-planck-j4uxic",
-      "scope": "Owner instruction 2026-12-30: consolidate eligible open PRs and unmerged branches into main. Picks up the Session 1 merge queue (GP-1229-S1-QUEUE, last #380 post 2026-12-29T12:07Z) and its batches B and C. Source branches are not modified, deleted or force-pushed; batches are composed by ancestry on this branch. Yields the queue at once if Session 1 pushes or posts. Feature branches stay with their claimants (S7 funds and other active work untouched). Batch 2 (2026-12-30): taking #1297, #1298, #1299, #1300 (S2 marked them ready for S1/S8), #1295 once green and reviewed, and a dev dependency update.",
+      "scope": "Owner instruction 2026-12-30: consolidate eligible open PRs and unmerged branches into main. Picks up the Session 1 merge queue (GP-1229-S1-QUEUE, last #380 post 2026-12-29T12:07Z) and its batches B and C. Source branches are not modified, deleted or force-pushed; batches are composed by ancestry on this branch. Yields the queue at once if Session 1 pushes or posts. Feature branches stay with their claimants (S7 funds and other active work untouched). Batch 2 (2026-12-30): taking #1297, #1298, #1299, #1300 (S2 marked them ready for S1/S8), #1295 once green and reviewed, and a dev dependency update. Batch 2 merged (#1306, 6a70ba65e). Batch 3: #1301, #1303, #1304, #1305, #1307, #1308, #1309, #1310, #1311, #1312, #1313.",
       "paths": [
         "integration batches on nodata/youthful-planck-j4uxic",
         "docs/consolidation/session8-20261230/**"
