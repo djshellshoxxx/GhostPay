@@ -16,7 +16,14 @@ const manifestOf = (over = {}) => ({
   index: { sha256: 'a'.repeat(64) }, host: { sha256: 'b'.repeat(64) }, worker: { file: `worker.${sha(CODE)}.js`, sha256: sha(CODE) },
   artifacts: { '01x02': { wasm: 'c'.repeat(64), zkey: 'd'.repeat(64), vkey: 'e'.repeat(64) } }, ...over,
 });
-const settle = () => new Promise((r) => setTimeout(r, 15));
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+/** Time for something that must not happen. */
+const quiet = () => pause(50);
+/** Waits for the answers, however slow the machine is, and then for one too many. */
+const settle = async (h, count = 1) => {
+  for (const end = Date.now() + 10_000; answers(h).length < count && Date.now() < end;) await pause(2);
+  await quiet();
+};
 
 function setup({ manifest = serializeManifest(manifestOf()), code = CODE, onWorker = 'ready', topLevel = false } = {}) {
   const sent = [];
@@ -64,7 +71,7 @@ test('RT-B01 host: announces itself to the parent of the own origin only', () =>
 test('RT-B01 host: opened as a top-level page it does nothing', async () => {
   const h = setup({ topLevel: true });
   h.send(start(h), { ports: [h.port()] });
-  await settle();
+  await quiet();
   assert.equal(h.sent.length + h.fetched.length + h.workers.length, 0);
 });
 
@@ -72,7 +79,7 @@ test('RT-B01 host: one start moves the port to one worker and answers started', 
   const h = setup();
   const port = h.port();
   h.send(start(h), { ports: [port] });
-  await settle();
+  await settle(h);
   assert.deepEqual(answers(h), [{ p: HP, v: 1, t: 'started', epoch: EPOCH }]);
   assert.ok(h.sent.every((x) => x.target === ORIGIN));
   assert.equal(h.workers.length, 1);
@@ -94,9 +101,9 @@ test('RT-B01 host: a second start is refused, also while the first is loading, a
   const [a, b, c] = [h.port(), h.port(), h.port()];
   h.send(start(h), { ports: [a] });
   h.send(start(h, { epoch: 'aa'.repeat(16) }), { ports: [b] });
-  await settle();
+  await settle(h);
   h.send(start(h), { ports: [c] });
-  await settle();
+  await settle(h);
   assert.equal(h.workers.length, 1);
   assert.deepEqual([a.closed, b.closed, c.closed], [0, 1, 1]);
   assert.equal(answers(h).length, 1);
@@ -114,10 +121,10 @@ test('RT-B01 host: another window, another origin or a malformed start is ignore
   h.send(good, { ports: [h.port(), h.port()] });
   for (const over of [{ p: 'x' }, { v: 2 }, { t: 'begin' }, { epoch: 'x' }, { epoch: EPOCH.toUpperCase() }, { manifestSha256: 'x' }, { extra: 1 }]) h.send({ ...good, ...over }, port());
   for (const junk of [null, 'start', 1, [], undefined]) h.send(junk, port());
-  await settle();
+  await quiet();
   assert.equal(h.fetched.length + h.workers.length + answers(h).length, 0);
   h.send(good, port()); // a good start still works
-  await settle();
+  await settle(h);
   assert.equal(answers(h)[0].t, 'started');
 });
 
@@ -125,7 +132,7 @@ test('RT-B02 host: a manifest with another hash is refused before the worker is 
   const h = setup();
   const port = h.port();
   h.send(start(h, { manifestSha256: 'f'.repeat(64) }), { ports: [port] });
-  await settle();
+  await settle(h);
   assert.deepEqual(answers(h), [{ p: HP, v: 1, t: 'refused', epoch: EPOCH, code: 'manifest' }]);
   assert.equal(h.fetched.length, 1);
   assert.equal(h.workers.length, 0);
@@ -140,7 +147,7 @@ test('RT-B02 host: a missing, malformed or non-canonical manifest is refused', a
   for (const manifest of bad) {
     const h = setup({ manifest });
     h.send(start(h), { ports: [h.port()] });
-    await settle();
+    await settle(h);
     assert.equal(answers(h)[0]?.code, 'manifest', String(manifest).slice(0, 60));
     assert.equal(h.workers.length, 0);
   }
@@ -150,17 +157,17 @@ test('RT-B02 host: a worker file with other bytes, or none, is refused even when
   for (const code of ['/* other */', null]) {
     const h = setup({ code });
     h.send(start(h), { ports: [h.port()] });
-    await settle();
+    await settle(h);
     assert.equal(answers(h)[0].code, 'worker');
     assert.equal(h.workers.length, 0);
   }
 });
 
 test('RT-B02 host: a worker that does not start is refused with the reason and ended', async () => {
-  for (const [onWorker, code, wait] of [['error', 'worker', 20], ['csp', 'csp', 20], ['throw', 'worker', 20], ['silent', 'worker', 260]]) {
+  for (const [onWorker, code] of [['error', 'worker'], ['csp', 'csp'], ['throw', 'worker'], ['silent', 'worker']]) {
     const h = setup({ onWorker });
     h.send(start(h), { ports: [h.port()] });
-    await new Promise((r) => setTimeout(r, wait));
+    await settle(h);
     assert.equal(answers(h)[0]?.code, code, onWorker);
     assert.equal(h.urls.made, h.urls.revoked);
     if (onWorker !== 'throw') assert.equal(h.workers[0].terminated, 1);
@@ -170,7 +177,7 @@ test('RT-B02 host: a worker that does not start is refused with the reason and e
 test('RT-B01 host: terminate needs the right epoch, ends the worker and is answered', async () => {
   const h = setup();
   h.send(start(h), { ports: [h.port()] });
-  await settle();
+  await settle(h);
   const end = { p: HP, v: 1, t: 'terminate', epoch: EPOCH };
   h.send({ ...end, epoch: 'aa'.repeat(16) });
   h.send({ ...end, extra: 1 });
@@ -186,7 +193,7 @@ test('RT-B01 host: terminate during the start leaves no worker behind', async ()
   const h = setup();
   h.send(start(h), { ports: [h.port()] });
   h.send({ p: HP, v: 1, t: 'terminate', epoch: EPOCH });
-  await settle();
+  await settle(h);
   assert.deepEqual(answers(h), [{ p: HP, v: 1, t: 'terminated', epoch: EPOCH }]);
   assert.equal(h.workers.filter((w) => w.terminated === 0).length, 0);
 });
