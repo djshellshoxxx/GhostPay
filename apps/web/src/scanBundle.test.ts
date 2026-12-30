@@ -404,7 +404,7 @@ describe('scan-bundle command line, RAILGUN view allowance', () => {
     mkdirSync(join(root, 'deployments'));
     mkdirSync(join(root, 'node_modules', '@ghostpay'), { recursive: true });
     for (const name of ['typescript', '@ghostpay/chain-adapters']) symlinkSync(installed(name), join(root, 'node_modules', name), 'dir');
-    const r = spawnSync(process.execPath, [join(root, 'scripts', 'scan-bundle.mjs')], { cwd: root, encoding: 'utf8', env: { PATH: process.env['PATH'], ...env } as NodeJS.ProcessEnv });
+    const r = spawnSync(process.execPath, [join(root, 'scripts', 'scan-bundle.mjs')], { cwd: root, encoding: 'utf8', env: { PATH: process.env['PATH'], ...env } });
     return { status: r.status, output: `${r.stdout}${r.stderr}` };
   }
 
