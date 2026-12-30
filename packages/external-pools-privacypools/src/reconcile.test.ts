@@ -36,7 +36,7 @@ describe('reconcile: deposits without a note', () => {
   });
 
   it.each([
-    ['no hash was journalled', async (): Promise<void> => undefined],
+    ['no hash was journalled', (): Promise<void> => Promise.resolve()],
     ['the journalled hash is the approval', async (r: VaultRig, id: string, hashes: string[]) => recordTxHash(r.vault, id, hashes[0] as `0x${string}`)],
   ] as const)('finds it from contract state when %s', async (_n, journal) => {
     const r = await vaultRig();

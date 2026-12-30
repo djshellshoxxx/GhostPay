@@ -87,7 +87,7 @@ describe('attempt journal', () => {
   it('ignores a malformed transaction hash rather than storing it', async () => {
     const { vault } = await fresh();
     await beginAttempt(vault, NOTE, 'exit', 0);
-    await recordTxHash(vault, NOTE, '0x12' as Hex);
+    await recordTxHash(vault, NOTE, '0x12');
     await recordTxHash(vault, NOTE, undefined);
     expect((await openAttempts(vault, NOTE))[0]).not.toHaveProperty('txHash');
   });

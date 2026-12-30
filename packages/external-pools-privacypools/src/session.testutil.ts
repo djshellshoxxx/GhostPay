@@ -5,6 +5,8 @@ import {
 import { beginAttempt, depositId } from './journal.js';
 import { rig, type Rig } from './harness.testutil.js';
 import { ROOT_SEED_ID } from './seed.js';
+import { PrivacyPoolsSession } from './session.js';
+import type { TxSender } from './tx.js';
 
 export const KDF = { N: 1 << 14, r: 8, p: 1 };
 export const PASS = 'correct horse battery';
@@ -29,6 +31,42 @@ export async function vaultRig(over: Parameters<typeof rig>[0] = {}): Promise<Va
   const vault = await Vault.create(storage, PASS, KDF);
   await vault.putCache(ROOT_SEED_ID, holder.r.req.rootSeed.use((s) => new Uint8Array(s)));
   return Object.assign(holder.r, { storage, vault });
+}
+
+/** A wallet: mines what it is given and counts it. `fail` replaces the next send. */
+export interface Wallet {
+  readonly send: TxSender;
+  readonly sent: PreparedTx[];
+  fail: ((tx: PreparedTx, mine: () => TxReceiptLike) => Promise<TxReceiptLike>) | undefined;
+}
+
+export function wallet(r: VaultRig): Wallet {
+  const w: Wallet = {
+    sent: [],
+    fail: undefined,
+    send: async (tx, onBroadcast) => {
+      const mine = (): TxReceiptLike => {
+        w.sent.push(tx);
+        return r.env.execute(tx);
+      };
+      const failing = w.fail;
+      if (failing !== undefined) {
+        w.fail = undefined;
+        return failing(tx, mine);
+      }
+      const receipt = mine();
+      await onBroadcast(receipt.transactionHash);
+      return receipt;
+    },
+  };
+  return w;
+}
+
+/** A session on the rig's vault, or on another one, with a verified backup. */
+export async function sessionOn(r: VaultRig, vault: Vault = r.vault, verify = true): Promise<PrivacyPoolsSession> {
+  const session = new PrivacyPoolsSession({ ...r.deps, vault });
+  if (verify) await session.verifyBackup(await session.exportBackup(PASS), PASS);
+  return session;
 }
 
 export interface Interrupted {

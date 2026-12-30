@@ -70,9 +70,17 @@ async function fromReceipt(run: Run, seed: SecretBox, intent: DepositIntent, dep
 
 /** Settles one open deposit. @returns false while the chain shows nothing to store. */
 async function resolveDeposit(run: Run, id: string, intent: DepositIntent, txHash: Hex | undefined): Promise<boolean> {
-  const { vault, deps } = run;
-  const seed = await loadRootSeed(vault);
+  const seed = await loadRootSeed(run.vault);
   if (seed === undefined) return fail('INVALID_INPUT', 'the vault holds no root seed');
+  try {
+    return await withSeed(run, id, seed, intent, txHash);
+  } finally {
+    seed.dispose();
+  }
+}
+
+async function withSeed(run: Run, id: string, seed: SecretBox, intent: DepositIntent, txHash: Hex | undefined): Promise<boolean> {
+  const { vault, deps } = run;
   const dep = withEntropy(seed, (e) => deps.crypto.depositSecrets(e, intent.scope, BigInt(intent.index)));
   if (dep.precommitment !== intent.precommitment) return fail('INVALID_INPUT', 'the journalled deposit was not derived from the stored seed');
 

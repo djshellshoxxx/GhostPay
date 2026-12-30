@@ -13,3 +13,13 @@ export { readStateLeaves, encodeProofCache, decodeProofCache } from './state.js'
 export type { ProofCache } from './state.js';
 export { withEntropy, withEntropyAsync, PP_HKDF_INFO } from './derive.js';
 export type * from './types.js';
+export { PrivacyPoolsSession } from './session.js';
+export type { SessionNote } from './session.js';
+export type { SessionDeps } from './context.js';
+export type { DepositRequest, DepositPlan, DepositOptions, PendingDeposit } from './deposit-flow.js';
+export type { RecoverySummary } from './recover-flow.js';
+export type { Reconciliation } from './reconcile.js';
+export type { Attempt, AttemptKind, AttemptStatus, DepositIntent } from './journal.js';
+export { TxNotSentError } from './tx.js';
+export type { TxSender } from './tx.js';
+export { restoreBackup } from './backup.js';

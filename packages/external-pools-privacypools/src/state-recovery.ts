@@ -10,7 +10,7 @@
  */
 import { assertChainAllowed, fail, findEntry, type AssetId, type ManifestEntry, type PoolNote } from '@ghostpay/external-pools';
 import type { SecretBox } from '@ghostpay/secret-box';
-import { encodePacked, getAddress, keccak256, type Address, type Hex } from 'viem';
+import { encodePacked, getAddress, keccak256, type Address } from 'viem';
 import { entrypointAbi, poolAbi } from './abi.js';
 import type { PrivacyPoolsDeps } from './adapter.js';
 import { isKnownStateRoot, readContract } from './chain.js';
@@ -95,7 +95,7 @@ export async function openPoolView(d: PrivacyPoolsDeps, chainId: number, asset: 
     if (depositor === ZERO) return 'unverified';
     const { note, change } = buildNote(d.crypto, seed, {
       noteId: depositId(chainId, dep.precommitment), chainId, asset: asset === 'native' ? asset : getAddress(asset), entrypoint, pool, scope,
-      index, value, label, nullifier: dep.nullifier, secret: dep.secret, depositor, depositTx: hit.txHash as Hex, depositBlock: 0n,
+      index, value, label, nullifier: dep.nullifier, secret: dep.secret, depositor, depositTx: hit.txHash, depositBlock: 0n,
     });
     if ((await read(pool, poolAbi, 'nullifierHashes', [c.nullifierHash])) !== true) return { ...note, state: 'confirmed' };
     if (leaves.has(change())) return { ...note, state: 'exited' };

@@ -50,14 +50,14 @@ function headerLast(bundle: string): string {
 
 /** A fingerprint of everything this package keeps in a vault. Reading it also proves those records decrypt. */
 async function contentOf(vault: Vault): Promise<string> {
-  const seed = await loadRootSeed(vault);
+  const seed = await seedDigest(vault);
   const notes = await vault.listNotes();
   const deposits = await depositIds(vault);
   const journals = await Promise.all([...deposits, ...notes.map((n) => n.noteId)].map((id) => readAttempts(vault, id)));
   const depositors = [...notes.map((n) => n.depositor), ...journals.flatMap((j) => (j.deposit === undefined ? [] : [j.deposit.depositor]))];
   const signers = await Promise.all([...new Set(depositors)].map((d) => vault.getSignerRef(d)));
   const rest = JSON.stringify({ notes, deposits, journals, signers }, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
-  return bytesToHex(digestOf(`${seed === undefined ? '' : seed.use((s) => bytesToHex(sha256(s)))}|${rest}`));
+  return bytesToHex(digestOf(`${seed === undefined ? '' : bytesToHex(seed)}|${rest}`));
 }
 
 /** The header's scrypt parameters, so the seal is never a cheaper way to guess the passphrase than the vault itself. */
@@ -76,17 +76,25 @@ async function scratchRestore(file: BackupFile, passphrase: string): Promise<Vau
   return vault;
 }
 
-async function markVerified(vault: Vault): Promise<void> {
+/** SHA-256 of the root seed: what a backup mark refers to, without keeping a copy of the seed around. */
+async function seedDigest(vault: Vault): Promise<Uint8Array | undefined> {
   const seed = await loadRootSeed(vault);
-  if (seed === undefined) return corrupt();
-  await vault.putCache(VERIFIED_ID, seed.use((s) => sha256(s)));
+  if (seed === undefined) return undefined;
+  try {
+    return seed.use((s) => sha256(s));
+  } finally {
+    seed.dispose();
+  }
+}
+
+async function markVerified(vault: Vault): Promise<void> {
+  await vault.putCache(VERIFIED_ID, (await seedDigest(vault)) ?? corrupt());
 }
 
 /** Whether a backup holding the current root seed has been restored and compared. */
 export async function isBackupVerified(vault: Vault): Promise<boolean> {
-  const seed = await loadRootSeed(vault);
-  if (seed === undefined) return false;
-  return same(await vault.getCache(VERIFIED_ID), seed.use((s) => sha256(s)));
+  const digest = await seedDigest(vault);
+  return digest !== undefined && same(await vault.getCache(VERIFIED_ID), digest);
 }
 
 /**
@@ -95,7 +103,7 @@ export async function isBackupVerified(vault: Vault): Promise<boolean> {
  * @throws ExternalPoolError VAULT_BAD_PASSPHRASE if `passphrase` would not open it again.
  */
 export async function exportBackup(vault: Vault, passphrase: string): Promise<string> {
-  await ensureRootSeed(vault);
+  (await ensureRootSeed(vault)).dispose();
   // Under the write lock, so no note or journal write lands between two records of the snapshot.
   const bundle = await withVault(vault, () => vault.exportBundle());
   await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase);
