@@ -26,10 +26,15 @@ export const entrypointAbi = parseAbi([
 
 export const poolAbi = parseAbi([
   'function SCOPE() view returns (uint256 _scope)',
+  'function nonce() view returns (uint256 _nonce)',
   'function ASSET() view returns (address _asset)',
   'function ENTRYPOINT() view returns (address _entrypoint)',
   'function dead() view returns (bool _dead)',
   'function currentRoot() view returns (uint256 _root)',
+  'function currentRootIndex() view returns (uint32 _index)',
+  'function roots(uint256 _index) view returns (uint256 _root)',
+  'function nullifierHashes(uint256 _nullifierHash) view returns (bool _spent)',
+  'function depositors(uint256 _label) view returns (address _depositor)',
   'function ragequit((uint256[2] pA, uint256[2][2] pB, uint256[2] pC, uint256[4] pubSignals) _p)',
   'event Deposited(address indexed _depositor, uint256 _commitment, uint256 _label, uint256 _value, uint256 _precommitmentHash)',
   'event Withdrawn(address indexed _processooor, uint256 _value, uint256 _spentNullifier, uint256 _newCommitment)',

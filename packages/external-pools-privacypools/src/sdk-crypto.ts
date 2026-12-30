@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { fail } from '@ghostpay/external-pools';
 import { poseidonPerm } from '@zk-kit/poseidon-cipher';
 import type { Hex } from 'viem';
+import { leanImtRoot, poseidon2 } from './merkle.js';
 import type { CommitmentSecrets, PrivacyPoolsCrypto, ProofBundle, WithdrawProofInput } from './types.js';
 import {
   BN254_BASE_FIELD,
@@ -231,6 +232,16 @@ export async function createSdkCrypto(artifacts: ArtifactProvider): Promise<Priv
         return false;
       }
     },
+    precommitment: (nullifier, secret) => poseidon2(nullifier, secret),
+    merkleRoot: (leaves) => leanImtRoot(leaves),
+    async verifyRagequit(p) {
+      if (!isValidVerifyBundle(p)) return false;
+      try {
+        return await psdk.verifyCommitment({ proof: p.proof, publicSignals: [...p.publicSignals] } as never);
+      } catch {
+        return false;
+      }
+    },
     async proveRagequit(i: CommitmentSecrets) {
       assertFieldElement(i.value, 'value');
       assertFieldElement(i.label, 'label', 'INVALID_INPUT', true);
@@ -243,9 +254,15 @@ export async function createSdkCrypto(artifacts: ArtifactProvider): Promise<Priv
         return fail('PROOF_INVALID', 'ragequit proof generation failed');
       }
     },
-    async artifactDigests() {
-      for (const c of ['commitment', 'withdraw'] as const) for (const k of ['wasm', 'zkey', 'vkey'] as const) await load(c, k);
-      return Object.fromEntries(Object.entries(digests));
+    async artifactDigests(wanted = ['commitment', 'withdraw']) {
+      const out: [string, string][] = [];
+      for (const c of wanted) {
+        for (const k of ['wasm', 'zkey', 'vkey'] as const) {
+          await load(c, k);
+          out.push([`${c}.${k}`, digests[`${c}.${k}`]!]);
+        }
+      }
+      return Object.fromEntries(out);
     },
   };
 }

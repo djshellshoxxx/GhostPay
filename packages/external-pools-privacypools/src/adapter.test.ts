@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { D1, D2, S1, makeReceipt, makeSeed, makeSigner, recoverNotes, stubTransport, MemoryVaultStorage, Vault, ALLOWED_CHAIN_IDS, type PoolNote } from '@ghostpay/external-pools';
 import { decodeFunctionData, keccak256, type Hex } from 'viem';
 import { PrivacyPoolsAdapter, decodeNoteData, encodeNoteData, formatProof } from './adapter.js';
+import { RelayOutcomeUnknownError } from './errors.js';
 import { entrypointAbi, erc20Abi, poolAbi } from './abi.js';
 import { ENTRYPOINT, FEE_RECEIVER, POOL, TOKEN, relayerHandler, rootOf } from './fakes.testutil.js';
 import { DIGESTS, TOKEN_ASSET, manifestFor, rig } from './harness.testutil.js';
@@ -220,6 +221,7 @@ describe('exit through a relayer (EP-PP-5/6/8)', () => {
     r.env.crypto.digests = { ...DIGESTS, 'withdraw.zkey': '0'.repeat(64) };
     expect(await code(r.adapter.executeExit(note, q, r.transport))).toBe('ARTIFACT_HASH_MISMATCH');
     expect(r.env.crypto.proveCalls).toBe(0);
+    r.env.crypto.digests = { ...DIGESTS, 'commitment.zkey': '0'.repeat(64) };
     expect(await code(r.adapter.prepareEmergencyExit(note))).toBe('ARTIFACT_HASH_MISMATCH');
     expect(r.env.crypto.ragequitCalls).toBe(0);
   });
@@ -267,24 +269,26 @@ describe('exit through a relayer (EP-PP-5/6/8)', () => {
     expect(await code(r.adapter.quoteExit({ ...note, state: 'exiting' }, { destination: D1 }))).toBe('NOTE_STATE');
   });
 
-  it('handles refusals and malformed results from /relayer/request', async () => {
-    const bads: [object | undefined, string, boolean?][] = [
-      [undefined, 'RELAYER_REJECTED'],
-      [{ success: 'yes' }, 'RELAYER_SCHEMA_DRIFT'],
-      [{ success: true, extra: 1 }, 'RELAYER_SCHEMA_DRIFT'],
-      [{ success: true, txHash: '0x12' }, 'RELAYER_SCHEMA_DRIFT'],
-      [{ success: true }, 'RELAYER_SCHEMA_DRIFT'],
+  it('a refusal or an unreadable answer after sending is an unknown outcome, not a rejection', async () => {
+    const bads: (object | undefined)[] = [
+      undefined,
+      { success: 'yes' },
+      { success: true, extra: 1 },
+      { success: true, txHash: '0x12' },
+      { success: true },
     ];
-    for (const [res, want] of bads) {
+    for (const res of bads) {
       const r = rig(res === undefined ? { relayer: { reject: true } } : { relayer: { badRequestResult: res } });
       const note = await r.enter();
       const q = await r.adapter.quoteExit(note, { destination: D1 });
-      expect(await code(r.adapter.executeExit(note, q, r.transport))).toBe(want);
+      await expect(r.adapter.executeExit(note, q, r.transport)).rejects.toBeInstanceOf(RelayOutcomeUnknownError);
     }
-    const r = rig({ relayer: { reject: true } });
+    const r = rig({ relayer: { badRequestResult: { success: false, error: 'WithdrawalValidationError::FEE_TOO_LOW(low\u0007, x)' } } });
     const note = await r.enter();
     const q = await r.adapter.quoteExit(note, { destination: D1 });
-    await expect(r.adapter.executeExit(note, q, r.transport)).rejects.toThrow(/relayer refused the request: nope\?/);
+    await expect(r.adapter.executeExit(note, q, r.transport)).rejects.toMatchObject({
+      code: 'RELAYER_REJECTED', message: 'relayer refused the request: WithdrawalValidationError::FEE_TOO_LOW(low?, x)',
+    });
   });
 
   it('EP-PP-9: only manifest relayers; custom ones need the developer flag; lowest fee wins', async () => {
@@ -413,6 +417,7 @@ describe('proof inputs and state (EP-VAULT-5)', () => {
     const q = await r.adapter.quoteExit({ ...note }, { destination: D1 }).catch(() => undefined);
     expect(q).toBeDefined();
     r.env.leaves[POOL.toLowerCase()] = [...leaves];
+    r.env.aspLeaves.push(d.label); // the chain's ASP root is still compared with the cached set
     r.env.used.clear();
     r.env.used.add(0n);
     const res = await r.adapter.executeExit({ ...note }, q!, r.transport).catch((e: unknown) => e);
