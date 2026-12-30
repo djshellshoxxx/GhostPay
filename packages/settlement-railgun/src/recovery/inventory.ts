@@ -273,6 +273,11 @@ function canonicalBody(inv: RailgunRecoveryInventory): string {
   });
 }
 
+/** `sha256:` hex that identifies the exact content of an inventory from {@link buildInventory} (R2, RV-C2-03; not part of the public entry). */
+export async function inventoryDigest(inv: RailgunRecoveryInventory, subtle: DigestPort | null): Promise<string> {
+  return sha256Text(canonicalBody(inv), subtle);
+}
+
 /**
  * Encodes to the v1 envelope (`<tag>/v1`, SHA-256 digest line, canonical JSON body). The digest detects corruption and
  * accidental edits; it is not authentication (anyone can recompute it). Authenticity and confidentiality come from the
@@ -378,11 +383,13 @@ export function effectiveFirstActivity(inv: RailgunRecoveryInventory, chainId: n
   return min;
 }
 
-/** Validated deployment block table (shared with next-inventory.ts; not part of the public entry). */
+/** Validated copy of a deployment block table, `RAILGUN_DEPLOYMENT_BLOCKS` when omitted (shared inside this module; not part of the public entry). */
 export function deploymentTable(v: unknown): Readonly<Record<number, number>> {
-  if (typeof v !== 'object' || v === null) return recoveryFail('INVENTORY_MALFORMED', 'deployment block table must be an object');
-  for (const [k, b] of Object.entries(v)) if (!/^[1-9][0-9]{0,15}$/.test(k) || !isBlock(b)) recoveryFail('INVENTORY_MALFORMED', 'deployment block table is invalid');
-  return v as Readonly<Record<number, number>>;
+  if (v === undefined || v === null) return RAILGUN_DEPLOYMENT_BLOCKS;
+  if (typeof v !== 'object') return recoveryFail('INVENTORY_MALFORMED', 'deployment block table must be an object');
+  const entries = Object.entries(v) as [string, unknown][];
+  for (const [k, b] of entries) if (!/^[1-9][0-9]{0,15}$/.test(k) || !isBlock(b)) recoveryFail('INVENTORY_MALFORMED', 'deployment block table is invalid');
+  return Object.freeze(Object.fromEntries(entries) as Record<number, number>);
 }
 
 /** Largest journal view accepted (bounds work on hostile input). */
@@ -391,11 +398,10 @@ export const MAX_JOURNAL_VIEW = 1 << 16;
 /** @returns A validated copy of a journal view list. @throws RailgunRecoveryError INVENTORY_MALFORMED. */
 export function checkJournalView(v: unknown): readonly JournalView[] {
   return boundedArray(v, MAX_JOURNAL_VIEW, 'INVENTORY_MALFORMED', 'journal view').map((j) => {
-    const r = j as Partial<JournalView> | null;
-    if (typeof r !== 'object' || r === null || typeof r.intentDigest !== 'string' || !DIGEST_RE.test(r.intentDigest) || !(r.everSubmitted === undefined || typeof r.everSubmitted === 'boolean')) {
-      return bad('journal view entry is malformed');
-    }
-    return Object.freeze({ intentDigest: r.intentDigest, state: r.state as SettlementState, ...(r.everSubmitted === undefined ? {} : { everSubmitted: r.everSubmitted }) });
+    if (typeof j !== 'object' || j === null) return bad('journal view entry is malformed');
+    const { intentDigest, state, everSubmitted } = j as Partial<JournalView>;
+    if (typeof intentDigest !== 'string' || !DIGEST_RE.test(intentDigest) || !(everSubmitted === undefined || typeof everSubmitted === 'boolean')) return bad('journal view entry is malformed');
+    return Object.freeze({ intentDigest, state: state as SettlementState, ...(everSubmitted === undefined ? {} : { everSubmitted }) });
   });
 }
 
@@ -424,7 +430,7 @@ export function checkInventoryCompleteness(
   const shape = inventory as { chains?: unknown; intents?: unknown } | null;
   if (typeof shape !== 'object' || shape === null || !Array.isArray(shape.chains) || !Array.isArray(shape.intents)) bad('inventory is missing');
   const journal = checkJournalView((opts as { journal?: unknown } | null)?.journal);
-  const deployments = deploymentTable(opts.deploymentBlocks ?? RAILGUN_DEPLOYMENT_BLOCKS);
+  const deployments = deploymentTable(opts.deploymentBlocks);
   const liveCount = opts.journalRecordCount;
   if (!(liveCount === undefined || (isBlock(liveCount) && liveCount <= MAX_JOURNAL_RECORDS))) bad('journal record count is invalid');
   const known = new Set(inventory.intents.map((i) => i.intentDigest));

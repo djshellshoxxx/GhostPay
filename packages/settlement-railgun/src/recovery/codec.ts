@@ -80,27 +80,25 @@ export function parseJson(body: string, reason: RecoveryReason): unknown {
   }
 }
 
-/** Plain object with exactly `keys` as own enumerable properties (no prototype tricks, no extras). */
+/**
+ * Copy of a plain object with exactly `keys` as own enumerable properties (no prototype tricks, no extras). A copy, so
+ * that each field is read once: it cannot change between its check and its use (R2, RV-C2-12).
+ */
 export function exactRecord(v: unknown, keys: readonly string[], reason: RecoveryReason, what: string): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return recoveryFail(reason, `${what} must be an object`);
-  const proto = Object.getPrototypeOf(v) as unknown;
-  if (proto !== Object.prototype && proto !== null) return recoveryFail(reason, `${what} must be a plain object`);
-  const own = Object.keys(v);
-  if (own.length !== keys.length || !keys.every((k) => Object.hasOwn(v, k))) return recoveryFail(reason, `${what} has missing or unexpected fields`);
-  return v as Record<string, unknown>;
+  return shapeRecord(v, keys, [], reason, what);
 }
 
 /**
- * Plain object with every key of `required`, any subset of `optional`, and nothing else (R1: additive optional
- * fields). An optional key present with value `undefined` counts as absent.
+ * Copy of a plain object with every key of `required`, any subset of `optional`, and nothing else (R1: additive optional
+ * fields). An optional key present with value `undefined` counts as absent. Each field is read once (R2, RV-C2-12).
  */
 export function shapeRecord(v: unknown, required: readonly string[], optional: readonly string[], reason: RecoveryReason, what: string): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return recoveryFail(reason, `${what} must be an object`);
   const proto = Object.getPrototypeOf(v) as unknown;
   if (proto !== Object.prototype && proto !== null) return recoveryFail(reason, `${what} must be a plain object`);
-  const rec = v as Record<string, unknown>;
-  const own = Object.keys(v).filter((k) => !(optional.includes(k) && rec[k] === undefined));
-  if (!required.every((k) => Object.hasOwn(v, k)) || !own.every((k) => required.includes(k) || optional.includes(k))) {
+  const rec = { ...v } as Record<string, unknown>;
+  const own = Object.keys(rec).filter((k) => !(optional.includes(k) && rec[k] === undefined));
+  if (!required.every((k) => Object.hasOwn(rec, k)) || !own.every((k) => required.includes(k) || optional.includes(k))) {
     return recoveryFail(reason, `${what} has missing or unexpected fields`);
   }
   return rec;
