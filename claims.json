@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T05:10:00Z",
+  "updated_at": "2026-12-30T05:12:38Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3354,6 +3354,21 @@
         "apps/web/THIRD_PARTY or THIRD_PARTY.md (MetaMask attribution line only)"
       ],
       "acceptance": "Failing-first unit/property tests; refusals make zero wallet sign/approve/send requests; web typecheck, lint, i18n check, focused vitest, Playwright pay-funds spec; independent review."
+    },
+    {
+      "id": "GP-1230-S8-CONSOLIDATION",
+      "coordinator": "Session 8 (consolidation coordinator, owner-assigned)",
+      "status": "in_progress",
+      "claimed_at": "2026-12-30T05:12:38Z",
+      "heartbeat_at": "2026-12-30T05:12:38Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "branch": "nodata/youthful-planck-j4uxic",
+      "scope": "Owner instruction 2026-12-30: consolidate eligible open PRs and unmerged branches into main. Picks up the Session 1 merge queue (GP-1229-S1-QUEUE, last #380 post 2026-12-29T12:07Z) and its batches B and C. Source branches are not modified, deleted or force-pushed; batches are composed by ancestry on this branch. Yields the queue at once if Session 1 pushes or posts. Feature branches stay with their claimants (S7 funds and other active work untouched).",
+      "paths": [
+        "integration batches on nodata/youthful-planck-j4uxic",
+        "docs/consolidation/session8-20261230/**"
+      ],
+      "acceptance": "Each batch: independent review, required CI green on the exact head, requalified against latest main, merged under automation/ghostpay-integration-lock."
     }
   ],
   "observed_external": [
