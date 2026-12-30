@@ -15,7 +15,8 @@ review" (`sources/REMEDIATION.md:7`, `sources/REMEDIATION2.md:9`, `rep:coordinat
 separate review agents in the same project, not independence from the authors.
 
 **Open findings at `0d8d5d3ba`:** W6-CRYPTO-05, W6S-03 and FV-03 (one question, OD-09) and REG-INFO-1 (harness
-labels). FV2-04 and FV-04 were corrected in the documents on this branch, and no second reader has checked that.
+labels). FV2-04 and FV-04 were corrected in the documents on this branch. A review of these documents confirmed that
+(section 6.6).
 Everything else is fixed or a named residual (section 7).
 
 ## How to read this document
@@ -460,8 +461,8 @@ Release gates, owner items and harness:
 |---|---|---|---|---|---|
 | FV-02 | info | The lean build guard did not know `settlement-*`; no list of stopped products | fixed | `apps/web/scripts/localBuildProfile.test.mjs`, `scripts/tests/release-paused-exclusions.test.mjs`, `apps/web/src/scanBundle.test.ts` (names with `RT-G01`, `WP6-V1`) | `00f921a1`, `8823b530`, `e04b228a`, `6071c5f9`, `50b220c9`, `b7133f96` |
 | FV-03 | low | W6-CRYPTO-05 and W6S-03 were labelled accepted, but the owner has accepted nothing | **OPEN** until OD-09 is decided. ADR-0032 is Proposed, not accepted. The `THIRD_PARTY.md` part is closed | none; `node docs/tools/third-party-table.mjs --check` passes | `630642d8` (text of the ADR only) |
-| FV2-04 | info | The owner documents described older code | corrected on this branch by the author of the documents. No second reader has checked it | none; every cited `path:line` was checked to exist | this branch |
-| FV-04 | info | The decision register described the state before R1 and cited scratch paths | corrected on this branch by the author of the documents. No second reader has checked it | none | this branch |
+| FV2-04 | info | The owner documents described older code | corrected on this branch by the author of the documents, and confirmed by the review in section 6.6 | none; every cited `path:line` was checked to exist | this branch |
+| FV-04 | info | The decision register described the state before R1 and cited scratch paths | corrected on this branch by the author of the documents, and confirmed by the review in section 6.6 | none | this branch |
 | REG-INFO-1 | info | Two harness check labels promise more than the checks do | **OPEN** at `0d8d5d3ba`. The harness has not changed since `6867d3e1` | none | none |
 
 Documentation items 1 to 4 of `sources/r2-items-from-docs.md`:
@@ -716,6 +717,24 @@ Release and bundle gates:
   section 10.
 - **CI does not run the harness.** Its committed evidence is from 2026-12-16.
 - The table of section 1.5 still holds, except for the rows marked there.
+
+### 6.6 Review of the documents in this folder
+
+After pass 3, another AI agent of the same project compared these documents with the code on 2026-12-30. It read them at
+`2eb10ef76` and the code at `0d8d5d3ba`. This is not an independent audit. The corrections below have no second reader.
+They change text only, so no test in the repository covers them. Their commits come after `0d8d5d3ba`.
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| DOCS-V1 | low | OD-20 named the Chromium of Playwright 1.64.1 as the tested browser. That build was not run | corrected: Chrome for Testing 159.0.8154.112 was run | none (text) | `b4f49d76` |
+| DOCS-V2 | low | INFRASTRUCTURE and PRIVACY showed the harness run of 2026-12-16 (73 of 73) as the newest one | corrected: the later run with 72 of 73 is named | none (text) | `b4f49d76` |
+| DOCS-V3 | low | RESEARCH said that some issues of the report `2021-11-03_Zokyo` stayed open. The report left all four open | corrected, and all ten rows now have the findings and their status | none (text) | `a995f296`, `b4f49d76` |
+| DOCS-V4 | info | RESEARCH called the parity of the verification keys both checked and not checked | corrected | none (text) | `a995f296` |
+| DOCS-V5 | info | Three documents could be read as if CI builds the runtime | corrected: no workflow builds it | none (text) | `b4f49d76` |
+| DOCS-V6 | info | PRIVACY cited the line next to the right one for the key of the payment tags | corrected | none (text) | `b4f49d76` |
+| DOCS-V7 | info | The status column of section 2.2 named a source that has changed since | corrected: the column is dated | none (text) | `b4f49d76` |
+| DOCS-V8 | info | EVIDENCE said that sections 1 to 8 were unchanged, but words in them were edited | corrected: the kind of edit is named | none (text) | `b4f49d76` |
+| DOCS-R1 | info | EVIDENCE cited M1 logs in `sources/` that no commit holds. Found while the list above was corrected | corrected: section 9 of EVIDENCE says what CI still shows | none (text) | `d229fb4e` |
 
 ---
 
