@@ -312,6 +312,44 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
     expect(next).toBe(totalBlocks);
   });
 
+  it('grows a kept window back after a dense stretch instead of walking the rest of the page with it', async () => {
+    const totalBlocks = 50_000n;
+    let logCalls = 0;
+    let next = 0n;
+    const sec = await createClient(SEPOLIA, RPC_URL, {
+      retries: 0,
+      sleep: noSleep,
+      transport: fakeTransport((method, params) => {
+        if (method === 'eth_chainId') return '0xaa36a7';
+        if (method === 'eth_blockNumber') return `0x${(totalBlocks + 10n).toString(16)}`;
+        logCalls++;
+        const f = params[0] as { fromBlock: string; toBlock: string };
+        const from = BigInt(f.fromBlock);
+        const to = BigInt(f.toBlock);
+        // A result cap: blocks below 200 are dense, and a range holding more than 20 of them is refused.
+        const dense = from >= 200n ? 0n : (to < 200n ? to : 199n) - from + 1n;
+        if (dense > 20n) throw new FakeRpcError(-32005);
+        expect(from).toBe(next);
+        next = to + 1n;
+        return [];
+      }),
+    });
+    const res = await compareProviders({
+      chain: SEPOLIA,
+      secondary: sec,
+      announcer: FAKE.announcer,
+      fromBlock: 0n,
+      toBlock: totalBlocks - 1n,
+      primaryAnnouncements: [],
+      primarySkipped: 0,
+      router: FAKE.router,
+    });
+    expect(res.discrepancies).toEqual([]);
+    expect(next).toBe(totalBlocks);
+    // The window left by the dense stretch is 12 blocks: kept for the whole page it would take over 3000 calls.
+    expect(logCalls).toBeLessThan(500);
+  });
+
   it.each([
     { label: '500/500 (50k blocks, cap 500)', cap: 500, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 100 },
     { label: '500/500 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 101 },

@@ -63,14 +63,17 @@ function rawSkippedSignature(log: RpcLog): string {
 }
 
 const MAX_EXPLICIT_COMPARE_REQUESTS = 10_000;
+/** Windows compared at a kept size before a larger one is tried again. */
+const KEPT_WINDOWS_BEFORE_REGROW = 256;
 
 /**
  * Re-fetches `[fromBlock, toBlock]` from a second, independent provider and compares it with what the primary
  * returned (G-21). Call at each checkpoint. Never throws on RPC/provider errors: failures become discrepancies,
  * except `INVALID_INPUT` (bad block range) and caller-requested `ABORTED`.
  *
- * @remarks Like `fetchAnnouncements`, a range limit or an oversized response halves the request (growing back after
- * each success). Blocks the primary could fetch for the router lane only (`primaryRouterOnlyBlocks`) are asked the
+ * @remarks Like `fetchAnnouncements`, a range limit or an oversized response halves the request, and the window grows
+ * back or keeps its size by the same rules. A kept size is also tried larger again after 256 windows, because no later
+ * fetch restarts this range at the full window. Blocks the primary could fetch for the router lane only (`primaryRouterOnlyBlocks`) are asked the
  * same way, and a single block the secondary cannot return in one response is compared on its router lane when
  * `router` is given; announcements of other callers in such blocks are not compared, nor is the skipped count when
  * only the secondary had to narrow a block. A -32005 refusal, which can also be a rate limit, narrows a block only when
@@ -181,6 +184,7 @@ export async function compareProviders(o: {
     let regrow = true;
     let regrowAfter: bigint | undefined;
     let served = 0n;
+    let kept = 0;
     for (let from = o.fromBlock; from <= o.toBlock;) {
       checkAborted();
       if (routerOnly.has(from)) {
@@ -202,6 +206,7 @@ export async function compareProviders(o: {
         if (to > from) {
           window = (to - from + 1n) / 2n;
           regrow = false;
+          kept = 0;
           // Mirror fetchAnnouncements: keep the halved window after a fixed provider range limit instead of failing on every window.
           regrowAfter = (e instanceof ChainAdapterError && e.code === 'RESPONSE_TOO_LARGE') || to - from + 1n <= served || window === 1n ? to : undefined;
           continue;
@@ -241,7 +246,10 @@ export async function compareProviders(o: {
         regrow = true;
         regrowAfter = undefined;
       }
+      // The dense stretch that shrank the window may be long past: without this a page can take thousands of calls.
+      if (!regrow && ++kept >= KEPT_WINDOWS_BEFORE_REGROW) regrow = true;
       if (regrow) {
+        kept = 0;
         if (window < cap) served = 0n;
         window = window * 2n > cap ? cap : window * 2n;
       }
