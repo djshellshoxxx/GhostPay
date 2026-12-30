@@ -11,6 +11,7 @@ import { Refused, ShownError, badInput, hasCode, refuse, type Core, type Draft, 
 import { decodeInvoiceLink, encodeInvoiceLink, encodeSubmission, type InvoiceAttempt, type SubmissionRecord } from './records';
 import type { Setup } from './setup';
 import { approvalState, attemptKeyOf, recordedHash, sendStep, sendableOf, type StepOutcome } from './submit';
+import { reviewForThisApp } from './this-app';
 import { IDLE_SEPOLIA, abandonOf, amountText, assetOf, blocksOf, checkCompose, deepFreeze, isValid, recordOf } from './view';
 
 const NOT_ALLOWED = { ok: false, why: 'not-allowed' } as const;
@@ -118,10 +119,10 @@ export function createPayments(core: Core, setup: Setup): Payments {
   function reviewOf(o: Open, d: Draft, intent: SettlementIntent, prepared: PreparedOperation, eligibility: ReviewSnapshot['eligibility']): ReviewSnapshot {
     const { descriptor, capabilities } = providerOf(o);
     const matrix = capabilities(LOCAL_CHAIN);
-    const summary = authorizationSummary({
+    const summary = reviewForThisApp(authorizationSummary({
       prepared, chainId: LOCAL_CHAIN, recipient: intent.recipient, externalServices: matrix[d.op].externalServices, ...(o.payer === null ? {} : { gasPayerAddress: o.payer.session.account }),
       ...(d.repeat ? { repeatPayment: true } : {}), ...((o.inventory?.journalLossAcceptance ?? null) === null ? {} : { journalLossAccepted: true }),
-    });
+    }));
     return {
       intentDigest: prepared.intentDigest, op: d.op, from: d.from, eligibility, expiresAt: Math.min(prepared.fees.expiresAt, intent.expiresAt), canContinue: false, blocked: null,
       fees: feeDisclosureView(prepared.fees, { requiredKinds: descriptor.requiredFeeKinds[d.op], nowSeconds: clock.now(), asOfBlock: Number(prepared.providerData['feeAsOfBlock']) }),
@@ -378,7 +379,8 @@ export function createPayments(core: Core, setup: Setup): Payments {
   function assertSendable(o: Open, session: WalletSession | null): void {
     const { authorized } = o;
     if (!core.alive(o) || session === null || o.payer?.session !== session || authorized === null) return fault('CONSENT_REQUIRED', 'the wallet changed');
-    if (!o.approved) fault('ACTIVATION_REFUSED', 'the approval ended');
+    // The end of the approval is checked here too: no read of the file comes between this line and the request (ASMV-F3).
+    if (!o.approved || clock.now() >= o.config.approval.expiresAt) fault('ACTIVATION_REFUSED', 'the approval ended');
     if (authorized.request !== null) matchNow(authorized.request);
     if (clock.now() >= authorized.signed.fees.expiresAt) fault('QUOTE_EXPIRED', 'the quote has expired');
   }
@@ -400,7 +402,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         core.send({ t: 'wallet-step', index, step: kind, stage: 'ask' });
         await setup.assertApproved(o, o.life);
         assertSendable(o, session);
-        const outcome: StepOutcome = await sendStep(wallet, session as WalletSession, s, index, () => { assertSendable(o, session); });
+        const outcome: StepOutcome = await sendStep(wallet, session as WalletSession, s, index, () => { assertSendable(o, session); }, () => setup.assertApproved(o, o.life));
         if (!core.alive(o)) return; // the hash is in the attempt record of the app, and the next unlock finds it
         if (outcome.k === 'not-sent') return notSent(o, index, outcome.refused, outcome.refused ? null : outcome.error);
         if (outcome.k === 'unknown') {
@@ -424,7 +426,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     }
   }
   /** The full store must not hide a transaction that is out: the hash stays in memory and in the attempt record. */
-  async function saveHash(o: Open, id: string, index: number, hash: string): Promise<void> {
+  async function saveHash(o: Open, id: string, index: number, hash: string | null): Promise<void> {
     const doc = o.submissions.get(id) ?? null;
     if (doc === null || doc.hashes[index] === hash) return;
     const next = { ...doc, hashes: doc.hashes.map((h, i) => (i === index ? hash : h)) };
@@ -478,14 +480,17 @@ export function createPayments(core: Core, setup: Setup): Payments {
     if (provider === null) return refuse(NOT_ALLOWED);
     const doc = o.submissions.get(id) ?? null;
     const last = doc === null ? -1 : doc.steps.length - 1;
-    let hash = doc?.hashes[last] ?? null;
-    if (hash === null && last >= 0) {
-      // The wallet answered after a lock or a reload.
-      hash = recordedHash(wallet, wallet.readAttempts(), id, last);
-      if (hash !== null) await saveHash(o, id, last, hash);
-    }
-    const result = await provider.reconcile({ intentDigest: id, ...(hash === null ? {} : { txHash: hash }), ...(inventory === null ? {} : { previous: inventory }) });
+    // Without one in the record, the wallet may have answered after a lock or a reload.
+    const hash = last < 0 ? null : doc?.hashes[last] ?? recordedHash(wallet, wallet.readAttempts(), id, last);
+    const ask = (txHash: string | null): Promise<ReconcileResult> => provider.reconcile({ intentDigest: id, ...(txHash === null ? {} : { txHash }), ...(inventory === null ? {} : { previous: inventory }) });
+    let result = await ask(hash);
+    // The wallet can name the hash of another transaction. The provider then answers about that one and does not search. Without the
+    // hash it searches the logs and the notes: the payment is found, or it is clear that it is not on the chain (ASMV-F1). Such a hash
+    // is not kept here. The attempt record of the app still has it, so it is asked for again each time: a node can also be wrong once.
+    const misnamed = hash !== null && result.evidence === 'receipt-not-bound' && result.matchingDeposit !== true;
+    if (misnamed) result = await ask(null);
     if (!core.alive(o)) return result;
+    if (last >= 0) await saveHash(o, id, last, misnamed ? null : hash);
     if (recordOf(o, id)?.state !== result.state && result.state !== 'submitted') o.stale = true;
     o.checks.set(id, result);
     await setup.follow(o);

@@ -21,6 +21,7 @@ const rules = { proxy: PROXY, token: TOKEN, from: FROM, txKeccak: [keccak256(APP
 const session = (over: Partial<WalletSession> = {}): WalletSession => ({ wallet: { id: 'w', name: 'w', kind: 'injected', provider: new MockWallet({ chainId: 31337 }) }, account: FROM, chainId: 31337, ...over });
 const wallet = (send: WalletDeps['send']) => ({ send: vi.fn(send), attemptKey: walletAttemptKey });
 const live = (): void => undefined;
+const approved = (): Promise<void> => Promise.resolve();
 
 describe('hand-off to the wallet', () => {
   it('names the steps and keeps its own copy of the authorized transactions', () => {
@@ -46,11 +47,11 @@ describe('hand-off to the wallet', () => {
     for (const [name, changed, on] of [
       ['target', with1({ to: `0x${'ee'.repeat(20)}` }), session()], ['value', with1({ value: 1n }), session()], ['chain', with1({ chainId: 1 }), session()], ['bytes', with1({ data: '0xdead' }), session()], ['session', s, session({ chainId: 11155111 })], ['account', s, session({ account: PROXY })],
     ] as const) {
-      const r = await sendStep(w, on, changed, 1, live);
+      const r = await sendStep(w, on, changed, 1, live, approved);
       expect(r, name).toMatchObject({ k: 'not-sent', refused: false });
       expect(r.k === 'not-sent' && r.error instanceof SubmitError, name).toBe(true);
     }
-    expect(await sendStep(w, session(), s, 2, live)).toMatchObject({ k: 'not-sent' });
+    expect(await sendStep(w, session(), s, 2, live, approved)).toMatchObject({ k: 'not-sent' });
     expect(w.send).not.toHaveBeenCalled();
   });
 
@@ -58,19 +59,19 @@ describe('hand-off to the wallet', () => {
     const w = wallet(() => Promise.resolve(HASH));
     const s = sendableOf(authorized(), rules);
     const on = session();
-    expect(await sendStep(w, on, s, 1, live)).toEqual({ k: 'sent', hash: HASH });
-    expect(w.send.mock.calls[0]).toEqual([on, { to: PROXY, data: SHIELD, value: 0n }, live, { kind: 'transaction', logicalAction: true, scope: `railgun:${ID}:1`, onWalletRequest: expect.any(Function) as unknown }]);
+    expect(await sendStep(w, on, s, 1, live, approved)).toEqual({ k: 'sent', hash: HASH });
+    expect(w.send.mock.calls[0]).toEqual([on, { to: PROXY, data: SHIELD, value: 0n }, live, { kind: 'transaction', logicalAction: true, scope: `railgun:${ID}:1`, beforeAttemptReservation: approved, onWalletRequest: expect.any(Function) as unknown }]);
   });
 
   it('RT-F07: only a refusal by the wallet and an error before the hand-off count as not sent', async () => {
     const s = sendableOf(authorized(), rules);
     const after = (e: Error) => wallet((_s, _t, _c, o) => { o?.onWalletRequest?.(); return Promise.reject(e); });
-    expect(await sendStep(after(new WalletRequestRejectedError()), session(), s, 0, live)).toMatchObject({ k: 'not-sent', refused: true });
-    expect(await sendStep(wallet(() => Promise.reject(new Error('disclosure closed'))), session(), s, 0, live)).toMatchObject({ k: 'not-sent', refused: false });
-    expect(await sendStep(after(new WalletBroadcastError(HASH)), session(), s, 0, live)).toEqual({ k: 'sent', hash: HASH });
-    for (const e of [new WalletSubmissionUnknownError(-32603), new WalletSubmissionUnknownError(undefined, true), new Error('anything')]) expect(await sendStep(after(e), session(), s, 0, live)).toMatchObject({ k: 'unknown' });
+    expect(await sendStep(after(new WalletRequestRejectedError()), session(), s, 0, live, approved)).toMatchObject({ k: 'not-sent', refused: true });
+    expect(await sendStep(wallet(() => Promise.reject(new Error('disclosure closed'))), session(), s, 0, live, approved)).toMatchObject({ k: 'not-sent', refused: false });
+    expect(await sendStep(after(new WalletBroadcastError(HASH)), session(), s, 0, live, approved)).toEqual({ k: 'sent', hash: HASH });
+    for (const e of [new WalletSubmissionUnknownError(-32603), new WalletSubmissionUnknownError(undefined, true), new Error('anything')]) expect(await sendStep(after(e), session(), s, 0, live, approved)).toMatchObject({ k: 'unknown' });
     // A hash is evidence, also when the hand-off was not announced.
-    expect(await sendStep(wallet(() => Promise.reject(new WalletBroadcastError(HASH))), session(), s, 0, live)).toEqual({ k: 'sent', hash: HASH });
+    expect(await sendStep(wallet(() => Promise.reject(new WalletBroadcastError(HASH))), session(), s, 0, live, approved)).toEqual({ k: 'sent', hash: HASH });
   });
 
   it('finds the hash of an earlier hand-off in the attempt journal from the payment alone', async () => {
@@ -79,14 +80,14 @@ describe('hand-off to the wallet', () => {
     const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => { items.set(k, v); }, removeItem: (k: string) => { items.delete(k); } } as AttemptStorage;
     const s = sendableOf(authorized(), rules);
     const w: Pick<WalletDeps, 'send' | 'attemptKey'> = { attemptKey: walletAttemptKey, send: (a, b, c, o) => sendViaWallet(a, b, c, { ...(o as NonNullable<typeof o>), storage }) };
-    expect(await sendStep(w, session(), s, 1, live)).toEqual({ k: 'sent', hash: HASH });
+    expect(await sendStep(w, session(), s, 1, live, approved)).toEqual({ k: 'sent', hash: HASH });
     const attempts = readAttempts(storage);
     expect(recordedHash(w, attempts, ID, 1)).toBe(HASH);
     expect(recordedHash(w, attempts, ID, 0)).toBeNull();
     expect(recordedHash(w, attempts, `sha256:${'00'.repeat(32)}`, 1)).toBeNull();
     expect(sendScope(ID, 1)).toBe(`railgun:${ID}:1`);
     // The same step again is refused by the journal before the wallet is asked.
-    expect(await sendStep(w, session(), s, 1, live)).toMatchObject({ k: 'not-sent', refused: false });
+    expect(await sendStep(w, session(), s, 1, live, approved)).toMatchObject({ k: 'not-sent', refused: false });
   });
 });
 

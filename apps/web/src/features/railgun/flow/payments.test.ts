@@ -344,6 +344,92 @@ describe('review', () => {
     expect(r.provider.asked).toHaveLength(0);
   });
 
+  it.each([
+    ['is withdrawn', (r: Rig) => { r.config = null; }],
+    ['names another deployment', (r: Rig) => { Object.assign(r.config as object, { deploymentDigest: `sha256:${'00'.repeat(32)}` }); }],
+    ['expires', (r: Rig) => { vi.setSystemTime(((r.config as NonNullable<Rig['config']>).approval['expiresAt'] as number) * 1000); }],
+  ])('RT-F03, ASMV-F3: nothing goes to the wallet when the approval %s while the disclosure is open', async (_name, end) => {
+    const { r, c } = await funded();
+    // The approval ends before the quote does, so only the approval can stop this one.
+    (r.config as NonNullable<Rig['config']>).approval['expiresAt'] = NOW + 100;
+    const d = await reload(r, c);
+    expect(await d.unlock(PASS)).toEqual(OK);
+    await idle(d);
+    await connect(d);
+    await review(d, 'private-transfer');
+    r.tap.disclose = () => { end(r); return Promise.resolve(); };
+    expect(await go(d)).toEqual(OK);
+    await at(d, 'not-sent', 'submitted');
+    expect(phase(d).k).toBe('not-sent');
+    expect(d.getSnapshot().error).toMatchObject({ code: 'ACTIVATION_REFUSED' });
+    expect(r.provider.asked).toHaveLength(0);
+    expect(r.attempts.size === 0 || [...r.attempts.values()].every((v) => !v.includes('railgun'))).toBe(true);
+  });
+
+  it('RT-F03, ASMV-F3: an approval that expires between the read and the hand-off sends nothing', async () => {
+    const { r, c } = await funded();
+    (r.config as NonNullable<Rig['config']>).approval['expiresAt'] = NOW + 100;
+    const d = await reload(r, c);
+    expect(await d.unlock(PASS)).toEqual(OK);
+    await idle(d);
+    await connect(d);
+    await review(d, 'private-transfer');
+    // The last question to the wallet before the request is its chain: the approval was read just before.
+    const real = r.provider.request.bind(r.provider);
+    let shown = false;
+    r.tap.disclose = () => { shown = true; return Promise.resolve(); };
+    r.provider.request = (q) => { if (shown && q.method === 'eth_chainId') vi.setSystemTime((NOW + 100) * 1000); return real(q); };
+    expect(await go(d)).toEqual(OK);
+    await at(d, 'not-sent', 'submitted');
+    expect(phase(d).k).toBe('not-sent');
+    expect(r.provider.asked).toHaveLength(0);
+  });
+
+  it.each(['deposit', 'private-transfer'] as const)('ASMV-F4, V3-ASM-F4: the review of a %s names exactly the requests that the wallet gets', async (op) => {
+    const { r, c } = await funded({}, op === 'deposit' ? DEPOSITOR : SUBMITTER);
+    await review(c, op);
+    const signs = c.getSnapshot().review?.authorization.signs ?? [];
+    expect(signs.map((s) => `${s.kindText} ${s.description}`).join(' ')).not.toMatch(/shield key|signature by/i);
+    r.mine(APPROVAL_HASH);
+    r.provider.methods.length = 0;
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'submitted');
+    // Everything that opens a window in the wallet. The rest are questions about the account and the chain.
+    const asked = r.provider.methods.filter((m) => !['eth_accounts', 'eth_chainId', 'net_version'].includes(m));
+    expect(asked.every((m) => m === 'eth_sendTransaction')).toBe(true);
+    expect(signs.filter((s) => s.kind !== 'proof').map((s) => s.kind)).toEqual(asked.map(() => 'evm-transaction'));
+  });
+
+  it('V3-ASM-F3: the review says what this app encrypts on the device and what stays readable', async () => {
+    const { c } = await funded();
+    await review(c, 'private-transfer');
+    const a = c.getSnapshot().review?.authorization;
+    expect(a?.atRest[0]?.sees).toEqual(expect.arrayContaining(['the amount']));
+    expect(a?.atRest[0]?.partyText).toMatch(/passphrase/);
+    expect(a?.atRestNote).toMatch(/encrypted with your passphrase/);
+    expect(a?.atRestNote).toMatch(/Not encrypted.*your public address and the transaction hash/);
+    const tick = a?.acknowledgements.find((x) => x.id === 'device-storage')?.text;
+    expect(tick).toMatch(/encrypted with my passphrase/);
+    expect(tick).toMatch(/public address.*transaction hashes.*not/);
+    expect(JSON.stringify(a)).not.toMatch(/unencrypted|items readable|are readable/);
+    // Everything else is what the provider says.
+    expect(a?.acknowledgements.map((x) => x.id)).toEqual(['fees', 'gas-payer-link', 'observers', 'external-services', 'device-storage', 'testnet-experimental']);
+  });
+
+  it('V3-ASM-F3: what stays readable is what the text says, and nothing about the shielded part', async () => {
+    const { r } = await sent();
+    const kept = [...r.attempts.values()].join(' ');
+    expect(kept.toLowerCase()).toContain(SUBMITTER);
+    expect(kept).toContain(TRANSFER_HASH);
+    expect(kept).not.toContain(PAYEE_0ZK);
+    expect(kept).not.toMatch(/250000|0\.00000000000025/);
+    const text = (v: unknown): string => (v instanceof Uint8Array ? String.fromCharCode(...v) : v instanceof Map ? [...v].map((x) => x.map(text).join(' ')).join(' ') : Array.isArray(v) ? v.map(text).join(' ')
+      : typeof v === 'object' && v !== null ? Object.values(v).map(text).join(' ') : String(v));
+    const stored = [...r.idb.databases.values()].map((db) => text(db.stores)).join(' ').toLowerCase();
+    expect(stored.length).toBeGreaterThan(1000);
+    for (const secret of [PAYEE_0ZK, PAYER_0ZK, TRANSFER_HASH, SUBMITTER]) expect(stored).not.toContain(secret.toLowerCase());
+  });
+
   /** The next reads of the local config end like this. Null: they work again. */
   function answerConfig(r: Rig): { with: (() => Promise<Response>) | null } {
     const { host } = r.deps;
@@ -778,6 +864,90 @@ describe('checks of a submitted payment', () => {
     c.back();
     await idle(c);
     expect(c.getSnapshot()).toMatchObject({ wallet: { blocks: { deposit: null } }, activity: [{ intentDigest: id }] });
+  });
+});
+
+describe('ASMV-F1: a wallet that answers with the hash of another transaction', () => {
+  const LIE: Hex = `0x${'e7'.repeat(32)}`;
+  /** Everything is sent, and the wallet names `hash` for the last step. The transaction with that hash is on the chain. */
+  async function lied(op: 'deposit' | 'private-transfer', mined = true): Promise<{ readonly r: Rig; readonly c: RailgunController; readonly id: string }> {
+    const { r, c } = await funded({}, op === 'deposit' ? DEPOSITOR : SUBMITTER);
+    r.mine(APPROVAL_HASH);
+    if (mined) r.mine(LIE);
+    r.provider.answer = (tx) => Promise.resolve(tx.to.toLowerCase() === TOKEN ? APPROVAL_HASH : LIE);
+    await review(c, op);
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'submitted');
+    return { r, c, id: c.getSnapshot().payment?.intentDigest ?? '' };
+  }
+
+  it('finds a deposit that landed by itself, and does not show the hash of the other transaction', async () => {
+    const { r, c } = await lied('deposit');
+    r.mine(SHIELD_HASH);
+    expect(await c.reconcile()).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+    expect(c.getSnapshot().payment?.txHashes).toEqual([APPROVAL_HASH, null]);
+  });
+
+  it('finds it in the next look too, without a click, and after a reload', async () => {
+    const { r, c } = await lied('deposit');
+    expect(await c.reconcile()).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'submitted' });
+    expect(c.getSnapshot().payment).toMatchObject({ reconcile: { status: 'pending' }, txHashes: [APPROVAL_HASH, null] });
+    const d = await reload(r, c);
+    expect(await d.unlock(PASS)).toEqual(OK);
+    d.openPayment(d.getSnapshot().activity[0]?.intentDigest ?? '');
+    r.mine(SHIELD_HASH);
+    await r.advance(15_000);
+    await at(d, 'result');
+    expect(phase(d)).toEqual({ k: 'result', status: 'confirmed' });
+  });
+
+  it('lets the user stop waiting for a transfer that never landed, at the depth and not before', async () => {
+    const { r, c, id } = await lied('private-transfer');
+    await c.reconcile();
+    c.openAbandon();
+    expect(c.getSnapshot().abandon).toMatchObject({ allowed: false });
+    c.back();
+    r.chain.block += 50n;
+    await c.reconcile();
+    c.openAbandon();
+    expect(c.getSnapshot().abandon).toMatchObject({ allowed: true, kind: 'no-receipt' });
+    expect(await c.confirmAbandon({ intentDigest: id, consent: { userAcknowledged: true } })).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'result', status: 'abandoned' });
+    // It can still land, so it stays watched.
+    c.back();
+    await idle(c);
+    for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+    c.openPayment(id);
+    await c.reconcile();
+    expect(c.getSnapshot().payment?.reconcile?.status).not.toBe('abandoned');
+  });
+
+  it('does not let the user stop waiting for a transfer whose notes are spent', async () => {
+    const { r, c, id } = await lied('private-transfer');
+    for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+    r.chain.block += 50n;
+    await c.reconcile();
+    c.openAbandon();
+    expect(c.getSnapshot().abandon).toMatchObject({ allowed: false });
+    expect(await c.confirmAbandon({ intentDigest: id, consent: { userAcknowledged: true } })).toEqual(STALE);
+  });
+
+  it('a hash that is on no chain changes nothing: the landed transfer is found through its notes', async () => {
+    const { r, c } = await lied('private-transfer', false);
+    r.mine(TRANSFER_HASH);
+    for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+    expect(await c.reconcile()).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+  });
+
+  it('finds a transfer that landed under another hash than the mined one that the wallet named', async () => {
+    const { r, c } = await lied('private-transfer');
+    r.mine(TRANSFER_HASH);
+    for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+    expect(await c.reconcile()).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
   });
 });
 

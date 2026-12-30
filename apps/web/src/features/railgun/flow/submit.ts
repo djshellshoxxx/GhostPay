@@ -72,15 +72,18 @@ export type StepOutcome =
   /** The wallet had the request and nobody knows the end. Never "failed". */
   | { readonly k: 'unknown'; readonly error: unknown };
 
-/** Checks one step again and gives it to the wallet through the disclosure and the attempt journal of the app. Never rejects. */
-export async function sendStep(wallet: Pick<WalletDeps, 'send'>, session: WalletSession, s: Sendable, index: number, assertCurrent: () => void): Promise<StepOutcome> {
+/**
+ * Checks one step again and gives it to the wallet through the disclosure and the attempt journal of the app. `beforeRequest` runs after
+ * the disclosure, which can stay open for a long time, and before the request; the rules are checked once more after it. Never rejects.
+ */
+export async function sendStep(wallet: Pick<WalletDeps, 'send'>, session: WalletSession, s: Sendable, index: number, assertCurrent: () => void, beforeRequest: () => Promise<void>): Promise<StepOutcome> {
   let handedOver = false;
   try {
     const step = s.steps[index];
     check(s, step);
     if (session.chainId !== LOCAL_CHAIN || session.account.toLowerCase() !== s.from) throw new SubmitError();
     const request: TxRequest = { to: step.tx.to, data: step.tx.data, value: step.tx.value };
-    const hash = await wallet.send(session, request, assertCurrent, { ...options(s.intentDigest, index), onWalletRequest: () => { handedOver = true; } });
+    const hash = await wallet.send(session, request, assertCurrent, { ...options(s.intentDigest, index), beforeAttemptReservation: beforeRequest, onWalletRequest: () => { handedOver = true; } });
     return { k: 'sent', hash: hash.toLowerCase() };
   } catch (error) {
     if (error instanceof WalletBroadcastError) return { k: 'sent', hash: error.hash.toLowerCase() };

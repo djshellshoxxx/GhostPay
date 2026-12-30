@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOW, PAYER_0ZK } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { NEVER, Refusal } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
-import { runtimeSupportView } from '@ghostpay/settlement-railgun';
+import { RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS, runtimeSupportView } from '@ghostpay/settlement-railgun';
 import { rawLocalConfig } from '../config/config.testutil';
 import type { RailgunController } from '../contract';
 import { RailgunVaultError } from '../storage';
@@ -156,6 +156,17 @@ describe('a new wallet', () => {
     broken = false;
     expect(await c.confirmSeed(WORDS)).toEqual(ok);
     expect(c.getSnapshot().error).toBeNull();
+  });
+
+  it('V3-ASM-F5: the recovery checklist is about this app: 12 words, an encrypted store, and no key that nobody can see', async () => {
+    const { c } = await ready();
+    const items = c.getSnapshot().recovery?.checklist.items ?? [];
+    const text = items.map((i) => i.title).join('\n');
+    expect(items.map((i) => i.id)).toEqual(Object.values(RAILGUN_REQUIREMENT_IDS).filter((id) => id !== RAILGUN_REQUIREMENT_IDS.engineKey));
+    expect(text).not.toMatch(/32-byte|unencrypted|24 words|BIP39|passphrase if|restore spending|quick-sync|engine 9/i);
+    expect(items.find((i) => i.id === RAILGUN_REQUIREMENT_IDS.seed)?.title).toMatch(/12 recovery words/);
+    // The same items are required as in the settlement package.
+    expect(items.map((i) => [i.id, i.mandatory])).toEqual(RAILGUN_RECOVERY_REQUIREMENTS.filter((q) => q.id !== RAILGUN_REQUIREMENT_IDS.engineKey).map((q) => [q.id, q.mandatory]));
   });
 
   it('leaves nothing behind when it cannot be made', async () => {

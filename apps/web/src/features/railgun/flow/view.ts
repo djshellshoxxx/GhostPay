@@ -1,6 +1,6 @@
 import { canonicalRecipientAddress, formatAmount, isTerminal, type AssetEntry, type InventoryStatus, type JournalRecord } from '@ghostpay/settlement-provider';
 import {
-  BALANCE_BUCKETS, DEFAULT_SPEND_SAFEGUARD_POLICY, RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS as REQUIREMENT, SEPOLIA_CANDIDATE, abandonReviewView, assessLocalState, authorizeProgressView, backupStatusView, decodeRailgunAddress,
+  BALANCE_BUCKETS, DEFAULT_SPEND_SAFEGUARD_POLICY, RAILGUN_REQUIREMENT_IDS as REQUIREMENT, SEPOLIA_CANDIDATE, abandonReviewView, assessLocalState, authorizeProgressView, backupStatusView, decodeRailgunAddress,
   journalLossReviewView, localStateView, possiblyPaidReviewView, reconcileView, recoveryChecklistView, restoreReportView, syncProgressView, transactionStatusView, unreadableRecordsView, validateSelection,
   type LocalStateView, type ProgressView, type SpendSafeguardPolicy,
 } from '@ghostpay/settlement-railgun';
@@ -11,6 +11,7 @@ import type {
   AssetView, ComposeCheck, ComposeInput, ComposeOperation, FlowPolicy, OperationBlock, PaymentSnapshot, Phase, PhaseKey, PublicWalletSnapshot, RecoverySnapshot, ReviewSnapshot, SepoliaSnapshot, ShieldedWalletSnapshot, ViewSnapshot,
 } from '../contract';
 import type { Core, Draft, Open } from './core';
+import { RECOVERY_ITEMS } from './this-app';
 
 /** Hides what an input means from the reader of a stack: a view never throws because of stored data. */
 const maybe = <T>(make: () => T): T | null => {
@@ -155,11 +156,11 @@ function recoveryOf(o: Open, c: Core): RecoverySnapshot {
   const [current, exported] = [inventory?.sequence ?? 0, o.exportedSequence];
   const phase = c.phase;
   return {
-    checklist: recoveryChecklistView(RAILGUN_RECOVERY_REQUIREMENTS, {
+    checklist: recoveryChecklistView(RECOVERY_ITEMS, {
       [REQUIREMENT.seed]: backup.status === 'current' ? 'verified' : o.confirmation === null ? 'missing' : 'present-unverified',
       [REQUIREMENT.inventory]: inventory === null ? 'missing' : 'verified', [REQUIREMENT.journal]: journal,
       [REQUIREMENT.creationBlocks]: inventory?.chains.some((x) => x.creationBlock !== null) === true ? 'verified' : 'missing',
-      [REQUIREMENT.engineKey]: 'verified', [REQUIREMENT.utxoTree]: scanned, [REQUIREMENT.notes]: scanned, [REQUIREMENT.nullifiers]: scanned, [REQUIREMENT.txidTree]: 'missing', [REQUIREMENT.poi]: 'missing',
+      [REQUIREMENT.utxoTree]: scanned, [REQUIREMENT.notes]: scanned, [REQUIREMENT.nullifiers]: scanned, [REQUIREMENT.txidTree]: 'missing', [REQUIREMENT.poi]: 'missing',
     }, { watchedIntents: o.records.filter((r) => r.state === 'abandoned' && r.everSubmitted).map((r) => r.intentDigest) }),
     backup, local, file: { currentSequence: current, exportedSequence: exported, behind: exported === null || exported < current },
     report: restored === null ? null : restoreReportView(restored.report, restored.inputs), loss: lossOf(o, policy),

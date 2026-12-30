@@ -1,7 +1,7 @@
 // Scripted fake of RailgunController for the panel tests. Synthetic data only: no key, no real address, no network. Every `*View`
 // comes from the real ui-model functions, so the panels are tested with the text that the app shows.
 import {
-  RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUEST_DISCLOSURE, RAILGUN_REQUIREMENT_IDS, RailgunSettlementError, SEPOLIA_CANDIDATE, abandonReviewView, authorizationSummary, authorizeProgressView, backupStatusView, buildInventory, decodeInventory,
+  RAILGUN_REQUEST_DISCLOSURE, RailgunSettlementError, SEPOLIA_CANDIDATE, abandonReviewView, authorizationSummary, authorizeProgressView, backupStatusView, buildInventory, decodeInventory,
   eligibilityView, encodeInventory, feeDisclosureView, journalLossReviewView, localStateView, possiblyPaidReviewView, providerSelectionEntries, railgunWalletFingerprint, reconcileView, recoveryChecklistView,
   restoreReportView, runtimeSupportView, settlementErrorView, syncProgressView, transactionStatusView, unreadableRecordsView, validateSelection,
   type JournalLossReviewInput, type Reconciliation, type ReconcileStatus, type RestoreReport,
@@ -15,6 +15,7 @@ import {
   type ActionName, type ActionResult, type AssetView, type BackupDownload, type ComposeCheck, type ComposeInput, type ComposeOperation, type MadeRequest, type PaymentSnapshot, type Phase, type PhaseKey, type RailgunController, type RecoverySnapshot,
   type ReviewSnapshot, type ShieldedWalletSnapshot, type ViewSnapshot,
 } from './contract';
+import { RECOVERY_ITEMS, reviewForThisApp } from './flow/this-app';
 
 export const FAKE_NOW = SYNTHETIC_NOW;
 /** Not from the BIP39 list and no valid phrase. No fixture snapshot may hold one of them. */
@@ -78,7 +79,7 @@ export async function fakeReview(op: ComposeOperation, over: { readonly from?: '
   const prepared = await preparedFor(op);
   const fees = over.feesUnknown === true ? { ...prepared.fees, components: prepared.fees.components.map((c) => (c.kind === 'network-gas' ? { ...c, amount: { kind: 'unknown' as const } } : c)) } : prepared.fees;
   const connected = over.connected ?? true;
-  const view = authorizationSummary({ prepared, chainId: 31337, recipient: recipientOf(op), externalServices: ['rpc-provider'], ...(connected ? { gasPayerAddress: FAKE_ACCOUNT } : {}), ...(over.repeat === true ? { repeatPayment: true } : {}) });
+  const view = reviewForThisApp(authorizationSummary({ prepared, chainId: 31337, recipient: recipientOf(op), externalServices: ['rpc-provider'], ...(connected ? { gasPayerAddress: FAKE_ACCOUNT } : {}), ...(over.repeat === true ? { repeatPayment: true } : {}) }));
   // The mock puts its operation code into the step text. The RAILGUN provider does not, so the fixture has plain words here.
   const summary = { ...view, signs: view.signs.map((x) => ({ ...x, description: x.description.replace('private-transfer', 'transfer') })) };
   const authorization = over.from === 'request'
@@ -126,7 +127,7 @@ export async function fakeLoss(kind: 'ready' | 'waiting' | 'switched-off'): Prom
 }
 
 const recovery = (over: Partial<RecoverySnapshot> = {}): RecoverySnapshot => ({
-  checklist: recoveryChecklistView(RAILGUN_RECOVERY_REQUIREMENTS, Object.fromEntries(Object.values(RAILGUN_REQUIREMENT_IDS).map((id) => [id, 'verified' as const]))),
+  checklist: recoveryChecklistView(RECOVERY_ITEMS, Object.fromEntries(RECOVERY_ITEMS.map(({ id }) => [id, 'verified' as const]))),
   backup: backupStatusView({ confirmedAt: FAKE_NOW - 86_400, now: FAKE_NOW }), file: { currentSequence: 4, exportedSequence: 3, behind: true },
   local: localStateView({ chainId: 31337, status: 'consistent' }), report: null, loss: null, possiblyPaid: null, unreadable: null, ...over,
 });
