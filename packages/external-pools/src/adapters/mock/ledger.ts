@@ -1,5 +1,5 @@
 import { isAddress, keccak256, concatHex, toHex, pad, type Address, type Hex } from 'viem';
-import { fail } from '../../errors.js';
+import { ExternalPoolError, fail } from '../../errors.js';
 import { assertChainAllowed } from '../../guard.js';
 import { asHex } from '../../hex.js';
 import type { AssetId, LogLike, PreparedTx, TxReceiptLike } from '../../types.js';
@@ -21,12 +21,14 @@ export interface MockDeposit {
   readonly txHash: Hex;
   readonly logIndex: number;
   spent: boolean;
+  /** Block of the exit, once `spent`. */
+  spentBlock?: bigint;
 }
 
 /** Test-double failure (a switched-off third party). */
-export class MockOperatorDown extends Error {
+export class MockOperatorDown extends ExternalPoolError {
   public constructor(what: string) {
-    super(`${what} is offline`);
+    super('STATE_UNAVAILABLE', `${what} is offline`);
     this.name = 'MockOperatorDown';
   }
 }
@@ -155,6 +157,7 @@ export class MockPoolLedger {
     if (d === undefined || d.spent) fail('NOTE_STATE', 'unknown or spent commitment');
     if (d.depositor.toLowerCase() !== tx.from.toLowerCase()) fail('DEPOSITOR_MISMATCH', 'only the original depositor can ragequit');
     d.spent = true;
+    d.spentBlock = this.blockNumber;
     this.fund(d.depositor, d.asset, d.amount);
     return { transactionHash: txHash, blockNumber: this.blockNumber, from: tx.from, to: MOCK_POOL_ADDRESS, status: 'success', logs: [], confirmations: 0 };
   }
@@ -184,6 +187,7 @@ export class MockPoolLedger {
     d.spent = true;
     this.fund(destination, d.asset, net);
     this.blockNumber += 1n;
+    d.spentBlock = this.blockNumber;
     this.txCounter += 1n;
     return { net, fee, txHash: pad(toHex(this.txCounter), { size: 32 }) };
   }

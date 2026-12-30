@@ -14,8 +14,47 @@ export { planRoute } from './planner.js';
 export type { PlanStep, RoutePlan, PlanOptions } from './planner.js';
 export { Vault, MemoryVaultStorage, DEFAULT_VAULT_KDF, computeNoteId, roundToHour } from './vault.js';
 export type { VaultStorage, VaultKdf } from './vault.js';
+export { restoreVaultSnapshot, VaultRestoreError, DEFAULT_VAULT_RESTORE_LIMITS } from './snapshot-restore.js';
+export type {
+  AtomicVaultRestoreTarget,
+  VaultRestoreView,
+  VaultRestoreValidator,
+  VaultRestoreLimits,
+  VaultRestoreReceipt,
+  VaultRestoreErrorCode,
+} from './snapshot-restore.js';
+export {
+  APPROVED_TESTNET_STABLECOINS,
+  SETTLEMENT_PHASES,
+  verifyProviderCapabilities,
+  assertProviderCapabilities,
+  verifyProviderConsent,
+  createSettlementState,
+  canAttemptSubmission,
+  reduceSettlementState,
+  redactProviderError,
+  redactSensitiveText,
+} from './provider-boundary.js';
+export type {
+  ProviderCustodyModel,
+  ProviderQualificationStatus,
+  ApprovedStablecoinAsset,
+  ProviderCapabilityDeclaration,
+  CapabilityPolicy,
+  CapabilityRejectionCode,
+  CapabilityVerificationResult,
+  ProviderQuoteTerms,
+  ExplicitProviderConsent,
+  ConsentGuardOptions,
+  VerifiedProviderConsent,
+  SettlementLifecyclePhase,
+  SettlementReconciliationState,
+  SettlementReconciliationEvent,
+  PublicDiagnosticCode,
+  RedactedProviderError,
+} from './provider-boundary.js';
 export { recoverNotes } from './recovery.js';
-export type { RecoveryReport } from './recovery.js';
+export type { RecoveryOptions, RecoveryReport } from './recovery.js';
 export { lintExit } from './linter.js';
 export type { LintInput, LintWarning } from './linter.js';
 export { adviseExit } from './timing.js';

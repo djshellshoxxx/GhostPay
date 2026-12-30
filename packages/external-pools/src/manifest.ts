@@ -119,17 +119,22 @@ function isValidDateYmd(s: string): boolean {
 }
 
 function relayerUrl(u: string): void {
+  if (/\s/.test(u) || u.includes('?') || u.includes('#') || /^https?:\/\/[/\\]/i.test(u)) {
+    fail('MANIFEST_INVALID', 'relayer URL must not contain whitespace, empty host, query, or fragment');
+  }
   let url: URL;
   try {
     url = new URL(u);
   } catch {
     return fail('MANIFEST_INVALID', 'relayer URL is not a URL');
   }
+  if (url.hostname === '' || url.hostname.endsWith('.')) fail('MANIFEST_INVALID', 'relayer URL hostname is invalid');
   const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     fail('MANIFEST_INVALID', 'relayer URL must be https (http only for localhost)');
   }
   if (url.username !== '' || url.password !== '') fail('MANIFEST_INVALID', 'relayer URL must not carry credentials');
+  if (url.search !== '' || url.hash !== '') fail('MANIFEST_INVALID', 'relayer URL must not carry query or fragment');
 }
 
 function stringMap(v: unknown, what: string, valueOk: (s: string) => boolean): Record<string, string> {
@@ -242,11 +247,14 @@ export function findEntry(m: PoolManifest, route: ExitRouteId, chainId: number):
  * @throws ExternalPoolError MANIFEST_MISMATCH on invalid address or difference (case-insensitive).
  */
 export function assertSameAddress(what: string, manifestAddress: Address, other: string): void {
+  const zero = '0x0000000000000000000000000000000000000000';
   if (
     typeof manifestAddress !== 'string' ||
     typeof other !== 'string' ||
     !isAddress(manifestAddress, { strict: false }) ||
     !isAddress(other, { strict: false }) ||
+    manifestAddress.toLowerCase() === zero ||
+    other.toLowerCase() === zero ||
     manifestAddress.toLowerCase() !== other.toLowerCase()
   ) {
     fail('MANIFEST_MISMATCH', `${what} differs from the pinned manifest`);

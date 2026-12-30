@@ -29,7 +29,26 @@ Spec: `docs/remote/privacy-specs/external-pools.md`. Date 2026-10-21.
 - EP-3 and EP-4: slots in `EXIT_ROUTE_INFO` only.
 - No Solidity is authored in these packages, so `forge fmt`, Slither and Echidna do not apply to them. Contracts used in tests are upstream code compiled outside the repo.
 
+## Review of 2026-12-30 (findings EP-R20 to EP-R27 and EP-V01 to EP-V13, tests in `ep-review.test.ts`)
+
+14. `recoverNotes` moves a stored note forward when the chain shows a later state (`pending` to `confirmed`, `exiting` to `exited`). It never moves a note back, out of a final state, or on a different amount.
+    - A deposit or an exit counts only with enough blocks on top: 12 on a public testnet, 1 on the local chain (`RecoveryOptions.minConfirmations` can raise this, not lower it). A final state allows the key of the one-time address to be purged, so it must not come from a block that can still be reorganised away. Without a known chain head no stored note moves.
+    - Notes do not carry the block of their exit. For a new final state the adapter is scanned a second time with `toBlock` at the newest settled block. Adapters must ignore every event after `toBlock`. Privacy Pools does; the mock and the RAILGUN adapter do since this review.
+    - A note that is new to the vault is stored as `pending` until its events are deep enough. On the local chain 31337 it is stored as found.
+    - `ExternalPoolAdapter.spendsByAmount` (RAILGUN): the wallet picks coins by amount, so an exit of one note can spend the coin of an equal note. The rescan then finishes as many equal notes as there are spent coins, first the ones that are being exited. If an equal `exiting` note is missing from the scan, nothing is finished until a scan with all addresses.
+    - Notes found before a scan error are kept, and the scope stays `incomplete`. A scan that contradicts a known note (amount, asset, depositor) is reported and also leaves the scope `incomplete`.
+    - The text of a foreign error is not stored or returned, only a fixed text with a diagnostic code.
+15. `reduceSettlementState` and `canAttemptSubmission` refuse a stored state whose transaction hashes do not fit its phase, and any extra key.
+16. `redactProviderError` treats a refused, cancelled or reverted request as final, whatever the HTTP status or the rest of the text says. It also looks at up to four nested causes.
+17. `planRoute` reads the request once and returns a frozen copy of the entry quote. That copy is the one that was checked.
+18. `MockOperatorDown` extends `ExternalPoolError` (`STATE_UNAVAILABLE`), because its text is written here.
+
 ## Open points
+
+- `restoreVaultSnapshot` has no time limit for the validator of the caller. A validator that never settles keeps the staging vault unlocked in memory.
+- The settlement state machine cannot follow a replacement transaction (fee bump): the new hash conflicts with the recorded one and the state stays unresolved until the app handles it.
+- The settlement state machine has no event for a transaction that reverted or was never mined. Such an attempt stays `submitted` or `uncertain` for good, which blocks a second submission. The app must close it outside the state machine and start a new attempt id.
+- `redactSensitiveText` is best effort. Prefer a fixed message.
 
 - Vault records are only as safe as the passphrase (minimum 10 characters, scrypt 2^17 by default; tests use 2^14).
 - `Vault.putNote` refuses to move a note to an earlier state, so a stale writer cannot undo `exited` or `ragequit`; two concurrent writers are not serialised (single-page assumption).

@@ -1,6 +1,8 @@
 # @ghostpay/external-pools-railgun
 
-> **Owner scope 2026-12-15:** RAILGUN development is deferred. This adapter is preserved and dormant; do not extend or activate it. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+> **Owner scope 2026-12-29:** the owner reversed the RAILGUN deferral of 2026-12-15 ([supplemental directive](../../docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md)). This package stays dormant and off by default.
+>
+> [`@ghostpay/settlement-railgun`](../settlement-railgun/README.md) is the canonical RAILGUN provider. This package keeps three roles: the pinned ABI, the review of a pool route before it is signed, and the emergency exit.
 
 `EP-2`: Railgun adapter for [`@ghostpay/external-pools`](../external-pools/README.md). Entry is `approve(proxy, amount)` + `RailgunSmartWallet.shield` from the stealth address `S1`; exit is an unshield through a broadcaster, or a self-broadcast unshield (operator-free). `private`, `UNLICENSED`, ESM, testnet only.
 
@@ -20,17 +22,21 @@ Status: **proof of concept, not wired into any app, and the SDK glue is not buil
 
 ## What is checked at run time (the point of the adapter)
 
-- **EP-RG-2** The shield transaction the SDK returns must target the pinned proxy, carry no value, decode as `shield(...)` with exactly one ERC-20 request for the requested token and amount and an in-range `npk`; the approval is exactly the amount to the same proxy.
+- **EP-RG-2** The shield transaction the SDK returns must target the pinned proxy, carry no value, decode as `shield(...)` with exactly one ERC-20 request for the requested token and amount and an in-range `npk`; the approval is exactly the amount to the same proxy. Calldata must be canonically encoded, and the bytes that were checked are the bytes handed out.
+- **EP-GEN-4** `prepareEntry` reads the code hash and the shield fee again. A fee that differs from the quote is refused.
 - **EP-RG-4** `shieldFee()` / `unshieldFee()` are read from the proxy and capped (default 100 bps); the emergency exit ignores the cap so a governance fee change cannot trap funds.
-- **EP-RG-5** Broadcaster fee must be in the note's token and within `maxBroadcasterFeeBps` (default 100) and the user's limit; the unshield calldata is decoded: exactly one unshield, bound to the chain, token = note token, destination = the chosen address, value within the note, amounts equal to the quote.
+- **EP-RG-5** Broadcaster fee must be in the note's token and within `maxBroadcasterFeeBps` (default 100) and the user's limit; the unshield calldata is decoded: exactly one transaction with one plain unshield (`NORMAL`, never `REDIRECT`), no relay adapt target, bound to the chain, token = note token, destination = the chosen address, value within the note, amounts equal to the quote.
 - **EP-RG-6** Self-broadcast needs the N3 acknowledgement and builds the unshield for a gas-funded address; `prepareEmergencyExit` needs no broadcaster, PPOI call or fetch.
-- **EP-RG-7** `ppoiStatus` from the port is carried in the quote; `blocked` is not hidden and not submitted.
+- **EP-RG-7** `ppoiStatus` from the port is carried in the quote and read again before the proof and before the hand-over. Only `valid` is submitted to a broadcaster; `pending`, `blocked`, `unsupported`, missing and unknown values are refused. A self-broadcast quote shows the status, or `unknown` when no list provider answers within 5 s.
+- `executeExit` returns `newState: 'exiting'` once the transaction may have left the device. A broadcaster hash is not a receipt, and `txHash: null` means that the outcome is unknown. The note becomes `exited` when a rescan sees the spend with enough confirmations, or when the app has checked the receipt.
+- A mined shield with a valid receipt is recorded as `pending` when the wallet cannot confirm ownership within 10 s. A later rescan moves it to `confirmed`, and also finds a shield that was never recorded.
+- Text of SDK and RPC errors is replaced by a fixed message, because it can quote keys or endpoints.
 
 Only ERC-20 tokens are supported (native coin would need a wrap step: not implemented).
 
 ## Tests
 
-2026-10-21, `npm test`: 20 tests pass, 1 skipped (anvil, 21 with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`); coverage 98.92 / 94.89 / 97.82 / 100 (99.28 / 95.40 / 100 / 100 with the anvil test), thresholds 95/90/95/95 unchanged.
+2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 76 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
 
 ```bash
 export PATH=/home/user/tools:$PATH

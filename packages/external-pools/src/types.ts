@@ -205,6 +205,7 @@ export interface ScanContext {
   /** S1 addresses to look for (depositor identity). */
   readonly stealthAddresses: readonly Address[];
   readonly fromBlock: bigint;
+  /** Last block of the scan. An adapter MUST ignore every deposit and every exit after it: `recoverNotes` uses it to tell settled events from young ones. */
   readonly toBlock?: bigint;
 }
 
@@ -213,6 +214,11 @@ export interface ExternalPoolAdapter {
   readonly id: ExitRouteId;
   /** Version of the `adapterData` layout. */
   readonly schema: number;
+  /**
+   * True when the wallet behind the route picks coins by amount, so an exit of one note may spend the coin of an equal note
+   * (Railgun). `recoverNotes` then counts spent coins per amount instead of trusting the spent flag of a single note.
+   */
+  readonly spendsByAmount?: boolean;
   info(): ExitRouteInfo;
   /** `chainId` lets multi-chain adapters report per-chain state; callers pass the chain they intend to use. */
   health(chainId?: number): Promise<{ lifecycle: PoolLifecycle; reason?: string }>;
