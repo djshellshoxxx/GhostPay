@@ -1,14 +1,22 @@
 import { useId, type ReactNode } from 'react';
-import { Notice } from '../../../components/Common';
+import { Mono, Notice } from '../../../components/Common';
 import { MoreDetails, StatusBadge } from './StatusBadge';
 import type { RestoreReportProps } from './types';
 
+export interface RestoreReportComponentProps {
+  readonly report: RestoreReportProps;
+  /** Opens the review for giving up one payment that may already be made (UI-V2-10); it gives up nothing itself. */
+  readonly onGiveUp?: (intentDigest: string) => void;
+}
+
 /**
- * Dormant restore report (R1, recovery). Read-only: it shows the phase, journal and completeness warnings and each
- * earlier payment with its next step. It never offers spending; only the recovery spend gate decides that.
+ * Dormant restore report (R1, recovery). It shows the phase, journal and completeness warnings and each earlier payment
+ * with its next step. It never offers spending; only the recovery spend gate decides that. The one action opens the
+ * review of an entry that may already be paid.
  */
-export function RestoreReport({ report: r }: { readonly report: RestoreReportProps }): ReactNode {
+export function RestoreReport({ report: r, onGiveUp }: RestoreReportComponentProps): ReactNode {
   const headingId = useId();
+  const digestBase = useId();
   const counts = [
     ...(r.watchedCount > 0 ? [`${String(r.watchedCount)} still watched`] : []),
     ...(r.unresolvedCount > 0 ? [`${String(r.unresolvedCount)} not resolved yet`] : []),
@@ -40,6 +48,12 @@ export function RestoreReport({ report: r }: { readonly report: RestoreReportPro
                 <StatusBadge label={x.label} tone={x.tone} /> {x.explanation.summary}
                 {x.nextAction !== null && <p><strong>Next:</strong> {x.nextAction}</p>}
                 <MoreDetails items={x.explanation.details} />
+                {x.acknowledgedExit !== null && onGiveUp !== undefined && (
+                  <>
+                    <p className="hint">Payment id: <span id={`${digestBase}-${String(i)}`}><Mono>{x.intentDigest}</Mono></span></p>
+                    <button type="button" className="btn" aria-describedby={`${digestBase}-${String(i)}`} onClick={() => onGiveUp(x.intentDigest)}>Give up this payment…</button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

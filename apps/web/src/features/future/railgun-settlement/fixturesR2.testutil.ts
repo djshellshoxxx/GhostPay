@@ -1,7 +1,8 @@
 // Synthetic props for the R2 tests of the dormant RAILGUN settlement UI. Written from the outputs of the view functions in
 // packages/settlement-railgun/src/ui-model*.ts for local-chain (31337) inputs; synthetic digests and hashes only.
+import { PAYMENT } from './fixtures.testutil';
 import type {
-  AbandonReviewProps, BackupStatusProps, EligibilityProps, JournalLossReviewProps, LocalStateProps, ProgressProps, ReconcileStatusProps, RestoreReportProps, SettlementErrorProps, UnreadableRecordsProps,
+  AbandonReviewProps, BackupStatusProps, EligibilityProps, JournalLossReviewProps, LocalStateProps, PossiblyPaidReviewProps, ProgressProps, ReconcileStatusProps, RestoreReportProps, SettlementErrorProps, UnreadableRecordsProps,
 } from './types';
 
 const digest = (b: string): string => `sha256:${b.repeat(32)}`;
@@ -96,6 +97,7 @@ export const RECONCILE_UNKNOWN: ReconcileStatusProps = {
 };
 
 export const ABANDON_MATCHING: AbandonReviewProps = {
+  payment: PAYMENT,
   allowed: true,
   kind: 'matching-deposit',
   title: 'Stop waiting although a matching deposit is on the chain?',
@@ -103,6 +105,7 @@ export const ABANDON_MATCHING: AbandonReviewProps = {
   warnings: [
     'Rescan your balance first. If this amount is there, the deposit went through: do not deposit again.',
     'If you deposit again, you most likely deposit twice: both amounts leave your public address.',
+    'The app searches the chain once more when you stop, and may not find that deposit again. Then it records only that the search did not finish.',
     'Stopping is refused until enough blocks have passed since the deposit was sent. A refusal changes nothing.',
     'This payment keeps being checked on the chain. If it is included later, its status changes here.',
   ],
@@ -115,16 +118,22 @@ export const ABANDON_MATCHING: AbandonReviewProps = {
       id: 'deposit-twice',
       text: 'I understand that if I deposit again, both amounts can leave my public address.',
     },
+    {
+      id: 'search-may-miss-it',
+      text: 'I understand the app searches once more and may not find that deposit again.',
+    },
   ],
   consent: {
     userAcknowledged: true,
     acknowledgeMatchingDeposit: true,
+    acknowledgeUnsearched: true,
   },
   confirmText: 'Stop waiting anyway',
   blockedReason: null,
 };
 
 export const ABANDON_UNSEARCHED: AbandonReviewProps = {
+  payment: PAYMENT,
   allowed: true,
   kind: 'search-incomplete',
   title: 'Stop waiting without a finished check?',
@@ -154,6 +163,7 @@ export const ABANDON_UNSEARCHED: AbandonReviewProps = {
 };
 
 export const ABANDON_POSSIBLY_PAID: AbandonReviewProps = {
+  payment: PAYMENT,
   allowed: true,
   kind: 'possibly-paid',
   title: 'Stop waiting for a payment that may already be made?',
@@ -210,6 +220,7 @@ export const RESTORE_LOST: RestoreReportProps = {
       nextAction: 'Do not pay again. Check it again later.',
       final: false,
       watched: false,
+      acknowledgedExit: null,
     },
     {
       intentDigest: digest('01'),
@@ -225,6 +236,7 @@ export const RESTORE_LOST: RestoreReportProps = {
       nextAction: 'Do not pay again. Save a new recovery record on the device that made the payment, then restore again.',
       final: false,
       watched: false,
+      acknowledgedExit: 'possibly-paid',
     },
   ],
   watchedCount: 0,
@@ -260,14 +272,38 @@ export const RESTORE_ACCEPTED: RestoreReportProps = {
       nextAction: 'Check with the recipient before you make this payment again.',
       final: true,
       watched: true,
+      acknowledgedExit: null,
     },
   ],
   watchedCount: 1,
   unresolvedCount: 0,
 };
 
+/** The wallet and the recovery record of the synthetic loss (UI-V2-04). */
+const LOSS_SUBJECT = { walletFingerprint: digest('c3'), inventorySequence: 3, text: 'Recovery record number 3 of this wallet' };
+
+export const GIVE_UP: PossiblyPaidReviewProps = {
+  payment: { intentDigest: digest('01'), text: 'Payment on Local test chain (31337), amount not known' },
+  allowed: true,
+  kind: 'possibly-paid',
+  title: 'Give up a payment that may already be made?',
+  summary: 'A transaction on the chain may be this payment. The app cannot tell whether it is.',
+  needsLossAcceptance: true,
+  warnings: [
+    'Ask the recipient first, or look for this payment in your wallet history. You may be able to tell what the app cannot.',
+    'If it was made and you make it again, you pay twice.',
+    'The restore checks the chain again. It does not use this answer while that transaction is not final, or when it can tell by then.',
+    'This answer counts only together with accepting the lost payment record. Confirm that review as well.',
+  ],
+  acknowledgements: ABANDON_POSSIBLY_PAID.acknowledgements,
+  consent: { possiblyPaidAcknowledged: [digest('01')] },
+  confirmText: 'Give up this payment',
+  blockedReason: null,
+};
+
 export const LOSS_READY: JournalLossReviewProps = {
   kind: 'ready',
+  subject: LOSS_SUBJECT,
   allowed: true,
   title: 'Accept the lost payment record?',
   summary: 'Without the lost record the app cannot know every payment you made. Accept this only if you know what it means.',
@@ -305,6 +341,7 @@ export const LOSS_READY: JournalLossReviewProps = {
 
 export const LOSS_WAITING: JournalLossReviewProps = {
   kind: 'waiting',
+  subject: LOSS_SUBJECT,
   allowed: false,
   title: 'More blocks needed first',
   summary: 'Not enough new blocks have passed since the restore that found the loss.',
@@ -323,6 +360,7 @@ export const LOSS_WAITING: JournalLossReviewProps = {
 
 export const LOSS_OFF: JournalLossReviewProps = {
   kind: 'switched-off',
+  subject: LOSS_SUBJECT,
   allowed: false,
   title: 'The loss cannot be accepted now',
   summary: 'Spending after a lost payment record is switched off in this app. Spending stays blocked; your balance stays visible.',

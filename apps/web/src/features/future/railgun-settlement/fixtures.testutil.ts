@@ -64,7 +64,12 @@ export const BLOCKED_FEES: FeeDisclosureProps = {
   totals: [],
 };
 
+/** The payment of the synthetic reviews (UI-V2-07). */
+export const PAYMENT = { intentDigest: `sha256:${'a1'.repeat(32)}`, text: 'Shield of 1.5 tUSD on Local test chain (31337)' };
+
 export const AUTH: AuthorizationProps = {
+  intentDigest: PAYMENT.intentDigest,
+  blockedReason: null,
   headline: 'Shielded transfer of 1 tUSD to 0zk1synthetic on Local test chain (31337).',
   operationText: 'Shielded transfer: send from your 0zk address to another 0zk address',
   submissionText: 'Sent by your own public wallet, which pays the network gas',
@@ -157,7 +162,7 @@ export const RECONCILE_FEE: ReconcileStatusProps = {
 };
 
 export const ABANDON_DEPOSIT: AbandonReviewProps = {
-  allowed: true, kind: 'no-receipt', title: 'Stop waiting for this payment?',
+  payment: PAYMENT, allowed: true, kind: 'no-receipt', title: 'Stop waiting for this payment?',
   summary: 'You can stop waiting, but that does not cancel the transaction on the chain.',
   warnings: [
     'Nothing was found on the chain at the required depth, but a signed copy may still exist, for example in your wallet or with a broadcaster. It has no deadline and can still be included later.',
@@ -171,7 +176,7 @@ export const ABANDON_DEPOSIT: AbandonReviewProps = {
   consent: { userAcknowledged: true }, confirmText: 'Stop waiting', blockedReason: null,
 };
 export const ABANDON_BLOCKED: AbandonReviewProps = {
-  allowed: false, kind: 'not-allowed', title: 'Cannot stop this attempt',
+  payment: PAYMENT, allowed: false, kind: 'not-allowed', title: 'Cannot stop this attempt',
   summary: 'The transaction is already in a block, so it cannot be stopped. Wait for the confirmations.',
   warnings: [], acknowledgements: [], consent: null, confirmText: null,
   blockedReason: 'The transaction is already in a block, so it cannot be stopped. Wait for the confirmations.',
@@ -189,12 +194,12 @@ export const RESTORE: RestoreReportProps = {
   flags: ['Ethereum Sepolia test network: the first activity block is not recorded, so the scan starts at the contract deployment block.'],
   items: [
     {
-      intentDigest: digest('ab'), outcome: 'abandoned-watched', label: 'Stopped waiting, still watched', tone: 'warning', final: true, watched: true,
+      intentDigest: digest('ab'), outcome: 'abandoned-watched', label: 'Stopped waiting, still watched', tone: 'warning', final: true, watched: true, acknowledgedExit: null,
       explanation: { summary: 'You stopped waiting for this payment, but a signed copy may still be included later, so it keeps being checked on the chain.', details: ['Nothing for this payment was found on the chain.'] },
       nextAction: 'Check it before paying the same recipient again.',
     },
     {
-      intentDigest: digest('01'), outcome: 'unresolved', label: 'Not settled yet', tone: 'warning', final: false, watched: false,
+      intentDigest: digest('01'), outcome: 'unresolved', label: 'Not settled yet', tone: 'warning', final: false, watched: false, acknowledgedExit: null,
       nextAction: 'Do not pay again. Check it again later.',
       explanation: {
         summary: 'There is no final chain evidence for this payment yet. It is checked again before any spend.',

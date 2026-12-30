@@ -15,9 +15,9 @@ import { SettlementProgressPanel } from './SettlementProgressPanel';
 import { EligibilityStatus, ReconcileStatus } from './SettlementStatus';
 import { UnreadableRecords } from './UnreadableRecords';
 import { BackupStatus, LocalWalletState } from './WalletStatus';
-import { AUTH, BANNED_COPY, ENTRIES, FEES, GAS_PAYER } from './fixtures.testutil';
+import { ABANDON_BLOCKED, ABANDON_DEPOSIT, AUTH, BANNED_COPY, ENTRIES, FEES, GAS_PAYER, PAYMENT } from './fixtures.testutil';
 import {
-  ABANDON_MATCHING, ABANDON_POSSIBLY_PAID, ABANDON_UNSEARCHED, BACKUP_CURRENT, BACKUP_OLD, BACKUP_UNKNOWN, ELIGIBILITY_UNKNOWN, ERROR_BACKUP_OLD, ERROR_REPEAT, LOCAL_OK, LOCAL_SYNC,
+  ABANDON_MATCHING, ABANDON_POSSIBLY_PAID, ABANDON_UNSEARCHED, BACKUP_CURRENT, BACKUP_OLD, BACKUP_UNKNOWN, ELIGIBILITY_UNKNOWN, ERROR_BACKUP_OLD, ERROR_REPEAT, GIVE_UP, LOCAL_OK, LOCAL_SYNC,
   LOSS_OFF, LOSS_READY, LOSS_WAITING, PROGRESS_AUTHORIZE, PROGRESS_UNKNOWN, RECONCILE_MATCHING, RECONCILE_POSSIBLY_PAID, RECONCILE_REPAIRED, RECONCILE_UNKNOWN, RECONCILE_UNSEARCHED,
   RESTORE_ACCEPTED, RESTORE_LOST, SPENDER_HASH, UNREADABLE, UNREADABLE_BROKEN,
 } from './fixturesR2.testutil';
@@ -69,7 +69,7 @@ describe('AB2-R3-05 / AB2-R3-02: a payment that is probably on the chain', () =>
   });
 
   it.each([
-    ['AB2-R3-05 matching deposit', ABANDON_MATCHING, { userAcknowledged: true, acknowledgeMatchingDeposit: true }, /do not deposit again/],
+    ['AB2-R3-05 / UI-V2-01 matching deposit', ABANDON_MATCHING, { userAcknowledged: true, acknowledgeMatchingDeposit: true, acknowledgeUnsearched: true }, /do not deposit again/],
     ['REG-08 unfinished search', ABANDON_UNSEARCHED, { userAcknowledged: true, acknowledgeUnsearched: true }, /may already be on the chain/],
     ['AB2-R3-02 possibly paid', ABANDON_POSSIBLY_PAID, { userAcknowledged: true, acknowledgePossiblyPaid: true }, /you pay twice/],
   ])('%s: the review hands over its own consent flag, and only after every acknowledgement', async (_name, review, consent, warning) => {
@@ -79,10 +79,11 @@ describe('AB2-R3-05 / AB2-R3-02: a payment that is probably on the chain', () =>
     expect(button('Stop waiting anyway').disabled).toBe(true);
     await expectAccessible(container);
     const user = userEvent.setup();
-    const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
-    await user.click(boxes[0] as HTMLInputElement);
-    expect(button('Stop waiting anyway').disabled).toBe(true);
-    await user.click(boxes[1] as HTMLInputElement);
+    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(1);
+    for (const box of screen.getAllByRole('checkbox')) {
+      expect(button('Stop waiting anyway').disabled).toBe(true);
+      await user.click(box);
+    }
     await user.click(button('Stop waiting anyway'));
     expect(onConfirm.mock.calls).toEqual([[consent]]);
   });
@@ -134,7 +135,7 @@ describe('REG-09 / REG-2 / DOC-4: the review before authorizing', () => {
     expect(screen.getByText('A payment record was lost on this wallet.')).toBeTruthy();
   });
 
-  it('DOC-4: a self-submitted transfer names the address the payee can likely learn, outside "More details"', () => {
+  it('DOC-4 / RT-U04: a self-submitted transfer names the public payer address that the payee can likely learn, outside "More details"', () => {
     const { rerender } = render(<FeeAuthorizationReview fees={FEES} authorization={AUTH} onContinue={nothing} />);
     const text = screen.getByText(/the payee can likely learn/);
     expect(text.textContent).toContain(GAS_PAYER);
@@ -317,5 +318,129 @@ describe('F2 fail closed / RT-U05: no state by colour only', () => {
     expect(badge('Works with limits right now')).toBe('warning');
     await userEvent.setup().click(screen.getByRole('radio'));
     expect(onChange).toHaveBeenCalledWith(limited.id);
+  });
+});
+
+describe('UI-V2-07: a tick is for one payment only', () => {
+  const OTHER = { intentDigest: `sha256:${'b2'.repeat(32)}`, text: PAYMENT.text };
+
+  it.each([['abandon', ABANDON_DEPOSIT, 'Stop waiting'], ['matching deposit', ABANDON_MATCHING, 'Stop waiting anyway']])(
+    'UI-V2-07 %s: another payment with the same texts clears the ticks, and its digest is on the screen', async (_name, review, confirm) => {
+      const onConfirm = vi.fn();
+      const { container, rerender } = render(<AbandonReview review={review} onConfirm={onConfirm} />);
+      expect(screen.getByText(PAYMENT.text).closest('details')).toBeNull();
+      expect(screen.getByText(PAYMENT.intentDigest)).toBeTruthy();
+      await expectAccessible(container);
+      await tickAll();
+      expect(button(confirm).disabled).toBe(false);
+      rerender(<AbandonReview review={{ ...review, payment: OTHER }} onConfirm={onConfirm} />);
+      expect(button(confirm).disabled).toBe(true);
+      expect(screen.getAllByRole<HTMLInputElement>('checkbox').some((b) => b.checked)).toBe(false);
+      expect(screen.getByText(/your confirmations were cleared/)).toBeTruthy();
+      expect(screen.getByText(OTHER.intentDigest)).toBeTruthy();
+      expect(screen.queryByText(PAYMENT.intentDigest)).toBeNull();
+      await userEvent.setup().click(button(confirm));
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+  it('UI-V2-07: a refused review names its payment too, and a review without a payment cannot be confirmed', () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<AbandonReview review={ABANDON_BLOCKED} onConfirm={onConfirm} />);
+    expect(screen.getByText(PAYMENT.intentDigest)).toBeTruthy();
+    rerender(<AbandonReview review={{ ...ABANDON_DEPOSIT, payment: null }} onConfirm={onConfirm} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('UI-V2-07 fee review: a second payment with the same amount and recipient clears the ticks', async () => {
+    const onContinue = vi.fn();
+    const { container, rerender } = render(<FeeAuthorizationReview fees={FEES} authorization={AUTH} onContinue={onContinue} />);
+    expect(screen.getByText(PAYMENT.intentDigest)).toBeTruthy();
+    await tickAll();
+    expect(button('Continue').disabled).toBe(false);
+    rerender(<FeeAuthorizationReview fees={FEES} authorization={{ ...AUTH, intentDigest: OTHER.intentDigest }} onContinue={onContinue} />);
+    expect(button('Continue').disabled).toBe(true);
+    expect(screen.getByText(/your confirmations were cleared/)).toBeTruthy();
+    expect(screen.getByText(OTHER.intentDigest)).toBeTruthy();
+    await expectAccessible(container);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another wallet', { ...LOSS_READY.subject!, walletFingerprint: `sha256:${'d4'.repeat(32)}` }], ['a later recovery record', { ...LOSS_READY.subject!, inventorySequence: 4, text: 'Recovery record number 4 of this wallet' }],
+  ])('UI-V2-04 / UI-V2-07 lost record: %s clears the ticks', async (_name, subject) => {
+    const onAccept = vi.fn();
+    const { rerender } = render(<JournalLossReview review={LOSS_READY} onAccept={onAccept} />);
+    expect(screen.getByText('Recovery record number 3 of this wallet.')).toBeTruthy();
+    await tickAll();
+    expect(button('Accept the loss and restore').disabled).toBe(false);
+    rerender(<JournalLossReview review={{ ...LOSS_READY, subject }} onAccept={onAccept} />);
+    expect(button('Accept the loss and restore').disabled).toBe(true);
+    rerender(<JournalLossReview review={{ ...LOSS_READY, subject: null }} onAccept={onAccept} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(onAccept).not.toHaveBeenCalled();
+  });
+});
+
+describe('UI-V2-06: a payment that this version cannot review', () => {
+  // The output of `authorizationSummary` for an unknown operation.
+  const REASON = 'This payment holds something that this app version does not know, so it cannot be shown in full and cannot be approved. Nothing was sent. Use a newer app version.';
+  const BLOCKED = {
+    ...AUTH, intentDigest: null, blockedReason: REASON, headline: 'This payment cannot be reviewed.', signs: [], warnings: [], hiddenOnChain: [], observers: [], contacts: [], atRest: [], assumptions: [], acknowledgements: [], details: [],
+  };
+
+  it('UI-V2-06: it says why and offers no Continue, only the way back', async () => {
+    const onContinue = vi.fn();
+    const onCancel = vi.fn();
+    const { container } = render(<FeeAuthorizationReview fees={FEES} authorization={BLOCKED} onContinue={onContinue} onCancel={onCancel} />);
+    expect(screen.getByRole('alert').textContent).toContain(REASON);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel']);
+    await expectAccessible(container);
+    await userEvent.setup().click(button('Cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('UI-V2-06: a reason or a missing digest stops the review even when the items are there', async () => {
+    const onContinue = vi.fn();
+    const { rerender } = render(<FeeAuthorizationReview fees={FEES} authorization={AUTH} onContinue={onContinue} />);
+    await tickAll();
+    for (const over of [{ blockedReason: REASON }, { intentDigest: null }]) {
+      rerender(<FeeAuthorizationReview fees={FEES} authorization={{ ...AUTH, ...over }} onContinue={onContinue} />);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getByRole('alert').textContent).toMatch(/cannot be (authorized|reviewed)/i);
+    }
+    // Back to the first payment: the old ticks are gone.
+    rerender(<FeeAuthorizationReview fees={FEES} authorization={AUTH} onContinue={onContinue} />);
+    expect(button('Continue').disabled).toBe(true);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+});
+
+describe('UI-V2-10: giving up one payment of a lost record', () => {
+  it('UI-V2-10: only an entry that may be paid offers it, and the button is tied to its digest', async () => {
+    const onGiveUp = vi.fn();
+    const { container, rerender } = render(<RestoreReport report={RESTORE_LOST} onGiveUp={onGiveUp} />);
+    const b = button('Give up this payment…');
+    expect(document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent).toBe(RESTORE_LOST.items[1]?.intentDigest);
+    await userEvent.setup().click(b);
+    expect(onGiveUp.mock.calls).toEqual([[RESTORE_LOST.items[1]?.intentDigest]]);
+    await expectAccessible(container);
+    rerender(<RestoreReport report={RESTORE_LOST} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<RestoreReport report={RESTORE_ACCEPTED} onGiveUp={onGiveUp} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('UI-V2-10: the review names the payment and hands over only its digest, after both items', async () => {
+    const onConfirm = vi.fn();
+    const { container } = render(<AbandonReview review={GIVE_UP} onConfirm={onConfirm} onCancel={nothing} />);
+    expect(screen.getByText('Payment on Local test chain (31337), amount not known')).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toMatch(/you pay twice/);
+    expect(screen.getByRole('note').textContent).toMatch(/only together with accepting the lost payment record/);
+    expect(button('Give up this payment').disabled).toBe(true);
+    await expectAccessible(container);
+    await tickAll();
+    await userEvent.setup().click(button('Give up this payment'));
+    expect(onConfirm.mock.calls).toEqual([[{ possiblyPaidAcknowledged: [GIVE_UP.payment?.intentDigest] }]]);
   });
 });

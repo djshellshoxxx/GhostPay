@@ -1,15 +1,16 @@
 import { useId, type ReactNode } from 'react';
 import { Notice } from '../../../components/Common';
 import { AcknowledgementForm } from './AcknowledgementForm';
+import { ReviewedPayment } from './ReviewedPayment';
 import type { AbandonConsentProps, AbandonReviewProps } from './types';
 
-export interface AbandonReviewComponentProps {
-  readonly review: AbandonReviewProps;
+export interface AbandonReviewComponentProps<Consent = AbandonConsentProps> {
+  readonly review: AbandonReviewProps<Consent>;
   /**
-   * Called with the flags for the provider's `abandon` once the user confirmed every item. The provider re-checks the
-   * chain; this never replaces it.
+   * Called with the consent of the review (flags for the provider's `abandon`, or the list for the restore, UI-V2-10)
+   * once the user confirmed every item. The provider and the restore re-check the chain; this never replaces it.
    */
-  readonly onConfirm: (consent: AbandonConsentProps) => void;
+  readonly onConfirm: (consent: Consent) => void;
   readonly onCancel?: () => void;
 }
 
@@ -17,15 +18,17 @@ export interface AbandonReviewComponentProps {
  * Dormant review for stopping an attempt (R1, W6-04). Every residual warning is shown in full before the confirm
  * button, which stays disabled until each acknowledgement is ticked. When stopping is not allowed it says why and
  * offers no button (fail closed). Any change in the review clears the ticks and says so. R2 (AB2-R3-05): the review
- * brings its own consent flags; without them nothing can be confirmed.
+ * brings its own consent flags; without them nothing can be confirmed. UI-V2-07: it shows the payment it is about, and a
+ * tick counts for that payment only; without a readable payment nothing can be confirmed.
  */
-export function AbandonReview({ review: r, onConfirm, onCancel }: AbandonReviewComponentProps): ReactNode {
+export function AbandonReview<Consent = AbandonConsentProps>({ review: r, onConfirm, onCancel }: AbandonReviewComponentProps<Consent>): ReactNode {
   const headingId = useId();
   const { consent } = r;
   if (!r.allowed) {
     return (
       <section aria-labelledby={headingId} className="panel">
         <h3 id={headingId}>{r.title}</h3>
+        {r.payment !== null && <ReviewedPayment payment={r.payment} />}
         <p>{r.blockedReason ?? r.summary}</p>
       </section>
     );
@@ -33,6 +36,7 @@ export function AbandonReview({ review: r, onConfirm, onCancel }: AbandonReviewC
   return (
     <section aria-labelledby={headingId} className="panel">
       <h3 id={headingId}>{r.title}</h3>
+      {r.payment !== null && <ReviewedPayment payment={r.payment} />}
       <p>{r.summary}</p>
       {r.warnings.length > 0 && (
         <Notice kind="warn" title="Before you stop waiting">
@@ -40,10 +44,10 @@ export function AbandonReview({ review: r, onConfirm, onCancel }: AbandonReviewC
         </Notice>
       )}
       <AcknowledgementForm
-        scope={JSON.stringify([r.kind, r.title, r.summary, r.warnings, r.acknowledgements, consent, r.confirmText])}
+        scope={JSON.stringify([r.payment, r.kind, r.title, r.summary, r.warnings, r.acknowledgements, consent, r.confirmText])}
         items={r.acknowledgements}
-        confirmText={consent === null ? null : r.confirmText}
-        onConfirm={() => { if (consent !== null) onConfirm(consent); }}
+        confirmText={consent === null || r.payment === null ? null : r.confirmText}
+        onConfirm={() => { if (consent !== null && r.payment !== null) onConfirm(consent); }}
         cancelText={r.kind === 'before-submission' ? 'Keep this attempt' : 'Keep waiting'}
         onCancel={onCancel}
       />

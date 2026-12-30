@@ -49,6 +49,10 @@ export interface FeeDisclosureProps {
 }
 
 export interface AuthorizationProps {
+  /** UI-V2-07: digest of the prepared payment; null when it cannot be reviewed. Ticks are for this payment only. */
+  readonly intentDigest: string | null;
+  /** UI-V2-06: why this payment cannot be reviewed, or null. Never offer Continue when it is set. */
+  readonly blockedReason: string | null;
   readonly headline: string;
   readonly operationText: string;
   readonly submissionText: string;
@@ -155,8 +159,17 @@ export interface AbandonConsentProps {
   readonly acknowledgePossiblyPaid?: true;
 }
 
-/** R1 (W6-04): ui-model `abandonReviewView`. */
-export interface AbandonReviewProps {
+/** UI-V2-07: ui-model `ReviewedPaymentView`, the payment a review is about. */
+export interface ReviewedPaymentProps {
+  readonly intentDigest: string;
+  /** For example "Shield of 1.5 tUSD on Ethereum Sepolia test network". */
+  readonly text: string;
+}
+
+/** R1 (W6-04): ui-model `abandonReviewView`. `Consent` is what the review hands over once every item is confirmed. */
+export interface AbandonReviewProps<Consent = AbandonConsentProps> {
+  /** UI-V2-07: null when the payment could not be read; then nothing can be confirmed. */
+  readonly payment: ReviewedPaymentProps | null;
   readonly allowed: boolean;
   readonly kind: 'before-submission' | 'no-receipt' | 'reverted-replayable' | 'matching-deposit' | 'search-incomplete' | 'possibly-paid' | 'not-allowed';
   readonly title: string;
@@ -164,9 +177,20 @@ export interface AbandonReviewProps {
   readonly warnings: readonly string[];
   readonly acknowledgements: readonly { readonly id: string; readonly text: string }[];
   /** Null when stopping is not allowed. */
-  readonly consent: AbandonConsentProps | null;
+  readonly consent: Consent | null;
   readonly confirmText: string | null;
   readonly blockedReason: string | null;
+}
+
+/** UI-V2-10: argument for the next restore; one digest per review. */
+export interface PossiblyPaidConsentProps {
+  readonly possiblyPaidAcknowledged: readonly string[];
+}
+
+/** UI-V2-10: ui-model `possiblyPaidReviewView`, shown with the same component as the abandon review. */
+export interface PossiblyPaidReviewProps extends AbandonReviewProps<PossiblyPaidConsentProps> {
+  /** The restore needs the acceptance of the lost record too (`JournalLossReview`). */
+  readonly needsLossAcceptance: boolean;
 }
 
 /** R1: ui-model `reconciliationItemView`. */
@@ -179,6 +203,8 @@ export interface ReconciliationItemProps {
   readonly nextAction: string | null;
   readonly final: boolean;
   readonly watched: boolean;
+  /** UI-V2-10: this payment can be given up as "may be paid" (opens its review), or null. */
+  readonly acknowledgedExit: 'possibly-paid' | null;
 }
 
 /** R1: ui-model `restoreReportView`. Spending is never decided here. */
@@ -218,6 +244,8 @@ export interface SettlementErrorProps {
 /** R2 (REG-2): ui-model `journalLossReviewView`. */
 export interface JournalLossReviewProps {
   readonly kind: string;
+  /** UI-V2-04, UI-V2-07: the wallet and recovery record this is about; null when not known. Ticks are for it only. */
+  readonly subject: { readonly walletFingerprint: string; readonly inventorySequence: number; readonly text: string } | null;
   readonly allowed: boolean;
   readonly title: string;
   readonly summary: string;

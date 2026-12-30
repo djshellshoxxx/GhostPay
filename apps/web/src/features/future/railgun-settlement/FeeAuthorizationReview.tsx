@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Notice } from '../../../components/Common';
+import { Mono, Notice } from '../../../components/Common';
 import { MoreDetails } from './StatusBadge';
 import type { AuthorizationProps, FeeDisclosureProps } from './types';
 
@@ -15,7 +15,7 @@ export interface FeeAuthorizationReviewProps {
 function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
   return JSON.stringify([
     f.status, f.summary, f.blockingReasons, f.lines.map((l) => [l.kind, l.amountText, l.payerText, l.howText, l.sourceText]), f.totals, f.asOfText, f.caveats,
-    a.headline, a.submissionText, a.warnings, a.consent, a.gasPayer, a.observers, a.contacts, a.atRest, a.atRestNote, a.acknowledgements,
+    a.intentDigest, a.blockedReason, a.headline, a.submissionText, a.warnings, a.consent, a.gasPayer, a.observers, a.contacts, a.atRest, a.atRestNote, a.acknowledgements,
   ]);
 }
 
@@ -26,6 +26,8 @@ function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
  * readable is its own section (RG-PRIV-02); the services consent is one of the acknowledgements (RG-PRIV-01).
  * R2: a repeated payment or an accepted journal loss is a warning at the top (REG-09, REG-2), and a self-submitted
  * transfer says what its payee can learn (DOC-4).
+ * UI-V2-07: the ticks are for the payment with the shown id only. UI-V2-06: a payment that this version cannot show in
+ * full says why and has no Continue.
  */
 export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel }: FeeAuthorizationReviewProps): ReactNode {
   const headingId = useId();
@@ -51,10 +53,20 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       ? 'All items confirmed.'
       : `Confirm all ${String(total)} items to continue (${String(done)} of ${String(total)} confirmed).`;
 
+  if (a.blockedReason !== null || a.intentDigest === null) {
+    return (
+      <section aria-labelledby={headingId} className="panel">
+        <h2 id={headingId}>Review before you continue</h2>
+        <Notice kind="error" title="Cannot be authorized"><p>{a.blockedReason ?? 'This payment could not be read, so it cannot be reviewed.'}</p></Notice>
+        {onCancel !== undefined && <div className="actions"><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>}
+      </section>
+    );
+  }
   return (
     <section aria-labelledby={headingId} className="panel">
       <h2 id={headingId}>Review before you continue</h2>
       <p><strong>{a.headline}</strong></p>
+      <p className="hint">Payment id: <Mono>{a.intentDigest}</Mono></p>
       <p className="hint">{a.operationText}. {a.submissionText}.</p>
 
       {a.warnings.length > 0 && (
