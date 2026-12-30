@@ -167,6 +167,17 @@ describe('native payment affordability', () => {
     await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus)).rejects.toMatchObject({ translation: { key: 'error.pay.blockedChainDiffersFromTheInvoice' } });
     expect(walletRequests(wallet)).toEqual([]);
   });
+
+  it('leaves the check incomplete, not blocked, when the chain pin gets no usable answer', async () => {
+    const { ctx, session, wallet } = await checkout({ token: 'native', tokenAmount: '0.5' });
+    const base = chainRpc(wallet, { ...plenty(), native: 0n });
+    const rpc: MockRpc = { ...base, request: (m, p) => (m === 'eth_chainId' ? Promise.resolve('0x') : base.request(m, p)) };
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    // A zero balance is never read: the pin failed first, so nothing is proven short and prepare is not refused.
+    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus)).resolves.toBeDefined();
+    expect(rpc.calls.map((c) => c.method)).not.toContain('eth_getBalance');
+    expect(walletRequests(wallet)).toEqual([]);
+  });
 });
 
 describe('ERC-20 approval and payment affordability', () => {

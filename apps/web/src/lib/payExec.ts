@@ -606,7 +606,10 @@ async function checkFunds(
 ): Promise<FundsVerification> {
   const rpc = rt.rpc;
   if (rpc === undefined) return 'unavailable';
-  return assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, check));
+  // A chain pin with no usable answer (transport failure, malformed eth_chainId) leaves the check incomplete, like any
+  // other unread value: the step's own guards still fail closed. A proven chain change, an abort or a refusal propagates.
+  const checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, check)));
+  return checked ?? 'unavailable';
 }
 
 /**

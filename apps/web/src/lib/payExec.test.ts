@@ -74,9 +74,10 @@ describe('gas buffer re-check before the wallet is asked (spec 13)', () => {
     const rpc = chainSeeing(wallet, (m) => (m === 'eth_gasPrice' ? `0x${(3n * 10n ** 9n).toString(16)}` : undefined));
     const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
     const built = await preparePayment(session, ctx, { usePermit: false, buffer: quote(100_000n, 1n) }, rt, noStatus);
+    const prepared = rpc.calls.length; // prepare reads allowance and balances; the send must not reach its dry run
     await expect(sendPayment(session, ctx, built, rt, noStatus)).rejects.toThrow(/Gas prices rose/);
     expect(wallet.sent).toBeUndefined();
-    expect(rpc.calls.some((c) => c.method === 'eth_call')).toBe(false);
+    expect(rpc.calls.slice(prepared).some((c) => c.method === 'eth_call')).toBe(false);
   });
   it('refuses a buffered payment with no RPC to re-check gas', async () => {
     const { ctx, session, wallet } = await setup();
