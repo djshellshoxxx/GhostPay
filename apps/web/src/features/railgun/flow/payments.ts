@@ -8,7 +8,7 @@ import type { WalletSession } from '../../../lib/wallet';
 import { LOCAL_CHAIN } from '../config/local-config';
 import type { ActionResult, ComposeOperation, InputProblem, InvoiceInput, MadeRequest, OpenedInvoice, Phase, RailgunController, ReviewSnapshot, ViewSnapshot } from '../contract';
 import { Refused, badInput, hasCode, refuse, type Core, type Draft, type Open, type OpenedRequest, type Run } from './core';
-import { decodeInvoiceLink, encodeInvoiceLink, encodeSubmission, type SubmissionRecord } from './records';
+import { decodeInvoiceLink, encodeInvoiceLink, encodeSubmission, type InvoiceAttempt, type SubmissionRecord } from './records';
 import type { Setup } from './setup';
 import { approvalState, attemptKeyOf, recordedHash, sendStep, sendableOf, type StepOutcome } from './submit';
 import { IDLE_SEPOLIA, abandonOf, amountText, assetOf, blocksOf, checkCompose, deepFreeze, isValid, recordOf } from './view';
@@ -188,16 +188,29 @@ export function createPayments(core: Core, setup: Setup): Payments {
     return x.trust === 'invalid' ? badInput('invoice-invalid') : { facts: x.facts, trust: x.trust };
   }
   /**
-   * An invoice is paid once. The link is free again only when the earlier payment cannot be on the chain, or when the user stopped
-   * waiting for it: then the provider makes a retry that shares its notes, so that only one of the two can go through.
+   * An invoice is paid once. Every earlier payment for it is looked at, not only the last one:
+   * - one that was never sent, or that can never land any more, is out of the way;
+   * - one that the user stopped waiting for can still land, so the chain is asked first. A new payment is then possible to the same
+   *   address only: the provider makes it spend one of the same notes, so only one of the two goes through. It cannot do that for a
+   *   payment to another address, and the seller would be paid twice (V3-FLOW-1);
+   * - everything else means that the invoice is paid, or may be.
+   * @returns the earlier payments that can still land.
    */
-  async function assertUnpaid(o: Open, invoiceDigest: string): Promise<void> {
-    const bytes = await o.vault.docs.get(`invoice:${invoiceDigest}`);
-    if (bytes === null) return;
-    const link = decodeInvoiceLink(bytes);
-    const before = link === null ? undefined : await o.vault.journal.get(link.intentDigest);
-    const never = link !== null && before === undefined && o.inventory?.journalCoverage === 'complete';
-    if (!never && !['failed', 'expired', 'abandoned'].includes(before?.state ?? '')) badInput('invoice-already-used');
+  async function assertUnpaid(r: Run, o: Open, invoiceDigest: string, recipient: string): Promise<readonly InvoiceAttempt[]> {
+    const bytes = await r.of(o.vault.docs.get(`invoice:${invoiceDigest}`));
+    if (bytes === null) return [];
+    const open: InvoiceAttempt[] = [];
+    for (const attempt of decodeInvoiceLink(bytes) ?? badInput('invoice-already-used')) {
+      const record = await r.of(o.vault.journal.get(attempt.intentDigest));
+      if (record === undefined ? o.inventory?.journalCoverage === 'complete' : ['failed', 'expired'].includes(record.state) || (record.state === 'abandoned' && !record.everSubmitted)) continue;
+      if (record?.state !== 'abandoned') badInput('invoice-already-used');
+      const seen = await r.of(lookUp(o, attempt.intentDigest));
+      if (seen.status === 'failed') continue;
+      // `nullifier-spent`: its notes are gone, and nobody can tell yet, or ever, whether this payment took them.
+      if (seen.status !== 'abandoned' || seen.evidence === 'nullifier-spent' || attempt.recipient !== recipient) badInput('invoice-already-used');
+      open.push(attempt);
+    }
+    return open;
   }
 
   const openRequest: RailgunController['openRequest'] = ({ requestText, invoice }) => core.act('openRequest', async (r) => {
@@ -207,7 +220,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const signed = await r.of(decodeRailgunRequest(requestText.trim())); // the codec takes no space around the text
     const match = matchRequestToInvoice(signed, facts, clock.now());
     const asset = assetOf(o, match.token) ?? badInput('fields-invalid');
-    await r.of(assertUnpaid(o, facts.digest));
+    await assertUnpaid(r, o, facts.digest, match.recipient);
     const input = { asset: asset.address, amountText: formatAmount(match.amount, asset.decimals), recipient: match.recipient };
     const check = checkCompose(o, 'private-transfer', input);
     if (!isValid(check)) badInput('fields-invalid');
@@ -265,10 +278,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
     try {
       if (!await r.of(setup.stillApproved(o, r.signal))) fault('ACTIVATION_REFUSED', 'the approval ended');
       const request = d.request;
+      let earlier: readonly InvoiceAttempt[] = [];
       if (request !== null) {
         const match = matchNow(request);
         if (match.amount !== intent.amount || match.token !== intent.asset || match.recipient !== intent.recipient || intent.expiresAt > match.expiresAt) refuse(STALE);
-        await r.of(assertUnpaid(o, request.facts.digest));
+        earlier = await assertUnpaid(r, o, request.facts.digest, intent.recipient);
       }
       if (clock.now() >= review.expiresAt) fault('QUOTE_EXPIRED', 'the quote has expired');
       await r.of(o.serial(async () => {
@@ -276,7 +290,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         await saveSubmission(o, intentDigest, {
           op: d.op, asset: intent.asset, amount: intent.amount, createdAt: intent.createdAt, steps: [], hashes: [], invoice: request === null ? null : { digest: request.facts.digest, request: request.view.requestDigest },
         });
-        if (request !== null) await o.vault.docs.put(`invoice:${request.facts.digest}`, encodeInvoiceLink({ intentDigest, requestDigest: request.view.requestDigest }));
+        if (request !== null) await o.vault.docs.put(`invoice:${request.facts.digest}`, encodeInvoiceLink([...earlier, { intentDigest, requestDigest: request.view.requestDigest, recipient: intent.recipient }]));
         r.check();
         o.proofError = null;
         const signed = await provider.authorize(intent, {
@@ -459,7 +473,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     }
     const result = await provider.reconcile({ intentDigest: id, ...(hash === null ? {} : { txHash: hash }), ...(inventory === null ? {} : { previous: inventory }) });
     if (!core.alive(o)) return result;
-    if (o.checks.get(id)?.state !== result.state && result.state !== 'submitted') o.stale = true;
+    if (recordOf(o, id)?.state !== result.state && result.state !== 'submitted') o.stale = true;
     o.checks.set(id, result);
     await setup.follow(o);
     return result;

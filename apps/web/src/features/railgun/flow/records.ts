@@ -22,12 +22,15 @@ export interface SubmissionRecord {
   /** Set for a payment from a request. */
   readonly invoice: { readonly digest: string; readonly request: string } | null;
 }
-/** `invoice:<invoiceDigest>`: the payment that was started for this invoice. */
-export interface InvoiceLink { readonly intentDigest: string; readonly requestDigest: string }
+/** One payment that was started for an invoice, and the 0zk address that it pays. */
+export interface InvoiceAttempt { readonly intentDigest: string; readonly requestDigest: string; readonly recipient: string }
+/** `invoice:<invoiceDigest>`: every payment for this invoice that can still be on the chain one day, the newest last. */
+export type InvoiceLink = readonly InvoiceAttempt[];
 
 const HASH = /^0x[0-9a-f]{64}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const isText = (v: unknown, re: RegExp): v is string => typeof v === 'string' && re.test(v);
+const ADDRESS = /^0zk1[0-9a-z]{123}$/;
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 
 const write = (v: object): Uint8Array => new TextEncoder().encode(JSON.stringify({ v: 1, ...v }));
@@ -48,7 +51,7 @@ export function decodeProfile(bytes: Uint8Array | null): ProfileRecord | null {
   const v = read(bytes, ['address', 'exportedSequence']);
   if (v === null) return null;
   const { address, exportedSequence: n } = v;
-  return isText(address, /^0zk1[0-9a-z]{123}$/) && (n === null || isCount(n)) ? { address, exportedSequence: n } : null;
+  return isText(address, ADDRESS) && (n === null || isCount(n)) ? { address, exportedSequence: n } : null;
 }
 
 export const encodeSubmission = (s: SubmissionRecord): Uint8Array =>
@@ -67,10 +70,16 @@ export function decodeSubmission(bytes: Uint8Array | null): SubmissionRecord | n
   };
 }
 
-export const encodeInvoiceLink = (l: InvoiceLink): Uint8Array => write({ intentDigest: l.intentDigest, requestDigest: l.requestDigest });
+export const encodeInvoiceLink = (l: InvoiceLink): Uint8Array => write({ attempts: l.map(({ intentDigest, requestDigest, recipient }) => ({ intentDigest, requestDigest, recipient })) });
 export function decodeInvoiceLink(bytes: Uint8Array | null): InvoiceLink | null {
-  const v = read(bytes, ['intentDigest', 'requestDigest']);
-  if (v === null) return null;
-  const { intentDigest, requestDigest } = v;
-  return isText(intentDigest, DIGEST) && isText(requestDigest, HASH) ? { intentDigest, requestDigest } : null;
+  const attempts = read(bytes, ['attempts'])?.['attempts'];
+  if (!Array.isArray(attempts) || attempts.length === 0) return null;
+  const out: InvoiceAttempt[] = [];
+  for (const a of attempts as readonly unknown[]) {
+    if (typeof a !== 'object' || a === null || Object.keys(a).sort().join() !== 'intentDigest,recipient,requestDigest') return null;
+    const { intentDigest, requestDigest, recipient } = a as Record<string, unknown>;
+    if (!isText(intentDigest, DIGEST) || !isText(requestDigest, HASH) || !isText(recipient, ADDRESS)) return null;
+    out.push({ intentDigest, requestDigest, recipient });
+  }
+  return out;
 }

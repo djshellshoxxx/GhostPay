@@ -14,7 +14,8 @@ describe('documents of the flow', () => {
     expect(decodeSubmission(encodeSubmission(s))).toEqual(s);
     const r = { ...s, op: 'private-transfer' as const, steps: [], hashes: [], invoice: { digest: HASH, request: HASH } };
     expect(decodeSubmission(encodeSubmission(r))).toEqual(r);
-    expect(decodeInvoiceLink(encodeInvoiceLink({ intentDigest: ID, requestDigest: HASH }))).toEqual({ intentDigest: ID, requestDigest: HASH });
+    const a = { intentDigest: ID, requestDigest: HASH, recipient: ADDRESS };
+    for (const link of [[a], [a, { ...a, recipient: `0zk1${'z'.repeat(123)}` }]]) expect(decodeInvoiceLink(encodeInvoiceLink(link))).toEqual(link);
   });
 
   it('returns null for a missing, damaged, longer or newer document', () => {
@@ -25,6 +26,10 @@ describe('documents of the flow', () => {
     for (const over of [{ op: 'exit-to-origin' }, { asset: 'native' }, { amount: '-1' }, { amount: '01' }, { amount: 1 }, { createdAt: 0 }, { steps: ['other'] }, { steps: 'settlement' }, { hashes: [] }, { hashes: ['0x1'] }, { hashes: null }, { invoice: {} }, { invoice: { digest: HASH, request: 1 } }, { v: 2 }]) {
       expect(decodeSubmission(text({ ...s, ...over })), JSON.stringify(over)).toBeNull();
     }
-    for (const over of [{ intentDigest: HASH }, { requestDigest: ID }, { v: 3 }, { more: 1 }]) expect(decodeInvoiceLink(text({ v: 1, intentDigest: ID, requestDigest: HASH, ...over })), JSON.stringify(over)).toBeNull();
+    const a = { intentDigest: ID, requestDigest: HASH, recipient: ADDRESS };
+    for (const x of [{ ...a, intentDigest: HASH }, { ...a, requestDigest: ID }, { ...a, recipient: '0zk1' }, { ...a, more: 1 }, { intentDigest: ID, requestDigest: HASH }, null, 'x', []]) {
+      expect(decodeInvoiceLink(text({ v: 1, attempts: [a, x] })), JSON.stringify(x)).toBeNull();
+    }
+    for (const bad of [{ v: 3, attempts: [a] }, { v: 1, attempts: [a], more: 1 }, { v: 1, attempts: [] }, { v: 1, attempts: a }, { v: 1, intentDigest: ID, requestDigest: HASH }]) expect(decodeInvoiceLink(text(bad)), JSON.stringify(bad)).toBeNull();
   });
 });

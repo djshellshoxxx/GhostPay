@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hex } from 'viem';
 import { encodeRailgunRequest, matchRequestToInvoice, decodeRailgunRequest, signRailgunRequest, type InvoiceFacts } from '@ghostpay/settlement-railgun';
+import { bech32m } from '@scure/base';
 import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, spendReceipt, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { NEVER, Refusal, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
 import type { ActionResult, ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
@@ -853,6 +854,115 @@ describe('T10: a request to pay an invoice', () => {
     await at(c, 'submitted');
   });
 });
+
+/** Another valid 0zk address: another wallet of the seller. */
+const otherAddress = (n: number): string => {
+  const data = bech32m.fromWords(bech32m.decode(PAYEE_0ZK as `0zk1${string}`, 127).words);
+  data[32] = ((data[32] ?? 0) + n) & 0xff; // last byte of the master public key
+  return bech32m.encode('0zk', bech32m.toWords(data), 127);
+};
+
+describe('V3-FLOW-1: an invoice is paid once, also when the user stopped waiting for the first payment', () => {
+  const USED = refused('invoice-already-used');
+  const NORMAL = { ShieldPending: '0', ProofSubmitted: '0', MissingInternalPOI: '0', MissingExternalPOI: '0', ShieldBlocked: '0', Spent: '0' };
+  const open = async (c: RailgunController, over: Parameters<typeof requestText>[0] = {}) => c.openRequest({ requestText: await requestText(over), invoice: NONE });
+  async function giveUp(r: Rig, c: RailgunController): Promise<string> {
+    await at(c, 'submitted');
+    const id = c.getSnapshot().payment?.intentDigest ?? '';
+    r.chain.block += 50n;
+    expect(await c.reconcile()).toEqual(OK);
+    c.openAbandon();
+    expect(await c.confirmAbandon({ intentDigest: id, consent: c.getSnapshot().abandon?.consent ?? { userAcknowledged: true } })).toEqual(OK);
+    c.back();
+    await idle(c);
+    return id;
+  }
+  /** The first request was paid to `PAYEE_0ZK`. The transaction is out, no receipt came, and the user stopped waiting. */
+  async function givenUp(o: RigOptions = {}): Promise<{ readonly r: Rig; readonly c: RailgunController; readonly id: string }> {
+    const x = await funded(o);
+    x.r.invoice = await opened();
+    expect(await open(x.c)).toEqual(OK);
+    expect(await x.c.quote(null)).toEqual(OK);
+    expect(await go(x.c)).toEqual(OK);
+    return { ...x, id: await giveUp(x.r, x.c) };
+  }
+
+  it('refuses a new request that names another address, because both payments could go through', async () => {
+    const { r, c } = await givenUp();
+    expect(await open(c, { railgunAddress: otherAddress(1), issuedAt: NOW + 1 })).toEqual(USED);
+    expect(phase(c).k).toBe('ready');
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    await idle(d);
+    expect(await open(d, { railgunAddress: otherAddress(1), issuedAt: NOW + 1 })).toEqual(USED);
+    expect(r.provider.asked).toHaveLength(1);
+  });
+
+  it('takes a new request with the same address: that payment spends one of the same notes', async () => {
+    const { r, c } = await givenUp();
+    expect(await open(c, { issuedAt: NOW + 1 })).toEqual(OK);
+    expect(await c.quote(null)).toEqual(OK);
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'submitted');
+    expect(r.provider.asked).toHaveLength(2);
+    // Now two payments can land. A third request with another address is still refused after both were given up.
+    await giveUp(r, c);
+    expect(await open(c, { railgunAddress: otherAddress(1), issuedAt: NOW + 2 })).toEqual(USED);
+  });
+
+  it('keeps the first payment in mind when a later attempt never left the app', async () => {
+    let low = false;
+    const { r, c } = await givenUp({ on: { 'engine.balances': (a) => ({ ...NORMAL, Spendable: a.token === TOKEN && low ? '1' : '2000000' }) } });
+    expect(await open(c, { issuedAt: NOW + 1 })).toEqual(OK);
+    await c.quote(null);
+    low = true;
+    expect(await go(c)).toMatchObject({ ok: false, why: 'error', view: { reason: 'INSUFFICIENT_BALANCE' } });
+    low = false;
+    c.back();
+    await idle(c);
+    expect(await open(c, { railgunAddress: otherAddress(1), issuedAt: NOW + 2 })).toEqual(USED);
+    expect(r.provider.asked).toHaveLength(1);
+    expect(await open(c, { issuedAt: NOW + 3 })).toEqual(OK);
+  });
+
+  it('asks the chain first: a payment that landed after all has paid the invoice', async () => {
+    const { r, c, id } = await givenUp();
+    r.mine(TRANSFER_HASH);
+    expect(await open(c, { issuedAt: NOW + 1 })).toEqual(USED);
+    await idle(c);
+    expect(c.getSnapshot().activity).toMatchObject([{ intentDigest: id, status: { state: 'confirmed' } }]);
+    expect(await open(c, { railgunAddress: otherAddress(1), issuedAt: NOW + 1 })).toEqual(USED);
+  });
+
+  it('refuses while the chain does not answer, and says so', async () => {
+    const { r, c } = await givenUp();
+    r.chain.down.add('getChainId').add('getBlockNumber');
+    expect(await open(c, { issuedAt: NOW + 1 })).toMatchObject({ ok: false, why: 'error', view: { reason: 'RPC_UNAVAILABLE' } });
+    expect(phase(c).k).toBe('ready');
+    r.chain.down.clear();
+    expect(await open(c, { issuedAt: NOW + 1 })).toEqual(OK);
+  });
+
+  it('is free for any address once the notes of the first payment went into another one for good', async () => {
+    const { r, c, id } = await givenUp();
+    for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+    expect(await open(c, { issuedAt: NOW + 1 })).toEqual(USED); // the notes are gone, and nothing says where they went
+    spendElsewhere(r);
+    expect(await open(c, { railgunAddress: otherAddress(1), issuedAt: NOW + 1 })).toEqual(OK);
+    expect(c.getSnapshot().payRequest).toMatchObject({ recipient: otherAddress(1) });
+    c.back();
+    await idle(c);
+    expect(c.getSnapshot().activity).toMatchObject([{ intentDigest: id, status: { state: 'failed' } }]);
+  });
+
+  it('stays used when the note about its payments cannot be read', async () => {
+    const { r, c } = await givenUp();
+    const key = `invoice:${INVOICE}` as const;
+    await r.vault?.docs.put(key, new TextEncoder().encode('{"v":2}'));
+    expect(await open(c, { issuedAt: NOW + 1 })).toEqual(USED);
+  });
+});
+
 describe('records and backup', () => {
   it('repairs a record that cannot be read, from the inventory', async () => {
     const { r, c, id } = await sent();
