@@ -44,7 +44,13 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
 
   it('allows emoji variation selectors, keycaps, and flag tag sequences while rejecting standalone/malformed tags', () => {
     const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
-    for (const memo of ['\u2764\uFE0F thanks', '\u2600\uFE0E sun', '\u{1F3F3}\uFE0F flag', '1\uFE0F\u20E3 keycap', `Match ${england}`]) {
+    for (const memo of [
+      '\u2764\uFE0F thanks',
+      '\u2600\uFE0E sun',
+      '\u{1F3F3}\uFE0F flag',
+      '1\uFE0F\u20E3 keycap',
+      `Match ${england}`,
+    ]) {
       expect(isSafeMemo(memo)).toBe(true);
       expect(sanitizeForDisplay(memo)).toBe(memo);
     }
@@ -58,10 +64,14 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
     expect(isSafeMemo('\u{1F3F4}\u{E0001}\u{E007F}')).toBe(false);
     expect(sanitizeForDisplay('\u{1F3F4}\u{E0001}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
     expect(isSafeMemo('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe(false);
-    expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd\ufffd\ufffd\ufffd');
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E0050}\u{E0061}\u{E0079}\u{E007F}')).toBe(
+      '\u{1F3F4}\ufffd\ufffd\ufffd\ufffd\ufffd',
+    );
     expect(isSafeMemo('\u{1F3F4}\u{E0020}\u{E007F}')).toBe(false);
     expect(sanitizeForDisplay('\u{1F3F4}\u{E0020}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
-    expect(isSafeMemo('\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}')).toBe(false);
+    expect(
+      isSafeMemo('\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}'),
+    ).toBe(false);
 
     for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', `${england}\uFE0F`]) {
       expect(isSafeMemo(bad)).toBe(false);
@@ -74,14 +84,27 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
   });
 
   it('keeps only the three recommended emoji tag sequences after a black flag', () => {
-    const tags = (s: string): string => [...s].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
+    const tags = (s: string): string =>
+      [...s].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
     const flag = (s: string): string => `\u{1F3F4}${tags(s)}\u{E007F}`;
     for (const code of ['gbeng', 'gbsct', 'gbwls']) {
       const memo = `Match ${flag(code)}`;
       expect(isSafeMemo(memo), code).toBe(true);
       expect(sanitizeForDisplay(memo), code).toBe(memo);
     }
-    for (const code of ['usca', 'ustx', 'gbnir', 'secret', 'pay', 'to', 'gben', 'gbengx', 'gbsco', 'engsct', '123456']) {
+    for (const code of [
+      'usca',
+      'ustx',
+      'gbnir',
+      'secret',
+      'pay',
+      'to',
+      'gben',
+      'gbengx',
+      'gbsco',
+      'engsct',
+      '123456',
+    ]) {
       const memo = `Match ${flag(code)}`;
       expect(isSafeMemo(memo), code).toBe(false);
       expect(sanitizeForDisplay(memo), code).toBe(`Match \u{1F3F4}${'\ufffd'.repeat(code.length + 1)}`);

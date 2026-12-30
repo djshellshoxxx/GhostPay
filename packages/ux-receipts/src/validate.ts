@@ -59,10 +59,13 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const BIDI_AND_INVISIBLE =
   /[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/u;
 const WHITESPACE = /\s/u;
-// Preserve valid UTS #51 emoji subdivision flag tag sequences (e.g. gbeng, gbsct, gbwls)
-// while rejecting arbitrary invisible tag ASCII smuggling, standalone, unterminated, or invalid tags.
+// The only tag characters kept are the three recommended emoji tag sequences: black flag, the tags for gbeng, gbsct or
+// gbwls (England, Scotland, Wales), then CANCEL TAG. All other tag characters are rejected, including other well-formed
+// subdivision codes, so a memo cannot use them to carry chosen hidden text.
+const RECOMMENDED_TAG_FLAG =
+  '\\u{1F3F4}\\u{E0067}\\u{E0062}(?:\\u{E0065}\\u{E006E}\\u{E0067}|\\u{E0073}\\u{E0063}\\u{E0074}|\\u{E0077}\\u{E006C}\\u{E0073})\\u{E007F}';
 const FLAG_OR_FORBIDDEN = new RegExp(
-  `(\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{2,6}\\u{E007F})|(${CONTROL.source}|${BIDI_AND_INVISIBLE.source})`,
+  `(${RECOMMENDED_TAG_FLAG})|(${CONTROL.source}|${BIDI_AND_INVISIBLE.source})`,
   'gu',
 );
 
@@ -88,7 +91,7 @@ export function isSafeMemo(s: unknown): s is string {
 
 /**
  * Strip control/bidi/zero-width characters for display of untrusted text, keeping valid
- * emoji variation selectors (VS15/VS16 after a visible char) and flag tag sequences.
+ * emoji variation selectors (VS15/VS16 after a visible char) and the three recommended flag tag sequences.
  */
 export function sanitizeForDisplay(s: string): string {
   let lastFlagEnd = -1;
