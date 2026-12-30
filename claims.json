@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T09:11:37Z",
+  "updated_at": "2026-12-30T09:11:39Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3403,7 +3403,7 @@
       "id": "GP-1230-S2-VAULTCAP",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "active",
+      "status": "ready_for_review",
       "base_sha": "43937dc76",
       "branch": "fix/vault-import-cost-bidi-1230",
       "scope": "Leftovers from the S8 backlog: refuse a vault or backup header above 1,000,000 PBKDF2 iterations before any key derivation (0b23035a2), and a script test that finds raw bidirectional control characters in source files (#835).",
@@ -3414,7 +3414,8 @@
         "scripts/tests/bidi-hygiene.test.mjs"
       ],
       "claimed_at": "2026-12-30T08:59:34Z",
-      "heartbeat_at": "2026-12-30T08:59:34Z"
+      "heartbeat_at": "2026-12-30T09:11:39Z",
+      "integration": "#1305 40ba73a01"
     },
     {
       "id": "GP-1230-S2-LEAVEGUARD",
