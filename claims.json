@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:50:28Z",
+  "updated_at": "2026-12-30T08:50:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2416,7 +2416,7 @@
       "id": "GP-1229-S2-CRASHTEST",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "test/crash-midwrite-1229",
       "scope": "Port the missing browser crash cases of fix/beta-rows-9-10-20261203 af949058e and the fixture truth fixes of fix/anvil-oracle-stubs-truthful-20261203 3ad4cc303. Tests only.",
@@ -2428,8 +2428,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T12:02:35Z",
-      "integration": "PR #1286 at 8c0b71e5f, CI pending"
+      "heartbeat_at": "2026-12-30T08:50:30Z",
+      "integration": "merged by #1296 (43937dc76)"
     },
     {
       "id": "GP-1229-S3-FUNDS",
