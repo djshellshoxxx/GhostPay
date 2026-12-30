@@ -5,7 +5,8 @@
  * Every function returns frozen, plain-language data that a component renders as summary + details. Amounts are
  * formatted from exact base units with `formatAmount` (bigint string arithmetic, never floating point).
  * Status views (progress, sync, eligibility, transaction, recovery, runtime) live in ./ui-model-status.ts, error views
- * in ./ui-model-errors.ts and reconcile, abandon and restore views in ./ui-model-reconcile.ts; all are re-exported here.
+ * in ./ui-model-errors.ts, reconcile and abandon views in ./ui-model-reconcile.ts, and restore and lost-journal views in
+ * ./ui-model-restore.ts; all are re-exported here.
  *
  * R1 decisions of worker F (conservative defaults; owner may revisit; to be copied into DEVIATIONS.md by the owner of
  * that file):
@@ -77,6 +78,7 @@ import {
 export * from './ui-model-status.js';
 export * from './ui-model-errors.js';
 export * from './ui-model-reconcile.js';
+export * from './ui-model-restore.js';
 export { NETWORK_NAMES, networkName, type DisclosureText, type Tone } from './ui-model-text.js';
 
 const freeze = Object.freeze;

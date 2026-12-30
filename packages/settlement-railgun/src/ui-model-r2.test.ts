@@ -8,12 +8,11 @@ import { CAPTURE } from './fixtures.testutil.js';
 import type { AbandonQuery, ReconcileEvidence, ReconcileResult, ReconcileStatus } from './provider.js';
 import { RailgunRecoveryError, type RecoveryDetail, type RecoveryReason } from './recovery/errors.js';
 import {
-  DEPOSITOR, EXIT, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, SUBMITTER, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment, type HarnessOptions,
+  DEPOSITOR, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, SUBMITTER, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment, type HarnessOptions,
 } from './testkit.testutil.js';
 import { abandonReviewView, reconcileView, settlementErrorView, type AbandonReviewInput, type ReconcileViewInput } from './ui-model.js';
 import { BANNED_COPY, allStrings } from './ui-model.testutil.js';
 
-const shieldHash = lower(CAPTURE.shield.receipt.transactionHash);
 const transferHash = lower(CAPTURE.transfer.receipt.transactionHash);
 const WRAPPED = `0x${'abc'.padStart(64, '0')}` as const;
 
@@ -297,5 +296,3 @@ describe('REG-2 / REG-09 / FV-01: every refusal says what failed and what clears
     expect(settlementErrorView(code)).toMatchObject({ code: 'INVALID_INPUT', title: 'Unexpected error', tone: 'danger', retryable: false });
   });
 });
-
-void EXIT;

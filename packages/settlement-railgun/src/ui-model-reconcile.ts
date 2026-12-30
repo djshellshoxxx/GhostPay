@@ -1,6 +1,6 @@
 /**
- * R1 view-models for chain reconciliation (provider `reconcile` / `abandon` results), the abandon review (W6-04) and the
- * recovery restore report (recovery `RestoreReport`). Pure data, no DOM. Re-exported by ./ui-model.ts.
+ * R1 view-models for chain reconciliation (provider `reconcile` / `abandon` results) and the abandon review (W6-04).
+ * Pure data, no DOM. Re-exported by ./ui-model.ts. The restore report lives in ./ui-model-restore.ts.
  *
  * Fail closed throughout: malformed input is shown as unknown or "needs review", never as final, and the abandon review
  * is allowed only for the exact evidence the provider's `abandon` accepts.
@@ -14,8 +14,6 @@ import {
   type SettlementState,
 } from '@ghostpay/settlement-provider';
 import type { AbandonQuery, FeeCheck, ReconcileEvidence, ReconcileResult, ReconcileStatus } from './provider.js';
-import type { Reconciliation, ReconciliationEvidence, ReconciliationOutcome, RestoreReport } from './recovery/restore.js';
-import { RESTORE_PHASES, type RestorePhase } from './recovery/state.js';
 import type { AcknowledgementItem } from './ui-model.js';
 import {
   CONFIRMED_LABEL,
@@ -24,7 +22,6 @@ import {
   WATCHED_NEXT,
   WATCHED_SUMMARY,
   disclosure,
-  networkName,
   say,
   sayAll,
   type DisclosureText,
@@ -348,126 +345,5 @@ export function abandonReviewView(i: AbandonReviewInput): AbandonReviewView {
     warnings: freeze([W_REPLAY, W_RETRY_SAME, W_DIFFERENT, W_WATCHED].map(say)),
     acknowledgements: acks(['replayable-by-anyone', 'retry-same-funds', 'different-payment']),
     consent: PLAIN_CONSENT, confirmText: say('Stop waiting'), blockedReason: null,
-  });
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Restore report (recovery)
-
-const OUTCOMES: readonly ReconciliationOutcome[] = freeze(['confirmed', 'included', 'failed', 'not-sent', 'unresolved', 'conflict', 'abandoned-watched']);
-/** recovery/restore.ts: final outcomes (abandoned-watched is final for restore, but stays watched). */
-const FINAL_OUTCOMES: readonly ReconciliationOutcome[] = freeze(['confirmed', 'failed', 'not-sent', 'abandoned-watched']);
-
-export interface ReconciliationItemView {
-  readonly intentDigest: string;
-  /** `unknown` when the entry is malformed. */
-  readonly outcome: ReconciliationOutcome | 'unknown';
-  readonly label: string;
-  readonly tone: Tone;
-  /** Summary of the outcome; one detail explaining the evidence. */
-  readonly explanation: DisclosureText;
-  readonly final: boolean;
-  /** Abandoned after submission: the intent keeps being checked for late inclusion (W6-04). */
-  readonly watched: boolean;
-}
-
-const OUTCOME_TEXT: Readonly<Record<ReconciliationOutcome, readonly [string, Tone, string]>> = freeze({
-  confirmed: [CONFIRMED_LABEL, 'success', CONFIRMED_SUMMARY],
-  included: ['Included, waiting for confirmations', 'info', 'The transaction is in a block and waiting for the required number of confirmations.'],
-  failed: ['Failed', 'danger', 'The chain shows this attempt failed. A retry starts a new attempt.'],
-  'not-sent': ['Not sent', 'neutral', 'The record on this device shows this attempt was never sent.'],
-  unresolved: ['Not found yet', 'warning', 'No final chain evidence for this payment was found yet. It is checked again before any spend.'],
-  conflict: ['Conflicting evidence', 'danger', 'The evidence for this payment contradicts itself. It needs review and does not resolve by itself.'],
-  'abandoned-watched': [WATCHED_LABEL, 'warning', 'You stopped waiting for this payment, but a signed copy may still be included later, so it keeps being checked on the chain.'],
-});
-
-const REC_EVIDENCE_TEXT: Readonly<Record<ReconciliationEvidence, string>> = freeze({
-  'receipt-success': "A successful receipt of this payment's own transaction was found.",
-  'receipt-reverted': "A failed receipt of this payment's own transaction was found.",
-  'nullifiers-spent': 'All funds this payment spends are marked spent on the chain.',
-  'nullifiers-partially-spent': 'Only some of the funds this payment spends are marked spent on the chain.',
-  'not-found': 'Nothing for this payment was found on the chain.',
-  'write-ahead-not-submitted': 'The record on this device shows it stopped before anything was sent.',
-  'receipt-unbound': 'Receipts were found, but none belongs to this payment.',
-  'shield-event': 'The shield was found on the chain by the note it created.',
-  'journal-missing': 'The recovery record shows this payment before sending, but the record on this device does not list it, so whether it was sent is not known.',
-  'journal-conflict': 'The record on this device says it was not sent, but the recovery record saw it sent.',
-});
-const REC_EVIDENCE: readonly ReconciliationEvidence[] = freeze(Object.keys(REC_EVIDENCE_TEXT) as ReconciliationEvidence[]);
-
-/** One restore reconciliation. Malformed entries are "needs review", never final (fail closed). */
-export function reconciliationItemView(rec: Reconciliation): ReconciliationItemView {
-  if (!isObj(rec) || !oneOf(OUTCOMES, rec['outcome']) || !oneOf(REC_EVIDENCE, rec['evidence'])) {
-    return freeze({
-      intentDigest: isObj(rec) && typeof rec['intentDigest'] === 'string' && /^sha256:[0-9a-f]{64}$/.test(rec['intentDigest']) ? rec['intentDigest'] : '',
-      outcome: 'unknown', label: say('Needs review'), tone: 'danger', final: false, watched: false,
-      explanation: disclosure('This entry of the restore report could not be read.', ['It needs review before any spend and is checked again on the next restore.']),
-    });
-  }
-  const [label, tone, summary] = OUTCOME_TEXT[rec.outcome];
-  return freeze({
-    intentDigest: rec.intentDigest, outcome: rec.outcome, label: say(label), tone, explanation: disclosure(summary, [REC_EVIDENCE_TEXT[rec.evidence]]),
-    final: FINAL_OUTCOMES.includes(rec.outcome), watched: rec.outcome === 'abandoned-watched',
-  });
-}
-
-export interface RestoreReportView {
-  readonly phase: RestorePhase | 'unknown';
-  readonly phaseLabel: string;
-  readonly tone: Tone;
-  readonly summary: string;
-  /** Always false: only the recovery spend gate (`assertRailgunSpendSafeguards`) can allow a spend. */
-  readonly canSpend: false;
-  /** Set when the device's payment record was lost or its completeness is not known. */
-  readonly journalWarning: string | null;
-  /** One line per network completeness flag. */
-  readonly flags: readonly string[];
-  readonly items: readonly ReconciliationItemView[];
-  readonly watchedCount: number;
-  readonly unresolvedCount: number;
-}
-
-const PHASE_TEXT: Readonly<Record<RestorePhase, readonly [string, Tone, string]>> = freeze({
-  'restore-required': ['Restore needed', 'warning', 'This wallet must be restored on this device before its balance can be used.'],
-  'balances-unverified': ['Scanning balances', 'info', 'Balances are being rebuilt from the chain and are not checked yet.'],
-  reconciling: ['Checking earlier payments', 'info', 'Earlier payments are being checked on the chain.'],
-  restored: ['Restore finished', 'success', 'The wallet and its earlier payments were checked.'],
-});
-const GATE_NOTE = 'Spending is decided by the recovery checks, not by this report.';
-
-const FLAG_TEXT: Readonly<Record<string, string>> = freeze({
-  'creation-block-missing': 'the wallet creation block is not recorded, so the scan starts at the contract deployment block.',
-  'creation-block-after-activity': 'the recorded wallet creation block is after its first activity, so the scan starts at the contract deployment block.',
-  'first-activity-unknown': 'the first activity block is not recorded, so the scan starts at the contract deployment block.',
-  'scan-start-unknown': 'no safe block to start the scan from is known, so the balance on this network cannot be rebuilt here.',
-});
-
-function flagText(f: unknown): string {
-  if (!isObj(f) || typeof f['chainId'] !== 'number' || typeof f['flag'] !== 'string' || !Object.hasOwn(FLAG_TEXT, f['flag'])) {
-    return say('A completeness check returned an unknown result; treat this restore as incomplete.');
-  }
-  return say(`${networkName(f['chainId'])}: ${FLAG_TEXT[f['flag']] ?? ''}`);
-}
-
-/** Plain view of a recovery `RestoreReport`. Never allows spending; an unreadable report is "Unknown restore state". */
-export function restoreReportView(report: RestoreReport): RestoreReportView {
-  if (!isObj(report) || !oneOf(RESTORE_PHASES, report['phase'])) {
-    return freeze({
-      phase: 'unknown', phaseLabel: say('Unknown restore state'), tone: 'danger', summary: say(`The restore report could not be read. ${GATE_NOTE}`), canSpend: false,
-      journalWarning: null, flags: freeze([]), items: freeze([]), watchedCount: 0, unresolvedCount: 0,
-    });
-  }
-  const [phaseLabel, tone, summary] = PHASE_TEXT[report.phase];
-  const items = Array.isArray(report.reconciliations) ? report.reconciliations.map(reconciliationItemView) : [];
-  const lost = report.journalLost === true || report.journalCoverage === 'lost';
-  const journalWarning = lost
-    ? 'The record of earlier payments on this device was lost or replaced, so payments it held can only be found on the chain.'
-    : report.journalCoverage === 'complete' && report.journalLost === false ? null : 'Whether the record of earlier payments on this device is complete is not known.';
-  return freeze({
-    phase: report.phase, phaseLabel: say(phaseLabel), tone, summary: say(`${summary} ${GATE_NOTE}`), canSpend: false,
-    journalWarning: journalWarning === null ? null : say(journalWarning),
-    flags: freeze(Array.isArray(report.flags) ? report.flags.map(flagText) : []),
-    items: freeze(items), watchedCount: items.filter((x) => x.watched).length,
-    unresolvedCount: Array.isArray(report.unresolved) ? report.unresolved.length : 0,
   });
 }
