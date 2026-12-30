@@ -8,7 +8,7 @@ const FORMAT = 'ghostpay.railgun-local/v1';
 const MAX_CHARS = 65_536;
 const MAX_ASSETS = 4;
 
-/** The test deployment on the local chain. Made by `tools/railgun-runtime/serve/local-stack.mjs`; no other chain can be described. */
+/** The test deployment on the local chain. The local stack of the runtime project makes the file. No other chain can be described. */
 export interface LocalConfig {
   readonly rpcPath: '/rpc';
   readonly deploymentBlock: number;

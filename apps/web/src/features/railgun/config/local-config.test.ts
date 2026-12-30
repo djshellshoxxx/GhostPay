@@ -84,8 +84,12 @@ describe('local config', () => {
     expect(c.approval.chainIds).toEqual([31337]);
   });
 
-  it('describes the provider before it exists exactly as the provider describes itself', async () => {
+  it('describes the provider before it exists as the provider describes itself, except for the SDK versions', async () => {
     const { provider } = await harness({});
-    expect(railgunDescriptor(provider.deployment)).toEqual(provider.descriptor);
+    const { provenance, ...rest } = provider.descriptor;
+    const { provenance: own, ...ownRest } = railgunDescriptor(provider.deployment);
+    expect(ownRest).toEqual(rest);
+    expect(own).toEqual(provenance.slice(0, -1));
+    expect(provenance.at(-1)).toMatch(/engine \d/);
   });
 });

@@ -110,7 +110,7 @@ export function createRuntimeStarter(env: FrameEnv): () => Promise<RuntimeInstan
 
     let ready = (): void => undefined;
     let started = (): void => undefined;
-    let refused = (_e: RuntimeHostError): void => undefined;
+    let refused: (e: RuntimeHostError) => void = () => undefined;
     let terminated = (): void => undefined;
     const isReady = new Promise<void>((r) => { ready = r; });
     const isStarted = new Promise<void>((yes, no) => { started = yes; refused = no; });
