@@ -372,7 +372,7 @@
     "sellerKeys.metaCaption": "販売者のステルスメタアドレス",
     "sellerKeys.copyMeta": "メタアドレスをコピー",
     "sellerKeys.signingKeyHeading": "請求書署名用公開鍵",
-    "sellerKeys.payersSee": "「署名は鍵…と一致します」。支払者はこの鍵を固定できます。固定されていない鍵からは、誰のものかは分かりません。",
+    "sellerKeys.payersSee": "支払者には「署名は鍵…と一致します」と表示されます。支払者はこの鍵を固定できます。固定されていない鍵からは、誰のものかは分かりません。",
     "sellerKeys.backupHeading": "バックアップ（暗号化）",
     "sellerKeys.passphraseMin": "パスフレーズ（14文字以上）",
     "sellerKeys.repeatPassphrase": "パスフレーズを再入力",

@@ -372,7 +372,7 @@
     "sellerKeys.metaCaption": "العنوان الوصفي الخفي للبائع",
     "sellerKeys.copyMeta": "نسخ العنوان الوصفي",
     "sellerKeys.signingKeyHeading": "مفتاح توقيع الفواتير العام",
-    "sellerKeys.payersSee": "«التوقيع يطابق المفتاح …». يمكنهم تثبيت هذا المفتاح؛ لا يثبت المفتاح غير المثبّت هوية أحد.",
+    "sellerKeys.payersSee": "يرى الدافعون «التوقيع يطابق المفتاح …». يمكنهم تثبيت هذا المفتاح؛ لا يثبت المفتاح غير المثبّت هوية أحد.",
     "sellerKeys.backupHeading": "نسخ احتياطي (مشفّر)",
     "sellerKeys.passphraseMin": "عبارة المرور (14 محرفًا على الأقل)",
     "sellerKeys.repeatPassphrase": "إعادة عبارة المرور",

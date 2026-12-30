@@ -372,7 +372,7 @@
     "sellerKeys.metaCaption": "Seller stealth meta-address",
     "sellerKeys.copyMeta": "Copy meta-address",
     "sellerKeys.signingKeyHeading": "Invoice-signing public key",
-    "sellerKeys.payersSee": "“signature matches key …”. They can pin this key; an unpinned key identifies nobody.",
+    "sellerKeys.payersSee": "Payers see “signature matches key …”. They can pin this key; an unpinned key identifies nobody.",
     "sellerKeys.backupHeading": "Back up (encrypted)",
     "sellerKeys.passphraseMin": "Passphrase (at least 14 characters)",
     "sellerKeys.repeatPassphrase": "Repeat passphrase",
