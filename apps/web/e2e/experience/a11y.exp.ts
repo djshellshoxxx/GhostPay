@@ -346,7 +346,7 @@ test.describe('keyboard', () => {
     await p.goto(link);
     await expect(p.getByText(site.devnet.router).first()).toBeVisible();
     await recordLive(p);
-    await press(p, p.getByRole('button', { name: 'Continue' }), 'Continue', 'Enter', async () => { await expect(p.getByRole('button', { name: `Connect ${wallet.name}` })).toBeVisible(); }, 'pay-focus');
+    await press(p, p.getByRole('button', { name: 'Continue' }), 'Continue', 'Enter', async () => { await expect(p.getByRole('button', { name: `Connect ${wallet.name}` })).toBeVisible(); });
     const dialog = p.getByRole('dialog');
     const answer = async (label: string): Promise<void> => {
       await expect(dialog).toBeVisible();
@@ -360,10 +360,10 @@ test.describe('keyboard', () => {
     await press(p, p.getByRole('button', { name: `Connect ${wallet.name}` }), 'Connect wallet', 'Enter', async () => {
       await answer('account disclosure');
       await expect(p.getByRole('button', { name: 'Prepare payment' })).toBeVisible();
-    }, 'pay-focus');
+    });
     await press(p, p.getByRole('button', { name: 'Prepare payment' }), 'Prepare payment', 'Enter', async () => {
       await expect(p.getByRole('heading', { name: 'Final check before your wallet' })).toBeVisible({ timeout: 30_000 });
-    }, 'pay-focus');
+    });
     await announced(p, 'payer step', [/^Wallet connected/, /Payment prepared/]);
     await press(p, p.getByRole('button', { name: 'Send payment in my wallet' }), 'Send payment', 'Enter', async () => {
       await answer('payment disclosure');
@@ -391,7 +391,7 @@ test.describe('keyboard', () => {
     const sweep = sweepView(page);
     await press(page, sweep.getByRole('button', { name: 'Read balance from the Settings RPC' }), 'Read balance', 'Enter', async () => { await expect(sweep.getByText('0.49875 ETH').first()).toBeVisible(); });
     // It has to say that the balance was read, not how much it is.
-    await announced(page, 'balance', [/balance/i], 'sweep-silent');
+    await announced(page, 'balance', [/balance/i]);
     const direct = sweep.getByLabel(/Directly/);
     if (!await direct.isChecked()) {
       await tabTo(page, sweep.locator('input[type=radio]:checked, input[type=radio]').first(), 'sweep method');
@@ -403,11 +403,11 @@ test.describe('keyboard', () => {
     await page.keyboard.type(destination);
     await press(page, sweep.getByRole('button', { name: 'Review direct sweep' }), 'Review direct sweep', 'Enter', async () => {
       await expect(sweep.getByRole('region', { name: 'Review direct sweep' })).toBeVisible();
-    }, 'sweep-focus');
-    await announced(page, 'sweep review', [/review/i], 'sweep-silent');
+    });
+    await announced(page, 'sweep review', [/review/i]);
     await press(page, sweep.getByRole('button', { name: 'Sign and broadcast directly' }), 'Sign and broadcast directly', 'Enter', async () => {
       await expect.poll(() => site.anvil.balance(destination), { timeout: 60_000 }).toBeGreaterThan(0n);
-    }, 'sweep-focus');
+    });
     await page.waitForTimeout(1500);
     await announced(page, 'sweep result', [/sent|broadcast|submitted/i]);
   });
@@ -490,17 +490,14 @@ test('reduced motion removes every transition and animation', async ({ page, sit
   }
 });
 
-test('an error is on screen, or has focus, right after the action that caused it', async ({ page, site, browserName }, info) => {
+test('an error is on screen, or has focus, right after the action that caused it', async ({ page, site }, info) => {
   void site;
   await openSite(page);
   await newKeys(page);
-  const small = (page.viewportSize()?.width ?? 0) === 320;
-  const errorInView = async (what: string, held = false): Promise<void> => {
+  const errorInView = async (what: string): Promise<void> => {
     const alert = page.getByRole('main').getByRole('alert').first();
     await expect(alert).toBeVisible();
-    const visible = (): Promise<void> => expect(alert, `${what}: the error is in the viewport`).toBeInViewport({ timeout: 2_000 });
-    if (held) await heldDefect('first-screen-320', visible);
-    else await visible();
+    await expect(alert, `${what}: the error is in the viewport`).toBeInViewport({ timeout: 2_000 });
   };
   await keysView(page).getByLabel('Repeat passphrase', { exact: true }).fill('not the same words');
   await keysView(page).getByRole('button', { name: 'Download encrypted keystore' }).click();
@@ -514,7 +511,7 @@ test('an error is on screen, or has focus, right after the action that caused it
   await openView(page, 'pay');
   await page.locator('#paste').fill('not an invoice');
   await page.getByRole('main').locator('form button[type="submit"]').last().click();
-  await errorInView('pay, unreadable invoice', small && browserName !== 'webkit');
+  await errorInView('pay, unreadable invoice');
 });
 
 test('seller key outcomes reach a live region', async ({ page, site, baseURL }) => {

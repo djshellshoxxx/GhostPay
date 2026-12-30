@@ -8755,3 +8755,9 @@ Acceptance: a typed start and a saved position always win, an unusable or disput
 Branch `fix/scan-start-focus-1230` from `f6d30f983` (first scan start branch). Source: the scan button part of #1155 at `e1fe465ba` and the matching test waits of #1207 at `df02da69c`.
 Paths: the Start scan button in `apps/web/src/views/Scan.tsx`, `.btn[aria-disabled]` in `apps/web/src/styles/app.css`, `sweep.vaultPass.hint` and the manual link hint in four locales, `Scan.{c01Race,flood.nocov,privateCheckpoint,test}` tests.
 Acceptance: focus stays on Start scan while a scan runs, a press during a scan does nothing, and both hints match what the app does.
+
+## GP-1230-S2-EXPCLEAN · Browser experience suite passes again in Chromium · 2026-12-30
+
+Session 2 on `fix/experience-checks-1230` from #1304 (`783c825a4`). Owns `apps/web/e2e/experience/{a11y.exp,states.exp,known-defects}.ts`, the group name in `apps/web/src/components/{PortableSeller,BackupInventory}.tsx` with one test in `BackupInventory.layout.test.tsx`, and one list rule in `apps/web/src/styles/app.css`.
+
+Acceptance: a defect that is fixed is checked without the `heldDefect()` wrapper. In Arabic the About page does not scroll sideways at 320 and 390 px. The two "Clear selection" buttons in Seller keys belong to groups with different names.

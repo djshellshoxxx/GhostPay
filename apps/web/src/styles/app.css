@@ -267,6 +267,8 @@ caption { text-align: start; font-weight: 600; padding: 8px 12px; }
 th, td { text-align: start; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--border); }
 
 .plain-list { padding-inline-start: 20px; }
+/* English text in a right-to-left page: its marker is on the left, where the list has no padding for it. */
+[dir="rtl"] li[dir="ltr"] { margin-inline-start: 20px; }
 .matches { list-style: none; padding: 0; }
 .matches > li { margin-bottom: 12px; }
 
