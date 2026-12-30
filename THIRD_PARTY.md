@@ -831,6 +831,7 @@ Reachable only through `devDependencies`. None of these is shipped in `apps/web/
 | Bitshala `silent-pay` (JS/TS BIP-352) | not checked here | Named in `docs/MULTICHAIN_SPEC.md` as a differential-test reference only | **Not installed and not used** (`packages/btc-silent-payments/DEVIATIONS.md`). Its authors describe it as experimental. Do not add it as a dependency without a register entry. |
 | `bitcoin/bips` | see above | Source of test vectors | Data only. |
 | ERC-5564 / ERC-6538 / EIP-2612 / EIP-712 / EIP-1167 / ERC-4337 text | CC0 | Specifications implemented or referenced | No code taken, except the CC0 announcer above. |
+| MetaMask core `packages/transaction-controller/src/utils/balance.ts` (`isNativeBalanceSufficientForGas`) at commit `3f48f647cb077558dbdc8c69b53feb6a2fe153b2` | MIT (Copyright (c) 2018 MetaMask) | Design reference for `apps/web/src/lib/payFunds.ts`: the idea that missing fee fields must never make a balance look sufficient for the fee. The attribution is kept in that file's header | Idea only. No code copied, no npm or lockfile entry, no dependency added. |
 
 ### Local browser qualification
 

@@ -8550,3 +8550,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1230-S7-FUNDS · Payer affordability checks before wallet requests · 2026-12-30
+
+Worker S7 on `nodata/magical-davinci-lcdekq` from `6deec10b0d89909f70e57fc72a2728a711217a92`. Own this append and only `apps/web/src/lib/payFunds*.ts`, the funds call sites in `apps/web/src/lib/payExec.ts`, the retry map in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.funds.test.tsx`, `apps/web/e2e/pay-funds.spec.ts`, `erc20Funds.anvil.test.ts`, the locale keys `error.pay.funds*`, `transaction.status.{fundsUnverified,feesUnverified}` and `transaction.detail.insufficientFunds`.
+
+Acceptance requires a read-only lower-bound check through the selected RPC before each permit, approval, revocation and payment request, and again after disclosure. A refusal makes no wallet sign, approve or send request. Unreadable balances or fees are reported as unverified, never guessed upward. Preserve journal locks, transaction identity, consent, duplicate-payment refusal and the wallet's final fee authority. No contracts, backend, dependency, mainnet or release-gate changes.

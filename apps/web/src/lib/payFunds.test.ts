@@ -153,7 +153,9 @@ describe('readFunds (strict, read-only RPC answers)', () => {
       expect(await readFunds(fundsRpc({ balance, gasPrice: qty(1n), estimate: qty(21_000n) }), nativePlan(1n), direct)).toBeUndefined();
     }
     for (const token of ['0x', '0x01', null, word(1n) + '00']) {
-      expect(await readFunds(fundsRpc({ balance: qty(1n), token, gasPrice: qty(1n) }), tokenPlan(1n), direct)).toBeUndefined();
+      const r = await readFunds(fundsRpc({ balance: qty(1n), token, gasPrice: qty(1n), estimate: qty(21_000n) }), tokenPlan(1n), direct);
+      expect(r).toBeDefined();
+      expect(r?.tokenBalance).toBeUndefined();
     }
   });
   it('marks fees unknown and floors them at zero when the gas price is unreadable', async () => {
@@ -180,6 +182,12 @@ describe('assertFundsSufficient', () => {
   it('throws a localized refusal on a proven shortfall', async () => {
     const rpc = fundsRpc({ balance: qty(0n), gasPrice: qty(gwei), estimate: qty(21_000n) });
     await expect(assertFundsSufficient(rpc, nativePlan(1n), direct)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.native } });
+  });
+  it('still refuses a proven gas shortfall when the token balance is unreadable', async () => {
+    const rpc = fundsRpc({ balance: qty(0n), token: '0x', gasPrice: qty(gwei), estimate: qty(21_000n) });
+    await expect(assertFundsSufficient(rpc, tokenPlan(1n), direct)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+    const funded = fundsRpc({ balance: qty(10n ** 18n), token: '0x', gasPrice: qty(gwei), estimate: qty(21_000n) });
+    expect(await assertFundsSufficient(funded, tokenPlan(1n), direct)).toBe('unavailable');
   });
   it('returns checked, fees-unverified or unavailable without throwing', async () => {
     expect(await assertFundsSufficient(fundsRpc({ balance: qty(10n ** 18n), gasPrice: qty(1n), estimate: qty(21_000n) }), nativePlan(1n), direct)).toBe('checked');

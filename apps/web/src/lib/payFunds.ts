@@ -54,6 +54,7 @@ export interface FundsPlan {
 /** Balances and lower-bound fees, one fee per `FundsPlan.txs` entry. */
 export interface FundsReading {
   readonly nativeBalance: bigint;
+  /** Absent for a token plan when `balanceOf` had no usable answer. */
   readonly tokenBalance?: bigint;
   readonly fees: readonly bigint[];
   /** False when `eth_gasPrice` could not be read: every fee is then counted as zero. */
@@ -222,8 +223,8 @@ export async function readFunds(rpc: Rpc, plan: FundsPlan, onChain: <T>(read: ()
     let tokenBalance: bigint | undefined;
     if (plan.token !== undefined) {
       const token = plan.token;
+      // An unread token balance is left out: the native requirement can still be proven short without it.
       tokenBalance = await answer(() => readToken(rpc, token.address, plan.account));
-      if (tokenBalance === undefined) return undefined;
     }
     const gasPrice = await answer(async () => parseQuantity(await rpc.request('eth_gasPrice', [])));
     let l1FeeKnown = true;
@@ -251,6 +252,12 @@ export async function assertFundsSufficient(
   if (rpc === undefined) return 'unavailable';
   const reading = await readFunds(rpc, plan, onChain);
   if (reading === undefined) return 'unavailable';
+  if (plan.token !== undefined && reading.tokenBalance === undefined) {
+    // Token unread: only the native side can be judged. Its values (any gas buffer) and fees must still fit.
+    const short = assessFunds({ ...plan, token: { ...plan.token, amount: 0n } }, { ...reading, tokenBalance: 0n });
+    if (short !== undefined) throw fundsShortfallError(short, plan);
+    return 'unavailable';
+  }
   const short = assessFunds(plan, reading);
   if (short !== undefined) throw fundsShortfallError(short, plan);
   return reading.feePriceKnown && reading.l1FeeKnown ? 'checked' : 'fees-unverified';
