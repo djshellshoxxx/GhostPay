@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:56:50Z",
+  "updated_at": "2026-12-30T08:59:34Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3397,6 +3397,43 @@
       "integration": "Sweep part of #1090, on top of #1298 and #1299",
       "claimed_at": "2026-12-30T08:56:50Z",
       "heartbeat_at": "2026-12-30T08:56:50Z"
+    },
+    {
+      "id": "GP-1230-S2-VAULTCAP",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "active",
+      "base_sha": "43937dc76",
+      "branch": "fix/vault-import-cost-bidi-1230",
+      "scope": "Leftovers from the S8 backlog: refuse a vault or backup header above 1,000,000 PBKDF2 iterations before any key derivation (0b23035a2), and a script test that finds raw bidirectional control characters in source files (#835).",
+      "paths": [
+        "packages/ux-vault/src/envelope.ts (MAX_ITERATIONS only)",
+        "packages/ux-vault/src/envelope.iterations.test.ts",
+        "packages/ux-vault/src/fixtures/backup-ca30bf82-pr24.txt",
+        "scripts/tests/bidi-hygiene.test.mjs"
+      ],
+      "claimed_at": "2026-12-30T08:59:34Z",
+      "heartbeat_at": "2026-12-30T08:59:34Z"
+    },
+    {
+      "id": "GP-1230-S2-LEAVEGUARD",
+      "coordinator": "Session 2",
+      "worker": "Session 2 worker",
+      "status": "active",
+      "base_sha": "43937dc76",
+      "branch": "fix/settings-leave-guard-1230",
+      "scope": "Leftover of #780: ask before leaving Settings with unsaved edits (stay, discard, save), for in-app navigation, browser Back and closing the tab.",
+      "paths": [
+        "apps/web/src/views/SettingsDraft.tsx (new)",
+        "apps/web/src/views/Settings.tsx (dirty state and guard mount only)",
+        "apps/web/src/AppShell.tsx (view change request only)",
+        "apps/web/src/lib/useViewHistory.ts (cancelable change only)",
+        "apps/web/locales/{ar,en,es,ja}.json and apps/web/src/i18n/securityKeys.ts (settings.leave.* only)",
+        "apps/web/src/styles/app.css (.settings-leave-dialog only)",
+        "apps/web/src/views/Settings.leaveGuard.test.tsx (new)"
+      ],
+      "claimed_at": "2026-12-30T08:59:34Z",
+      "heartbeat_at": "2026-12-30T08:59:34Z"
     }
   ],
   "observed_external": [
