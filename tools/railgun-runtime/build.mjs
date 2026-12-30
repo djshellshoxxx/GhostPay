@@ -1,6 +1,6 @@
 // Builds dist/railgun-runtime: one worker file, the host page, the circuit files, a manifest and the licence list.
-// The SDK source is not changed. Node built-ins map to browser packages or to an empty module, the GraphQL clients of
-// the SDK map to a stub that throws, and both SDK wasm files are embedded.
+// The SDK source is not changed. Node built-ins map to browser packages or to an empty module, the quick-sync modules and
+// GraphQL clients of the SDK map to a stub that throws, and both SDK wasm files are embedded.
 //
 //   node build.mjs [--out <dir>]
 //
@@ -52,7 +52,8 @@ const resolver = {
     // A fallback for engines without Function.prototype.bind. It makes code from text, and it is never used.
     b.onResolve({ filter: /^\.\/implementation$/ }, (a) => (/node_modules\/function-bind$/.test(a.resolveDir) ? { path: empty } : undefined));
     b.onResolve({ filter: /^@graphql-mesh\/runtime$/ }, () => ({ path: graphql }));
-    b.onResolve({ filter: /^\.\/graphql$/ }, (a) => (/wallet\/dist\/services\/railgun\/(quick-sync\/V[23]|railgun-txids)$/.test(a.resolveDir) ? { path: graphql } : undefined));
+    b.onResolve({ filter: /^\.\.\/quick-sync\/quick-sync-events$/ }, (a) => (/wallet\/dist\/services\/railgun\/core$/.test(a.resolveDir) ? { path: graphql } : undefined));
+    b.onResolve({ filter: /^\.\/graphql$/ }, (a) => (/wallet\/dist\/services\/railgun\/railgun-txids$/.test(a.resolveDir) ? { path: graphql } : undefined));
   },
 };
 
@@ -67,8 +68,8 @@ export function checkInputs(inputs) {
 }
 /** `eval(a,b){` is a method that has this name (ffjavascript, polynomials). It is no call, so it is allowed. */
 const FORBIDDEN = Object.freeze([/(?<![\w$.])import\s*\(/, /(?<![\w$.])eval\s*\((?![\w$,\s]*\)\s*\{)/, /(?:globalThis|window|self|global)\s*\.\s*(?:eval|Function)\b/, /(?<![\w$.])Function\s*\(/,
-  /rail-squid\.squids\.live/, /sourceMappingURL/]);
-/** Refuses code that loads or makes code at run time, the address of the indexer, and source maps. */
+  /squids\.live|railgun\.org|thegraph\.com/, /sourceMappingURL/]);
+/** Refuses code that loads or makes code at run time, the address of an indexer, and source maps. */
 export function checkBundle(text) {
   for (const re of FORBIDDEN) if (re.test(text)) throw new Error(`the bundle holds forbidden text: ${re.source}`);
 }

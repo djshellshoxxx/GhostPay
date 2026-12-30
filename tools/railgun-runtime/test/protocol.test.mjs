@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ERROR_CODES, HEAVY_OPS, LIMITS, OPS, P, V, checkReply, checkValue, decodeRequest } from '../src/protocol.mjs';
+import { ERROR_CODES, HEAVY_OPS, LIMITS, OPS, P, V, checkReply, checkValue, decodeRequest, measure } from '../src/protocol.mjs';
 import { expand, invalidMessages } from './vectors.testutil.mjs';
 
 const EPOCH = 'ab'.repeat(16);
@@ -213,6 +213,23 @@ test('RT-P02 worker validator: request size is limited to 64 KiB and response si
   const cyc = {};
   cyc.self = cyc;
   refused(base('engine.status', cyc), 'bad-request');
+});
+
+test('RT-P02 worker validator: N01 and N02, the limits of the copy step count depth, texts and buffers exactly', () => {
+  /** The message itself is level 1. */
+  const nested = (levels) => { let v = {}; for (let i = 1; i < levels; i++) v = { a: v }; return v; };
+  assert.equal(measure(nested(6), 10), 0);
+  assert.equal(measure(nested(7), 10), null);
+  let list = [];
+  for (let i = 1; i < 6; i++) list = [list];
+  assert.equal(measure(list, 10), 0);
+  assert.equal(measure([list], 10), null);
+  for (const limit of [LIMITS.request, LIMITS.response]) {
+    assert.equal(measure({ a: buf(limit) }, limit), limit);
+    assert.equal(measure({ a: buf(limit + 1) }, limit), null);
+    assert.equal(measure({ a: buf(limit - 3), b: ['xyz'], c: 1, d: null, e: true }, limit), limit);
+    assert.equal(measure({ a: buf(limit - 3), b: ['xyz'], c: 'z' }, limit), null);
+  }
 });
 
 test('RT-P02 worker validator: a result that breaks its own schema throws instead of being sent', () => {

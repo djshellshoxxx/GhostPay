@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { build, checkBundle, checkInputs, ROOT } from '../build.mjs';
 import { parseManifest } from '../src/manifest.mjs';
 import { ARTIFACTS } from '../src/pins.mjs';
-import { RUNTIME_CSP } from '../serve/server.mjs';
+import { RUNTIME_CSP as SERVER_CSP } from '../serve/server.mjs';
+import { RUNTIME_CSP } from '../src/csp.mjs';
 
 const sha256 = (b, enc = 'hex') => createHash('sha256').update(b).digest(enc);
 const files = (dir) => readdirSync(dir, { recursive: true }).filter((f) => statSync(join(dir, f)).isFile()).sort();
@@ -52,7 +53,8 @@ test('RT-B02 build: circuit pins equal OFFICIAL_V2_ARTIFACTS of settlement-railg
 test('RT-B01 build: the page has one policy, before its only script, and that script is bound by hash', () => {
   const html = read('index.html').toString();
   assert.equal(html.match(/http-equiv/g).length, 1);
-  assert.ok(html.includes(`content="${RUNTIME_CSP}"`), 'same policy as the server sends');
+  assert.ok(html.includes(`content="${RUNTIME_CSP}"`), 'the policy that the self-check wants');
+  assert.equal(SERVER_CSP, RUNTIME_CSP, 'same policy as the server sends');
   assert.equal(html.match(/<script/g).length, 1);
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'));
   assert.ok(html.includes(`<script type="module" src="host.js" integrity="sha256-${sha256(read('host.js'), 'base64')}"></script>`));
@@ -62,14 +64,14 @@ test('RT-B01 build: the page has one policy, before its only script, and that sc
 test('RT-B03 build: no dynamic code, no nested loader, no indexer address and no source map', () => {
   for (const f of ['host.js', manifest().worker.file]) {
     const text = read(f).toString();
-    for (const s of ['new Function(', 'rail-squid.squids.live', 'sourceMappingURL']) assert.equal(text.includes(s), false, `${f} holds ${s}`);
+    for (const s of ['new Function(', 'squids.live', 'railgun.org', 'thegraph.com', 'sourceMappingURL']) assert.equal(text.includes(s), false, `${f} holds ${s}`);
     assert.doesNotThrow(() => checkBundle(text));
   }
   assert.equal(files(dirs[0]).some((f) => f.endsWith('.map')), false);
 });
 
 test('RT-B03 build: the checks refuse each forbidden text and each foreign input', () => {
-  for (const s of ['a;import("x")', 'import (x)', ';eval("1")', 'eval ("1")', 'new Function("return 1")', 'x=Function("return 1")', 'Function(a,b)', 'globalThis.eval("1")', 'self.Function("x")', 'if(eval(x)){y()}', '"https://rail-squid.squids.live/x"', '//# sourceMappingURL=a.map', 'import("x").then()']) assert.throws(() => checkBundle(s), /forbidden/, s);
+  for (const s of ['a;import("x")', 'import (x)', ';eval("1")', 'eval ("1")', 'new Function("return 1")', 'x=Function("return 1")', 'Function(a,b)', 'globalThis.eval("1")', 'self.Function("x")', 'if(eval(x)){y()}', '"https://rail-squid.squids.live/x"', '"https://base-indexer.railgun.org/graphql"', '"https://api.thegraph.com/subgraphs/name/x"', '//# sourceMappingURL=a.map', 'import("x").then()']) assert.throws(() => checkBundle(s), /forbidden/, s);
   assert.doesNotThrow(() => checkBundle('importx(1);x.evaluate(1);a.Functional(2);class P{eval(a,b){return this.eval(b)}}'));
   assert.doesNotThrow(() => checkInputs(['src/worker.mjs', 'node_modules/ethers/x.js', 'virtual:poseidon', '(disabled):node_modules/util/util.js']));
   for (const f of ['../../node_modules/ethers/x.js', '../railgun-qualification/node_modules/ethers/x.js', '/etc/passwd', 'serve/server.mjs', 'src/../../x.js', '(disabled):../x.js']) assert.throws(() => checkInputs([f]), /outside/, f);

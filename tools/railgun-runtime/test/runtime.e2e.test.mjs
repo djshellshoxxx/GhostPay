@@ -82,6 +82,8 @@ for (const mode of HEADER_MODES) {
       const verify = (publicSignals) => from.ok(from === a ? 'a' : 'b', 'prover.verify', { vkey: files.vkey, publicSignals, proof: JSON.stringify(checked.proof) });
       assert.deepEqual(await verify([...checked.publicSignals]), { valid: true });
       assert.deepEqual(await verify([...checked.publicSignals.slice(0, -1), '1']), { valid: false });
+      // WP2-V07: snarkjs would start workers for another curve, and that would end the runtime.
+      assert.deepEqual(await from.ok(from === a ? 'a' : 'b', 'prover.verify', { vkey: JSON.stringify({ ...JSON.parse(files.vkey), curve: 'bls12381' }), publicSignals: [...checked.publicSignals], proof: JSON.stringify(checked.proof) }), { valid: false });
       const receipt = await sendTx(payer, proved.value.transaction);
       for (const n of proved.value.nullifiers) assert.equal(await env.stack.railgun.nullifiers(0, n), true);
       return { proved: proved.value, receipt, files };

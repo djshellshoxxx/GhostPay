@@ -13,10 +13,15 @@ export async function installProver(prover, source) {
   prover.artifactGetter = source.getter;
 }
 
-/** Same code as the prover, so it is no independent check. Malformed input counts as not valid. */
+/**
+ * Same code as the prover, so it is no independent check. Malformed input counts as not valid. A key for another curve
+ * must not reach snarkjs: it would build that curve with workers, and the guards would end the runtime.
+ */
 export async function verifyProof({ vkey, publicSignals, proof }) {
   try {
-    return await snarkjs.groth16.verify(JSON.parse(vkey), publicSignals, JSON.parse(proof)) === true;
+    const key = JSON.parse(vkey);
+    if (key.protocol !== 'groth16' || key.curve !== 'bn128') return false;
+    return await snarkjs.groth16.verify(key, publicSignals, JSON.parse(proof)) === true;
   } catch {
     return false;
   }

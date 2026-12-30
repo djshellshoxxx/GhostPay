@@ -53,7 +53,7 @@ function items(v) {
 }
 
 /** Sum of string lengths and buffer sizes, or null when the message is too large, too deep or holds a foreign object. */
-function measure(root, limit) {
+export function measure(root, limit) {
   let size = 0;
   const walk = (v, depth) => {
     if (typeof v === 'string') size += v.length;
