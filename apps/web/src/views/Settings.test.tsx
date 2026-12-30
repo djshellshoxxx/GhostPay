@@ -521,7 +521,10 @@ describe('Settings TM4 refused save (another tab saved first)', () => {
     expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
     // Leave and come back: the form shows the adopted settings, without the refused endpoint.
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    // jsdom has the dialog element without its modal methods.
+    Object.assign(HTMLDialogElement.prototype, { showModal(this: HTMLDialogElement) { this.open = true; }, close(this: HTMLDialogElement) { this.open = false; } });
     await user.click(nav.getByRole('button', { name: 'About and privacy' }));
+    await user.click(screen.getByRole('button', { name: 'Discard and leave' }));
     await user.click(nav.getByRole('button', { name: 'Settings' }));
     expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).toBe('');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));

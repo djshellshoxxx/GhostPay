@@ -8737,3 +8737,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-LEAVEGUARD · Ask before unsaved Settings edits are lost · 2026-12-29
+
+- Branch `fix/settings-leave-guard-1230`, base main `43937dc76`. Idea and wording from #780 (`66813814a`).
+- Paths: `apps/web/src/views/{SettingsDraft,Settings}.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/lib/useViewHistory.ts`, their tests, `apps/web/src/i18n/securityKeys.ts`, `apps/web/src/styles/app.css`, `apps/web/locales/*.json`, one case in `apps/web/e2e/settings-downgrade-confirm.spec.ts`.
+- Acceptance: with unsaved edits, another view, Back/Forward, an invoice link or closing the tab asks first; a refused save or a confirm step stays; a lock, wipe or expiry closes the question and saves nothing; without edits nothing is registered.

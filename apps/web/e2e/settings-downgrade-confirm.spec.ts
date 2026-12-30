@@ -82,3 +82,44 @@ test(`scan privacy: Tor Browser to Direct is asked, Escape keeps the saved trans
   expect(await stored(page, SCAN_PRIVACY)).toBe(before);
   await expect(page.getByText('Nothing was saved. Your previous protections are still in effect.', { exact: true })).toBeVisible();
 });
+
+test(`unsaved edits: another view, Back and closing the tab ask first; Escape stays with the focus where it was (${PROFILE})`, async ({ page, context }) => {
+  await mockNetwork(context, {});
+  await openSettings(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const field = page.getByLabel('Base Sepolia RPC URL', { exact: true });
+  const shown = nav.locator('[aria-current="page"]');
+  const question = page.getByRole('dialog', { name: 'Leave Settings?' });
+  const entry = (): Promise<unknown> => page.evaluate(() => (window.history.state as { ghostPayView?: unknown }).ghostPayView);
+  await field.fill(URL);
+
+  await nav.getByRole('button', { name: 'Pay', exact: true }).click();
+  await expect(question.getByRole('button', { name: 'Stay here' })).toBeFocused();
+  await expect(question).not.toContainText('rpc.e2e.test');
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Pay', exact: true })).toBeFocused();
+  await expect(field).toHaveValue(URL);
+
+  const closing = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const prompt = await closing;
+  expect(prompt.type()).toBe('beforeunload');
+  await prompt.dismiss();
+
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await expect(shown).toHaveText('Settings');
+  await question.getByRole('button', { name: 'Stay here' }).click();
+  await expect.poll(entry).toBe('settings');
+  await expect(field).toHaveValue(URL);
+
+  await page.goBack();
+  await question.getByRole('button', { name: 'Discard and leave' }).click();
+  await expect(shown).toHaveText('Home');
+  expect(await entry()).toBe('home');
+  expect(await stored(page, SETTINGS) ?? '').not.toContain('rpc.e2e.test');
+  await page.goForward();
+  await expect(shown).toHaveText('Settings');
+  await expect(field).toHaveValue('');
+});
