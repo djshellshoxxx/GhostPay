@@ -110,3 +110,69 @@ describe('AB2-R3-02 (restore side): a spend given up as possibly paid does not b
     expect(next('included').intents[0]).not.toHaveProperty('possiblyPaid');
   });
 });
+
+describe('C2V2-01: an intent given up with a lost journal, when that journal is back and never submitted it', () => {
+  const early = (state: SettlementState = 'proving'): InventoryIntent => spendIntent(5, { state, everSubmitted: false, txHash: null, nullifiers: [], txKeccak: [] });
+  const accepted = async () => {
+    const s = setup({ intents: [early()], journalRecordCount: 1 });
+    const r = await s.accept();
+    expect(recOf(r, 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
+    const inventory = await seal(r.nextInventory!);
+    // it may have been submitted after the export, so it is watched like any other
+    expect(inventory.intents[0]).toMatchObject({ state: 'abandoned', everSubmitted: true, neverSeenSubmitted: true });
+    return { ...s, inventory };
+  };
+  const usable = async (s: Awaited<ReturnType<typeof accepted>>, inventory: VerifiedRailgunInventory, journal: readonly JournalView[]): Promise<void> => {
+    const r = await s.restore({ inventory, journal });
+    expect(r).toMatchObject({ phase: 'restored', journalLossAccepted: true, unresolved: [] });
+    const next = await seal(r.nextInventory!);
+    expect(next.journalLossAcceptance?.intents).toEqual([]);
+    expect(await gate(next, s, { openJournal: journal.map((j) => ({ ...j, state: 'abandoned' as const })), journalRecordCount: 1, policy: ALLOW_LOSS })).toBe('NO_ERROR');
+  };
+
+  it('C2V2-01: accept, journal back, restore, gate: the write-ahead rule applies again', async () => {
+    for (const j of [live(5, 'proving', false), live(5, 'abandoned', false), live(5, 'failed', false)]) {
+      const s = await accepted();
+      const r = await s.restore({ inventory: s.inventory, journal: [j] });
+      expect(recOf(r, 5)).toMatchObject({ evidence: 'write-ahead-not-submitted', outcome: 'not-sent', recommendedState: j.state === 'proving' ? 'abandoned' : j.state });
+      expect(r.nextInventory?.intents[0]).toMatchObject({ everSubmitted: false, includedBlock: null });
+      expect(r.nextInventory?.intents[0]).not.toHaveProperty('neverSeenSubmitted');
+      await usable(s, s.inventory, [j]);
+    }
+  });
+
+  it('C2V2-01: accept, journal back, export, restore, gate: the export follows the journal and records no new loss', async () => {
+    for (const state of ['proving', 'abandoned'] as const) {
+      const s = await accepted();
+      const next = await seal(exportNext(s.inventory, { journal: [live(5, state, false)], intents: state === 'proving' ? [early()] : [], ownActivity: null }));
+      expect(next).toMatchObject({ journalCoverage: 'lost', journalLossAcceptance: { acceptedAt: NOW, intents: [] } });
+      expect(next.intents.map((i) => [i.state, i.everSubmitted])).toEqual(state === 'proving' ? [['proving', false]] : []);
+      await usable(s, next, [live(5, state, false)]);
+    }
+  });
+
+  it('C2V2-01: a second loss in between does not close the way', async () => {
+    const s = await accepted();
+    const D = depositIntent(8);
+    const used = await seal(exportNext(s.inventory, { journal: [live(8, 'submitted', true)], intents: [D], ownActivity: null }));
+    const wiped = await seal(exportNext(used, { journal: [], intents: [], ownActivity: null }));
+    expect(wiped.journalLossAcceptance).toBeNull();
+    const again = await seal((await s.accept({ inventory: wiped, journal: [] })).nextInventory!);
+    expect(recOf(await s.restore({ inventory: again, journal: [live(5, 'proving', false)] }), 5)).toMatchObject({ outcome: 'not-sent' });
+  });
+
+  it('C2V2-01: once the live journal says that it was submitted, a later "never submitted" is a rollback again', async () => {
+    const s = await accepted();
+    const next = await seal(exportNext(s.inventory, { journal: [live(5, 'abandoned', true)], intents: [spendIntent(5, { state: 'abandoned' })], ownActivity: null }));
+    expect(next.intents[0]).not.toHaveProperty('neverSeenSubmitted');
+    expect(recOf(await s.restore({ inventory: next, journal: [live(5, 'proving', false)] }), 5)).toMatchObject({ evidence: 'journal-conflict', outcome: 'conflict' });
+    expect(exportNext(next, { journal: [live(5, 'proving', false)], intents: [early()], ownActivity: null })).toMatchObject({ journalCoverage: 'lost', journalLossAcceptance: null });
+  });
+
+  it('C2V2-01: the mark is canonical and only an intent that an accepted loss made abandoned can hold it', async () => {
+    const marked = spendIntent(5, { state: 'abandoned', neverSeenSubmitted: true });
+    expect((await verified({ intents: [marked] })).intents[0]).toEqual(marked);
+    expect(await errReason(async () => verified({ intents: [{ ...marked, neverSeenSubmitted: false as never }] }))).toBe(MALFORMED);
+    for (const state of ['submitted', 'included', 'confirmed'] as const) expect((await verified({ intents: [{ ...marked, state }] })).intents[0]).not.toHaveProperty('neverSeenSubmitted');
+  });
+});

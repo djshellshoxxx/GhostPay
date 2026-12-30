@@ -653,7 +653,8 @@ interface IntentContext {
 /**
  * Reconciles one intent (R1: W6-03, RG-REC-01, RG-REC-06, W6-04). Rules, in order:
  * 1. The live journal still holds the intent before submission (or final without submission): `not-sent` (write-ahead
- *    rule), unless the inventory saw it submitted (`conflict`). The snapshot state alone is never evidence.
+ *    rule), unless the inventory saw it submitted (`conflict`). One that only an accepted journal loss turned into a
+ *    submitted one was never seen (`neverSeenSubmitted`, C2V2-01). The snapshot state alone is never evidence.
  * 2. Chain evidence through bound transactions only: the recorded hash, the single transaction that spent every
  *    recorded nullifier, and (deposits) the optional Shield lookup. Bound success: `included`/`confirmed` by depth.
  * 3. Contradictions (bound tx with another effect, partially spent nullifiers, nullifiers spent by an unbound or by
@@ -676,7 +677,7 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   if (live !== undefined) {
     const liveClass = intentClass(live);
     const notSubmitted = liveClass === 'before-submission' || (liveClass === 'final' && live.everSubmitted === false);
-    if (notSubmitted && i.everSubmitted) return make('journal-conflict', 'conflict', null, null);
+    if (notSubmitted && i.everSubmitted && i.neverSeenSubmitted !== true) return make('journal-conflict', 'conflict', null, null);
     if (notSubmitted) return make('write-ahead-not-submitted', 'not-sent', null, liveClass === 'final' ? live.state : 'abandoned');
   }
   const final = (block: number): boolean => ctx.head >= block && ctx.head - block + 1 >= ctx.minConf;
@@ -781,7 +782,8 @@ function report(inv: RailgunRecoveryInventory, s: RestoreSession, ctx: ReportCon
         const r = recs.get(i.intentDigest);
         if (r === undefined || r.recommendedState === null) return i;
         // `not-sent` is the only final outcome of an intent that was never submitted.
-        return { ...i, state: r.recommendedState, everSubmitted: i.everSubmitted || r.outcome !== 'not-sent', includedBlock: r.outcome === 'confirmed' ? r.block : i.includedBlock };
+        const sent = r.outcome !== 'not-sent';
+        return { ...i, state: r.recommendedState, everSubmitted: sent, includedBlock: r.outcome === 'confirmed' ? r.block : i.includedBlock, ...(sent && !i.everSubmitted ? { neverSeenSubmitted: true as const } : {}) };
       }),
     });
   }
@@ -840,7 +842,7 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
   if (fingerprint !== inv.walletFingerprint) recoveryFail('WRONG_CREDENTIALS', 'recovery credentials derive a different wallet; refusing');
   const ctx = (): ReportContext => ({
     flags: completeness.flags, journalLost: completeness.journalLost, coverage, journalRecordCount,
-    acceptance: covered ? earlier : accepting ? { acceptedAt: o.clock(), intents: inv.intents.filter((i) => !live.has(i.intentDigest)).map((i) => i.intentDigest) } : null, accepting,
+    acceptance: covered ? (earlier === null ? null : { ...earlier, intents: earlier.intents.filter((x) => !live.has(x)) }) : accepting ? { acceptedAt: o.clock(), intents: inv.intents.filter((i) => !live.has(i.intentDigest)).map((i) => i.intentDigest) } : null, accepting,
     missingIntents: completeness.missingIntents, confirmation: confirmationFor(fingerprint, o.clock()),
   });
 

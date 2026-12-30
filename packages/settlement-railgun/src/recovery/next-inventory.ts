@@ -94,7 +94,7 @@ function withKnownEvidence(p: InventoryIntent, i: InventoryIntent): InventoryInt
  * - `journalCoverage` becomes `lost`, and stays so, when the journal holds fewer records than recorded, lacks a previous
  *   intent, or shows a submitted one as never submitted. `journalRecordCount` never goes down. A loss the user accepted
  *   stays accepted only while none of this happens again; an accepted intent the live journal lists is the journal's
- *   again (RV-C2-10).
+ *   again (RV-C2-10), also when it says "never submitted" and no inventory knew better (`neverSeenSubmitted`, C2V2-01).
  * - A final intent is kept while it shares a nullifier with an intent that is still watched, so a restore can tell who
  *   spent the note.
  * - Activity blocks only widen, on every chain. The blocks of an intent that leaves are kept in the chain record (RV-C2-08).
@@ -134,6 +134,8 @@ export function nextInventoryFrom(previous: VerifiedRailgunInventory, input: Nex
   for (const p of previous.intents) {
     const j = live.get(p.intentDigest);
     const i = kept.get(p.intentDigest);
+    // C2V2-01: given up with a lost journal, and never submitted as far as anybody knows: that journal is back and says so.
+    if (p.neverSeenSubmitted === true && j?.everSubmitted === false) continue;
     if (j === undefined || (p.everSubmitted && j.everSubmitted === false)) {
       if (j !== undefined || !accepted.has(p.intentDigest)) lost = true;
       if (intentClass(p) === 'final' && i === undefined) finals.push(p);
