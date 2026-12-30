@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T17:30:00Z",
+  "updated_at": "2026-12-30T17:34:50Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3724,6 +3724,23 @@
       "claimed_at": "2026-12-30T17:29:12Z",
       "heartbeat_at": "2026-12-30T17:30:00Z",
       "integration": "pushed 1eef8cc27 and 84d38f710, held for the owner's decision, CI running"
+    },
+    {
+      "id": "GP-1230-S2-RECHECKNOTES",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "8b0e0c462",
+      "branch": "fix/approval-recheck-notes-1230",
+      "scope": "S8's two notes on #1316: drop the error of a failed approval check at the next check, and keep the focus ring of the waiting button at 3:1 or more. Opens after #1323 merges.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (approval recheck only)",
+        "apps/web/src/views/Pay.approvalRecheck.test.tsx",
+        "apps/web/src/styles/app.css (.btn[aria-disabled])",
+        "apps/web/src/styles/tokens.contrast.test.ts"
+      ],
+      "claimed_at": "2026-12-30T17:34:50Z",
+      "heartbeat_at": "2026-12-30T17:34:50Z"
     }
   ],
   "observed_external": [
