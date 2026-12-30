@@ -22,14 +22,20 @@ const isAttemptRpcRequired = (msg: DisplayMessage | undefined): boolean =>
   isNeedsRpcMessage(msg) || (typeof msg === 'object' && msg.key === 'walletAttempts.rpcRequired');
 
 type GetRpc = (chainId: number) => Promise<RpcClient | undefined>;
+type OnResolved = (hash: string, outcome: AttemptResolution) => void;
 
-function statusText(outcome: AttemptResolution, attempt: WalletAttempt, t: Translator['t']): string {
+function attemptOutcomeKey(attempt: WalletAttempt): string {
+  return `${attempt.id}:${attempt.chainId}:${attempt.account}:${attempt.hash ?? ''}:${(attempt.replacements ?? []).join(',')}`;
+}
+
+/** What a status check found, in words. Checkout shows the same text when a later check overrules its own result. */
+export function attemptStatusText(outcome: AttemptResolution, chainId: number, t: Translator['t']): string {
   switch (outcome.state) {
     case 'confirmed':
     case 'reverted':
     case 'replaced': {
       const observed = outcome.state === 'replaced' ? outcome.outcome : outcome;
-      const depth = CHAINS.find((chain) => chain.chainId === attempt.chainId)?.finalityDepth;
+      const depth = CHAINS.find((chain) => chain.chainId === chainId)?.finalityDepth;
       const result = observed.state === 'pending' ? t('walletAttempts.pending')
         : observed.state === 'reverted' ? t('walletAttempts.reverted')
         : depth === undefined || observed.confirmations < BigInt(depth) ? t('walletAttempts.included')
@@ -46,17 +52,20 @@ function statusText(outcome: AttemptResolution, attempt: WalletAttempt, t: Trans
   }
 }
 
-function AttemptRow({ attempt, getRpc, t, capture }: {
+function AttemptRow({ attempt, getRpc, t, capture, onResolved }: {
   readonly attempt: WalletAttempt;
   readonly getRpc: GetRpc | undefined;
   readonly t: Translator['t'];
   readonly capture: () => WalletPrivacyScope;
+  readonly onResolved: OnResolved | undefined;
 }): ReactNode {
   const hasApp = useContext(AppContext) !== undefined;
-  const [outcome, setOutcome] = useState<AttemptResolution>();
+  const [outcomeState, setOutcomeState] = useState<{ readonly key: string; readonly resolution: AttemptResolution }>();
   const [replacement, setReplacement] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
+  const currentKey = attemptOutcomeKey(attempt);
+  const outcome = outcomeState?.key === currentKey ? outcomeState.resolution : undefined;
   // Clearing a single record removes its row without invalidating the wallet or its shared RPC.
   const lifetime = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
@@ -84,7 +93,7 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
       scope = lease();
       setBusy(true);
       setError(undefined);
-      setOutcome(undefined);
+      setOutcomeState(undefined);
       const found = await getRpc?.(attempt.chainId);
       scope.assertCurrent();
       if (found === undefined) { setError({ key: 'walletAttempts.rpcRequired' }); return; }
@@ -102,7 +111,11 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
       };
       const next = await resolveAttempt(rpc, record, { stillCurrent });
       scope.assertCurrent();
-      if (stillCurrent()) setOutcome(next);
+      if (stillCurrent()) {
+        setOutcomeState({ key: attemptOutcomeKey(record), resolution: next });
+        const resolvedHash = record.hash ?? attempt.hash;
+        if (resolvedHash !== undefined) onResolved?.(resolvedHash, next);
+      }
     } catch (e) {
       if (current(scope)) setError(replacementHash === undefined ? { key: 'walletAttempts.unresolved' } : captureUserMessage(e));
     } finally {
@@ -123,7 +136,7 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
         <button type="button" className="btn" disabled={busy || replacement.trim() === ''} onClick={() => { void check(replacement); }}>{t('walletAttempts.link')}</button>
       </details>
     </>}
-    {outcome !== undefined && <p role="status" className="status">{statusText(outcome, attempt, t)}</p>}
+    {outcome !== undefined && <p role="status" className="status">{attemptStatusText(outcome, attempt.chainId, t)}</p>}
     {outcome?.state === 'replaced' && <p>{t('walletAttempts.replacementHash')}: <Mono>{outcome.hash}</Mono></p>}
     {error !== undefined && (hasApp && isAttemptRpcRequired(error)
       ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
@@ -142,12 +155,13 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
   </li>;
 }
 
-function OwnedAttempts({ wallet, getRpc, t, capture, canReportEmpty }: {
+function OwnedAttempts({ wallet, getRpc, t, capture, canReportEmpty, onResolved }: {
   readonly canReportEmpty: boolean;
   readonly wallet: WalletSession;
   readonly getRpc: GetRpc | undefined;
   readonly t: Translator['t'];
   readonly capture: () => WalletPrivacyScope;
+  readonly onResolved: OnResolved | undefined;
 }): ReactNode {
   const [attempts, setAttempts] = useState<readonly WalletAttempt[]>([]);
   const [error, setError] = useState<DisplayMessage>();
@@ -185,7 +199,7 @@ function OwnedAttempts({ wallet, getRpc, t, capture, canReportEmpty }: {
           .finally(() => { if (live()) setSaving(false); });
       }}>{t('walletAttempts.retrySave')}</button>
     </>}
-    <ul className="plain-list">{attempts.map((attempt) => <AttemptRow key={`${attempt.id}:${attempt.hash ?? ''}`} attempt={attempt} getRpc={getRpc} t={t} capture={capture} />)}</ul>
+    <ul className="plain-list">{attempts.map((attempt) => <AttemptRow key={`${attempt.id}:${attempt.chainId}:${attempt.account}:${attempt.hash ?? ''}`} attempt={attempt} getRpc={getRpc} t={t} capture={capture} onResolved={onResolved} />)}</ul>
   </>;
 }
 
@@ -228,10 +242,12 @@ function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
 }
 
 /** Local bookkeeping across tabs. An explicit connected account and chain are required to reveal its entries. */
-export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }: {
+export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false, onResolved }: {
   readonly getRpc?: GetRpc;
   readonly wallet?: WalletSession | undefined;
   readonly allowBackup?: boolean;
+  /** Every completed status check of a still-current record, so a view that shows an older result of the same hash can withdraw it. */
+  readonly onResolved?: OnResolved | undefined;
 } = {}): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const services = useContext(ServicesContext);
@@ -264,8 +280,11 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
     setError(undefined);
   });
   const wallet = candidate === undefined || revoked.has(candidate) ? undefined : candidate;
-  const [owner, setOwner] = useState({ wallet, generation: 0 });
-  if (owner.wallet !== wallet) setOwner({ wallet, generation: owner.generation + 1 });
+  const walletIdentity = wallet === undefined ? undefined : `${wallet.account.toLowerCase()}:${wallet.chainId}`;
+  const [owner, setOwner] = useState({ wallet, identity: walletIdentity, generation: 0 });
+  if (owner.wallet !== wallet || owner.identity !== walletIdentity) {
+    setOwner({ wallet, identity: walletIdentity, generation: owner.generation + 1 });
+  }
   useLayoutEffect(() => { setRecovered(undefined); setWallets(undefined); setError(undefined); }, [supplied]);
   useEffect(() => {
     let revision = 0;
@@ -365,7 +384,7 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
       </>}
       {wallet !== undefined
         ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture}
-            canReportEmpty={!allowBackup || emptyWalletGeneration === owner.generation} />
+            canReportEmpty={!allowBackup || emptyWalletGeneration === owner.generation} onResolved={onResolved} />
         : <>
           <p>{t('walletAttempts.connectToReveal')}</p>
           {services !== undefined && <>

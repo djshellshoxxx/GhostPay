@@ -28,10 +28,18 @@ function untilVisible(signal?: AbortSignal): Promise<void> {
 
 /** Moves focus to the page's main heading when the control that opened the review is gone. */
 function focusPageHeading(): void {
-  const heading = document.querySelector<HTMLElement>('main h2, main h1, h2, h1');
+  const heading = document.querySelector<HTMLElement>('main h2')
+    ?? document.querySelector<HTMLElement>('main h1')
+    ?? document.querySelector<HTMLElement>('h2')
+    ?? document.querySelector<HTMLElement>('h1');
   if (heading === null) return;
   if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
-  heading.focus();
+  if (typeof heading.scrollIntoView === 'function') {
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'nearest' });
+  } else {
+    heading.focus();
+  }
 }
 
 function DisclosureDialog(props: { readonly pending: PendingWalletDisclosure; readonly controller: WalletDisclosureController; readonly opener: Element | null }): ReactNode {

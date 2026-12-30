@@ -13,7 +13,7 @@ import { checkDestinationReuse, type DestinationNotice } from '../lib/destinatio
 import { CameraImporter } from '../components/CameraImporter';
 import { browserOnline, subscribeBrowserOnline, useBrowserOnline } from '../lib/browserOnline';
 import { PaymentRequestFileInput } from '../components/PaymentRequestFileInput';
-import { WalletAttempts } from '../components/WalletAttempts';
+import { attemptStatusText, WalletAttempts } from '../components/WalletAttempts';
 import { FeeDisclosure, useManifest } from '../components/Disclosure';
 import { ManifestBanner } from '../components/ManifestBanner';
 import { clearFragment, extractFragment } from '../lib/fragment';
@@ -50,6 +50,7 @@ import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
 import { ApprovalAllowanceChangedError, PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, paymentAttemptRecorded, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
 import { TransactionOutcomeError, approvedPaymentOutcome, type TransactionOutcome } from '../lib/transactionOutcome';
+import type { AttemptResolution } from '../lib/attemptStatus';
 import { DUPLICATE_ATTEMPT_MESSAGE, withAttemptJournal } from '../lib/duplicateAttemptJournal';
 import type { MessageKey } from '../i18n/catalog';
 import { useServices } from '../lib/services';
@@ -275,7 +276,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [status, setStatus] = useState<DisplayMessage>('');
   const [error, setError] = useState<CheckoutError | undefined>(undefined);
   const [postApprovalRpcError, setPostApprovalRpcError] = useState<{ readonly forError: DisplayMessage; readonly reason: MessageDescriptor } | undefined>(undefined);
-  const [result, setResult] = useState<SubmitResult | undefined>(undefined);
+  // `withdrawn`: a later status check of the same hash no longer finds it in a block.
+  const [result, setResult] = useState<SubmitResult & { readonly withdrawn?: AttemptResolution } | undefined>(undefined);
   const walletHeadingRef = useRef<HTMLHeadingElement>(null);
   const finalHeadingRef = useRef<HTMLHeadingElement>(null);
   const submittedHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -1834,6 +1836,24 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setPhase('input');
   };
 
+  // A finished payment keeps showing its first result. When the payer checks the attempt again, that newer answer wins.
+  const onAttemptResolved = useCallback((hash: string, outcome: AttemptResolution): void => {
+    // An RPC that gives no usable answer says nothing about the payment.
+    if (outcome.state === 'rpc-error' || outcome.state === 'no-hash') return;
+    setResult((shown) => {
+      if (shown === undefined || shown.hash.toLowerCase() !== hash.toLowerCase()) return shown;
+      const { hash: shownHash, verification, receipt, withdrawn } = shown;
+      if (outcome.state === 'confirmed' || outcome.state === 'reverted') {
+        const status = outcome.state === 'confirmed' ? 'success' : 'reverted';
+        if (withdrawn === undefined && receipt?.status === status && receipt.blockNumber === outcome.blockNumber) return shown;
+        return { hash: shownHash, verification, receipt: { status, blockNumber: outcome.blockNumber } };
+      }
+      // Still waiting, as shown.
+      if (outcome.state === 'pending' && !outcome.reorged && receipt === undefined && withdrawn === undefined) return shown;
+      return { hash: shownHash, verification, receipt: undefined, withdrawn: outcome };
+    });
+  }, []);
+
   const offeredRoute = held && parsed !== undefined ? directRoute(parsed.invoice.chainId) : undefined;
   const allowDirect = (): void => {
     if (parsed === undefined || offeredRoute === undefined) return;
@@ -1969,7 +1989,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   return (
     <section aria-labelledby="pay-h">
       <h2 id="pay-h">{t('pay.title.review')}</h2>
-      <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} />
+      <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} onResolved={onAttemptResolved} />
       {walletChangeNotice}
 
       <div ref={reviewAlertRef}>
@@ -2287,21 +2307,23 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         <section className="panel" aria-labelledby="pay-done-h">
           <h3 id="pay-done-h" ref={doneHeadingRef} tabIndex={-1}>{t('pay.done.heading')}</h3>
           <p>{rich('pay.done.hash', { hash: result.hash }, monoTag('hash'))}</p>
-          <p>
-            {result.verification === 'verified' && t('pay.verify.verified')}
-            {result.verification === 'not-visible-yet' && t('pay.verify.notVisible')}
-            {result.verification === 'unverified' && t('pay.verify.unverified')}
-            {result.verification === 'no-rpc' && t('pay.verify.noRpc')}
-          </p>
-          <p>
-            {result.receipt === undefined
-              ? t('pay.status.pending')
-              : result.verification !== 'verified'
-                ? t('pay.status.unverified', { block: result.receipt.blockNumber.toString() })
-                : result.receipt.status === 'success'
-                  ? t('pay.status.included', { block: result.receipt.blockNumber.toString() })
-                  : t('pay.status.reverted')}
-          </p>
+          {result.withdrawn !== undefined ? <p>{attemptStatusText(result.withdrawn, ctx.chain.chainId, t)}</p> : <>
+            <p>
+              {result.verification === 'verified' && t('pay.verify.verified')}
+              {result.verification === 'not-visible-yet' && t('pay.verify.notVisible')}
+              {result.verification === 'unverified' && t('pay.verify.unverified')}
+              {result.verification === 'no-rpc' && t('pay.verify.noRpc')}
+            </p>
+            <p>
+              {result.receipt === undefined
+                ? t('pay.status.pending')
+                : result.verification !== 'verified'
+                  ? t('pay.status.unverified', { block: result.receipt.blockNumber.toString() })
+                  : result.receipt.status === 'success'
+                    ? t('pay.status.included', { block: result.receipt.blockNumber.toString() })
+                    : t('pay.status.reverted')}
+            </p>
+          </>}
           <div className="actions">
             <CopyButton text={result.hash} label={t('pay.copyHash')} />
             {proofReceipt !== undefined && <ProofDownload kind="receipt" text={JSON.stringify(proofReceipt, null, 2)} />}
