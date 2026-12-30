@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T16:57:49Z",
+  "updated_at": "2026-12-30T17:01:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3672,6 +3672,20 @@
       "claimed_at": "2026-12-30T15:46:57Z",
       "heartbeat_at": "2026-12-30T15:48:06Z",
       "integration": "#1321"
+    },
+    {
+      "id": "GP-1230-S2-TYPEDSTARTTEST",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "8b0e0c462",
+      "branch": "test/typed-start-block-1230",
+      "scope": "Test only, from #1084: a typed scan start block survives Deep scan, an RPC change and a visit to Settings.",
+      "paths": [
+        "apps/web/src/views/Scan.privateCheckpoint.test.tsx (one new test)"
+      ],
+      "claimed_at": "2026-12-30T17:01:25Z",
+      "heartbeat_at": "2026-12-30T17:01:25Z"
     }
   ],
   "observed_external": [
