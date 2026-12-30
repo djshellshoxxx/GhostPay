@@ -3,7 +3,8 @@
  * anvil node. Needs, via environment variables, artifacts that are NOT in this repository:
  *
  * - `PP_CONTRACTS_OUT`: a `forge build` output directory of `0xbow-io/privacy-pools-core` (solc 0.8.28; GPL-3.0
- *   verifiers stay outside this repository). Run with commit 6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a, whose build
+ *   verifiers stay outside this repository). Run on 2026-12-30 with the revision pinned in
+ *   `scripts/integration/external-fixtures.pins.json` and with 6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a, whose build
  *   matches the Sepolia V1 deployment.
  * - `PP_ARTIFACT_DIR`: the six official circuit artifacts (digests pinned in the manifest).
  * - an `anvil` binary (`ANVIL_BIN`, default /home/user/tools/anvil).
@@ -130,7 +131,7 @@ describe.skipIf(!ready && !required)('real contracts + real circuits on anvil (A
           artifactSha256: findEntry(TESTNET_MANIFEST, 'privacy-pools', 11155111)?.artifactSha256,
           relayers: ['http://127.0.0.1:3999'],
           deploymentBlock: 0,
-          sources: ['local anvil deployment of 0xbow-io/privacy-pools-core 6f82c0b'],
+          sources: ['local anvil deployment of 0xbow-io/privacy-pools-core'],
         },
       ],
     });

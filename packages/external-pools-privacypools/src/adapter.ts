@@ -66,7 +66,10 @@ export interface PrivacyPoolsDeps {
   readonly startIndex?: number;
   /** Deposit indexes probed before giving up (EP-PP-2). Default 3. */
   readonly maxProbes?: number;
-  /** Offline proof inputs (EP-VAULT-5): when it returns bytes from `Vault.getCache`, no chain or ASP read is needed. */
+  /**
+   * Cached proof inputs (EP-VAULT-5): bytes from `Vault.getCache` replace the ASP and log reads. Their roots are still
+   * compared with the chain.
+   */
   readonly cache?: (noteId: string) => Promise<Uint8Array | undefined>;
   /** Unix-ms clock. Default `Date.now`. */
   readonly clock?: () => number;
