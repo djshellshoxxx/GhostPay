@@ -12,7 +12,7 @@ export interface PopulatedTx {
  *
  * - `pending`: not decided yet.
  * - `blocked`: a list refuses the note.
- * - `unsupported`: the wallet cannot check the status on this chain (same meaning as in `@ghostpay/settlement-railgun`).
+ * - `unsupported`: the wallet cannot check the status on this chain.
  *   It does not mean that the chain has no such requirement.
  */
 export type PoiStatus = 'valid' | 'pending' | 'blocked' | 'unsupported';
