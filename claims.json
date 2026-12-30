@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T05:12:38Z",
+  "updated_at": "2026-12-30T08:35:42Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2610,11 +2610,12 @@
         "apps/web/src/lib/scanStart.ts",
         "apps/web/src/views/Scan.tsx (default start block only)",
         "apps/web/src/views/Scan.startBlock.test.tsx",
-        "docs/ai/ACTIVE_WORK.md (this entry only)"
+        "docs/ai/ACTIVE_WORK.md (this entry only)",
+        "apps/web/locales/{ar,en,es,ja}.json and apps/web/src/i18n/securityKeys.ts (scan.start*, scan.startBlock.hint, scan.checkpoint.notStarted, scanPrivacy.disclosure.rpc only)"
       ],
       "acceptance": "A first scan with a verified deployment starts at the router block. A typed start and a saved resume point win. A missing or odd receipt falls back to 0 with the current text.",
       "claimed_at": "2026-12-29T06:57:52Z",
-      "heartbeat_at": "2026-12-29T06:57:52Z"
+      "heartbeat_at": "2026-12-30T08:35:42Z"
     },
     {
       "id": "GP-1229-S4-REGISTRY",
