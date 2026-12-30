@@ -96,6 +96,8 @@ export async function compareProviders(o: {
   readonly primaryRouterOnlyBlocks?: readonly bigint[];
   /** Optional cancellation signal for secondary RPC reads. */
   readonly signal?: AbortSignal;
+  /** Maximum `eth_getLogs` calls against the secondary provider (default and cap: 50, Audit 24 AR2). */
+  readonly maxRequests?: number;
 }): Promise<ProviderComparison> {
   if (
     typeof o.fromBlock !== 'bigint' ||
@@ -113,6 +115,11 @@ export async function compareProviders(o: {
   const out: ProviderDiscrepancy[] = [];
   const base = { fromBlock: o.fromBlock, toBlock: o.toBlock };
   const schemeId = o.schemeId ?? 1n;
+  const maxRequests = Math.max(1, Math.min(50, Number.isSafeInteger(o.maxRequests) ? (o.maxRequests as number) : 50));
+  let requests = 0;
+  const takeRequest = (): void => {
+    if (++requests > maxRequests) throw new ChainAdapterError('RPC_FAILURE', 'secondary comparison request budget exhausted');
+  };
   const secondary = o.signal === undefined ? o.secondary : withSignal(o.secondary, o.signal);
   try {
     if (secondary.chainId !== o.chain.chainId) throw new ChainAdapterError('CHAIN_MISMATCH', 'secondary chain');
@@ -155,6 +162,7 @@ export async function compareProviders(o: {
     // The router lane of one block; the provider must honour the caller filter.
     const laneOf = async (b: bigint): Promise<readonly RpcLog[]> => {
       checkAborted();
+      takeRequest();
       const logs = await secondary.getLogs({ address: o.announcer, topics: routerAnnouncementTopics(schemeId, router as Address), fromBlock: b, toBlock: b });
       checkAborted();
       if (logs.some((l) => rawCallerTopic(l) !== routerTopic)) throw new ChainAdapterError('INVALID_LOG', 'log outside the requested caller filter');
@@ -172,6 +180,7 @@ export async function compareProviders(o: {
       for (const b of routerOnly) if (b > from && b <= to) to = b - 1n;
       let logs: readonly RpcLog[];
       try {
+        takeRequest();
         logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
         checkAborted();
       } catch (e) {
@@ -192,6 +201,7 @@ export async function compareProviders(o: {
         // narrow it only if that is refused as too large again. Any other failure is a secondary_error (page withheld).
         const routerLogs = await laneOf(from);
         try {
+          takeRequest();
           logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
           checkAborted();
         } catch (again) {
