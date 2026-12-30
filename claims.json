@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T11:35:19Z",
+  "updated_at": "2026-12-30T11:41:17Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3527,7 +3527,7 @@
       "id": "GP-1230-S2-TORLOCK",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "in_progress",
+      "status": "ready_for_review",
       "base_sha": "43937dc76",
       "branch": "fix/tor-check-idle-lock-1230",
       "scope": "Tor Browser check leaves the app's idle lock at 1 minute, so a slow offline restore at the Safer level is wiped (red on #1307). Harness patch only.",
@@ -3535,7 +3535,8 @@
         "scripts/qa/tor-driver-probe.patch"
       ],
       "claimed_at": "2026-12-30T11:35:19Z",
-      "heartbeat_at": "2026-12-30T11:35:19Z"
+      "heartbeat_at": "2026-12-30T11:41:17Z",
+      "integration": "#1313"
     }
   ],
   "observed_external": [
