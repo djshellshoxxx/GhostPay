@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T09:20:46Z",
+  "updated_at": "2026-12-30T09:28:01Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3421,7 +3421,7 @@
       "id": "GP-1230-S2-LEAVEGUARD",
       "coordinator": "Session 2",
       "worker": "Session 2 worker",
-      "status": "active",
+      "status": "ready_for_review",
       "base_sha": "43937dc76",
       "branch": "fix/settings-leave-guard-1230",
       "scope": "Leftover of #780: ask before leaving Settings with unsaved edits (stay, discard, save), for in-app navigation, browser Back and closing the tab.",
@@ -3437,7 +3437,8 @@
         "apps/web/src/AppShell.viewHistory.test.tsx, apps/web/src/views/Settings.test.tsx"
       ],
       "claimed_at": "2026-12-30T08:59:34Z",
-      "heartbeat_at": "2026-12-30T09:20:46Z"
+      "heartbeat_at": "2026-12-30T09:28:01Z",
+      "integration": "#1307 0cc9ca686"
     },
     {
       "id": "GP-1230-S2-STARTFOCUS",
