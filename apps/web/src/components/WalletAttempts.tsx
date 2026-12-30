@@ -28,13 +28,14 @@ function attemptOutcomeKey(attempt: WalletAttempt): string {
   return `${attempt.id}:${attempt.chainId}:${attempt.account}:${attempt.hash ?? ''}:${(attempt.replacements ?? []).join(',')}`;
 }
 
-function statusText(outcome: AttemptResolution, attempt: WalletAttempt, t: Translator['t']): string {
+/** What a status check found, in words. Checkout shows the same text when a later check overrules its own result. */
+export function attemptStatusText(outcome: AttemptResolution, chainId: number, t: Translator['t']): string {
   switch (outcome.state) {
     case 'confirmed':
     case 'reverted':
     case 'replaced': {
       const observed = outcome.state === 'replaced' ? outcome.outcome : outcome;
-      const depth = CHAINS.find((chain) => chain.chainId === attempt.chainId)?.finalityDepth;
+      const depth = CHAINS.find((chain) => chain.chainId === chainId)?.finalityDepth;
       const result = observed.state === 'pending' ? t('walletAttempts.pending')
         : observed.state === 'reverted' ? t('walletAttempts.reverted')
         : depth === undefined || observed.confirmations < BigInt(depth) ? t('walletAttempts.included')
@@ -135,7 +136,7 @@ function AttemptRow({ attempt, getRpc, t, capture, onResolved }: {
         <button type="button" className="btn" disabled={busy || replacement.trim() === ''} onClick={() => { void check(replacement); }}>{t('walletAttempts.link')}</button>
       </details>
     </>}
-    {outcome !== undefined && <p role="status" className="status">{statusText(outcome, attempt, t)}</p>}
+    {outcome !== undefined && <p role="status" className="status">{attemptStatusText(outcome, attempt.chainId, t)}</p>}
     {outcome?.state === 'replaced' && <p>{t('walletAttempts.replacementHash')}: <Mono>{outcome.hash}</Mono></p>}
     {error !== undefined && (hasApp && isAttemptRpcRequired(error)
       ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
