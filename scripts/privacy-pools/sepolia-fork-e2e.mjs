@@ -107,7 +107,10 @@ async function evidence(chosen, fork, context, recorder, passed) {
     schema: 'ghostpay/privacy-pools-v1/sepolia-fork-e2e/1',
     generatedAt: new Date().toISOString(),
     passed,
-    code: { commit: git(['rev-parse', 'HEAD']), dirty: git(['status', '--porcelain', '--', 'packages', 'scripts/privacy-pools']) !== '' },
+    code: {
+      commit: git(['rev-parse', 'HEAD']),
+      dirty: git(['status', '--porcelain', '--', 'packages', 'scripts/privacy-pools']) !== '',
+    },
     fork: {
       chainId: PINS.chainId,
       block: chosen.forkBlock,
