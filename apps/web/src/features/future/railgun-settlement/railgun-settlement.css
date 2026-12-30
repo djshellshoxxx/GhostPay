@@ -1,0 +1,21 @@
+/* Dormant RAILGUN settlement UI. Only what app.css lacks: a text badge and the step list. Colours reuse the
+   theme variables from public/appearance.css; the badge text is always the signal, colour only reinforces it. */
+.rg-badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 1px 10px; font-size: 0.85rem; font-weight: 600; max-inline-size: 100%; overflow-wrap: anywhere; }
+.rg-badge[data-tone='success'] { border-color: var(--ok); background: var(--ok-bg); }
+.rg-badge[data-tone='info'] { background: var(--info-bg); }
+.rg-badge[data-tone='warning'] { border-color: var(--warn-border); background: var(--warn-bg); }
+.rg-badge[data-tone='danger'] { border-color: var(--danger); background: var(--error-bg); }
+.rg-option { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.rg-option .check { padding-bottom: 0; }
+.rg-progress progress { inline-size: 100%; block-size: 1rem; }
+.rg-steps { padding-inline-start: 20px; }
+.rg-steps li[aria-current='step'] { font-weight: 600; }
+.rg-fee-table { inline-size: 100%; border-collapse: collapse; }
+.rg-fee-table th, .rg-fee-table td { text-align: start; padding: 4px 8px 4px 0; vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 39.999rem) {
+  /* Stack fee rows on narrow screens instead of scrolling sideways. */
+  .rg-fee-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .rg-fee-table tr { display: block; border-block-end: 1px solid var(--border); padding: 4px 0; }
+  .rg-fee-table th, .rg-fee-table td { display: block; padding: 2px 0; }
+  .rg-fee-table td::before { content: attr(data-label) ': '; font-weight: 600; }
+}

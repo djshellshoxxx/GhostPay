@@ -758,6 +758,14 @@ Owned paths: `.github/dependabot.yml` (one added `viem` group in the npm update 
 Not owned: `package.json`, `package-lock.json`, the Dependabot branch of #1001, the Privacy Pools override logic (paused scope), and any `@zama-fhe/sdk` ignore entry (owner call). #906 also edits `.github/dependabot.yml`; keep the hunk additive so it merges without conflict.
 Acceptance: a test fails when `package-lock.json` resolves more than one viem version, with a message that a viem bump must move the root override (`@0xbow/privacy-pools-core-sdk` subtree in `package.json`) and the workspace pins in one PR; a test fails unless viem is the only dependency in the first Dependabot group that matches it for every update type. No new dependency, no gate weakened.
 
+# GP-RAILGUN-01 • dormant RAILGUN confidential settlement provider evaluation (2026-12-16)
+
+Lead: Claude Code session `quirky-franklin-vz6apa` (coordinator integrates alone). Branch `nodata/quirky-franklin-vz6apa`, base main `d428dffc57472149bf64bfced016965a972e3b7a`. Worker branches `nodata/quirky-franklin-vz6apa-w{1..6}-*` in separate worktrees. Owner mission of 2026-12-16 directs RAILGUN as an independent alternative provider; it conflicts with "RAILGUN deferred" in the 2026-12-15 scope (open #1008), so this work stays dormant, disabled by default and is recorded for owner ratification.
+
+- Owned new paths only: `packages/settlement-provider/**` (W2), `packages/settlement-railgun/**` (W3/W4/W5 by file), `tools/railgun-qualification/**` (W1, isolated harness with its own lockfile, not a workspace, never shipped), `docs/qualification/gp-railgun-01/**`, regenerated package map, root lockfile workspace links, this claim.
+- Read-only: `packages/external-pools/**` (GP-CS-01, #1007), `packages/external-pools-railgun/**` (#996, #1009), Privacy Pools packages, `apps/web/**` except new unrouted files if any are listed in the final handoff.
+- Acceptance: version-pinned upstream SDK exercised in an isolated harness on local 31337 with unmodified upstream contracts; BN254 status characterized with evidence; provider-neutral capability interface; RAILGUN adapter with client-side authorization, upstream proof and PPOI checks, fee disclosure, duplicate prevention, recovery inventory; independent security review. No activation, deployment, public-chain broadcast, new contract, custom cryptography, FHE or Privacy Pools change.
+
 ---
 
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)

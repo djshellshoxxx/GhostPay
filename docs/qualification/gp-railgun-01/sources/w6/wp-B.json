@@ -1,0 +1,477 @@
+[
+ {
+  "id": "W6-CRYPTO-01",
+  "severity": "medium",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/calldata.ts",
+  "line": 197,
+  "title": "Whether the recipient can decrypt a note is never checked, yet reconcile reports 'confirmed'; memo and annotationData are unconstrained",
+  "scenario": "A port (a buggy or compromised SDK build, or an engine that caches a stale or wrong receiver viewing key) proves a private transfer of 250,000 to payee P. The recipient commitment is correctly Poseidon(Poseidon(mpk_P, random), token, 250000). But blindedReceiverViewingKey is not P's viewingPublicKey times the blinding scalar shared with blindedSenderViewingKey. Every adapter check passes: commitment recomputation, the pinned vkey, the proof and the chain state. The proof verifies because the prover itself bound that ciphertext. reconcile() then reaches 'confirmed' (provider.ts:568). P's wallet scan cannot decrypt the note, so the merchant never sees the payment while the payer's journal says confirmed. The funds can be recovered only if the payer's port exports the random, value and leaf out of band, and GhostPay has no flow for that. The same port can also put plaintext metadata in memo/annotationData, which stays public on chain forever because it is bound into boundParams. The shield encryptedBundle/shieldKey has the same gap for deposits to a third-party 0zk address.",
+  "evidence": "calldata.ts:197 checks only the count: `if (bp.commitmentCiphertext.length !== notes) rgFail(...)`. No code reads blindedReceiverViewingKey, ciphertext, memo or annotationData. address.ts:42 decodes viewingPublicKey and nothing ever uses it (grep). The port preimages come from SENDER-side decryption (scripts/capture-fixtures.mjs:66-72, `getSharedSymmetricKey(senderViewingPriv, blindedReceiver)`, isSentNote=true). That proves the sender can decrypt the note, not the receiver, since receiver ECDH uses blindedSender. PoC /tmp/claude-0/s/075276588083/scratchpad/w6/ciphertext-poc.mjs output: '(1) checkTransact with garbage recipient ciphertext + plaintext memo: ACCEPTED' and '(2) real snarkjs: original true | third-party ciphertext edit false'. So only the prover, not a third party, can ship a wrong ciphertext with a valid proof. README 'Not verified locally' discloses the gap, but the state machine still equates inclusion with delivery.",
+  "remediation": "Do not map receipt inclusion to delivered for private transfers. Add a payee-side acknowledgement (the payee wallet scan finds the commitment at its leaf) before any merchant-facing 'paid', or name the terminal state so it reads as included rather than delivered in guarantees and UI text. Bound or forbid memo and annotationData content and length (for example, require an empty memo). Keep EC-based blinding checks out of packages (mission: no EC arithmetic). Record the residual risk as an owner decision.",
+  "confidence": "high that the check is absent; medium on likelihood (needs port misbehaviour)",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-01",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "The code facts hold. calldata.ts:197 checks only `bp.commitmentCiphertext.length`. No code reads blindedReceiverViewingKey, ciphertext, memo or annotationData, and address.ts:42 viewingPublicKey has no consumer (grep shows only address.ts:7/18/42/43/45). provider.ts:568 moves to 'confirmed' on receipt plus confirmations. receiptMatches (provider.ts ~523-546) checks only Nullified nullifiers or the Shield npk. The prover can bind any ciphertext, because boundParamsHash is an opaque public input recomputed from calldata (calldata.ts:68-77). A third party cannot change it (PoC 2: false).\n\nDOWNGRADED medium -> low, for three reasons:\n(a) The only trigger is a buggy or malicious engine port. That port already holds the spending and viewing keys (port.ts:25-26), so a malicious port can steal outright, a worse outcome than mis-encryption. An honest-but-buggy engine computes mpk and viewing key from the same decoded address, so no realistic single bug was found that breaks only the ciphertext.\n(b) settlement-provider defines 'confirmed' as chain evidence, not payee delivery (lifecycle.ts:16-20; README:123-127 says 'chain evidence: receipt, nullifier or commitment'). No merchant-facing 'paid' mapping exists, because the provider is dormant.\n(c) The gap is already disclosed in README 'Not verified locally' (README.md:196-200).\n\nOn memo and annotationData: honest engine 9.9.1 AES-GCM-encrypts both (note/transact-note.js:153-176, Memo.createEncryptedNoteAnnotationDataV2). Plaintext there needs a malicious port, which has other covert channels anyway (proof randomness).\n\nThe remediation is still sound and worth recording as an owner decision: get a payee-side scan acknowledgement before any 'paid' UI, require an empty memo, and avoid EC checks in packages.",
+   "reproduction": "node /tmp/claude-0/s/075276588083/scratchpad/w6/ciphertext-poc.mjs (0.69 s). Output: '(1) checkTransact with garbage recipient ciphertext + plaintext memo: ACCEPTED, shape 01x02'; '(2) real snarkjs: original true | third-party ciphertext edit false'; '(2b) verifyTransactProof real verifier: PROOF_INVALID'."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-02",
+  "severity": "low",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/provider.ts",
+  "line": 407,
+  "title": "Change-note owner (sender master public key) comes from the untrusted port and is not pinned",
+  "scenario": "port.walletAddress() returns the 0zk address of wallet X (attacker-controlled, or another wallet loaded in the same engine). proveTransfer spends the user's note of 1,000,000, pays the recipient 10,000 exactly and sends the 990,000 change to X. checkOutputs takes owner = r.senderMasterPublicKey = mpk_X, so the change commitment matches. The proof verifies and authorize returns the tx for the user to sign, and the change is lost. Answer to the malleability question: this is the only path where calldata that passes every adapter check moves value somewhere other than recipient, fee or self. A port with full key control could steal by other means, so this is defense in depth; still, the claim that change notes must belong to the sender is circular.",
+  "evidence": "provider.ts:406-407: `const w = await call(() => o.port.walletAddress(), ...); return decodeRailgunAddressFor(w, d.chainId).masterPublicKey;` and calldata.ts:149 `owner = r.senderMasterPublicKey;`. RailgunProviderOptions (provider.ts:32-58) has no expected-wallet pin. The recovery module already computes railgunWalletFingerprint (recovery/inventory.ts:107) but the provider never compares against it. Bound reasoning relies on the JoinSplit sum-in == sum-out and single-token constraints [UNVERIFIED locally: circuits not in repo].",
+  "remediation": "Add a required expectedWalletFingerprint (or 0zk address), confirmed by the user at setup or from the verified recovery inventory, to provider options. On every authorize, compare railgunWalletFingerprint(port.walletAddress()) with it and refuse on mismatch (ENGINE_MISMATCH). Add a negative test where the port reports a different wallet.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-02",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Confirmed. RailgunProviderOptions (provider.ts:32-58) has no wallet pin. engineReady (provider.ts:406-407) takes senderMpk from port.walletAddress(), and checkOutputs uses it as the change owner (calldata.ts:149). So the 'change belongs to sender' check is only a consistency check between two port outputs. railgunWalletFingerprint (recovery/inventory.ts:107) is never used by the provider.\n\nThe PoC shows the circularity. An honest port is accepted. The same proved tx with walletAddress=payee is refused (COMMITMENT_MISMATCH), so the check catches inconsistent IDs. An 'expectedWallet' option does not exist and is ignored.\n\nThe loss path needs a malicious port: one that spends the user's notes (it needs the user's spending key, which it holds) and reports X as its own address. An honest engine always sends change to the spending wallet itself. A wrong-wallet-ID bug in one place is caught, and a consistent wrong ID spends X's own notes, which is no loss to the user. So this is defense in depth only; low is the upper bound and info would also be defensible. The remediation (pin the fingerprint confirmed at setup, compare on every authorize) is cheap and valid.",
+   "reproduction": "cd /home/user/wt/w6-audit/packages/settlement-railgun && npx vitest run --config /tmp/claude-0/s/075276588083/scratchpad/w6/crypto.vitest.config.mjs --root /tmp/claude-0/s/075276588083/scratchpad/w6 --coverage=false --reporter=verbose. Output: 'W6-CRYPTO-02 {\"a\":1,\"b\":\"INVALID_INPUT/COMMITMENT_MISMATCH\",\"c\":1}', 1 passed (34 ms). File: /tmp/claude-0/s/075276588083/scratchpad/w6/crypto02.poc.test.ts"
+  }
+ },
+ {
+  "id": "W6-CRYPTO-03",
+  "severity": "low",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/verify.ts",
+  "line": 40,
+  "title": "Injected ProofVerifier is an unchecked trust root, so 'never skipped' rests on integration wiring",
+  "scenario": "An integrator wires `verifier: async () => true` (a test stub leaking into an app build, or a wrapper that swallows snarkjs errors and returns true). authorize then accepts any proof that passes the static checks. The on-chain verifier still protects funds, but the off-chain verification guarantee in the README/JSDoc ('Never skipped') silently disappears. A bad or tampered proof is only discovered as a mined revert (gas loss, journal left needing reconciliation).",
+  "evidence": "verify.ts:40 `ok = await deps.verifier(vkey, c.publicSignals, c.proof)`, then only `ok !== true`. The provider never runs a known-answer test of the verifier. Contrast with assertPoseidonVectors() run at construction (provider.ts:193). PoC ciphertext-poc.mjs: '(2b) verifyTransactProof real verifier: PROOF_INVALID' and '(3) verifyTransactProof with stub verifier ()=>true on the tampered transaction: ACCEPTED'.",
+  "remediation": "At createRailgunSettlementProvider, run a verifier KAT with the shipped 01x02 capture (vkey01x02 + publicSignals + proof). It must return exactly true, and must return false for the same input with one public signal +1 and for a swapped pi_b. Refuse construction otherwise, mirroring the Poseidon vector gate.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-03",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "The fact holds. verify.ts:40-44 trusts the injected verifier, accepting it whenever it returns exactly true. Unlike assertPoseidonVectors (provider.ts:193), nothing runs a known-answer test on the verifier, and PoC (3) shows a `()=>true` stub accepting a tampered transaction.\n\nThe claimed impact is wrong for self-submission. authorize calls verifyTransactChainState(..., from, data) (provider.ts ~456), which eth_call-simulates from the submitter. chain.ts:113-121 refuses the 0x...dEaD bypass origin, so Verifier.sol:120-124 runs the real pairing check. An invalid proof then reverts in simulation and becomes CALLDATA_INVALID before anything is returned for signing, not a mined revert. The harness evidence agrees: in local-e2e.json, a2-a5 are rejectedByEthCall with 'Invalid Snark Proof'.\n\nOnly relayed mode, which skips simulation, would hand an invalid proof to the broadcaster. Relayed mode is not wired: the broadcaster is a fake, and the mode is off on 31337. The broadcaster pays or refuses, and the user's intent would sit in 'submitted' until it is reconciled.\n\nDowngraded low -> info. The verifier KAT at construction is still a good, cheap control that mirrors the Poseidon gate.",
+   "reproduction": "node /tmp/claude-0/s/075276588083/scratchpad/w6/ciphertext-poc.mjs prints '(3) verifyTransactProof with stub verifier ()=>true on the tampered transaction: ACCEPTED'. Its reader is a stub that answers every call. The real-chain simulation path was confirmed by source reading plus the harness evidence (tools/railgun-qualification/evidence/local-e2e.json negatives a2-a5 'RailgunSmartWallet: Invalid Snark Proof')."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-04",
+  "severity": "low",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/provider.ts",
+  "line": 293,
+  "title": "Point-in-time pins cannot bound governance changes (fee up to 50%, vkeys, implementation) before inclusion; fee disclosed as 'exact'",
+  "scenario": "Quote and authorize read unshieldFee=25 bps, and the fee is disclosed as exact 250 on 100,000 (source on-chain-read). Before the self-submitted or relayed tx is mined, the RAILGUN owner calls changeFee(\u2026, 5000, \u2026), allowed up to BASIS_POINTS/2 (RailgunLogic.sol changeFee). transferTokenOut uses the fee at execution time, so the recipient receives 50,000 instead of 99,750. unshieldPreimage has no max-fee or slippage field, and the adapter's FEE_ABOVE_PIN check (deployment.ts:157) only runs before signing. reconcile's receiptMatches checks only nullifiers and does not compare the Unshield event's amount/fee with the disclosure, so the result is still 'confirmed'. The same window applies to setVerificationKey and proxy upgrades (Building Secure Contracts: owner-controlled parameters and upgradeable-proxy assumptions).",
+  "evidence": "provider.ts:292-295 `const fee = feeFromBps(intent.amount, bps, 'floor'); \u2026 { kind: 'exact', value: fee }, { bps, deductedFromAmount: true, source: 'on-chain-read' }`. Upstream RailgunLogic.sol `require(_unshieldFee <= BASIS_POINTS / 2)` and getFee(_note.value, true, unshieldFee) at execution. Fee math itself is correct: fee-diff.mjs '{ cases: 120042, mismatches: 0 }' for feeFromBps floor vs getFee(isInclusive=true).",
+  "remediation": "Label the fee 'as of block N; governance can change it up to 50% before inclusion' in the disclosure. In reconcile, decode Unshield(to, token, amount, fee) and Shield fees[], compare them with the disclosed values, and flag (not 'confirmed') on mismatch. Keep the quote TTL short for relayed mode. Note the governance trust in guarantees.assumptions.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-04",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Upstream confirms the window:\n- RailgunLogic.sol:141-154 `changeFee` is onlyOwner, with `require(_unshieldFee <= BASIS_POINTS / 2)`.\n- transferTokenOut uses the live fee at execution: `getFee(_note.value, true, unshieldFee)` (RailgunLogic.sol:328).\n- setVerificationKey (Verifier.sol:35-39) and the proxy upgrade are also owner-controlled.\n\nThe adapter side matches the finding:\n- FEE_ABOVE_PIN (deployment.ts:157) runs only inside verifyDeployment before signing.\n- The disclosure marks the fee `{kind:'exact'}`, source 'on-chain-read' (provider.ts:293-295).\n- unshieldPreimage has no max-fee field, and RAILGUN transact has no deadline, so a signed tx can be mined much later.\n- receiptMatches compares only nullifiers or npk, never Unshield amount/fee or Shield fees.\n\nThe fee formula itself is correct: floor(amount*bps/10000) equals getFee(isInclusive=true), with 0 mismatches. Impact needs a privileged owner action inside the inclusion window. Mainnet is refused and the mission is testnet/synthetic only, so this is a disclosure-accuracy and reconcile-completeness issue. Low is appropriate.",
+   "reproduction": "node /tmp/claude-0/s/075276588083/scratchpad/w6/fee-diff.mjs -> '{ cases: 120042, mismatches: 0 }'. Source: grep -n 'function changeFee' -A14 /home/user/ghostpay/.integration-fixtures/railgun-contract/contracts/logic/RailgunLogic.sol; sed -n 155,158p /home/user/wt/w6-audit/packages/settlement-railgun/src/deployment.ts."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-06",
+  "severity": "info",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/verify.ts",
+  "line": 33,
+  "title": "ARTIFACT_MISMATCH compares port-reported zkey/wasm SHA-256 strings (an attestation, not a measurement)",
+  "scenario": "A port reports the pinned zkeySha256/wasmSha256 while using a different zkey or wasm. The check passes. Fund safety is unaffected: a proof from a wrong zkey fails the pinned vkey, and on-chain verification is authoritative. A malicious prover binary is out of the adapter's reach (subliminal channels in the proof randomness, key exfiltration), and the doc wording 'artifacts match the pins' overstates what is checked.",
+  "evidence": "verify.ts:33 `if (art.zkeySha256 !== pin.zkeySha256 || art.wasmSha256 !== pin.wasmSha256) rgFail('ARTIFACT_MISMATCH', \u2026)`. The values come from port.artifacts() (port.ts:284-288, format check only). The pins themselves are right: hashes.mjs '{ ok: 54, bad: [], nbad: 0 }' against wallet 11.3.5 artifact-v2-hashes.json.",
+  "remediation": "Reword the README/JSDoc to 'port-attested artifact digests'. State that the vkey canonical digest plus the on-chain getVerificationKey comparison is the real anchor.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-06",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "verify.ts:33 compares strings returned by port.artifacts(). checkArtifacts (port.ts:284-288) validates format only: 64 lowercase hex characters. So the check is an attestation, not a measurement. README.md:111 ('zkey and wasm SHA-256 equal the pin') and the verify.ts:18 JSDoc overstate it.\n\nThe real anchors are correct: the canonical vkey digest pin plus the on-chain getVerificationKey comparison (verify.ts:35-37), and on-chain verification. The pins themselves match wallet 11.3.5 artifact-v2-hashes. Info, wording only.",
+   "reproduction": "node /tmp/claude-0/s/075276588083/scratchpad/w6/hashes.mjs -> '{ ok: 54, bad: [], nbad: 0, upstreamShapes: 93 }'."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-08",
+  "severity": "info",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/calldata.ts",
+  "line": 124,
+  "title": "Off-chain verifier (snarkjs 0.7.6 / ffjavascript 0.3.1) checks on-curve only: the adapter's own coordinate-range and infinity checks are load-bearing; G2 subgroup is checked only on chain",
+  "scenario": "Without calldata.ts:121-129, a proof with coordinate x+p, or with A or C at infinity, could pass snarkjs (fromObject reduces mod p; isValid returns true for zero) while the EVM precompile rejects it. The result would be off-chain accept and on-chain revert. A G2 point on the twist but outside the r-torsion subgroup is still accepted off-chain and only refused by the pairing precompile [UNVERIFIED: geth subgroup check from memory]. Impact is liveness/gas only, no fund redirection.",
+  "evidence": "snarkjs/node_modules/ffjavascript/src/wasm_curve.js:298-307 `isValid(a){ if (this.isZero(a)) return true; \u2026 return F.eq(x3b, y2); }`. snarkjs src/groth16_verify.js does check public signals < r (publicInputsAreValid). The adapter adds `coords.every(inBase)` and refuses A, B or C at infinity (calldata.ts:124-129), with tests in calldata.test.ts. Contract Snark.sol requires inputs < SNARK_SCALAR_FIELD.",
+  "remediation": "Keep these checks and add a comment marking them load-bearing. Optionally add a G2 subgroup check through the verifier library if one becomes available (no custom EC arithmetic in packages).",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-08",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "PARTIALLY CORRECT. Confirmed: real snarkjs 0.7.6 (ffjavascript 0.3.1, wasm_curve.js:298-307 isValid is on-curve only, true for projective zero) accepts non-canonical coordinates. pi_a.x+p, pi_c.y+p and pi_b.x0+p all verify true. On chain they fail at the ecPairing precompile (Snark.sol:132-135 `require(success, \"Snark: Pairing Verification Failed\")`; the EIP-197 range rule is UNVERIFIED on anvil). So calldata.ts:127, the inBase check, is load-bearing for off-chain/on-chain agreement, and it refuses a.x+p with CALLDATA_INVALID.\n\nREFUTED part: the claim that A or C at infinity could pass snarkjs. toSnarkjsProof always sets z='1', so (0,0) becomes [0,0,1], which is not on the curve. snarkjs returns false for that, for true projective infinity (0,1,0), and for B=(0,0). On chain, Snark.negate maps (0,0) to infinity and the pairing then fails ('Invalid Snark Proof'). So the infinity check at calldata.ts:128 is redundant, not load-bearing.\n\nG2 subgroup: off-chain checks on-curve only (true). Only the prover (the port) can supply such a point, and self-submission simulation would catch an on-chain refusal. Impact is liveness only: info.",
+   "reproduction": "node /tmp/claude-0/s/075276588083/scratchpad/w6/verify-crypto08.mjs. Output: 'snarkjs version 0.7.6', 'original true', 'pi_a.x + p true', 'pi_c.y + p true', 'pi_b.x0 + p true', 'pi_a = (0,0) affine as z=1 false', 'pi_a = projective infinity (0,1,0) false', 'pi_c = (0,0) z=1 false', 'pi_b = (0,0) z=1 false', 'publicSignal +r false', 'adapter a.x+p refused CALLDATA_INVALID', 'adapter a=(0,0) refused CALLDATA_INVALID'."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-09",
+  "severity": "info",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/calldata.test.ts",
+  "line": 223,
+  "title": "The only test that runs real snarkjs over the adapter's reconstructed signals is hard-wired to a local absolute path and skips in CI",
+  "scenario": "On CI or any other machine, '/home/user/wt/w1-sdk/\u2026/snarkjs' is absent and the test is skipped. Groth16 integration then rests on capturedVerifier, which only replays the inputs verified at capture. Signal reconstruction stays covered by equality with the captured signals, but a regression in snarkjs input formatting (pi_b order, string encoding) would not be caught in CI.",
+  "evidence": "calldata.test.ts:223 `const SNARKJS = '/home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/snarkjs'; it.skipIf(!existsSync(SNARKJS))(\u2026)`. It ran here (verbose: 'real snarkjs groth16.verify \u2026 323ms'). testkit capturedVerifier compares JSON of signals and proof with the capture.",
+  "remediation": "Resolve the harness path from an env var and make the test run in a dedicated harness CI lane, or vendor a minimal verifier KAT check into the harness test suite (snarkjs stays out of packages per the D7 licence gate).",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-09",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "calldata.test.ts:223-224 hard-wires SNARKJS='/home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/snarkjs' with it.skipIf(!existsSync(...)), so the test skips on CI or any other machine. Everywhere else the tests use capturedVerifier (testkit.testutil.ts:144-149), which only replays the JSON of signals and proof recorded at capture. Signal reconstruction stays covered by equality with the captured signals. A regression in snarkjs input formatting (pi_b order, string encoding) would not be caught in CI. Here the test ran and passed (270 ms). Info.",
+   "reproduction": "cd /home/user/wt/w6-audit/packages/settlement-railgun && npx vitest run src/calldata.test.ts --coverage=false --reporter=verbose -> '\u2713 ... real snarkjs groth16.verify (W1 harness copy) accepts the capture and rejects a tampered signal 270ms', Tests 21 passed (21). git status was clean afterwards."
+  }
+ },
+ {
+  "id": "W6-03",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 571,
+  "title": "reconcile() treats any reverted receipt sent to the proxy as proof that this intent failed. The txKeccak values written to the journal are never read back. W4 restore has the same blind spot in the opposite direction.",
+  "scenario": "Relayed private transfer on Sepolia. The Waku broadcaster is an untrusted third party. It keeps the signed transact() and reports the hash of some unrelated reverted tx to the RAILGUN proxy, for example one it sent itself. reconcile({intentDigest, txHash: foreign}) then sees rc.status 'reverted' and rc.to === proxy, and because the original has not been mined, the nullifiers are still unspent. It moves the record to 'failed', which is terminal. After that, release() and assertRetryAllowed() both pass, and the UI creates a retry intent. The broadcaster can submit the original later. If the engine picks different notes for the retry, the payee is paid twice; if it picks the same notes, one of the two reverts. Deposits have no nullifiers at all, so any wrong or foreign hash marks a still-pending shield as failed. README line 87 says 'A retry is safe' for exactly this row. The mirror case is in recovery/restore.ts:346: spent nullifiers with no receipt count as THIS intent's inclusion. So a never-sent intent A is recorded as confirmed when a retry B that spends the same notes lands, and the books show two payments.",
+  "evidence": "PoC W6-03 (/tmp/claude-0/s/075276588083/scratchpad/w6/lifecycle.poc.test.ts). Spend output: {\"first\":\"failed\",\"state\":\"failed\",\"retry\":\"allowed\",\"afterOwnTxLands\":\"failed\"}. Deposit output: {\"status\":\"failed\",\"state\":\"failed\",\"journalTxKeccak\":2}. Code at provider.ts:571-574: `if (rc !== null) { if (rc.to !== d.proxy) rgFail(...); if (p.op !== 'deposit' && (await spent())) return out('needs-scan', cur); return out('failed', await step('failed')); }`. txKeccak is written at L437 and L490 and nothing reads it. For success receipts, receiptMatches (L519-531) matches deposits on npk only. DEVIATIONS W3-D9 acknowledges the deposit case but says spends 'stay safe', which is not true while the original tx is pending or held back.",
+  "remediation": "1. Add getTransaction(hash) to ChainReader. Before accepting any receipt, success or reverted, require tx.to === proxy, keccak256(tx.input) in p.txKeccak, and, for self-submission, tx.from === the authorizing address (record it). 2. Never move a relayed intent to 'failed' on a broadcaster-reported hash alone. 3. Apply a finality depth to reverted receipts, as restore.ts:344 already does. 4. In restore.ts, do not attribute spent nullifiers to an intent unless a bound receipt exists. 5. Correct README line 87 and W3-D9.",
+  "confidence": "high (behaviour reproduced); medium (likelihood, which needs a foreign or wrong hash: realistic for relayed submission)",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-03",
+   "verdict": "CONFIRMED",
+   "severity": "medium",
+   "notes": "Reproduced, and the root cause goes further than the finding says. provider.ts:571-574 moves any reverted receipt with to==proxy to terminal 'failed' whenever the nullifiers are still unspent. txKeccak is written at L437/L490, shape-checked at L511, and never compared. That part matches the finding.\n\nThe proposed main fix (getTransaction plus a keccak(tx.input) binding) is NOT enough on its own. A reverted transact() leaves the proof replayable: RailgunSmartWallet.sol L113-116 reverts all state through require(valid). Commitments.rootHistory is never deleted (Commitments.sol L58/L99/L224). In RailgunLogic.sol L425, 'Gas price too low' compares tx.gasprice with boundParams.minGasPrice, and relayed mode sets minGasPrice = br.minGasPrice > 0. A broadcaster can therefore submit the user's OWN calldata with a gas price below minGasPrice, or with a gas limit that runs out of gas. That produces a genuine reverted receipt that would pass every tx-binding check. The broadcaster can then replay the same calldata later. The upstream client also returns the broadcaster-supplied hash without verifying it: waku-broadcaster-client-web 10.0.1 dist/transact/broadcaster-transaction.js L178-182 does `return response.txHash` (pulled with npm pack into scratch).\n\nImpact: the record goes terminal 'failed' and stays 'failed' after the original lands. README L87 says 'A retry is safe', which is false. A double payment needs the retry to select different notes. Engine coin selection is deterministic (engine/dist/solutions/utxos.js sortUTXOsByAscendingValue), so a same-amount retry normally reuses the same nullifiers and only one of the two lands. Double payment therefore needs a changed note set or amount, for example a different broadcaster fee. The guaranteed harm is a wrong payment status, plus a conditional double payment.\n\nThe deposit sub-case is only LOW. Deposits are self-submission only (ownMatrix L224), and an own reverted shield is not replayable because the nonce is consumed and the user's EOA signed it, so this case needs a wrong or foreign hash from the wallet or the integration. The restore.ts:346 mirror case is real but needs W6-09 (no gate on B) plus storage loss.\n\nRemediation: for spends, never make a reverted receipt terminal while the nullifiers are unspent. Allow a retry only if its proof consumes at least one nullifier of the earlier intent (check checked.nullifiers against the journal in authorize), so the two are mutually exclusive. Add getTransaction binding as well. Correct README L87 and W3-D9.\n\nGuidance applied: ToB Building Secure Contracts (a revert does not consume a proof or nonce-less authorization), zkdocs (the public inputs and boundParams bind chainID, adaptContract and minGasPrice, but not the submitter or a deadline, so the proof is replayable).",
+   "reproduction": "cd /home/user/wt/w6-audit/packages/settlement-railgun && npx vitest run --config /tmp/claude-0/s/075276588083/scratchpad/w6/vitest.config.mjs --coverage=false --root / --reporter=verbose -> lifecycle.poc.test.ts W6-03 spend {\"first\":\"failed\",\"state\":\"failed\",\"retry\":\"allowed\",\"afterOwnTxLands\":\"failed\"}; deposit {\"status\":\"failed\",\"state\":\"failed\",\"journalTxKeccak\":2}; verify-authz.poc.test.ts V-W6-03, with the intent's OWN receipt marked reverted and then nullifiers spent as by a replay: {\"first\":\"failed\",\"retry\":\"accepted\",\"afterReplay\":\"failed\"}. All 18 PoC tests across 3 files pass."
+  }
+ },
+ {
+  "id": "W6-04",
+  "severity": "medium",
+  "file": "packages/settlement-provider/src/lifecycle.ts",
+  "line": 29,
+  "title": "A record written as 'submitted' before signing can never leave that state if the tx never reaches the chain. With the W4 recovery gates, this blocks every later spend.",
+  "scenario": "authorize() writes 'submitted' (write-ahead) and returns unsigned txs. Then any of these happens: the user clicks Reject in the wallet, the tab crashes before signing, the user cancels with a same-nonce replacement, or the broadcaster refuses an expired quote (see W6-01). After that: reconcile() with no hash returns 'pending' forever (provider.ts:576-579). reconcile() with the cancel tx hash fails with RECEIPT_INVALID (success receipt, to = self). release() fails with RECONCILIATION_REQUIRED. advance(...,'abandoned') fails with ILLEGAL_TRANSITION, because the only exits from 'submitted' are included and failed. assertRetryAllowed() fails with RECONCILIATION_REQUIRED. In W4, restoreRailgunWallet stays in 'reconciling' (restore.ts:348 not-found -> unresolved), and assertRailgunSpendSafeguards rejects every later spend with UNRECONCILED_INTENTS (safeguards.ts:112-114) or RESTORE_REQUIRED. So one routine wallet rejection stops all spending through GhostPay unless the integration bypasses the journal, which is the unsafe workaround this design exists to prevent. A second path to the same state: in the deposit branch, if the 'submitted' compare-and-set fails ambiguously after committing, the catch at provider.ts:439-441 retries with a stale version and throws JOURNAL_CONFLICT. That hides the original error and leaves a 'submitted' record whose tx was never returned.",
+  "evidence": "PoC W6-04: {\"noHash\":\"pending\",\"cancel\":\"INVALID_INPUT/RECEIPT_INVALID\",\"release\":\"RECONCILIATION_REQUIRED\",\"abandon\":\"ILLEGAL_TRANSITION\",\"retry\":\"RECONCILIATION_REQUIRED\",\"state\":\"submitted\"}. The existing test restore.test.ts:276-281 shows the 'reconciling' phase with an unresolved intent, and safeguards.test.ts:69-72 shows UNRECONCILED_INTENTS blocking.",
+  "remediation": "Separate 'unsigned txs returned' from 'a signed tx exists'. Option A: write a pre-signature state (e.g. 'handed-off') before returning, and move to 'submitted' only once the wallet or broadcaster returns a hash, binding that hash. Option B: add a reconciled exit from 'submitted' to failed/abandoned when there is chain evidence that the tx can no longer land. For self-submission, that means the confirmed nonce of the recorded from-address is past the tx nonce (record from and nonce) and the nullifiers are unspent at finality. Deposits need the same nonce evidence. For relayed submission, use an explicit, user-acknowledged timeout.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-04",
+   "verdict": "CONFIRMED",
+   "severity": "medium",
+   "notes": "Confirmed, and the W4 part is worse than claimed for deposits. TRANSITIONS.submitted is ['included','failed'] only (lifecycle.ts:29), and leaving 'submitted' requires reconciled:true (L156). reconcile() reaches 'failed' only through a reverted proxy receipt, and with no hash it returns 'pending' forever (provider.ts:576-579). authorize writes 'submitted' before the user has seen any wallet prompt. This is required by the settlement-provider write-ahead rule (README sequence step 7), so a routine wallet Reject, a tab crash, a same-nonce cancel, or a broadcaster refusing a stale quote leaves a record with no exit.\n\nW4 consequences:\n- A spend intent with nullifiers and no hash: assertRailgunSpendSafeguards throws UNRECONCILED_INTENTS (safeguards.ts:112-114). This counts ALL open journal records, so it blocks spends on every chain. restore stays 'reconciling' (restore.ts:348 'not-found' -> unresolved, L516-517).\n- A deposit with no hash and no nullifiers is 'unreconcilable' (inventory.ts:290). The spend gate then fails with INVENTORY_INCOMPLETE (L108), and restoreRailgunWallet refuses outright at restore.ts:397, so the finding's 'stays in reconciling' understates it.\n\nThe second path (deposit catch at provider.ts:439-441 retrying with stale rec.version after an ambiguous commit, giving JOURNAL_CONFLICT and a stuck 'submitted') is confirmed by code reading. It needs a storage port that rejects after committing, so it is lower likelihood. The spend branch avoids it because rec.state==='proved' skips the catch write.\n\nThe impact is availability (permanent spend lockout through the documented gates) plus pressure to bypass the journal. No direct loss of funds, hence medium.",
+   "reproduction": "lifecycle.poc.test.ts W6-04: {\"noHash\":\"pending\",\"cancel\":\"INVALID_INPUT/RECEIPT_INVALID\",\"release\":\"RECONCILIATION_REQUIRED\",\"abandon\":\"ILLEGAL_TRANSITION\",\"retry\":\"RECONCILIATION_REQUIRED\",\"state\":\"submitted\"}. verify-authz.poc.test.ts V-W6-04 feeds guard.open() and the inventory into assertRailgunSpendSafeguards: {\"deposit\":{\"reconcile\":\"pending\",\"spendGate\":\"RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE\"},\"transfer\":{\"reconcile\":\"pending\",\"spendGate\":\"RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS\"}}"
+  }
+ },
+ {
+  "id": "W6-08",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 416,
+  "title": "authorize() re-quotes, and the fee terms it returns are not bound to the quote the user reviewed. The record is already 'submitted' when the new terms come back.",
+  "scenario": "The user reviews prepareDeposit: shieldFee 0 bps, net 1,000,000. Before authorize runs, the proxy owner raises shieldFee to 25 bps (still within the pin). The same can happen with the broadcaster fee (up to maxBrBps, default 1%) or with the gas bound. authorize() calls quote() again (L416), proceeds, writes 'submitted' and returns txs plus q.prepared.fees with fee 2,500 and net 997,500 (L438/L492). AuthorizeContext (L64-71) has no field for the reviewed quote, and the intent digest covers intent fields only, not fees. authorize never calls assertPreparedOperation or assertDisclosureComplete, which is step 5 of settlement-provider's own suggested sequence (README). This breaks the GhostPay rule that the review preview must byte-equal the final calldata (REFERENCE section 4, docs/audits/03 s4). If the UI then shows the new fees and the user declines, the record is stuck (W6-04).",
+  "evidence": "PoC W6-08: {\"reviewed\":{\"fee\":\"0\",\"net\":\"1000000\"},\"authorized\":{\"fee\":\"2500\",\"net\":\"997500\"},\"journalState\":\"submitted\"}",
+  "remediation": "Make authorize take the reviewed PreparedOperation, or a digest over intentDigest, fees and providerData. Run assertPreparedOperation on the fresh quote. Refuse before guard.acquire if any fee component, netAmount, broadcaster address, broadcaster fee or minGasPrice differs. Only then write 'submitted'.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-08",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "The behaviour is real: authorize re-quotes at L416, never compares against the reviewed PreparedOperation, and never calls assertPreparedOperation or assertDisclosureComplete (grep shows no hits in provider.ts). Downgraded from medium for three reasons.\n\n(1) For deposits the fee is not in the calldata: the shield calldata is byte-identical whether shieldFee is 0 or 25 bps (PoC). The contract applies the fee at execution (RailgunLogic changeFee L141-144, up to 50%). So binding the quote at authorize time cannot bind the fee that is actually charged, and the GhostPay 'preview byte-equals calldata' rule is not broken, because prepare* returns no calldata at all. authorize's return value IS the final calldata plus the current disclosure.\n(2) Drift is bounded: the Sepolia pin is shield/unshield <=25 bps (deployment.ts:105-106) and the broadcaster fee is <= maxBrBps (default 1%).\n(3) Real harm needs the UI to show the stale prepare* output instead of authorize's returned fees. The only material case is relayed spends, where the re-quoted broadcaster fee is baked into the proof and no wallet prompt follows.\n\nThe finding's main value is as an amplifier of W6-04: declining the new terms leaves a stuck 'submitted' record. Fix: accept the reviewed fees or a digest of them in AuthorizeContext, and refuse before guard.acquire if they differ.",
+   "reproduction": "lifecycle.poc.test.ts W6-08: {\"reviewed\":{\"fee\":\"0\",\"net\":\"1000000\"},\"authorized\":{\"fee\":\"2500\",\"net\":\"997500\"},\"journalState\":\"submitted\"}; verify-authz.poc.test.ts V-W6-08: {\"calldataIdentical\":true,\"netA\":\"1000000\",\"netB\":\"997500\"}"
+  }
+ },
+ {
+  "id": "W6-06",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 255,
+  "title": "A withdrawal recipient with a wrong EIP-55 checksum is silently lowercased and paid.",
+  "scenario": "The payee address is pasted in mixed case with one mistyped hex digit or flipped case, which EIP-55 would catch. validateIntent accepts mixed case (lifecycle.ts:96). recipientCheck calls util.address() (util.ts:160-163), which only checks the format and lowercases. prepareWithdrawal and authorize then return a signable unshield to the wrong address, and funds unshielded to an address nobody controls are lost. This breaks ADR-0010 and the address-safety invariant (REFERENCE section 3: mixed-case/EIP-55 rejected; packages/address-safety rejects bad_checksum). settlement-provider canonicalAddress would refuse this input, but the adapter deliberately bypasses it (W3-D10).",
+  "evidence": "PoC W6-06: {\"viemAcceptsChecksum\":false,\"prepare\":\"accepted\",\"authorize\":\"accepted\"}. The recipient is EXIT with the case of one letter flipped; viem isAddress(strict) rejects it.",
+  "remediation": "For 0x recipients, accept only all-lowercase input or a valid EIP-55 checksum: reuse @ghostpay/address-safety or inject viem isAddress({strict:true}). Do this in recipientCheck, and in validateIntent for withdrawal intents. Add a regression test with a broken checksum.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-06",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Confirmed. util.address (util.ts:33-36) checks the format only and lowercases. validateIntent's recipient regex (lifecycle.ts:96) allows mixed case. recipientCheck (provider.ts:255) uses util.address. Both sibling validators refuse the same input: settlement-provider canonicalAddress gives ASSET_INVALID 'mixed-case address without a valid checksum' (network.ts:73-80), and address-safety parseStrictAddress gives bad_checksum (address.ts:53). DEVIATIONS W3-D10 bypassed canonicalAddress only to get a better error code for the zero address; dropping checksum validation was not a documented trade-off.\n\nDowngraded from medium:\n- It needs a user typo inside a pasted mixed-case address. Typos are rare in pasted text, and an all-lowercase typo would pass anyway.\n- ADR-0010 (REFERENCE s3) governs invoice address inputs, which are already lowercase-only upstream of this provider.\n- The provider is dormant and not wired to any UI.\n\nIf it were triggered, the unshield to an address nobody controls would be irreversible, so this is a cheap, worthwhile fix: reuse parseStrictAddress or canonicalAddress with a checksum validator.",
+   "reproduction": "verify-authz.poc.test.ts V-W6-06: {\"bad\":\"0x4d015d6bd86779d10955d405894860c3AeFcC981\",\"canonicalAddress\":\"ASSET_INVALID\",\"addressSafety\":{\"ok\":false,\"reason\":\"bad_checksum\"},\"authorize\":1}; lifecycle.poc.test.ts W6-06: {\"viemAcceptsChecksum\":false,\"prepare\":\"accepted\",\"authorize\":\"accepted\"}"
+  }
+ },
+ {
+  "id": "W6-01",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 489,
+  "title": "Intent, quote and approval expiry are checked only at the start of authorize(). A signable tx comes back with a fee disclosure that has already expired, and the tx has no deadline.",
+  "scenario": "Proving, or the shield-key signature prompt inside populateShield, outlasts the intent TTL, the 300 s quote TTL, the broadcaster quote expiry or the approval's remaining life. authorize still advances to 'submitted' and returns the tx: activation is checked only at L414, and expiry only at L268-269 and L282. The returned unsigned txs have no deadline, so the gap between the last verifyDeployment and mining has no bound. During that gap the upstream owner can upgrade or pause the proxy (contracts/proxy/Proxy.sol L140, L159) or raise the fee to up to 50% (RailgunLogic.sol changeFee L141-144). An expired broadcaster quote gets refused, which leaves a stuck 'submitted' record (W6-04).",
+  "evidence": "PoC W6-01, where the clock advances 2 h inside proveTransfer: {\"now\":1800007200,\"intentExpiresAt\":1800000600,\"feesExpiresAt\":1800000300,\"approvalExpiresAt\":1800003600,\"txs\":1,\"state\":\"submitted\"}. evaluateActivation(..., now) returns enabled:false at that point.",
+  "remediation": "Immediately before the 'submitted' write: re-run assertActivated(now()), run assertDisclosureComplete(q.prepared.fees, required, now()), and re-check the broadcaster expiry. Expose a preSign(intentDigest) that re-reads verifyDeployment and the fee bps, and require it right before each wallet signature (GhostPay REFERENCE section 4: re-read chain state before each signature or send).",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-01",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Confirmed. assertActivated runs only at L414, intent and broadcaster expiry only inside quote() (L268-269, L282), and nothing is re-checked before the 'submitted' write (L437/L489). The PoC returns a signable tx two hours after intent, quote and approval expiry.\n\nRealism is higher than the finding states: sync (L447) runs AFTER the quote (L416), so the time an initial scan takes counts against the 300 s quote TTL and the broadcaster quote expiry. In relayed mode a broadcaster then refuses the stale fee, which leads to the stuck record in W6-04.\n\nThe 'proxy upgrade, pause or fee raise between authorize and mining' part is inherent: RAILGUN shield() and transact() have no deadline (Proxy.sol L140/L159, RailgunLogic changeFee L141-144), and a re-check at the end of authorize does not close that gap. Only a preSign re-read narrows it. Severity stays low.",
+   "reproduction": "lifecycle.poc.test.ts W6-01: {\"now\":1800007200,\"intentExpiresAt\":1800000600,\"feesExpiresAt\":1800000300,\"approvalExpiresAt\":1800003600,\"txs\":1,\"state\":\"submitted\"}"
+  }
+ },
+ {
+  "id": "W6-05",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 194,
+  "title": "The factory trusts the deployment and policy objects it is given. A Sepolia deployment with poiRequired:false switches off the PPOI gate.",
+  "scenario": "The integration loads its deployment from config, for example by spreading SEPOLIA_CANDIDATE and overriding poiRequired:false or status:'synthetic'. validateDeployment would refuse this ('poiRequired must be ... true on public testnets'), but createRailgunSettlementProvider never calls it (L192-198). As a result, descriptor.eligibilityNotRequiredOn becomes [11155111], checkEligibility returns 'not-required' without contacting a POI node (L332), and authorize goes on to proving on Sepolia. The user still has to acknowledge an 'eligibility-service' that is never used. The policy is checked only with .chainIds.includes: asset status 'owner-approved' and decimals are taken from config as given, and decimals are never compared with the token's on-chain decimals().",
+  "evidence": "PoC W6-05: {\"eligibilityNotRequiredOn\":[11155111],\"transfer\":[\"requires-external-service\",[\"eligibility-service\"]],\"elig\":\"not-required\",\"noAck\":\"CONSENT_REQUIRED\",\"poiNodeCalls\":0,\"reachedProving\":true}. Proving was reached; the later failure is only because the fixture proof is for chain 31337.",
+  "remediation": "In the factory: call validateDeployment(o.deployment), re-validate the policy with createNetworkPolicy, and derive poiRequired from the chain id (31337 => false, otherwise true) instead of trusting the object. Optionally read the token's decimals() on chain and compare it with the policy.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-05",
+   "verdict": "PLAUSIBLE",
+   "severity": "info",
+   "notes": "The claimed PPOI bypass is refuted for a faithful port; only a config-validation footgun is left.\n\nThe factory does not call validateDeployment (provider.ts:192-198), which is true. But engineReady (L405) refuses with ENGINE_MISMATCH when the engine's reported poiRequired differs from d.poiRequired. The original PoC reached proving only because it overrode port.status to report poiRequired:false. With the engine reporting the upstream truth, authorize stops before proving.\n\nUpstream also enforces POI independently of GhostPay's deployment object:\n- POIRequired.isRequiredForNetwork reads NETWORK_CONFIG; Sepolia has poi.launchBlock 5944700 (shared-models dist/models/network-config.js ~L564).\n- POI.getSpendableBalanceBuckets returns only Spendable when POI is required (engine/dist/poi/poi.js L245-251), and TransactionBatch uses that filter (transaction-batch.js L102-103).\n\nSo the attack needs both a tampered deployment and a lying port, and an integrator who controls both already controls the verifier. What remains: call validateDeployment in the factory, and derive spendServices from d.poiRequired rather than 'local' (an inconsistent capability matrix). Defense-in-depth only.",
+   "reproduction": "verify-authz.poc.test.ts V-W6-05 (tampered poiRequired:false deployment, port.status poiRequired:true): {\"authorize\":\"ACTIVATION_REFUSED/ENGINE_MISMATCH\",\"reachedProving\":false}"
+  }
+ },
+ {
+  "id": "W6-02",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 418,
+  "title": "A relayed authorize() contacts the Waku broadcaster before checking consent. prepare*, checkEligibility and availability contact external parties without activation or consent.",
+  "scenario": "The user picks relayed-submission without acknowledging broadcaster or p2p-network. authorize calls quote() at L416, which calls broadcaster.quote({chainId, token, gasLimit}) at L279-285, and only then requireOperation at L418 throws CONSENT_REQUIRED. By then the external party has already been asked about the token and timing. Likewise, prepare*(relayed), availability() and checkEligibility() reach the broadcaster or POI node even while the provider is disabled.",
+  "evidence": "PoC W6-02: {\"result\":\"CONSENT_REQUIRED\",\"broadcasterQuoteCalls\":1,\"portCalls\":[\"estimateGas\"]}",
+  "remediation": "Call requireOperation(...) before quote() in authorize. Gate broadcaster quotes and POI-node probes in prepare*, availability and checkEligibility on an acknowledged list, or document them as pre-consent calls. [UNVERIFIED] whether the upstream client's quote is only a local cache read.",
+  "confidence": "high (ordering); privacy impact unverified",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-02",
+   "verdict": "PLAUSIBLE",
+   "severity": "info",
+   "notes": "The ordering is confirmed: quote() at L416 calls broadcaster.quote before requireOperation at L418. The privacy impact is refuted for an upstream-backed port: in waku-broadcaster-client-web 10.0.1, BroadcasterSearch.findBroadcastersForToken (dist/search/best-broadcaster.js) reads only the local BroadcasterFeeCache, which is filled passively from the subscribed fee topic, so no message reaches a broadcaster.\n\nThe privacy-relevant step is starting the Waku client, and the integration does that outside this provider. The harness ships no broadcaster port (tools/railgun-qualification has no broadcaster implementation), so any port is hypothetical.\n\nThe POI-node probe in availability() before consent depends on the port, and the node is one the user configured (TXT.poi). Move requireOperation before quote() as hygiene.",
+   "reproduction": "lifecycle.poc.test.ts W6-02: {\"result\":\"CONSENT_REQUIRED\",\"broadcasterQuoteCalls\":1,\"portCalls\":[\"estimateGas\"]}; upstream source from `npm pack @railgun-community/waku-broadcaster-client-web@10.0.1` into scratch/w6/dl-wbc (not executed)."
+  }
+ },
+ {
+  "id": "W6-10",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 568,
+  "title": "Finality policy: 'confirmed' becomes terminal after 2 blocks on Sepolia and a reverted receipt becomes 'failed' at depth 1, while W4 restore uses 12 blocks and waits for reverted receipts to be final.",
+  "scenario": "A reorg orphans a block after reconcile has made the record terminal 'confirmed' (minConf default 2, L202). Or a tx that reverted in an orphaned block is re-included and succeeds after reconcile marked it 'failed' and the user retried with different notes, so the payee is paid twice. The two reconcile paths in the same package disagree: restore.ts:344 waits for minConf (default 12) on reverted receipts, provider.ts:571-574 does not.",
+  "evidence": "Code quotes only. No reorg simulation was run; the likelihood on Sepolia PoS is [UNVERIFIED].",
+  "remediation": "Before any terminal state, require the 'finalized' block tag or at least the W4 depth. Apply the same depth to reverted receipts. Share one reconcile policy between provider.ts and recovery/restore.ts.",
+  "confidence": "medium",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-10",
+   "verdict": "PLAUSIBLE",
+   "severity": "low",
+   "notes": "The code facts are confirmed. A success receipt becomes terminal 'confirmed' at minConf (default 2 off 31337, L202, L568), and a reverted receipt becomes 'failed' at any depth (L571-574). restore.ts uses minConf 12 (L314) and waits for finality on reverted receipts (L344). The two reconcile paths disagree.\n\nNo reorg was simulated. A double payment needs a reorg inside the reconcile window, a different outcome on re-inclusion, and a retry with a different note set, which is unlikely given deterministic coin selection. The Sepolia reorg rate is [UNVERIFIED].\n\nNote that the reverted -> 'failed' path is unsound even without reorgs (see W6-03), so the main fix belongs there. Use the 'finalized' tag or the W4 depth for every terminal state.",
+   "reproduction": "Code reading only: provider.ts:202,564-575 vs recovery/restore.ts:314,338-345."
+  }
+ },
+ {
+  "id": "W6-12",
+  "severity": "info",
+  "file": "packages/settlement-railgun/src/port.ts",
+  "line": 277,
+  "title": "Validators of untrusted port output read the same field more than once (accessor TOCTOU).",
+  "scenario": "A port output with a getter returns commitmentIndex 0 for the isSafeInteger check and '0' for the stored copy. The duplicate-index Set check then passes (0 and '0' are different Set entries), both preimages point at commitment 0, and another commitment goes unchecked. The same double-read pattern appears in checkStatus (L234-235), checkReceipt (L300-311) and settlement-provider validateIntent (lifecycle.ts:87-100). Only code already running in the page can do this, and a compromised port already holds the spending key, so this is defense-in-depth.",
+  "evidence": "PoC W6-12: {\"indices\":[[0,\"number\"],[\"0\",\"string\"]],\"reads\":3}",
+  "remediation": "Read each field once into a local, validate it, and store that local. Optionally structuredClone port outputs before validating, which strips accessors and Proxies.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-12",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Confirmed: checkProved reads o['commitmentIndex'] three times (port.ts:277-278), and a getter makes it pass as 0, then store '0'. The Set check at L280 is bypassed, and calldata.ts:139/152 then accepts t.commitments['0'], so another commitment goes unchecked. Reaching this needs a malicious in-process port, which already holds the spending key, so it is defense-in-depth only. Fix: read once into a local, or structuredClone the port output.",
+   "reproduction": "lifecycle.poc.test.ts W6-12: {\"indices\":[[0,\"number\"],[\"0\",\"string\"]],\"reads\":3}"
+  }
+ },
+ {
+  "id": "RG-REC-02",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 410,
+  "title": "provider.authorize never enforces the recovery spend gate or checks for open submitted intents, and provider.recoveryRequirements() is a different list from the one the gate checks",
+  "scenario": "recovery/README.md:109 and restore.ts:130 say 'only assertRailgunSpendSafeguards can allow a spend'. No non-test code calls it: grep finds it only in safeguards.ts, its definition, and in index.ts. authorize (provider.ts:410-497) checks activation, consent, deployment, eligibility and balance only. Case 1: intent A is 'submitted' (in mempool or behind a slow RPC). The user starts a second payment B. authorize accepts B, records it 'submitted' too, and asks the engine to prove from the same, not yet nullified, notes. With a real engine B either reuses A's UTXOs and reverts on chain (gas lost; a public reverted transaction carrying the same nullifiers links the two attempts) or spends notes that a pending reconcile would invalidate. Case 2: after an incomplete restore (scan below activity, unreconciled intents) the integrator follows settlement-provider README step 6, which runs assertRecoverySafeguards over provider.recoveryRequirements(). Those ids (railgun-mnemonic, wallet-creation-block, intent-journal, note-set, poi-status; provider.ts:384-390) are not the RAILGUN_RECOVERY_REQUIREMENTS ids the RAILGUN gate uses, so that check passes and authorize spends.",
+  "evidence": "PoC /tmp/claude-0/s/075276588083/scratchpad/w6/rl/authorize.poc.test.ts output: 'open after first authorize: [[null,\"reconcile-chain\"]]' / 'second authorize while first submitted: accepted' / 'journal states: submitted submitted'. In the fake port both proofs are the captured proof, so they share nullifiers. grep -rn assertRailgunSpendSafeguards packages/*/src (excluding tests) finds only safeguards.ts:92 and recovery/index.ts:32. Inside safeguards.ts:122-130 the statuses passed to assertRecoverySafeguards are hard-coded 'verified', so that call can never fail.",
+  "remediation": "Make the gate structural. createRailgunSettlementProvider should take a required spendGate (or the restore/session stores) and call assertRailgunSpendSafeguards inside authorize for private-transfer and withdrawal, after acquire and before proving. In authorize, refuse when guard.open() contains any submitted or included record for the same wallet and chain. Make provider.recoveryRequirements() return RAILGUN_RECOVERY_REQUIREMENTS, or fix the settlement-provider README step 6 to name the RAILGUN gate. Delete the tautological assertRecoverySafeguards call or feed it real statuses.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-02",
+   "verdict": "CONFIRMED",
+   "severity": "medium",
+   "notes": "Verified. authorize (provider.ts:410-497) never calls assertRailgunSpendSafeguards and never reads guard.open(). Outside tests, the function is referenced only by its definition (safeguards.ts:92) and the re-export (recovery/index.ts:32). SettlementGuard.acquire blocks only the same digest (journal.ts:98-102), so a new intent B is accepted while A is 'submitted'. settlement-provider README:172 step 6 tells adapters to run assertRecoverySafeguards(provider.recoveryRequirements(), ...). Those ids (railgun-mnemonic, wallet-creation-block, intent-journal, note-set, poi-status; provider.ts:384-390) are caller-asserted checklist items, not the evidence-based RAILGUN gate. Inside the gate, assertRecoverySafeguards (safeguards.ts:122-130) gets 'verified' for every mandatory id, so it can never fail. The reconcile doc says 'Required before any retry', but nothing enforces it. Realistic impact with the real engine: while A is pending, B is proven from the same unspent UTXOs, and the simulation passes because the nullifiers are still unspent on chain. One transaction then reverts, wasting gas and leaving confusing journal state. A double payment can happen only if UTXO selection differs. Medium because a documented spend control is opt-in and the documented integration sequence points at the wrong list. The provider is dormant.",
+   "reproduction": "Same command with /tmp/claude-0/s/075276588083/scratchpad/w6/rl/vitest.config.mjs -> 'open after first authorize: [[null,\"reconcile-chain\"]]', 'second authorize while first submitted: accepted', 'journal states: submitted submitted same calldata: true'. grep -rn assertRailgunSpendSafeguards packages/*/src (non-test) -> safeguards.ts:92 and recovery/index.ts:32 only."
+  }
+ },
+ {
+  "id": "RG-PRIV-01",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 108,
+  "title": "The descriptor's disclosures and guarantees understate POI-node, quick-sync indexer, artifact-host and broadcaster metadata exposure, and balance-read reports no external service",
+  "scenario": "On a POI chain (Sepolia-shaped instance, chainId 11155111) the consent UI shows the capability and guarantees reports. (a) TXT.poi says the POI node 'sees your IP address and request timing'. Upstream wallet 11.3.5 sends the node the wallet's blinded commitments in batches: getPOIsPerList (poi-node-request.js:131-138) and submitPOI with blindedCommitmentsOut and railgunTxidIfHasUnshield (wallet-poi-node-interface.js:90-142). The operator can therefore cluster all of a user's notes, and through shield blinded commitments link them to the public depositor address, keyed by IP and timing. guarantees lists only ['ip-address','timing'] for eligibility-service (provider.ts:123). (b) init.js:90 hard-wires quickSyncEventsGraph and quickSyncRailgunTransactionsV2, which reach rail-squid.squids.live (V2/graphql/index.js:148, railgun-txids/graphql/index.js:118). No capability, guarantee or availability.dependsOn (provider.ts:364) names an 'indexer'. (c) 'balance-read' reports externalServices [] and only the RPC disclosure (provider.ts:231), yet a balance scan on a POI chain contacts the indexer and the POI node without consent. (d) The artifact host (IPFS gateway) is fetched just in time before proving, which reveals circuit shape and spend timing, and it is not in any consent list. (e) prepare/quote calls broadcaster.quote (provider.ts:278-281), which starts a Waku light node that connects to the rootedinprivacy.com service nodes (waku-broadcaster-client-web 10.0.1 constants.js:29-33; lightPush.send in waku-core-base.js:135) before authorize's consent check at provider.ts:418.",
+  "evidence": "PoC F8 (recovery.poc.test.ts): requireCapability(provider,11155111,'balance-read',[]) passes; externalServices across the matrix are only ['eligibility-service']; the private-transfer eligibility-service visibleTo is ['ip-address','timing'], with no indexer or artifact-host anywhere. TXT.poi at provider.ts:108: 'that node sees your IP address and request timing'. README.md:152-162 repeats the understated POI wording.",
+  "remediation": "Add 'indexer' and 'artifact-host' parties to the matrix, guarantees and availability. Make balance-read on non-local chains 'requires-external-service' with indexer and eligibility-service acknowledgment. Extend the eligibility-service visibleTo and TXT.poi text to say the POI node receives the wallet's blinded commitments (note set, shield origin, own spends) linked to IP and timing. Move broadcaster.quote behind the same acknowledged-parties check, or label prepare for relayed submission as contacting the Waku network.",
+  "confidence": "high for the code and upstream facts; medium for the exact POI-operator linkage power, which was not run against a live POI node",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-PRIV-01",
+   "verdict": "CONFIRMED",
+   "severity": "medium",
+   "notes": "Verified against the upstream sources in /home/user/wt/w1-sdk/tools/railgun-qualification/node_modules. (a) After every balance scan the engine calls refreshPOIsForTXIDVersion (engine abstract-wallet.js:1906-1925, 'Occurs after balances are scanned'). That sends batches of all the wallet's receive blinded commitments, tagged Shield or Transact, to the POI node (878-892), and submits POIs with blindedCommitmentsOut and railgunTxidIfHasUnshield (1289; wallet wallet-poi-node-interface.js:131-140). A blinded commitment is poseidon(commitmentHash, npk, globalTreePosition) (poi/blinded-commitment.js:13-15). For shields npk is public in the Shield event, so the node can tie a client's notes to the depositor's public address. A sender's blindedCommitmentsOut also equals the value the recipient later queries, so an operator correlating by IP and timing can link sender to recipient and deposit to withdrawal. TXT.poi (provider.ts:108) and the eligibility-service visibleTo ['ip-address','timing'] (provider.ts:123) understate this. (b) The quick-sync squid is hard-wired (wallet init.js:90; V2/graphql/index.js:148; railgun-txids/graphql/index.js:118), but no capability or guarantee names 'indexer', although EXTERNAL_PARTIES includes it. (c) balance-read reports no external service (provider.ts:231), yet the scan triggers the POI refresh on POI chains. (d) artifact-host appears only in availability.dependsOn (provider.ts:364). (e) Reproduced: authorize calls broadcaster.quote (provider.ts:416 via 279-281) before the consent check at provider.ts:418. Not run against a live POI node. This is a disclosure inaccuracy, which GhostPay's claims rules treat as user-facing. zkdocs public-input guidance applies: POI public inputs (blindedCommitmentsOut) are linkable identifiers.",
+   "reproduction": "npx vitest run --config /tmp/claude-0/s/075276588083/scratchpad/w6/rv/vitest.config.mjs --coverage=false --silent=false -t V3 -> 'V3 authorize relayed, no consent -> CONSENT_REQUIRED: private-transfer needs acknowledgement of: eligibility-service | broadcaster.quote calls before refusal: 1'. The rl PoC F8 output reproduced: balance-read externalServices [], matrix services ['eligibility-service'] only."
+  }
+ },
+ {
+  "id": "RG-PRIV-02",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/recovery/README.md",
+  "line": 165,
+  "title": "The upstream engine (9.9.1) stores decrypted note data unencrypted at rest, which conflicts with EP-VAULT-1 and is not disclosed in provider guarantees or privacy statements",
+  "scenario": "In a browser deployment the engine's LevelDOWN is IndexedDB (level-js). Only the wallet/<id> record is stored with putEncrypted (database.js:132). Receive and sent commitments are written with plain db.put msgpack (abstract-wallet.js:535-576, 798-802). They include value, tokenHash, random, recipient and sender 0zk addresses, memoText, blockNumber, nullifier, blindedCommitment and poisPerList, alongside walletDetails (treeScannedHeights, creationTree). Anyone with access to the browser profile, a forensic image, or same-origin script on the static host can read the user's full private payment history (amounts, counterparties, memos, timing), with no key needed. docs/remote/privacy-specs/external-pools.md:234 (EP-VAULT-1, MUST) requires note secrets to be stored only through @ghostpay/secret-box. RESEARCH.md:178 says the 'SDK keeps the wallet encrypted in the DB', implying everything is protected. The provider's guarantees and README privacy statements say nothing about local at-rest exposure.",
+  "evidence": "Upstream dist read at /home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/@railgun-community/engine/dist: database/database.js put vs putEncrypted (L58/L132); wallet/abstract-wallet.js L535-576 and L798-802 write receive/sent commitment objects with db.put; note/transact-note.js L342 serialize includes value, random, memo and addresses. The recovery README:165-170 states this correctly, but provider.ts guaranteeFor and README.md:152-162 do not.",
+  "remediation": "Require in the port contract that the adapter passes an encrypting LevelDOWN wrapper (WebCrypto AES-GCM keyed from @ghostpay/secret-box) or uses memdown with a rescan on unlock. Add a 'local-device' visibleTo entry to the guarantees and a disclosure line. Correct RESEARCH.md:178.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-PRIV-02",
+   "verdict": "PLAUSIBLE",
+   "severity": "low",
+   "notes": "The upstream fact is confirmed. Engine abstract-wallet.js:535-577 writes storedReceiveCommitment and storedSendCommitment, including decrypted note, nullifier, senderAddress, recipientAddress and blindedCommitment, as plain msgpack through db.batch put. database.js:58 put stores values as given; only putEncrypted (132) applies AES-GCM. Within the audited scope, though, nothing reaches this. The package takes an injected engine port, no browser adapter exists, and the harness uses memdown (tools/railgun-qualification/src/engine.mjs:14). The exposure is also already disclosed in recovery README:165-170 and in the requirements.ts engine-db-encryption-key description ('notes and history there are stored unencrypted'). Remaining issues: the provider guarantees and disclosures have no local-device statement, the port contract does not require an encrypting or in-memory backend to meet EP-VAULT-1 (docs/remote/privacy-specs/external-pools.md:234), and RESEARCH.md:178 is imprecise. Treat this as an activation-blocking design requirement, not a reachable bug today.",
+   "reproduction": "Source read: sed -n 530,580p .../engine/dist/wallet/abstract-wallet.js; sed -n 55,75p and 125,150p .../engine/dist/database/database.js; grep memdown tools/railgun-qualification/src/engine.mjs."
+  }
+ },
+ {
+  "id": "RG-INFO-01",
+  "severity": "info",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 43,
+  "title": "Journal seal/open take no context, so sealed payloads are not bound to their intent digest or record version, and the inventory encoder has no size cap while the decoder caps at 1 MiB",
+  "scenario": "(a) seal(plain) and open(sealed) take no associated data, so a sealed payload from intent X placed into record Y (or an older version of the same record) opens without error. The journal state field itself is unauthenticated. The impact is limited because reconcile re-reads the chain. (b) encodeInventory accepts 512 intents with 64 nullifiers each (3.3 MB), but decodeInventory refuses anything over 1 MiB (inventory.ts:213), so the user gets an export they cannot import. Realistic payments have at most 13 nullifiers per intent (0.79 MB at 512 intents), so this is unlikely. Separately, MAX_INVENTORY_INTENTS=512 while journal records are never deleted.",
+  "evidence": "provider.ts:43-44 signatures; size PoC /tmp/claude-0/s/075276588083/scratchpad/w6/rl/size.poc.test.ts: 512x13 gives 786,353 bytes and decodes; 512x64 gives 3,345,329 bytes and fails with 'INVENTORY_MALFORMED: inventory is too large'.",
+  "remediation": "Pass {intentDigest, version, state} as AAD to seal/open. Enforce the same size limit in encodeInventory (and prune terminal intents) so an export is never larger than an import can take.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-INFO-01",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "seal and open take no associated data (provider.ts:43-44, 394-398, 508-516), so a payload sealed for one record can be swapped into another by anyone with local write access to the journal store. The journal state field is unauthenticated as well. Exploitation needs local storage write access, and reconcile still binds receipts to the payload's nullifiers, so this is info. encodeInventory has no size cap while decodeInventory refuses anything over 1 MiB (inventory.ts:10, 213). An unimportable export requires more than about 13 nullifiers per intent at 512 intents, which the provider's one-transaction intents do not reach.",
+   "reproduction": "rl size PoC: 'n=13 encodedBytes=786353 decode=decoded'; 'n=64 encodedBytes=3345329 decode=INVENTORY_MALFORMED: inventory is too large'."
+  }
+ },
+ {
+  "id": "RG-REC-06",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/restore.ts",
+  "line": 341,
+  "title": "Deposit (shield) recovery gaps: an intent without a txHash blocks restore entirely, any successful receipt counts as shield confirmation, and provider.reconcile stays 'pending' forever",
+  "scenario": "(a) A shield is 'submitted' but the app crashed before it saved the txHash. The inventory has txHash null and nullifiers [] (shields have none), so checkInventoryCompleteness flags it unreconcilable (inventory.ts:290). Restore refuses with INVENTORY_INCOMPLETE before scanning anything, even though the journal payload holds npk and txKeccak (provider.ts:437) that could find it. The user cannot even rescan to see the funds. (b) If the stored txHash points at an unrelated successful transaction (for example the ERC-20 approve sent just before), reconcile reports 'confirmed' with no Shield-event or npk binding. provider.receiptMatches does check that binding, but recovery does not. (c) provider.reconcile for a deposit with no txHash returns 'pending' indefinitely (provider.ts:576-579).",
+  "evidence": "PoC F7a: 'INVENTORY_INCOMPLETE: inventory lacks a scan start or reconcilable evidence', scanCalls 0. F7b: shield intent plus an unrelated successful receipt gives outcome 'confirmed', recommendedState 'confirmed'.",
+  "remediation": "Carry npk (or the commitment hash) in the inventory intent record for deposits. Reconcile shields by finding the Shield event or commitment for that npk in the scanned range. Bind the receipt to the RAILGUN proxy and the Shield log (reuse receiptMatches). Allow the scan to run and only gate spending when a shield is unreconcilable.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-06",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Point (a) is stronger than stated. The provider never journals a txHash for a deposit: the payload holds only npk and txKeccak (provider.ts:437), and the unsigned shield is signed and sent by the user's wallet. Any inventory mirrored from the journal will therefore have txHash null and nullifiers [] for a pending shield, unless the integrator captures the hash separately. checkInventoryCompleteness marks such an intent unreconcilable (inventory.ts:290), and restore refuses with INVENTORY_INCOMPLETE before scanning (restore.ts:397). (b) reconcileIntent accepts any successful receipt for a shield (restore.ts:341), with no check of the proxy address or the Shield/npk event, unlike provider.receiptMatches (provider.ts:519-531). This needs a wrong stored hash, so it is defense in depth (Building Secure Contracts: bind receipts to the expected contract and event). (c) provider.reconcile for a deposit without a hash returns 'pending' indefinitely (provider.ts:576-579). Everything fails closed, so the impact is availability: restore is blocked and spending is blocked indefinitely. Funds remain recoverable with the mnemonic.",
+   "reproduction": "rl PoC F7a: 'RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE ... scanCalls 0'; F7b: '{...\"evidence\":\"receipt-success\",\"outcome\":\"confirmed\",...\"recommendedState\":\"confirmed\"}' for an unrelated receipt."
+  }
+ },
+ {
+  "id": "W6S-05",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/calldata.test.ts",
+  "line": 223,
+  "title": "A CI workspace test loads GPL snarkjs from a hardcoded path outside the repository, so CI silently skips the adapter's only real-Groth16 test; committed scripts also hardcode session-specific paths",
+  "scenario": "calldata.test.ts:223-226 imports snarkjs from /home/user/wt/w1-sdk/tools/railgun-qualification/... and wraps the test in `it.skipIf(!existsSync(...))`. In CI (the rest-* shards run every workspace) that path does not exist, so the one test that checks the real captured proof with real groth16.verify always skips, while every other verifier test uses stubs. On a developer machine it runs whatever code sits in another worktree, outside the root lockfile. Other committed scripts hardcode machine and session state: verify.mjs:19 `SCRATCH='/tmp/claude-0/s/075276588083/scratchpad'`, verify.mjs:22 /home/user/ghostpay/.integration-fixtures/paths.json, capture-fixtures.mjs:20, contracts.mjs:17-20, anvil.mjs:7. Separately, the header of verify.mjs:2 claims 'Uses only eth_call/\u2026', but lines 269-272 POST to a third-party POI aggregator (ppoi-agg.horsewithsixlegs.xyz) that is not on the mission's egress list (no user data is sent).",
+  "evidence": "Code as quoted. `npx vitest run --coverage=false` in packages/settlement-railgun gives 165 passed (11 files, 45.3 s) on this host only because /home/user/wt/w1-sdk exists. In CI the count would be 164 plus 1 skipped, with no signal. `npm query .workspace` in ci.yml:166 does include settlement-railgun.",
+  "remediation": "Move the real-snarkjs check into the harness lane (tools/railgun-qualification/test) where GPL deps belong, or make the path an env var and fail rather than skip when a CI variable such as REQUIRE_SNARKJS=1 is set. Replace hardcoded /home/user and scratchpad paths with env or CLI options that fail when missing. Correct the verify.mjs header to list the curl IPFS and POI egress.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-05",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "calldata.test.ts:223-226 hardcodes /home/user/wt/w1-sdk/... and uses it.skipIf(!existsSync), so in CI the rest shards would skip this test. npm query .workspace includes packages/settlement-railgun. verify.mjs:19 (SCRATCH) and :22 (paths.json) are hardcoded with no override. verify.mjs:266-270 POSTs ppoi_health to ppoi-agg.horsewithsixlegs.xyz, which contradicts the header at line 2. Partly overstated: contracts.mjs, anvil.mjs and capture-fixtures.mjs use env-overridable defaults (RG_FIXTURES, FORGE_BIN, ANVIL_BIN, RG_HARNESS). Vitest reports the skip, so it is not fully silent. calldata.test.ts:38-42 still pins boundParamsHash, public signals and the proof to the values snarkjs verified at capture. CI therefore loses only the live groth16 re-verification, not the public-input construction check (zkdocs public-input binding).",
+   "reproduction": "In packages/settlement-railgun: npx vitest run src/calldata.test.ts --coverage=false gives 21 passed on this host, where the w1-sdk path exists. The code shows skipIf, which skips the test where the path is absent."
+  }
+ },
+ {
+  "id": "W6S-06",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/verify.ts",
+  "line": 33,
+  "title": "The ARTIFACT_MISMATCH check compares digests the port reports about itself, and upstream never re-validates cached zkey/wasm or validates vkey.json",
+  "scenario": "verify.ts:33 compares port.artifacts().zkeySha256 and wasmSha256 (plain strings, port.ts:134-139 and 284-288) with the pins; the adapter never hashes bytes. Upstream wallet 11.3.5 artifact-downloader.js `downloadArtifact` returns early when `artifactStore.exists(path)` and skips the hash, and artifact-hash.js `validateArtifactDownload` returns true for VKEY. A port that reports the pinned constants (or the SDK table) instead of hashing the bytes actually loaded into the prover passes the check with a tampered IndexedDB or filesystem cache. Soundness still holds: the vkey is digest-pinned and compared with getVerificationKey on chain before every check, and per zkdocs a proving key inconsistent with the vkey cannot yield accepted proofs. The concrete effect is availability (proofs fail) and a false 'artifacts pinned' assurance. The port implementation is not in this snapshot.",
+  "evidence": "Upstream source read at /home/user/wt/w1-sdk/.../wallet/dist/services/artifacts/artifact-downloader.js (`if (await this.artifactStore.exists(path)) { return path; }`) and artifact-hash.js (`if (artifactName === ArtifactName.VKEY) return true;`). Provenance of those files: `npm pack @railgun-community/wallet@11.3.5` gives sha512-huX9SWfe\u2026 equal to the harness lockfile, and the tarball copies of artifact-v2-hashes.json, artifact-hash.js, artifact-downloader.js and artifact-util.js are byte-identical (cmp) to the installed ones. The harness itself does re-hash cached artifacts each run (src/artifacts.mjs:30-48) and derives the vkey from the zkey before use, which is correct.",
+  "remediation": "Make the port contract require hashing the exact bytes handed to the prover on every load, cache hits included, and add a conformance test with a tampered cache. Alternatively have the port return the bytes and hash them in the adapter with WebCrypto, which is not custom crypto. Document that the upstream cache is never re-validated.",
+  "confidence": "medium",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-06",
+   "verdict": "PLAUSIBLE",
+   "severity": "low",
+   "notes": "Confirmed in code. verify.ts:33 compares zkeySha256 and wasmSha256 strings the port reports about itself; checkArtifacts (port.ts:284-288) only checks the format. The port contract (port.ts:134-139) does not require hashing the loaded bytes. Upstream wallet 11.3.5 also behaves as claimed: artifact-downloader.js:41-42 returns a cached path without hashing it, and artifact-hash.js:39-40 returns true for VKEY. There is no port implementation in the snapshot, so there is no reachable failure path today. Soundness holds independently: the vkey digest pin, the on-chain getVerificationKey equality and the verifier returning exactly true are all enforced. Per zkdocs, a proving key that does not match the vkey yields only rejected proofs, so the effect is availability plus a false 'artifacts pinned' assurance. Treat this as a defense-in-depth port-contract requirement.",
+   "reproduction": "grep in the harness node_modules @railgun-community/wallet dist/services/artifacts shows the lines above. verify.ts:32-33 compares port-reported strings to the pins."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-05",
+  "severity": "low",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/package.json",
+  "line": 28,
+  "title": "New direct runtime crypto dependency poseidon-lite (outside noble/viem, ADR-0004) and @scure/base; THIRD_PARTY.md consumer lists not updated",
+  "scenario": "settlement-railgun becomes a runtime consumer of a hash library outside the ADR-0004 allowlist without an owner-approved exception. THIRD_PARTY.md:243 still lists poseidon-lite only for the pool packages, so the supply-chain inventory understates where Poseidon runs.",
+  "evidence": "package.json dependencies: \"@scure/base\": \"1.2.6\", \"poseidon-lite\": \"0.3.0\". `git diff d428dffc -- package-lock.json`: +47 lines, only two workspace links and two workspace package entries, no new external tarballs (both packages were already locked at d428dffc lines 2320 and 8170). DEVIATIONS.md W3-D4 acknowledges this as an owner decision and says THIRD_PARTY.md needs regeneration. The KAT plus field() guard mitigate the known poseidon-lite mod-P reduction (BUG-ZK02-01 class): poseidon-kat.mjs refused r, r+1 and -1 with PORT_OUTPUT_INVALID.",
+  "remediation": "Owner records an ADR-0004 exception for settlement-railgun (or reuses pool-sdk's Poseidon wrapper). Regenerate THIRD_PARTY.md so settlement-railgun appears in the consumer columns. Keep exact pins.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-05",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "package.json:27-28 adds direct runtime deps \"@scure/base\": \"1.2.6\" and \"poseidon-lite\": \"0.3.0\". The lockfile diff against d428dffc is 47 added lines, all workspace link and workspace package entries. Both externals were already locked at d428dffc (lines 2320 and 8170), so no new tarballs.\n\nADR-0004 (docs/adr/ADR-LOG.md:14-15) says 'No other crypto library' beyond noble and viem, and poseidon-lite is a hash library. THIRD_PARTY.md:243 lists poseidon-lite consumers without settlement-railgun, and :138 lists @scure/base without it. The MISSION brief also says new runtime deps inside packages/* are forbidden; the D7 licence rationale is not tripped, since both are MIT. DEVIATIONS.md W3-D4 already flags this as an owner decision.\n\nThe mitigation claim is verified. The field() guard (poseidon.ts:39) refuses r, r+1 and -1, which closes the BUG-ZK02-01 class (docs/agent-results/zk-p14/BUGS.md:6). Independent circomlibjs KATs match. This is a process and governance item only: low.",
+   "reproduction": "git -C /home/user/wt/w6-audit diff d428dffc --stat -- package-lock.json -> 47 insertions. node /tmp/claude-0/s/075276588083/scratchpad/w6/poseidon-kat.mjs -> 't3 true t4 true engineNpk true engineCommitment true', 3 outputs npk/commitment true, 'refused out-of-field input PORT_OUTPUT_INVALID' x3, 'unshield commitment true'."
+  }
+ },
+ {
+  "id": "W6S-03",
+  "severity": "low",
+  "file": "packages/settlement-railgun/package.json",
+  "line": 27,
+  "title": "New runtime crypto dependency poseidon-lite (and @scure/base) in a packages/* workspace without an ADR-0004 exception or a THIRD_PARTY.md update",
+  "scenario": "ADR-0004 (docs/adr/ADR-LOG.md, 'No other crypto library'), the security-invariants skill and this mission's brief ('New runtime deps inside packages/* are FORBIDDEN') all rule out an added runtime crypto library. settlement-railgun nevertheless declares poseidon-lite 0.3.0, a Poseidon hash library, and @scure/base 1.2.6 as runtime dependencies. If the package is later wired into the web app, an unreviewed hash library ships, and the register misstates its use: THIRD_PARTY.md lists poseidon-lite only for the Privacy Pools packages, the curated @scure/base note says it is runtime only for btc-silent-payments, and the two new workspaces are absent. poseidon-lite 0.3.0 also ships no LICENSE file, so the MIT notice would have to come from the register. The authors disclose this as W3-D4 and mark it an owner decision, but it is not resolved.",
+  "evidence": "Root lockfile diff vs d428dffc: only workspace link entries plus packages/settlement-{provider,railgun}. Both dependencies were already locked and hoisted with sha512 integrity (poseidon-lite sha512-ilJj4MIve4\u2026, @scure/base 1.2.6 sha512-g/nm5FgU\u2026) and both are MIT; that part is good. `node docs/tools/third-party-table.mjs --check` prints 'THIRD_PARTY.md is out of date' at HEAD and at main d428dffc, so the staleness pre-dates this branch. Diffing the generated tables main vs HEAD shows the two new workspaces and the changed 'used by' columns that were never written. `ls node_modules/poseidon-lite` shows no LICENSE file.",
+  "remediation": "Get an explicit owner amendment to ADR-0004 covering poseidon-lite in settlement-railgun, or move commitment recomputation behind the injected port. Regenerate THIRD_PARTY.md (`--write`), update the curated notes for poseidon-lite and @scure/base, and wire `--check` into CI so it cannot drift again.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-03",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "package.json declares runtime poseidon-lite 0.3.0 and @scure/base 1.2.6. The lockfile diff against d428dffc adds only workspace and link entries, so no new package enters the closure. THIRD_PARTY.md:243 lists poseidon-lite only for the privacy-pools and pool packages, and the curated @scure/base note (line 138) is stale. `third-party-table.mjs --check` fails at HEAD and also on a git-archive of main d428dffc, so the drift predates this branch. poseidon-lite ships no LICENSE file; its package.json says MIT. Context that lowers the weight: pool-sdk and pool-circuits already declare runtime poseidon-lite with no ADR-0004 exception. The authors disclose this as W3-D4 and leave it to an owner decision. The code is a thin wrapper guarded by known-answer vectors, which is not custom crypto. This is a governance item; the package is dormant and not bundled.",
+   "reproduction": "node docs/tools/third-party-table.mjs --check prints 'THIRD_PARTY.md is out of date' at HEAD (exit 1). On `git archive d428dffc` extracted to /tmp/claude-0/s/075276588083/scratchpad/w6/verify-supply/mainck it prints the same. git diff d428dffc -- package-lock.json shows 47 insertions, all workspace entries."
+  }
+ }
+]

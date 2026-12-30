@@ -1,0 +1,154 @@
+[
+ {
+  "id": "W6S-01",
+  "severity": "medium",
+  "file": "tools/railgun-qualification/sepolia/verify.mjs",
+  "line": 147,
+  "title": "The pinned Sepolia RAILGUN implementation is upstream commit 4beb117, not the 36bcf5ed source every local test used, and the committed provenance check compared against the wrong compiler build",
+  "scenario": "The owner reviews SEPOLIA_CANDIDATE (packages/settlement-railgun/src/deployment.ts:91-116) and leans on 'local E2E PASS 56/56 against unmodified upstream contracts @36bcf5ed' plus the ABI and line citations taken from 36bcf5ed. The bytecode at 0x16dc\u2026c0b3 that the pin accepts is upstream 4beb117, which is 41 commits older and behaves differently in ways the adapter relies on: (a) 4beb117 checks the token blocklist inside validateCommitmentPreimage, while 36bcf5ed moved that check into shield(); (b) the Shield event takes treeNumber/startPosition from Commitments.treeNumber/nextLeafIndex instead of getInsertionTreeNumberAndStartingIndex, so the values differ when a tree rolls over; (c) there is no Action event, and Verifier.verify returns a bool where 36bcf5ed returns (bool,bytes32). So the local qualification, the fixtures and the reconcile/event assumptions do not carry over to the contract that is actually pinned. The committed evidence cannot reveal this: verify.mjs:147 compares the chain against PATHS.RG_CONTRACTS_OUT, the repo fixture built with solc 0.8.28 and 10000 runs, while the chain code is solc 0.8.17 (metadata tail ...0008110033). NO_MATCH_OR_PARTIAL is therefore uninformative, and README.md:205 and BN254.md:42 repeat it.",
+  "evidence": "Independent read-only eth_getCode at Sepolia block ~12348279: proxy keccak 0xe9bcdc3b\u202695a9 and impl keccak 0xd9ed4f83\u2026b016, both equal to deployment.ts:102,104. Bytecode comparison (scratch w6/supply/bytecode-cmp.mjs; masks link and immutable ranges, strips CBOR metadata): build-4beb117 (solc 0.8.17, 200 runs) 22812 B vs chain 22812 B, equalModuloLinksImmutablesMetadata=true. build-36bcf5e (0.8.17, 200 runs) 23981 B, false. Harness rg-build, false. Repo fixture (0.8.28, 10000 runs), false. Build inputs checked: W1c's 4beb117 source equals `git archive 4beb117f contracts` byte for byte (diff -rq clean), and OZ 4.9.2 tarball sha512 values equal 4beb117's yarn.lock integrity. `git merge-base --is-ancestor 4beb117f 36bcf5ed` is true with 41 commits between. `git diff 4beb117f 36bcf5ed -- contracts/logic` shows the removed `TokenBlocklist.tokenBlocklist[...] return (false, \"Unsupported Token\")` in validateCommitmentPreimage, the Shield emit change, the added `emit Action(...)`, and `verify(...) returns (bool, bytes32)`. Committed evidence: compareToLocalBuild36bcf5ed.compilerLocal = \"0.8.28+commit.7893614a\". A post-snapshot W1c file, evidence/provenance-sepolia.json (not in the audited snapshot), also says 'MATCH MODULO LINKS+METADATA' with matchingCommit 4beb117f.",
+  "remediation": "Record the matching source (Railgun-Privacy/contract 4beb117f, solc 0.8.17, 200 runs, OZ 4.9.2) in SEPOLIA_CANDIDATE.provenance and in the evidence. Replace verify.mjs:147 with a 0.8.17/200-run build of the commit under test, and fail when the compiler version in the chain metadata differs from the build's. Either run the harness E2E and capture-fixtures against 4beb117 too, or state that the 36bcf5ed evidence does not cover the Sepolia candidate. Review the adapter's event and precondition assumptions (Shield indices at rollover, blocklist revert path, no Action event) against 4beb117 before any owner approval. Fix README.md:205 and BN254.md:42.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-01",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "The facts hold; I lowered the severity from medium to low. Reproduced at Sepolia block 12348355: the EIP-1967 slot points to 0x16dc\u2026c0b3, and the impl and proxy keccak hashes equal deployment.ts:102,104. With my own comparator, the provenance build of 4beb117 (solc 0.8.17, 200 runs) gives bodyEqual=true with 0 byte diffs at 22812 B, and both carry the 0.8.17 metadata tail 0008110033. The 36bcf5e build at 0.8.17 does not match (21148 diffs), and neither does the repo fixture at 0.8.28 / 10000 runs. verify.mjs:147 compares against that fixture, so it could never match. The build is genuine: its source is identical to `git archive 4beb117f contracts` (diff -rq clean), and the artifact holds unlinked __$..$__ placeholders for PoseidonT3/T4. Correction: build-665a08e also matches. contracts/logic did not change from 4beb117 (2024-04-15) to 665a08e (2025-06-05); the first logic change is 7b2834d. So the newest matching commit is 665a08e, 35 commits behind 36bcf5ed, not '4beb117, 41 commits older'. The diff 665a08e..36bcf5ed contains the blocklist move, the Shield emit change, Action, and verify returning (bool,bytes32), as claimed. I REFUTE the claim that the adapter relies on these differences. Every function selector and event topic the adapter uses has the same value in both builds: shield, transact, shieldFee, unshieldFee, rootHistory, nullifiers, treeNumber, getVerificationKey, and the Shield, Nullified, Transact and Unshield events. The only difference is the Action event, which the adapter never uses. Reconcile (provider.ts:519-541) reads only Shield commitments[].npk and the Nullified events, never treeNumber or startPosition. The adapter never calls verify, validateTransaction or tokenBlocklist, and it checks the unshield preimage itself (calldata.ts:159-172). The gap is also largely disclosed already: deployment.ts:93-97 says 'the pin records what runs, not that it equals audited source', and BN254.md:42,60 names the 0.8.17 vs 0.8.28 mismatch and lists provenance as open. What remains is evidence and provenance quality: the comparison method is uninformative and the matching source is not recorded. The Shield-index-at-rollover bug in the deployed code affects SDK scanning on Sepolia, not the adapter. Applied Building Secure Contracts guidance on checking deployed-code provenance. Disclosure: I briefly copied a scratch script into the worktree and deleted it at once; `git status` is clean.",
+   "reproduction": "cast code 0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3 --rpc-url https://ethereum-sepolia-rpc.publicnode.com > /tmp/claude-0/s/075276588083/scratchpad/w6/verify-supply/impl.hex; cast keccak $(cat impl.hex) gives 0xd9ed4f83\u2026b016. node /tmp/claude-0/s/075276588083/scratchpad/w6/verify-supply/cmp2.mjs <build>/out/RailgunSmartWallet.sol/RailgunSmartWallet.json impl.hex: build-4beb117 {bodyEqual:true, byteDiffs:0, 22812/22812}; build-665a08e {bodyEqual:true}; build-36bcf5e {false, 21148}; fixture 0.8.28 {false}. node /tmp/claude-0/s/075276588083/scratchpad/w6/verify-supply/abi-cmp.mjs: all 14 adapter ABI items have in4beb117=true and in36bcf5e=true; only in 36bcf5e: event Action. git log 4beb117f^..36bcf5ed -- contracts/logic: first change is 7b2834d (2025-07-01)."
+  }
+ },
+ {
+  "id": "W6S-02",
+  "severity": "low",
+  "file": "tools/railgun-qualification/sepolia/verify.mjs",
+  "line": 211,
+  "title": "The committed Sepolia evidence reports artifactHashChecksPassed=true although no artifact hash check ran",
+  "scenario": "The run that produced the committed evidence used --skip-download, so the zkey/wasm hash branch at line 193 (`if (sample.has(key) && !SKIP_DL)`) never ran. The summary at line 211 is `all.filter(r => r.artifactHashCheck).every(...)`, which is true over an empty set. A reader, or a later script, takes `verifierParity.summary.artifactHashChecksPassed: true` (evidence line 959) as proof that the IPFS zkey/wasm were checked against the wallet table at that run, and that check never happened.",
+  "evidence": "node over sepolia-verification.json: shapes with artifactHashCheck = 0 of 54, yet summary.artifactHashChecksPassed = true. My independent recomputation shows the underlying values are correct (scratch w6/supply/pins.mjs: 54/54 shapes match on all 4 pins, raw vkey SHA-256, canonical digest via the adapter's own normalizeVkey/canonicalVkeyDigest, and zkey/wasm against the wallet table; decompressed 01x02, 01x03 and 02x02 downloads equal the pins). The impact is on evidence trust only.",
+  "remediation": "Report 'not run' (null) together with a count of checked shapes when no hash check executes, and refuse to write `true` over an empty set. Regenerate the evidence without --skip-download, or annotate it.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-02",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "In the committed evidence, 0 of 54 shapes carry artifactHashCheck, yet summary.artifactHashChecksPassed is true (line 959). The value comes from `.every` over an empty filtered set; `[].every(()=>false)` returns true. The keys '1x2', '2x2' and '1x3' do exist in the shapes, so the only way the check is skipped is --skip-download. This is worse than stated: BN254.md:52 says the zkey and wasm hashes for 1x2, 2x2 and 1x3 match and points to `verifierParity.shapes.*.artifactHashCheck`, which is missing from the committed file. That claims a check the evidence does not contain. The underlying values are correct: I brotli-decompressed the cached rg-artifacts 01x02, 01x03 and 02x02 zkey and wasm files, and all 6 SHA-256 values equal the wallet 11.3.5 artifact-v2-hashes.json table. The impact is on evidence trust only.",
+   "reproduction": "node -e over sepolia-verification.json gives 'shapes 54 withHashCheck 0' and summary.artifactHashChecksPassed:true. A re-hash of the 6 decompressed artifacts against the wallet table gives 6/6 true."
+  }
+ },
+ {
+  "id": "W6S-04",
+  "severity": "low",
+  "file": "tools/railgun-qualification/NOTICE.md",
+  "line": 56,
+  "title": "Native code still runs in the harness despite --ignore-scripts: prebuilt .node binaries are loaded, not the JS fallbacks NOTICE describes",
+  "scenario": "NOTICE.md says the E2E 'passes with none of [the install scripts] run, so the JS fallbacks are enough'. In fact node-gyp-build loads the prebuilt binaries shipped inside the npm tarballs (prebuilds/linux-x64/*.node) whether or not install scripts ran. Opaque, unreviewed native code therefore runs in the same process that holds the synthetic RAILGUN mnemonics and EOA keys, and reviewers relying on the ignore-scripts statement underestimate what executes. The tarballs are integrity-pinned, so this is a documentation and assumption error, not a tampering path.",
+  "evidence": "Scratch probe w6/supply/native-probe.mjs (imports wallet, engine, snarkjs, circomlibjs and ethers, then reads /proc/self/maps): mapped addons are node_modules/blake-hash/prebuilds/linux-x64/node.napi.node and node_modules/bufferutil/prebuilds/linux-x64/bufferutil.node. No build/ directories exist (install scripts did not run). keccak, secp256k1 and utf-8-validate also ship prebuilds/linux-x64. The wallet 11.3.5 postinstall.js was read and only patches React Native projects, which is benign.",
+  "remediation": "Correct NOTICE.md. If pure-JS execution is wanted, delete the prebuilds/ and build/ directories after `npm ci`, or run the harness in a throwaway sandbox, and add an offline test asserting that no *.node file is mapped.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-04",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "I re-rated this from low to info. My own probe imports wallet, engine, shared-models, snarkjs, circomlibjs and ethers from the harness node_modules. In /proc/self/maps it shows blake-hash/prebuilds/linux-x64/node.napi.node and bufferutil/prebuilds/linux-x64/bufferutil.node mapped. So NOTICE.md:54-56 ('JS fallbacks are enough') is wrong about what runs. Prebuilds also exist for keccak, secp256k1 and utf-8-validate. The impact is small: this is a harness only, it is never shipped, it holds synthetic keys only, and the tarballs are sha512-pinned from registry.npmjs.org. This is a documentation and assumption error, not a tampering path.",
+   "reproduction": "node /tmp/claude-0/s/075276588083/scratchpad/w6/verify-supply/np/probe.mjs (node_modules symlinked to the harness) lists the 2 .node files above as mapped."
+  }
+ },
+ {
+  "id": "W6S-08",
+  "severity": "info",
+  "file": "tools/railgun-qualification/package-lock.json",
+  "line": 2869,
+  "title": "Harness tree carries 95 advisories including axios 1.7.2; artifact integrity is unaffected, the exposure is availability and proxy-credential handling, and CI never audits the harness",
+  "scenario": "Relevance of the axios 1.7.2 advisories (the wallet's exact pin) to the artifact download path. SSRF (GHSA-8hc4, GHSA-jr5f) does not apply: the URL is a constant ipfs-lb.com path. The size and DoS advisories (GHSA-4hjh, GHSA-vf2m, GHSA-777c) plus unbounded brotli decompress mean a compromised gateway can exhaust memory, which is an availability issue only. Integrity holds because SHA-256 runs after download against a table shipped in the integrity-pinned npm tarball. Proxy-Authorization leak on redirect (GHSA-p92q, GHSA-j5f8) applies only when axios' own proxy path is used: the harness sets axios.defaults.proxy=false under NODE_USE_ENV_PROXY=1, but not otherwise. Prototype-pollution gadgets need an in-process pollution source and are not reachable on the Hardhat path. Separately: the README says `npm install`, which can rewrite the lockfile, instead of `npm ci`. Root CI runs `npm audit` for the root only, and dependabot.yml version updates cover only '/', but GitHub's dependency graph will still raise alerts and possibly security-update PRs for this lockfile [UNVERIFIED: repository settings].",
+  "evidence": "evidence/npm-audit.json: 3 critical, 42 high, 29 moderate, 21 low (axios, form-data, tar 4.4.19, request, ws, @graphql-*). Positive checks, run by me: all 859 lock entries resolve from registry.npmjs.org with sha512 integrity; the installed tree equals the lockfile (859/859 versions, 0 extra); `npm audit signatures` gives 855 verified registry signatures and 92 attestations; wallet, engine and shared-models carry SLSA provenance and their integrity matches the lockfile. Harness offline tests: 8/8 pass (scratch copy, node_modules symlinked). The harness is not a workspace (root workspaces: packages/*, apps/*), CI installs only the root, and Pages/release ship only apps/web/dist.",
+  "remediation": "Keep the harness out of CI and the product. Change the README to `npm ci --ignore-scripts`. Optionally add package.json `overrides` for axios >= 1.20.0 in the harness and re-run the E2E. Document the triage policy for Dependabot alerts on tools/railgun-qualification. Cap the download size in any future port.",
+  "confidence": "medium",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-08",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Verified: the harness lockfile has 859 entries, 0 resolved outside registry.npmjs.org and 0 missing integrity. axios is 1.7.2. evidence/npm-audit.json totals are critical 3, high 42, moderate 29, low 21, total 95. dependabot.yml covers directory '/' only. README.md:42 uses `npm install` rather than `npm ci`. engine.mjs:21-24 turns off axios' proxy only when NODE_USE_ENV_PROXY=1. Artifact integrity holds because SHA-256 is checked after download against the table in the integrity-pinned tarball. I did not re-run `npm audit signatures`.",
+   "reproduction": "node -e over tools/railgun-qualification/package-lock.json gives entries 859, nonRegistry 0, noIntegrity 0, axios 1.7.2. node -e over evidence/npm-audit.json gives {low:21, moderate:29, high:42, critical:3, total:95}."
+  }
+ },
+ {
+  "id": "W6S-09",
+  "severity": "info",
+  "file": "tools/railgun-qualification/NOTICE.md",
+  "line": 30,
+  "title": "Licence gate: any shipped RAILGUN client distributes GPL-3.0 code inside UNLICENSED GhostPay; currently compliant because nothing GPL is committed or bundled",
+  "scenario": "Activation that bundles the SDK in apps/web would distribute GPL-3.0 code: engine 9.9.1 requires @railgun-community/circomlibjs at runtime for core key derivation and hashing, not only snarkjs for proving, and it pulls LGPL-3.0 web3 1.10.4 (21 packages). That is incompatible with GhostPay's UNLICENSED proprietary licence unless the owner or counsel decides otherwise. A 'bring your own prover' design does not avoid it. The upstream contracts are UNLICENSED with no LICENSE file, and the circuits/artifacts carry no licence. The committed fixture holds vkey01x02, which is public on-chain data.",
+  "evidence": "engine/dist/key-derivation/babyjubjub.js:4, utils/poseidon.js:7, utils/keys-utils.js:5 and transaction/clear-sign-verify.js:4 all `require(\"@railgun-community/circomlibjs\")`, which is GPL-3.0 0.0.8. The harness lockfile lists 15 GPL-3.0 and 21 LGPL-3.0 entries. Railgun-Privacy/contract package.json says \"license\": \"UNLICENSED\" and has no LICENSE file. No bytecode or GPL source is committed: a scan for 0x608060 and hex blobs over 4000 chars in all committed evidence and fixture JSON finds 0, and .cache/ (artifacts, builds) is gitignored. The settlement packages import no GPL module.",
+  "remediation": "Keep D7 as a hard blocker before any activation and record the counsel or owner decision. Do not vendor circuits, artifacts or contract source. If activation is ever approved, ship the SDK only as a separately licensed, user-loaded component, subject to legal review.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-09",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "engine 9.9.1 requires @railgun-community/circomlibjs (GPL-3.0, 0.0.8) in babyjubjub.js:4, utils/poseidon.js:7 and keys-utils.js:5 for core key derivation and hashing. settlement-provider and settlement-railgun src import no circomlibjs or snarkjs. The committed fixture has no 0x608060 bytecode and no hex blob of 4000 or more characters. The project is compliant today; this is the known D7 blocker for activation.",
+   "reproduction": "grep circomlibjs in the engine dist files above. grep import/require of circomlibjs or snarkjs in packages/settlement-*/src (non-test) returns no matches. A regex scan of anvil-capture.json gives 0 / 0."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-07",
+  "severity": "info",
+  "file": "/home/user/wt/w6-audit/tools/railgun-qualification/src/e2e.mjs",
+  "line": 306,
+  "title": "E2E negatives are real but two prove less than their labels suggest: d2 rejects on root state (the proof is not bound to a contract address) and a1 has no expected reason",
+  "scenario": "RAILGUN binds chainID but not the verifying contract into boundParams (zkdocs domain-separation lens). A proof for proxy A is valid for any instance B on the same chain that has the same root in rootHistory and unspent nullifiers, for example a state-copied fork. Negative d2 passes only because the fresh instance lacks the root ('Invalid Merkle Root'), not because of cryptographic binding. a1 (proofA byte flip) accepts any revert (it hit 'Snark: Invalid negation', the on-curve check, not the pairing). No GhostPay impact: the adapter pins the proxy (TARGET_MISMATCH) and the code hash.",
+  "evidence": "e2e.mjs:297 `attempt('a1.proofA.byteFlip', t, {})` (no expect); e2e.mjs:306 `expect: 'Invalid Merkle Root'`. Globals.sol BoundParams has no contract-address field. evidence/local-e2e.json: result PASS, 55/55 checks, 16 negatives. Each needs an eth_call revert, mined status 0 and an unchanged snapshot (root, nextLeafIndex, pool balance, nullifier flags) (e2e.mjs:250-275). Reasons recorded: a2-a5/u2 'Invalid Snark Proof', a6 'Snark: Input > SNARK_SCALAR_FIELD', u1/u3 'Invalid Withdraw Note', b2/b3 'Note already spent'. Harness not re-run by W6 (it writes into another worker's .cache).",
+  "remediation": "Relabel d2 as 'state separation, not proof binding' in the evidence/README. Give a1 an expected reason. Keep the proxy pin as the control that matters.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-07",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Line numbers and facts are confirmed: e2e.mjs:297 a1 has `{}` (no expect) and e2e.mjs:306 d2 has `expect: 'Invalid Merkle Root'`. Globals.sol:57-67 BoundParams has treeNumber, minGasPrice, unshield, chainID, adaptContract, adaptParams and commitmentCiphertext, and no verifying-contract field. So d2 passes on root-state separation, not on proof binding. Evidence negatives: a1 'Snark: Invalid negation' (the Snark.sol:26 on-curve require inside negate), d2 'Invalid Merkle Root', 16/16 pass with stateUnchanged true.\n\nThe harness README:72 only says 'runs negatives a1-a6, d1-d3' and makes no explicit 'bound to contract' claim, so the label issue is minor. The adapter's controls (TARGET_MISMATCH at calldata.ts:183, plus the proxy and implementation code-hash pins in deployment.ts) are what matter. Info.",
+   "reproduction": "cd /home/user/wt/w6-audit/tools/railgun-qualification && node -e 'for (const x of require(\"./evidence/local-e2e.json\").negatives) console.log(x.id, x.revertReason||x.error, x.pass, x.stateUnchanged)'. Output: a1 'Snark: Invalid negation' true true; d2 'RailgunSmartWallet: Invalid Merkle Root' true true; all 16 true."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-09",
+  "severity": "info",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/src/calldata.test.ts",
+  "line": 223,
+  "title": "The only test that runs real snarkjs over the adapter's reconstructed signals is hard-wired to a local absolute path and skips in CI",
+  "scenario": "On CI or any other machine, '/home/user/wt/w1-sdk/\u2026/snarkjs' is absent and the test is skipped. Groth16 integration then rests on capturedVerifier, which only replays the inputs verified at capture. Signal reconstruction stays covered by equality with the captured signals, but a regression in snarkjs input formatting (pi_b order, string encoding) would not be caught in CI.",
+  "evidence": "calldata.test.ts:223 `const SNARKJS = '/home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/snarkjs'; it.skipIf(!existsSync(SNARKJS))(\u2026)`. It ran here (verbose: 'real snarkjs groth16.verify \u2026 323ms'). testkit capturedVerifier compares JSON of signals and proof with the capture.",
+  "remediation": "Resolve the harness path from an env var and make the test run in a dedicated harness CI lane, or vendor a minimal verifier KAT check into the harness test suite (snarkjs stays out of packages per the D7 licence gate).",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-09",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "calldata.test.ts:223-224 hard-wires SNARKJS='/home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/snarkjs' with it.skipIf(!existsSync(...)), so the test skips on CI or any other machine. Everywhere else the tests use capturedVerifier (testkit.testutil.ts:144-149), which only replays the JSON of signals and proof recorded at capture. Signal reconstruction stays covered by equality with the captured signals. A regression in snarkjs input formatting (pi_b order, string encoding) would not be caught in CI. Here the test ran and passed (270 ms). Info.",
+   "reproduction": "cd /home/user/wt/w6-audit/packages/settlement-railgun && npx vitest run src/calldata.test.ts --coverage=false --reporter=verbose -> '\u2713 ... real snarkjs groth16.verify (W1 harness copy) accepts the capture and rejects a tampered signal 270ms', Tests 21 passed (21). git status was clean afterwards."
+  }
+ },
+ {
+  "id": "W6S-05",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/calldata.test.ts",
+  "line": 223,
+  "title": "A CI workspace test loads GPL snarkjs from a hardcoded path outside the repository, so CI silently skips the adapter's only real-Groth16 test; committed scripts also hardcode session-specific paths",
+  "scenario": "calldata.test.ts:223-226 imports snarkjs from /home/user/wt/w1-sdk/tools/railgun-qualification/... and wraps the test in `it.skipIf(!existsSync(...))`. In CI (the rest-* shards run every workspace) that path does not exist, so the one test that checks the real captured proof with real groth16.verify always skips, while every other verifier test uses stubs. On a developer machine it runs whatever code sits in another worktree, outside the root lockfile. Other committed scripts hardcode machine and session state: verify.mjs:19 `SCRATCH='/tmp/claude-0/s/075276588083/scratchpad'`, verify.mjs:22 /home/user/ghostpay/.integration-fixtures/paths.json, capture-fixtures.mjs:20, contracts.mjs:17-20, anvil.mjs:7. Separately, the header of verify.mjs:2 claims 'Uses only eth_call/\u2026', but lines 269-272 POST to a third-party POI aggregator (ppoi-agg.horsewithsixlegs.xyz) that is not on the mission's egress list (no user data is sent).",
+  "evidence": "Code as quoted. `npx vitest run --coverage=false` in packages/settlement-railgun gives 165 passed (11 files, 45.3 s) on this host only because /home/user/wt/w1-sdk exists. In CI the count would be 164 plus 1 skipped, with no signal. `npm query .workspace` in ci.yml:166 does include settlement-railgun.",
+  "remediation": "Move the real-snarkjs check into the harness lane (tools/railgun-qualification/test) where GPL deps belong, or make the path an env var and fail rather than skip when a CI variable such as REQUIRE_SNARKJS=1 is set. Replace hardcoded /home/user and scratchpad paths with env or CLI options that fail when missing. Correct the verify.mjs header to list the curl IPFS and POI egress.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-05",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "calldata.test.ts:223-226 hardcodes /home/user/wt/w1-sdk/... and uses it.skipIf(!existsSync), so in CI the rest shards would skip this test. npm query .workspace includes packages/settlement-railgun. verify.mjs:19 (SCRATCH) and :22 (paths.json) are hardcoded with no override. verify.mjs:266-270 POSTs ppoi_health to ppoi-agg.horsewithsixlegs.xyz, which contradicts the header at line 2. Partly overstated: contracts.mjs, anvil.mjs and capture-fixtures.mjs use env-overridable defaults (RG_FIXTURES, FORGE_BIN, ANVIL_BIN, RG_HARNESS). Vitest reports the skip, so it is not fully silent. calldata.test.ts:38-42 still pins boundParamsHash, public signals and the proof to the values snarkjs verified at capture. CI therefore loses only the live groth16 re-verification, not the public-input construction check (zkdocs public-input binding).",
+   "reproduction": "In packages/settlement-railgun: npx vitest run src/calldata.test.ts --coverage=false gives 21 passed on this host, where the w1-sdk path exists. The code shows skipIf, which skips the test where the path is absent."
+  }
+ }
+]
