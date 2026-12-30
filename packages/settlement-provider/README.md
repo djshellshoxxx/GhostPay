@@ -4,10 +4,11 @@ Provider-neutral, capability-based contract for **confidential settlement provid
 test doubles). `private`, `UNLICENSED`, ESM, TypeScript, **zero runtime dependencies**, browser-safe (no `node:*`,
 no `Buffer`, no `process`; WebCrypto only).
 
-Status: **dormant, disabled by default, not wired into any app, pre-audit.** Testnets and synthetic fixtures only;
-every listed mainnet id is refused. Nothing here signs, submits, proves, stores keys or opens a network connection.
+Status: **experimental, disabled by default, no independent audit.** Testnets and synthetic fixtures only;
+every listed mainnet id is refused. `apps/web` uses it only in `src/features/railgun`, which is behind a build flag that is
+off, and which the lean build refuses. Nothing here signs, submits, proves, stores keys or opens a network connection.
 It defines the types, gates and checks a provider adapter (for example `packages/settlement-railgun`) must pass
-before any value moves. Written for GP-RAILGUN-01 (2026-12-16); see [DEVIATIONS.md](DEVIATIONS.md).
+before any value moves. Written for GP-RAILGUN-01 (2026-12-16) and changed by three review rounds; see [DEVIATIONS.md](DEVIATIONS.md).
 
 ## Modules
 
@@ -19,7 +20,7 @@ before any value moves. Written for GP-RAILGUN-01 (2026-12-16); see [DEVIATIONS.
 | `fees.ts` | Fee disclosure, conservation, summary, re-quote check | `validateFeeDisclosure`, `assertFeeConservation`, `assertDisclosureComplete`, `feeFromBps`, `renderFeeSummary`, `assertQuoteUnchanged`, `feeDisclosureDigest` |
 | `eligibility.ts` | Fail-closed eligibility (PPOI, ASP) | `authorizes`, `assertEligible`, `eligibilityRequirement` |
 | `lifecycle.ts` | Intent, canonical digest, keyed content tag, state machine, abandon evidence | `createIntent`, `validateIntent`, `encodeIntent`, `intentDigest`, `intentContentKey`, `digestFields`, `sha256Digest`, `transition`, `transitionTo`, `reconciliationPath`, `validateAbandonEvidence`, `lifecycleInvariantViolation`, `classifyInterruption`, `classifyRecord`, `assertRetryAllowed`, `TRANSITIONS` |
-| `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` (`records()` R1 integration), `payloadContext` (R2) |
+| `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` (`records()` R1 integration, `replacePayload()` AB2-NEW-03), `payloadContext` (R2) |
 | `recovery.ts` | Recovery requirements and spend gate | `validateRequirements`, `checkRecoveryInventory`, `assertRecoverySafeguards` |
 | `runtime.ts` | Browser capability detection | `detectRuntime`, `detectRuntimeAsync`, `assertRuntime`, `explainMissing`, `RUNTIME_PROFILES` |
 | `activation.ts` | Default-off activation policy | `evaluateActivation`, `assertActivated`, `evaluateBoundActivation`, `assertBoundActivation`, `encodeApprovalRecord`, `DEFAULT_ACTIVATION` |
@@ -329,7 +330,7 @@ Messages are fixed text or public data (codes, chain ids, capability and state n
 - Adding an error code, capability, fee kind, data item, external party or runtime feature is a minor change but makes
   older providers fail `validateCapabilityMatrix` (it requires every capability); bump `interfaceVersion` when the
   capability list changes. Removing or renaming anything is breaking.
-- Tested with Node 22.23.5, TypeScript 5.9.3, vitest 5.0.5, fast-check 4.10.2 (dev only).
+- Tested with Node 22.24.0, TypeScript 5.9.3, vitest 5.0.5, fast-check 4.10.2 (dev only).
 
 ## Relation to `@ghostpay/external-pools`
 
@@ -353,7 +354,9 @@ only; no other cryptography. Approval authentication is delegated to an injected
 `npm test -w @ghostpay/settlement-provider` (coverage thresholds 95/90/95/95). Unit, negative and boundary tests per
 module; seeded fast-check properties and fuzzing (16,500 generated cases in the parser, state-machine, journal,
 fee, eligibility and activation suites, plus 7,600 arbitrary-input robustness cases); a static check that runtime
-sources import only sibling modules and have no import cycles. Results are in the GP-RAILGUN-01 W2 report.
+sources import only sibling modules and have no import cycles. The results of 2026-12-16
+are in `docs/qualification/gp-railgun-01/sources/reports/phase1-2.md`; the newest run is in `EVIDENCE.md` section 10 of the
+same folder.
 R1 remediation tests are in `remediation-r1.test.ts`, named by finding id, with 5,000 more seeded property cases
 (evidence-gated state machine, journal invariants). R1 integration tests (journal view, `local-device` at-rest
 disclosure, reverted-bound abandon evidence) are in `integration-r1.test.ts`. Later findings: `remediation-r2.test.ts`,
