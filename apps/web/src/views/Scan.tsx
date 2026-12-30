@@ -627,13 +627,15 @@ export function Scan(): ReactNode {
           if (privateMode) setPrivateStatus('failed');
           return;
         }
-        // No checkpoint and no typed block. A rescan of saved history keeps its start, so it never covers less.
-        // Otherwise ask for the router's deploy receipt on the scan path; a second RPC must name the same block.
+        // No checkpoint and no typed block. A rescan of saved history never covers less than before: it keeps the saved
+        // start, unless the router was deployed earlier. The saved start can come from a wrong receipt of an earlier scan.
+        // Ask for the router's deploy receipt on the scan path; a second RPC must name the same block.
         const emptyStart = async (): Promise<bigint> => {
-          if (savedStart !== undefined) {
-            setStartNote(msg('scan.start.saved', { block: savedStart.toString() }));
-            return savedStart;
-          }
+          const keepSaved = (block: bigint): bigint => {
+            setStartNote(msg('scan.start.saved', { block: block.toString() }));
+            return block;
+          };
+          if (savedStart === 0n) return keepSaved(savedStart);
           // Settle both lookups before proceeding. Cancellation and a changed route must still stop the scan.
           const providers = rpc2 === undefined ? [rpc] : [rpc, rpc2];
           const blocks = await awaitCurrent(() => Promise.all(providers.map(async (client) => {
@@ -646,6 +648,7 @@ export function Scan(): ReactNode {
           assertScopeCurrent();
           assertScanPath();
           const deployed = blocks.every((block) => block === blocks[0]) ? blocks[0] : undefined;
+          if (savedStart !== undefined && (deployed === undefined || savedStart <= deployed)) return keepSaved(savedStart);
           setStartNote(deployed === undefined ? msg('scan.start.fallback') : msg('scan.start.deployment', { block: deployed.toString() }));
           return deployed ?? 0n;
         };
