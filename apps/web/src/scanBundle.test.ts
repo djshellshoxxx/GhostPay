@@ -362,6 +362,18 @@ describe('scan-bundle RAILGUN view allowance', () => {
     expect(scanWith(b, true)).toEqual(expected);
   });
 
+  it.each([
+    ['WebAssembly', 'other/01x02/a', '\0asm\x01\0\0\0'],
+    ['a proving key', 'other/01x02/b', 'zkey\x01\0\0\0'],
+    ['constraints', 'assets/c.bin', 'r1cs\x01\0\0\0'],
+    ['a witness', 'd.txt', 'wtns\x02\0\0\0'],
+  ])('WP6-V1 no web build holds %s, whatever the file is called', (_name, file, content) => {
+    const b = build({ [`dist/${file}`]: content });
+    const expected = [`${file}: WebAssembly or circuit file in the web build (none is part of it)`];
+    expect(scan(b)).toEqual(expected);
+    expect(scanWith(b, true)).toEqual(expected);
+  });
+
   it('WP6-V1 a file with a similar name is not a runtime file', () => {
     expect(scan(build({ 'dist/railgun-runtime.txt': 'x', 'dist/my-railgun-local.json': '{}', 'dist/railgun-local.json.txt': 'x' }))).toEqual([]);
   });

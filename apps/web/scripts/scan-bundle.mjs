@@ -82,6 +82,8 @@ const RAILGUN_VIEW_MARKERS = new Set(['groth16', 'privacy-pools']);
  * is in scripts/release/verify-paused-exclusions.mjs and scripts/pages/verify-pages-site.mjs, which only see lean builds.
  */
 const RAILGUN_LOCAL_ONLY = /(?:^|\/)(?:railgun-runtime\/|railgun-local\.json$)/i;
+/** First four bytes of WebAssembly, proving key, constraint and witness files: the circuit files under any other name. */
+const CIRCUIT_MAGIC = new Set(['\0asm', 'zkey', 'r1cs', 'wtns']);
 
 /**
  * Options for the command line run: the exception needs the view flag set to exactly "1", a build that is not lean, and
@@ -238,6 +240,7 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin, opti
     const r = rel(f);
     if (r.endsWith('.map')) problems.push(`${r}: source map emitted`);
     if (RAILGUN_LOCAL_ONLY.test(r)) problems.push(`${r}: RAILGUN runtime file in the web build (it is served from its own folder and never published)`);
+    if (CIRCUIT_MAGIC.has(readFileSync(f).toString('latin1', 0, 4))) problems.push(`${r}: WebAssembly or circuit file in the web build (none is part of it)`);
     if (/\.(js|mjs|css)$/.test(r)) {
       const text = readFileSync(f, 'utf8');
       if (/sourceMappingURL/.test(text)) problems.push(`${r}: sourceMappingURL reference`);
