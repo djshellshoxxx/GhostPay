@@ -6,7 +6,7 @@ import {
 import { decodeAbiParameters, decodeEventLog, keccak256, toEventSelector, type AbiEvent, type Hex } from 'viem';
 import { confirmationFor, deriveWalletFingerprint, type VerifiedBackupConfirmation } from './backup.js';
 import {
-  DIGEST_RE, boundedArray, decodeEnvelope, defaultSubtle, encodeEnvelope, exactRecord, isBlock, isTime, parseJson, rethrowAs, shapeRecord,
+  DIGEST_RE, boundedArray, decodeEnvelope, defaultSubtle, encodeEnvelope, exactRecord, isBlock, isTime, parseJson, rethrowAs, shapeRecord, sha256Text,
 } from './codec.js';
 import { recoveryFail } from './errors.js';
 import {
@@ -204,6 +204,8 @@ interface RestoreSession {
   readonly reconciliations: readonly Reconciliation[];
   /** Undefined while the journal is not lost, or its loss was accepted. */
   readonly journalLossSeen: JournalLoss | undefined;
+  /** C2V2-03: digest of the inventory and journal that the reconciliations were made from. Undefined before that, and in older sessions. */
+  readonly basis?: string | undefined;
 }
 
 export interface RestoreReport {
@@ -333,6 +335,7 @@ function sessionBody(s: RestoreSession): string {
     ...(s.journalLossSeen === undefined ? {} : {
       journalLossSeen: { heads: s.journalLossSeen.heads.map((x) => ({ chainId: x.chainId, block: x.block })), inventories: s.journalLossSeen.inventories, journalRecords: s.journalLossSeen.journalRecords },
     }),
+    ...(s.basis === undefined ? {} : { basis: s.basis }),
   });
 }
 
@@ -354,9 +357,10 @@ function parseLoss(v: unknown): JournalLoss {
 
 function parseSession(body: string): RestoreSession {
   const keys = ['walletFingerprint', 'inventorySequence', 'attemptId', 'leaseExpiresAt', 'phase', 'chains', 'reconciliations'];
-  const o = shapeRecord(parseJson(body, 'SESSION_CORRUPT'), keys, ['journalLossSeen'], 'SESSION_CORRUPT', 'session');
+  const o = shapeRecord(parseJson(body, 'SESSION_CORRUPT'), keys, ['journalLossSeen', 'basis'], 'SESSION_CORRUPT', 'session');
   if (typeof o['walletFingerprint'] !== 'string' || !DIGEST_RE.test(o['walletFingerprint']) || !isTime(o['inventorySequence']) || typeof o['attemptId'] !== 'string' ||
-    !/^[0-9a-f]{32}$/.test(o['attemptId']) || !isBlock(o['leaseExpiresAt']) || !RESTORE_PHASES.includes(o['phase'] as RestorePhase)) {
+    !/^[0-9a-f]{32}$/.test(o['attemptId']) || !isBlock(o['leaseExpiresAt']) || !RESTORE_PHASES.includes(o['phase'] as RestorePhase) ||
+    !(o['basis'] === undefined || (typeof o['basis'] === 'string' && DIGEST_RE.test(o['basis'])))) {
     return corrupt('session fields are invalid');
   }
   const chains = boundedArray(o['chains'], 8, 'SESSION_CORRUPT', 'session chains').map((v): RestoreChainStatus => {
@@ -854,6 +858,8 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
   /** The recorded loss, while it is still this one: same inventory (or the next one returned for it), no record gone since (RV-C2-03). */
   const sameLoss = (x: RestoreSession['journalLossSeen']): RestoreSession['journalLossSeen'] =>
     (!covered && x?.inventories.includes(digest) === true && journal.length >= x.journalRecords ? x : undefined);
+  const views = o.journal === null ? null : journal.map((j) => [j.intentDigest, String(j.state), j.everSubmitted ?? null] as const).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const basis = await sha256Text(`${digest}\n${JSON.stringify(views)}`, o.subtle);
   const heads = new Map<number, number>();
   const headOf = async (chainId: number): Promise<number> => {
     if (!heads.has(chainId)) heads.set(chainId, await chainRead(() => port.headBlock(chainId), isBlock));
@@ -899,9 +905,9 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
       }
       // Idempotent only while the engine still holds this wallet over every scanned range (a later storage loss, a
       // re-created or foreign engine wallet must rescan) and the journal names nothing the inventory lacks.
-      // R2 (REG-2, RV-C2-03, RV-C2-11): a loss found, changed, gone or accepted now must be recorded, and a result that gave
-      // intents up does not outlive the loss, so none of these is answered from an older run.
-      const current = covered ? cur.session.journalLossSeen === undefined && !cur.session.reconciliations.some((r) => r.detail === 'journal-loss-accepted') : lossSeen?.journalRecords === journal.length;
+      // R2 (REG-2, RV-C2-03, RV-C2-11): a loss found, changed, gone or accepted now must be recorded, so none of these is
+      // answered from an older run. C2V2-03: nor is a journal that says anything else than the one the result came from.
+      const current = cur.session.basis === basis && (cur.session.journalLossSeen === undefined) === covered;
       if (cur.session.phase === 'restored' && !accepting && current && completeness.missingIntents.length === 0 && (await enginesHold(port, cur.session.chains, fingerprint))) {
         return report(inv, cur.session, ctx());
       }
@@ -985,7 +991,7 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
     }
     const done = recs.every((r) => FINAL.includes(r.outcome)) && completeness.missingIntents.length === 0;
     // The report comes first: a session never says `restored` for a result the caller could not be given (RV-C2-01).
-    const end: RestoreSession = { ...s, phase: done ? 'restored' : 'reconciling', reconciliations: Object.freeze(recs), journalLossSeen: undefined };
+    const end: RestoreSession = { ...s, phase: done ? 'restored' : 'reconciling', reconciliations: Object.freeze(recs), journalLossSeen: undefined, basis };
     const result = report(inv, end, ctx());
     const seen = s.journalLossSeen;
     const journalLossSeen: JournalLoss | undefined = covered || (accepting && done) ? undefined : Object.freeze({

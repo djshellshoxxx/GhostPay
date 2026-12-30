@@ -7,7 +7,7 @@ import type { InventoryChain, InventoryInput, InventoryIntent, JournalView, Veri
 import type { RestoreArgs, RestoreReport } from './restore.js';
 import type { SpendSafeguardInput } from './safeguards.js';
 import {
-  ADDRESS_A, FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, keccakN, shieldReceipt, spendIntent, spendReceipt, txN,
+  ADDRESS_A, FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, keccakN, nodeSha256, shieldReceipt, spendIntent, spendReceipt, txN,
 } from './recovery.testutil.js';
 
 const NOW = 1_800_000_500;
@@ -215,5 +215,66 @@ describe('C2V2-02: activity below the creation block is not forgotten while the 
     expect(planOf(next)).toMatchObject({ source: 'deployment-block' });
     const later = exportNext(next, { ...none, journal: [live(5, 'confirmed', true)], ownActivity: { firstBlock: 150, lastBlock: 150 } });
     expect(planOf(later)).toMatchObject({ source: 'deployment-block' });
+  });
+});
+
+describe('C2V2-03: a stored restore result belongs to the journal and the inventory it was made from', () => {
+  const versionOf = async (s: ReturnType<typeof setup>): Promise<number> => (await s.sessions.get(R.restoreSessionKey(FP)))!.version;
+
+  it('C2V2-03: a spend given up as notes-spent-elsewhere is judged again once the journal is back', async () => {
+    const S = spendIntent(5, { nullifiers: [{ treeNumber: 0, nullifier: txN(551) }, { treeNumber: 0, nullifier: txN(552) }] });
+    const s = setup({ intents: [S], journalRecordCount: 1 });
+    s.chain.spent.set(txN(551), 150);
+    s.chain.spentBy.set(txN(551), txN(9));
+    expect(recOf(await s.accept(), 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'notes-spent-elsewhere' });
+    const journal = [live(5, 'submitted', true)];
+    const back = await s.restore({ journal });
+    expect(back).toMatchObject({ phase: 'reconciling', unresolved: [digestN(5)], nextInventory: null });
+    const fresh = setup({ intents: [S], journalRecordCount: 1 });
+    fresh.chain.spent.set(txN(551), 150);
+    fresh.chain.spentBy.set(txN(551), txN(9));
+    expect(back.reconciliations).toEqual((await fresh.restore({ journal })).reconciliations);
+  });
+
+  it('C2V2-03: an intent that was submitted since is not reported as not sent', async () => {
+    const s = setup({ intents: [spendIntent(5, { state: 'proving', everSubmitted: false, txHash: null })], journalRecordCount: 1 });
+    expect(recOf(await s.restore({ journal: [live(5, 'proving', false)] }), 5)).toMatchObject({ outcome: 'not-sent' });
+    const r = await s.restore({ journal: [live(5, 'submitted', true)] });
+    expect(recOf(r, 5)).toMatchObject({ outcome: 'unresolved' });
+    expect(r.phase).toBe('reconciling');
+  });
+
+  it('C2V2-03: another inventory under the same sequence is not answered from the stored result', async () => {
+    const s = setup();
+    const journal = [live(5, 'submitted', true)];
+    expect((await s.restore({ inventory: await verified({ intents: [spendIntent(6, { state: 'abandoned' })] }), journal: [...journal, live(6, 'abandoned', true)] })).phase).toBe('reconciling');
+    const old = setup();
+    expect((await old.restore({ journal: [] })).phase).toBe('restored');
+    const r = await old.restore({ inventory: await verified({ intents: [spendIntent(5, { state: 'abandoned' })] }), journal: [] });
+    expect(r.reconciliations).toHaveLength(1);
+  });
+
+  it('C2V2-03: the same journal in any order is still answered without a write; a session without the new field is run again', async () => {
+    const s = setup({ intents: [spendIntent(5, { state: 'abandoned' })] });
+    const journal = [live(5, 'abandoned', true), live(6, 'confirmed', true)];
+    const first = await s.restore({ journal });
+    const version = await versionOf(s);
+    expect(await s.restore({ journal: [...journal].reverse() })).toEqual(first);
+    expect(await versionOf(s)).toBe(version);
+    const key = R.restoreSessionKey(FP);
+    const [head, , body] = new TextDecoder().decode((await s.sessions.get(key))!.payload).split('\n') as [string, string, string];
+    const { basis, ...rest } = JSON.parse(body) as Record<string, unknown>;
+    expect(basis).toMatch(/^sha256:[0-9a-f]{64}$/);
+    const put = async (o: object): Promise<void> => {
+      const b = JSON.stringify(o);
+      const at = await versionOf(s);
+      await s.sessions.compareAndSet(key, at, { key, version: at + 1, payload: new TextEncoder().encode(`${head}\n${nodeSha256(`${head}\n${b}`)}\n${b}`) });
+    };
+    await put(rest);
+    const before = await versionOf(s);
+    expect((await s.restore({ journal })).phase).toBe('restored');
+    expect(await versionOf(s)).toBeGreaterThan(before);
+    await put({ ...rest, basis: 'x' });
+    expect(await errReason(async () => s.restore({ journal }))).toMatch(/SESSION_CORRUPT/);
   });
 });
