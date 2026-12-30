@@ -165,7 +165,7 @@ describe('verification key of engine.artifacts', () => {
   const vector = (): { value: Dict } => replyVectors().find((v) => v.op === 'engine.artifacts')?.message as { value: Dict };
   const KEY = JSON.parse(vector().value['vkey'] as string) as Dict;
   /** The key text the client gets, or the code of the refusal. */
-  const decoded = (vkey: string): string => {
+  const decoded = (vkey: unknown): string => {
     let out = '';
     const c = code(() => { out = (reply({ ...vector(), value: { ...vector().value, vkey } }, 'engine.artifacts') as { value: { vkey: string } }).value.vkey; });
     return c === 'accepted' ? out : c;
@@ -182,6 +182,8 @@ describe('verification key of engine.artifacts', () => {
   });
   it('WP1-R2: a key with one field more, one less or of another kind is refused', () => {
     expect(decoded('{}')).toBe('protocol');
+    // `JSON.parse` turns its input into text first, so a list around the right text would parse.
+    expect(decoded([JSON.stringify(KEY)])).toBe('protocol');
     expect(decoded(JSON.stringify({ seed: words }))).toBe('protocol');
     for (const k of Object.keys(KEY)) expect([k, changed({ [k]: undefined }), changed({ [k]: words }), changed({ [k]: words.split(' ') }), changed({ [k]: { [words]: '1' } })]).toEqual([k, 'protocol', 'protocol', 'protocol', 'protocol']);
     for (const over of [
