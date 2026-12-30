@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { findChain } from '@ghostpay/chain-adapters';
+import { findChain, rpcFailure } from '@ghostpay/chain-adapters';
 import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS } from '@ghostpay/qr-exchange';
 import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
@@ -68,6 +68,25 @@ function rpcDraftChanged(
     if ((draft[chain] ?? '') !== url) return true;
     return url !== '' && (ticks[`${slot}:${chain}`] === true) !== isRpcSessionOnly(slot, chain, url);
   });
+}
+
+/** Why an RPC test failed. Only a closed set of reasons, an HTTP status and a wait reach the page. */
+function rpcTestFailure(err: unknown): DisplayMessage {
+  const failure = rpcFailure(err);
+  switch (failure?.kind) {
+    case 'timeout': return { key: 'torNetwork.failure.timeout' };
+    case 'network': return { key: 'torNetwork.failure.unreachable' };
+    case 'unusable': return { key: 'torNetwork.failure.unusable' };
+    case 'http': return { key: 'torNetwork.failure.http', values: { status: String(failure.status) } };
+    case 'rate-limited': {
+      const seconds = Math.ceil((failure.retryAfterMs ?? 0) / 1000);
+      if (seconds === 0) return { key: 'torNetwork.failure.rateLimited' };
+      return seconds < 120
+        ? { key: 'torNetwork.failure.rateLimitedSeconds', values: { count: seconds } }
+        : { key: 'torNetwork.failure.rateLimitedMinutes', values: { count: Math.ceil(seconds / 60) } };
+    }
+    case undefined: return err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err);
+  }
 }
 
 export function Settings(): ReactNode {
@@ -288,7 +307,7 @@ export function Settings(): ReactNode {
         if (!sameRpcSelection(selection)) { report({ key: 'settings.changedElsewhere' }); return; }
         report({ key: 'settings.rpc.connected' });
       } catch (err) {
-        report(err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err));
+        report(rpcTestFailure(err));
       } finally {
         if (pendingTests.current.get(key) === controller) pendingTests.current.delete(key);
       }

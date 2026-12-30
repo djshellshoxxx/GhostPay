@@ -1,6 +1,6 @@
 import type { CatalogLayer } from './catalog';
 import { SOURCE_CATALOG, type MessageKey } from './sourceCatalog';
-import { isReviewed, SOURCE_LOCALE } from './languages';
+import { directionOf, isPseudoLocale, isReviewed, normalizeTag, SOURCE_LOCALE, type Direction } from './languages';
 import { NEUTRAL_KEYS } from './securityKeys';
 import {
   dateTimeFormat,
@@ -21,6 +21,11 @@ export type I18nIssue =
   | { readonly kind: 'syntax'; readonly key: string; readonly locale: string; readonly message: string }
   | { readonly kind: 'argument'; readonly key: string; readonly locale: string; readonly name: string; readonly problem: FormatIssue['kind'] };
 
+export interface LanguageAttrs {
+  readonly lang: string;
+  readonly dir: Direction;
+}
+
 export interface Translator {
   /** Locale used for number, date, plural and list formatting. */
   readonly locale: string;
@@ -28,6 +33,8 @@ export interface Translator {
   readonly t: (key: MessageKey, values?: MessageValues) => string;
   /** Message split around its markup tags, for <Trans>. */
   readonly parts: (key: MessageKey, values?: MessageValues) => Part[];
+  /** Canonical BCP 47 locale of the catalog layer supplying `key` (pseudo-locales normalized to `en`). */
+  readonly localeOf: (key: MessageKey) => string;
   readonly number: (value: number | bigint, options?: Intl.NumberFormatOptions) => string;
   readonly date: (value: Date | number, options?: Intl.DateTimeFormatOptions) => string;
   readonly relativeTime: (value: number, unit: Intl.RelativeTimeFormatUnit, options?: Intl.RelativeTimeFormatOptions) => string;
@@ -61,6 +68,22 @@ function usableLocale(locale: string): string {
   } catch {
     return SOURCE_LOCALE;
   }
+}
+
+function normalizeLocale(locale: string): string {
+  const canonical = normalizeTag(locale) ?? SOURCE_LOCALE;
+  return isPseudoLocale(canonical) ? SOURCE_LOCALE : canonical;
+}
+
+/**
+ * Returns HTML `lang` and `dir` attributes when a message resolved to a different language than the active UI
+ * locale (WCAG 3.1.2 Language of Parts), or `undefined` when both match so no extra markup is emitted.
+ */
+export function languageMismatchAttrs(activeLocale: string, resolvedLocale: string): LanguageAttrs | undefined {
+  const activeNorm = normalizeLocale(activeLocale);
+  const resolvedNorm = normalizeLocale(resolvedLocale);
+  if (resolvedNorm.toLowerCase() === activeNorm.toLowerCase()) return undefined;
+  return { lang: resolvedNorm, dir: directionOf(resolvedNorm) };
 }
 
 /**
@@ -105,10 +128,21 @@ export function createTranslator(locale: string, layers: readonly CatalogLayer[]
     return [key];
   };
 
+  const localeOf = (key: MessageKey): string => {
+    for (const layer of NEUTRAL_KEYS.has(key) ? layers : securityLayers) {
+      const src = layer.messages[key];
+      if (src === undefined) continue;
+      if (ast(src) instanceof MessageSyntaxError) continue;
+      return normalizeLocale(layer.locale);
+    }
+    return SOURCE_LOCALE;
+  };
+
   return {
     locale: intl,
     t: (key, values) => partsToString(parts(key, values)),
     parts,
+    localeOf,
     number: (value, opts) => numberFormat(intl, opts).format(value),
     date: (value, opts) => dateTimeFormat(intl, opts ?? { dateStyle: 'medium' }).format(value),
     relativeTime: (value, unit, opts) => new Intl.RelativeTimeFormat(intl, opts).format(value, unit),

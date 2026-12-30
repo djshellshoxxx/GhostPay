@@ -20,7 +20,7 @@ function runStep({ tools = ['forge', 'anvil', 'cast'], fail = '' } = {}) {
   const calls = join(root, 'calls');
   for (const d of ['bin', 'home', 'logs', 'repo/scripts/dev', 'repo/packages/contracts'])
     mkdirSync(join(root, d), { recursive: true });
-  for (const suite of ['testnet', 'regtest', 'tests', 'agent', 'recovery']) {
+  for (const suite of ['testnet', 'regtest', 'tests', 'agent', 'pages', 'recovery']) {
     mkdirSync(join(root, 'repo/scripts', suite));
     writeFileSync(join(root, 'repo/scripts', suite, 'x.test.mjs'), '');
   }
@@ -59,7 +59,7 @@ describe('local-ci.sh scripts-tests', () => {
   it('runs the same script suites as CI', () => {
     const r = runStep();
     assert.equal(r.status, 0, r.stdout);
-    assert.deepEqual(r.calls, [main('testnet', 'regtest', 'tests', 'agent'), forgeBuild, recovery]);
+    assert.deepEqual(r.calls, [main('testnet', 'regtest', 'tests', 'agent', 'pages'), forgeBuild, recovery]);
     assert.doesNotMatch(r.stdout, /skipping/);
   });
 
@@ -67,7 +67,10 @@ describe('local-ci.sh scripts-tests', () => {
     it(`visibly skips recovery without ${missing}`, () => {
       const r = runStep({ tools: ['forge', 'anvil', 'cast'].filter((t) => t !== missing) });
       assert.equal(r.status, 0, r.stdout);
-      const names = missing === 'cast' ? ['regtest', 'tests', 'agent'] : ['testnet', 'regtest', 'tests', 'agent'];
+      const names =
+        missing === 'cast'
+          ? ['regtest', 'tests', 'agent', 'pages']
+          : ['testnet', 'regtest', 'tests', 'agent', 'pages'];
       assert.deepEqual(r.calls, [main(...names)]);
       assert.match(r.stdout, /skipping scripts\/recovery/);
     });
@@ -81,6 +84,7 @@ describe('local-ci.sh scripts-tests', () => {
 
   for (const [what, fail] of [
     ['the first suite run', 'scripts/regtest'],
+    ['the pages suite', 'scripts/pages'],
     ['forge build', 'forge build'],
     ['the recovery suite', 'scripts/recovery'],
   ]) {
@@ -88,8 +92,55 @@ describe('local-ci.sh scripts-tests', () => {
       const r = runStep({ fail });
       assert.equal(r.status, 1, r.stdout);
       assert.match(r.stdout, /^FAIL scripts-tests/m);
-      if (fail === 'scripts/regtest') assert.ok(r.calls.includes(recovery), r.calls.join('\n'));
+      if (fail === 'scripts/regtest' || fail === 'scripts/pages') assert.ok(r.calls.includes(recovery), r.calls.join('\n'));
       if (fail === 'forge build') assert.ok(!r.calls.includes(recovery), r.calls.join('\n'));
     });
   }
+});
+
+describe('local-ci.sh --list', () => {
+  it('lists core beta packages without stopped or paused packages', () => {
+    const r = spawnSync(which('bash'), [script, '--list'], {
+      cwd: fileURLToPath(new URL('../..', import.meta.url)),
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const steps = r.stdout.trim().split('\n');
+    for (const pkg of [
+      'core-crypto',
+      'invoice-schema',
+      'payment-uri',
+      'chain-adapters',
+      'sdk',
+      'address-safety',
+      'secret-box',
+      'tx-review',
+      'qr-exchange',
+      'net-transport',
+      'scan-source',
+      'light-indexer',
+      'ux-vault',
+      'ux-receipts',
+      'i18n',
+      'sandbox',
+    ]) {
+      assert.ok(steps.includes(`pkg-${pkg}`), `missing pkg-${pkg}`);
+    }
+    for (const excluded of [
+      'confidential-amounts',
+      'confidential-contracts',
+      'pool-circuits',
+      'pool-contracts',
+      'pool-prover',
+      'pool-sdk',
+      'external-pools',
+      'external-pools-privacypools',
+      'external-pools-railgun',
+      'donation',
+      'merchant-billing',
+      'merchant-multisig',
+    ]) {
+      assert.ok(!steps.includes(`pkg-${excluded}`), `unexpected pkg-${excluded}`);
+    }
+  });
 });
