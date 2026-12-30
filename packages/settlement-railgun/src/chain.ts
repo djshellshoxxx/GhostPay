@@ -52,6 +52,7 @@ export const railgunViewAbi = [
 
 export const erc20ViewAbi = [
   { type: 'function', name: 'allowance', stateMutability: 'view', inputs: [{ type: 'address' }, { type: 'address' }], outputs: [u256] },
+  { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [u256] },
   { type: 'function', name: 'decimals', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] },
 ] as const satisfies Abi;
 
@@ -107,6 +108,16 @@ export async function readAllowance(r: ChainReader, token: Hex, owner: Hex, spen
     return decodeFunctionResult({ abi: erc20ViewAbi, functionName: 'allowance', data: raw });
   } catch {
     return rgFail('RPC_UNAVAILABLE', 'chain returned an undecodable allowance');
+  }
+}
+
+/** ERC-20 `balanceOf(owner)`: the tokens of a public wallet (W4-FUNDS-3). */
+export async function readTokenBalance(r: ChainReader, token: Hex, owner: Hex): Promise<bigint> {
+  const raw = await rpc(() => r.call({ to: token, data: encodeFunctionData({ abi: erc20ViewAbi, functionName: 'balanceOf', args: [owner] }) }));
+  try {
+    return decodeFunctionResult({ abi: erc20ViewAbi, functionName: 'balanceOf', data: raw });
+  } catch {
+    return rgFail('RPC_UNAVAILABLE', 'chain returned an undecodable balance');
   }
 }
 

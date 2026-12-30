@@ -86,6 +86,8 @@ export class FakeChain implements ChainReader {
   public roots = new Set<string>([`0:${lower(CAPTURE.transfer.merkleRootAtSubmit)}`, `0:${lower(unshieldRoot())}`]);
   public spent = new Set<string>();
   public allowance = 0n;
+  /** ERC-20 `balanceOf()` of every address. */
+  public tokenBalance = 10n ** 30n;
   public vkey: ReturnType<typeof onChainVkeyResult> | null = onChainVkeyResult();
   public receipts = new Map<string, unknown>();
   public simulateOk = true;
@@ -164,6 +166,7 @@ export class FakeChain implements ChainReader {
       case 'shieldFee': return r(this.fees.shieldFee);
       case 'unshieldFee': return r(this.fees.unshieldFee);
       case 'allowance': return r(this.allowance);
+      case 'balanceOf': return r(this.tokenBalance);
       case 'decimals': {
         const dec = this.decimals.get(req.to.toLowerCase());
         if (dec === undefined) throw new Error('execution reverted');

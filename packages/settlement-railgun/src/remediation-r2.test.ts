@@ -483,7 +483,7 @@ describe('REG-03: an attempt whose notes another transaction spent can be closed
     const at = a.chain.block + MAX_LOG_RANGE_BLOCKS + 10n;
     a.chain.receipts.set(T, spendReceipt(T, at, [[NULLIFIER]], [h32(8)]));
     a.chain.txs.set(T, foreignTx(T));
-    a.chain.block = at + 5n;
+    a.chain.block = at + 5n * MAX_LOG_RANGE_BLOCKS; // W4-FUNDS-2: also below the four windows that are searched after the first
     expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'needs-scan', evidence: 'nullifier-spent' });
     for (const bad of [-1, 1.5, '5']) expect(await err(a.provider.reconcile({ intentDigest: a.d, searchFromBlock: bad as never }))).toBe('INVALID_INPUT');
     expect(await a.provider.reconcile({ intentDigest: a.d, searchFromBlock: Number(at) - 5 })).toMatchObject({ status: 'failed', state: 'failed' });
