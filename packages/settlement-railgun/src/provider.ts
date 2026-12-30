@@ -1153,6 +1153,10 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     return { own: null, matching: exact.length > 0, complete: complete && whole && !unknown };
   }
 
+  /** For `findShieldTx(..).catch`: an RPC that serves no logs has searched nothing. Any other failure stays one. */
+  const notSearched = (e: unknown): Promise<ShieldSearch> =>
+    (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? Promise.resolve({ own: null, matching: false, complete: false }) : Promise.reject(e as Error));
+
   /** Payloads of the other submitted records of this journal (unreadable ones are skipped). */
   async function otherPayloads(id: string): Promise<readonly JournalPayload[]> {
     const out: JournalPayload[] = [];
@@ -1320,7 +1324,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
       matching = s.matching;
     } else if (own?.status === 'reverted' && p.op === 'deposit' && isFinal(own.blockNumber)) {
       // AB2-NEW-09: the same calldata may have been sent twice; a copy that landed is the deposit.
-      const s = await findShieldTx(p, head, from);
+      const s = await findShieldTx(p, head, from).catch(notSearched); // AB2-R3-04
       const copy = s.own === null ? null : await receiptFor(s.own);
       if (copy !== null) own = copy;
       incomplete = copy === null && (s.own !== null || !s.complete);
@@ -1400,8 +1404,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (p.op === 'deposit') {
       // R2 (REG-08): an incomplete search is never read as "not on chain". The user may stop waiting all the same, after
       // being told that the deposit may be on chain already; the record stays watched.
-      const s = await findShieldTx(p, head).catch((e: unknown): Promise<ShieldSearch> =>
-        (acknowledgeUnsearched === true && isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? Promise.resolve({ own: null, matching: false, complete: false }) : Promise.reject(e as Error)));
+      const s = await findShieldTx(p, head).catch((e: unknown) => (acknowledgeUnsearched === true ? notSearched(e) : Promise.reject(e as Error)));
       if (s.own !== null) fail('RECONCILIATION_REQUIRED', 'the shield is on chain: reconcile it instead');
       if (s.matching && acknowledgeMatchingDeposit !== true) fail('RECONCILIATION_REQUIRED', 'a deposit of this amount to this note is on chain: it is most likely this one. Reconcile it, or acknowledge the match');
       if (!s.matching && !s.complete && acknowledgeUnsearched !== true) fail('RECONCILIATION_REQUIRED', 'the search could not cover the whole range: reconcile with the transaction hash, or acknowledge the unsearched part');

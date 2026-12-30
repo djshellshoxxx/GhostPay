@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_RANGE_BLOCKS } from './chain.js';
 import { CAPTURE } from './fixtures.testutil.js';
-import { authorizeReviewed, lower, receiptOf } from './testkit.testutil.js';
-import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, pinned, submitted, variant, vaultOf } from './remediation.testutil.js';
+import { DEPOSITOR, authorizeReviewed, lower, receiptOf, type HarnessOptions } from './testkit.testutil.js';
+import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, pinned, record, submitted, variant, vaultOf } from './remediation.testutil.js';
 
 const shieldHash = hashOf('deposit');
 
@@ -77,5 +77,50 @@ describe('AB2-R3-03: the hash of another sender\'s copy that now reverts does no
     a.chain.spent.add(`0:${lower(cap.nullifiers[0] as string)}`);
     a.chain.block += 5n;
     expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+  });
+});
+
+describe('AB2-R3-04 / AB2-R3-07: the search for a second copy of a reverted deposit', () => {
+  const R = h32(0x11);
+  const reverted = async (h: HarnessOptions = {}) => {
+    const a = await submitted('deposit', h);
+    a.chain.receipts.set(R, { ...receiptOf(CAPTURE.shield, 'reverted'), transactionHash: R, logs: [], blockNumber: a.chain.block + 1n });
+    a.chain.txs.set(R, foreignTx(R, CAPTURE.shield.transaction.data, DEPOSITOR));
+    a.chain.block += 5n;
+    return a;
+  };
+  it('AB2-R3-04: an RPC without eth_getLogs gives "not searched", not an error, and the deposit fails once the logs answer', async () => {
+    const a = await reverted();
+    a.chain.down.add('getLogs');
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: R })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'log-range-too-large', abandonable: false });
+    expect(await err(a.provider.abandon({ intentDigest: a.d, txHashes: [R], userAcknowledged: true }))).toBe('DEPENDENCY_UNAVAILABLE/RPC_UNAVAILABLE');
+    a.chain.down.clear();
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: R })).toMatchObject({ status: 'failed', state: 'failed', evidence: 'receipt' });
+  });
+  it('AB2-R3-04: other failures of that search are still reported', async () => {
+    const a = await reverted();
+    a.chain.getLogs = () => Promise.resolve([{ address: '0x' } as never]);
+    expect(await err(a.provider.reconcile({ intentDigest: a.d, txHash: R }))).toBe('INVALID_INPUT/RECEIPT_INVALID');
+    expect((await record(a, a.d)).state).toBe('submitted');
+  });
+  it('AB2-R3-07 (control): a landed copy that was read from the logs but has no receipt keeps the deposit open', async () => {
+    const a = await reverted();
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block - 3n });
+    const real = a.chain.getTransactionReceipt.bind(a.chain);
+    a.chain.getTransactionReceipt = (h) => (h === shieldHash ? Promise.resolve(null) : real(h));
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: R })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'log-range-too-large', abandonable: false });
+    expect(await err(a.provider.abandon({ intentDigest: a.d, txHashes: [R], userAcknowledged: true, acknowledgeUnsearched: true, acknowledgeMatchingDeposit: true }))).toBe('RECONCILIATION_REQUIRED');
+    a.chain.getTransactionReceipt = real;
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: R })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+  });
+  it('AB2-R3-07 (control): a repaired included record keeps its block and hash, also when the reconcile after the repair fails', async () => {
+    const a = await submitted('withdrawal', pinned);
+    a.chain.receipts.set(hashOf('withdrawal'), { ...receiptOf(CAPTURE.unshield), blockNumber: a.chain.block });
+    await a.provider.reconcile({ intentDigest: a.d, txHash: hashOf('withdrawal') });
+    const previous = await vaultOf(a);
+    await damage(a);
+    a.chain.down.add('getTransactionReceipt');
+    expect(await err(a.provider.reconcile({ intentDigest: a.d, previous }))).toBe('DEPENDENCY_UNAVAILABLE/RPC_UNAVAILABLE');
+    expect(await a.provider.recoveryBindings()).toMatchObject({ unreadable: [], intents: [{ state: 'included', txHash: hashOf('withdrawal'), includedBlock: 1000 }], ownActivity: { firstBlock: 1000, lastBlock: 1000 } });
   });
 });
