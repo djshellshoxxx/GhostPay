@@ -5,6 +5,14 @@
     "note": "Machine-drafted catalog seeded to prove plural, RTL and CJK handling. Not reviewed by a native speaker."
   },
   "messages": {
+    "pagesMirror.title": "GitHub Pages ミラー。",
+    "pagesMirror.english": "英語",
+    "pagesMirror.development": "開発用ビルド（リリース版ではありません）。",
+    "pagesMirror.demo": "デモ版です。すべてのチェーンで支払いが無効です。デプロイ用のマニフェストは含まれていません。",
+    "pagesMirror.beta": "テストネットのベータ版です。承認されたホスティング元では、{chains} でのみテスト用資産の支払いが動作します。実際の資金を送らないでください。",
+    "pagesMirror.shared": "この Web アドレスは同じアカウントの他のすべての GitHub Pages サイトと共有されており、それらはこのサイトのブラウザー内ストレージを読み取り、ページを制御できます。テスト専用として使用し、実際の資金を管理する鍵を読み込まないでください。",
+    "pagesMirror.integrity": "このホストはセキュリティヘッダー（クリックジャッキング保護なし）を送信できません。信頼する前に、配信されたファイルを公開された SHA256SUMS と照合してください:",
+    "pagesMirror.verify": "検証方法",
     "app.pagesOriginMismatch": "このサイトは承認されたホスティング元と一致しないため、支払いは無効です。ウォレットを使用するには、承認された GhostPay サイトを開いてください。",
     "app.offline": "ブラウザーはオフラインです。このタブを開いたままにすると、請求書リンクの作成と請求書の確認ができます。支払いの照合には、設定した RPC への接続が必要です。",
     "pay.offlineCheck": "オフラインではチェーン上の情報を検証できません。再接続してからもう一度確認してください。",
