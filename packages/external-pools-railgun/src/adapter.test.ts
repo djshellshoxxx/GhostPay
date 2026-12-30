@@ -287,7 +287,7 @@ describe('recovery and derivation', () => {
     const t = make();
     const w = t.wallet;
     const base = { txHash: asHex(`0x${'22'.repeat(32)}`), logIndex: 1, blockNumber: 9n, token: TOKEN, amount: 500n, treeNumber: 0n, position: 3n, fee: 1n };
-    w.scanned = [{ ...base, spent: false, depositor: S1 }, { ...base, txHash: asHex(`0x${'33'.repeat(32)}`), spent: true, depositor: S1 }, { ...base, spent: false, depositor: D2 }];
+    w.scanned = [{ ...base, spent: false, depositor: S1 }, { ...base, txHash: asHex(`0x${'33'.repeat(32)}`), spent: true, spentBlock: 40n, depositor: S1 }, { ...base, spent: false, depositor: D2 }];
     const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
     const rep = await recoverNotes([t.adapter], t.req.rootSeed, { chainId: 31337, chain: t.chain, stealthAddresses: [S1], fromBlock: 0n }, vault);
     expect(rep.errors).toEqual([]);

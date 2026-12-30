@@ -7,6 +7,14 @@ export interface PopulatedTx {
   readonly value: bigint;
 }
 
+/**
+ * Proof-of-innocence status of the wallet's notes of one token. Only `valid` allows an exit through a broadcaster.
+ *
+ * - `pending`: not decided yet.
+ * - `blocked`: a list refuses the note.
+ * - `unsupported`: the wallet cannot check the status on this chain (same meaning as in `@ghostpay/settlement-railgun`).
+ *   It does not mean that the chain has no such requirement.
+ */
 export type PoiStatus = 'valid' | 'pending' | 'blocked' | 'unsupported';
 
 export interface BroadcasterFee {
@@ -23,6 +31,11 @@ export interface ScannedShield {
   /** Net amount credited to the note (after the shield fee). */
   readonly amount: bigint;
   readonly spent: boolean;
+  /**
+   * Block of the transaction that spent the note (the receipt of the engine's `spendtxid`). Without it the adapter cannot
+   * tell how deep the spend is, and the note never becomes `exited`.
+   */
+  readonly spentBlock?: bigint | undefined;
   readonly treeNumber: bigint;
   readonly position: bigint;
   /** Shield fee taken from the shielded amount. */
@@ -65,7 +78,10 @@ export interface RailgunWalletPort {
     broadcasterFee?: BroadcasterFee;
     sendWithPublicWallet: boolean;
   }): Promise<PopulatedTx>;
-  /** Hands a populated unshield to a broadcaster. */
+  /**
+   * Hands a populated unshield to a broadcaster. Throw `ExternalPoolError` `RELAYER_NOT_ALLOWED` only when nothing left this
+   * device: the note then stays usable. Every other failure, and a reply that takes too long, counts as an unknown outcome.
+   */
   broadcast(tx: PopulatedTx, chainId: number): Promise<Hex>;
   scanShields(a: { walletId: string; chainId: number }): AsyncIterable<ScannedShield>;
   /** SHA-256 hex of the circuit artifacts the engine loaded, keyed by file name (EP-RG-3). */

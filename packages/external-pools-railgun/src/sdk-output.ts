@@ -25,16 +25,35 @@ export async function guarded<T>(what: string, call: () => T | Promise<T>): Prom
   }
 }
 
+/**
+ * Waits at most `ms` for a call. A late answer, a rejection and a throw all give `fallback`.
+ * No timer and no unhandled rejection stay behind.
+ */
+export async function within<T, F>(ms: number, call: () => T | Promise<T>, fallback: F): Promise<T | F> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<F>((resolve) => {
+    timer = setTimeout(() => { resolve(fallback); }, ms);
+  });
+  try {
+    return await Promise.race([(async () => call())().catch(() => fallback), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Reads the named fields of an SDK object once each. A getter that throws gives a fixed text instead of its own. */
+export function readFields<K extends string>(v: unknown, keys: readonly K[], what: string): Readonly<Record<K, unknown>> {
+  if (typeof v !== 'object' || v === null) return sdkReject(`${what} is not an object`);
+  try {
+    return Object.fromEntries(keys.map((k) => [k, (v as Record<string, unknown>)[k]])) as Record<K, unknown>;
+  } catch {
+    return sdkReject(`${what} cannot be read`);
+  }
+}
+
 /** Reads every field once, so the values that were checked are the values that are used. */
 export function snapshotTx(tx: PopulatedTx, proxy: Address, what: 'shield' | 'unshield'): PopulatedTx {
-  if (typeof tx !== 'object' || tx === null) return sdkReject(`${what} transaction is not an object`);
-  let fields: { to: unknown; data: unknown; value: unknown };
-  try {
-    fields = { to: tx.to, data: tx.data, value: tx.value };
-  } catch {
-    return sdkReject(`${what} transaction cannot be read`);
-  }
-  const { to, data, value } = fields;
+  const { to, data, value } = readFields(tx, ['to', 'data', 'value'], `${what} transaction`);
   if (!isNonZeroAddress(to) || to.toLowerCase() !== proxy.toLowerCase()) {
     return fail('MANIFEST_MISMATCH', `the SDK ${what} transaction does not target the pinned Railgun proxy`);
   }

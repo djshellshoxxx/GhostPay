@@ -1,5 +1,5 @@
 import {
-  EXIT_ROUTE_INFO, assertAccounting, assertArtifactHashes, assertChainAllowed, assertSameAddress, computeNoteId, fail, feeFloor, findEntry, roundToHour, verifyCodeHashes,
+  EXIT_ROUTE_INFO, ExternalPoolError, assertAccounting, assertArtifactHashes, assertChainAllowed, assertSameAddress, computeNoteId, fail, feeFloor, findEntry, roundToHour, verifyCodeHashes,
   type AssetId, type ChainReader, type EntryQuote, type ExitOptions, type ExitQuote, type ExitResult, type ExitRouteInfo, type ExitTransport,
   type ExternalPoolAdapter, type ManifestEntry, type PoolLifecycle, type PoolManifest, type PoolNote, type PreparedTx, type RouteRequest, type ScanContext,
   type SupportResult, type TxReceiptLike,
@@ -9,8 +9,8 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { decodeEventLog, decodeFunctionResult, encodeFunctionData, toEventSelector, type Address, type Hex } from 'viem';
 import { MAX_UINT120, SNARK_SCALAR_FIELD, TOKEN_ERC20, erc20Abi, railgunAbi } from './abi.js';
 import { withEntropyAsync } from './derive.js';
-import { checkPoiStatus, checkShieldTx, checkUnshieldTx, guarded, sdkReject } from './sdk-output.js';
-import type { BroadcasterFee, PoiStatus, PopulatedTx, RailgunWalletPort, RgNoteData, ScannedShield } from './types.js';
+import { checkPoiStatus, checkShieldTx, checkUnshieldTx, guarded, readFields, sdkReject, within } from './sdk-output.js';
+import type { BroadcasterFee, PoiStatus, PopulatedTx, RailgunWalletPort, RgNoteData } from './types.js';
 import {
   assertRegularSecretBox,
   canonicalDec,
@@ -29,8 +29,17 @@ const SIGNATURE_RE = /^0x[0-9a-fA-F]{130}$/;
 const ZERO_HEX32 = `0x${'0'.repeat(64)}`;
 /** Longest wait for a proof-of-innocence status that is only shown, not needed. */
 const POI_DISPLAY_TIMEOUT_MS = 5_000;
-/** Rows one rescan may yield. A longer scan is refused, because the SDK decides when the iteration ends. */
-const MAX_SCANNED_SHIELDS = 10_000;
+/** Longest wait for the wallet to confirm that it owns a shield that is already mined. */
+const OWNERSHIP_TIMEOUT_MS = 10_000;
+/** Longest wait for the reply of a broadcaster after the hand-over. */
+const BROADCAST_REPLY_TIMEOUT_MS = 120_000;
+/** Longest wait for the SDK to close its iterator. */
+const CLOSE_TIMEOUT_MS = 1_000;
+/** Shields of the user one rescan may yield. */
+const MAX_OWN_SHIELDS = 10_000;
+/** Rows one rescan may yield, also from other senders. The SDK decides when the iteration ends, so there must be a limit. */
+const MAX_SCANNED_ROWS = 250_000;
+const SHIELD_FIELDS = ['txHash', 'logIndex', 'blockNumber', 'token', 'amount', 'spent', 'spentBlock', 'treeNumber', 'position', 'fee', 'depositor'] as const;
 
 /** Dependencies of {@link RailgunAdapter}. All I/O is injected (EP-GEN-2). */
 export interface RailgunDeps {
@@ -76,6 +85,13 @@ function rgData(bytes: Uint8Array): RgNoteData {
   };
 }
 
+/** Reads the request once. A later change by the caller, for example while the signer prompt is open, has no effect. */
+function readRequest(r: RouteRequest) {
+  const { chainId, asset, amount, rootSeed } = r;
+  const { address, signer } = { ...r.stealth };
+  return { chainId, asset, amount, rootSeed, address, signer };
+}
+
 /**
  * @param d Note data (no secrets).
  */
@@ -105,6 +121,8 @@ export function decodeRgData(bytes: Uint8Array): RgNoteData {
 export class RailgunAdapter implements ExternalPoolAdapter {
   public readonly id = 'railgun' as const;
   public readonly schema = 1;
+  /** The engine picks coins by amount, not by note. */
+  public readonly spendsByAmount = true;
   private readonly manifest: PoolManifest;
   private readonly chain: ChainReader;
   private readonly wallet: RailgunWalletPort;
@@ -112,6 +130,8 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   private readonly maxBroadcasterFeeBps: number;
   private readonly minConfirmations: number;
   private readonly clock: () => number;
+  /** Notes given to a broadcaster by this instance. The vault state is the lasting guard; this one also stops a double call. */
+  private readonly handedOver = new Set<string>();
 
   /** @param d Dependencies. Limits are copied, so later changes of `d` have no effect. */
   public constructor(d: RailgunDeps) {
@@ -202,20 +222,20 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     if (entry.artifactSha256 === undefined || Object.keys(entry.artifactSha256).length === 0) {
       return fail('ARTIFACT_HASH_MISMATCH', 'manifest pins no artifact hashes');
     }
-    assertArtifactHashes(entry, await guarded('artifactDigests', () => this.wallet.artifactDigests()));
+    await guarded('artifactDigests', async () => { assertArtifactHashes(entry, await this.wallet.artifactDigests()); });
   }
 
   /** Opens the wallet for the seed and checks the record the SDK returns. */
   private async openWallet(seed: SecretBox): Promise<{ walletId: string; railgunAddress: string }> {
     const w: unknown = await withEntropyAsync(seed, (e) => guarded('openWallet', () => this.wallet.openWallet(e)));
-    if (typeof w !== 'object' || w === null) return sdkReject('wallet record is missing');
-    const { walletId, railgunAddress } = w as { walletId?: unknown; railgunAddress?: unknown };
+    const { walletId, railgunAddress } = readFields(w, ['walletId', 'railgunAddress'], 'wallet record');
     if (typeof walletId !== 'string' || walletId.length === 0) return sdkReject('wallet id is missing');
     if (typeof railgunAddress !== 'string' || !railgunAddress.startsWith('0zk')) return sdkReject('wallet address is not a 0zk address');
     return { walletId, railgunAddress };
   }
 
-  public async quoteEntry(r: RouteRequest): Promise<EntryQuote> {
+  public async quoteEntry(request: RouteRequest): Promise<EntryQuote> {
+    const r = readRequest(request);
     assertChainAllowed(r.chainId);
     if (r.asset === 'native') return fail('NOT_SUPPORTED', 'native coin must be wrapped first; the wrap step is not implemented');
     checkedAddress(r.asset, 'asset', 'INVALID_INPUT');
@@ -232,15 +252,16 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     };
   }
 
-  public async prepareEntry(r: RouteRequest, q: EntryQuote): Promise<PreparedTx[]> {
+  public async prepareEntry(request: RouteRequest, q: EntryQuote): Promise<PreparedTx[]> {
+    const r = readRequest(request);
     assertChainAllowed(r.chainId);
     if (r.asset === 'native') return fail('NOT_SUPPORTED', 'native coin must be wrapped first; the wrap step is not implemented');
     const token = checkedAddress(r.asset, 'asset', 'INVALID_INPUT');
-    if (!isNonZeroAddress(r.stealth?.address) || !isNonZeroAddress(r.stealth?.signer?.address)) {
+    const { address, signer } = r;
+    if (!isNonZeroAddress(address) || !isNonZeroAddress(signer?.address)) {
       return fail('DEPOSITOR_MISMATCH', 'stealth signer is not a valid non-zero address');
     }
-    const signer = r.stealth.signer;
-    if (signer.address.toLowerCase() !== r.stealth.address.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
+    if (signer.address.toLowerCase() !== address.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
     if (signer.signMessage === undefined) return fail('NOT_SUPPORTED', 'the stealth signer cannot sign messages (needed for the shield key)');
     if (
       typeof q !== 'object' ||
@@ -272,7 +293,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
       await guarded('populateShield', () => this.wallet.populateShield({ chainId: r.chainId, shieldPrivateKey, railgunAddress: wallet.railgunAddress, token, amount: r.amount })),
       proxy, token, r.amount,
     );
-    const from = normalizedAddress(r.stealth.address, 'stealth address');
+    const from = normalizedAddress(address, 'stealth address');
     return [
       {
         kind: 'approve', from, to: token, value: 0n, chainId: r.chainId, description: 'Approve exactly this amount to the Railgun contract',
@@ -282,18 +303,21 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     ];
   }
 
-  public async recordEntry(r: RouteRequest, q: EntryQuote, receipt: TxReceiptLike): Promise<PoolNote> {
+  public async recordEntry(request: RouteRequest, q: EntryQuote, rx: TxReceiptLike): Promise<PoolNote> {
+    const r = readRequest(request);
     assertChainAllowed(r.chainId);
     if (r.asset === 'native') return fail('NOT_SUPPORTED', 'native coin must be wrapped first; the wrap step is not implemented');
     const token = checkedAddress(r.asset, 'asset', 'INVALID_INPUT');
-    if (!isNonZeroAddress(r.stealth?.address) || !isNonZeroAddress(r.stealth?.signer?.address)) {
+    const { address, signer } = r;
+    if (!isNonZeroAddress(address) || !isNonZeroAddress(signer?.address)) {
       return fail('DEPOSITOR_MISMATCH', 'stealth address is invalid');
     }
     assertRegularSecretBox(r.rootSeed);
     if (typeof q !== 'object' || q === null || typeof q.adapterData !== 'object' || q.adapterData === null) {
       return fail('INVALID_INPUT', 'entry quote is invalid');
     }
-    if (typeof receipt !== 'object' || receipt === null || receipt.status !== 'success') {
+    const receipt = { ...rx };
+    if (receipt.status !== 'success') {
       return fail('RECEIPT_INVALID', 'shield transaction reverted');
     }
     if (!isHex32(receipt.transactionHash)) return fail('RECEIPT_INVALID', 'shield receipt txHash is malformed');
@@ -308,8 +332,8 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const rawLogs = receipt.logs;
     if (
       !isNonZeroAddress(receipt.from) ||
-      receipt.from.toLowerCase() !== r.stealth.address.toLowerCase() ||
-      r.stealth.signer.address.toLowerCase() !== r.stealth.address.toLowerCase()
+      receipt.from.toLowerCase() !== address.toLowerCase() ||
+      signer.address.toLowerCase() !== address.toLowerCase()
     ) {
       return fail('DEPOSITOR_MISMATCH', 'shield was not sent from the one-time address');
     }
@@ -358,11 +382,11 @@ export class RailgunAdapter implements ExternalPoolAdapter {
       return fail('INVALID_INPUT', 'clock returned an invalid timestamp');
     }
     const data: RgNoteData = { v: 1, proxy, token, treeNumber: args.treeNumber.toString(), position: (args.startPosition + BigInt(hit.i)).toString(), shieldFee: fee.toString() };
-    // The shield is mined. If the wallet cannot be asked, keep the note as `pending` instead of losing track of it.
-    const owned = await this.ownsShield(r.rootSeed, r.chainId, receipt.transactionHash, token).catch(() => false);
+    // The shield is mined. If the wallet does not answer in time, keep the note as `pending` instead of losing track of it.
+    const owned = await within(OWNERSHIP_TIMEOUT_MS, () => this.ownsShield(r.rootSeed, r.chainId, receipt.transactionHash, token), false);
     return {
       noteId: computeNoteId('railgun', r.chainId, receipt.transactionHash, log.logIndex),
-      routeId: 'railgun', chainId: r.chainId, asset: token, depositedAmount: credited, depositor: normalizedAddress(r.stealth.address, 'stealth address'),
+      routeId: 'railgun', chainId: r.chainId, asset: token, depositedAmount: credited, depositor: normalizedAddress(address, 'stealth address'),
       depositTx: receipt.transactionHash, depositBlock: receipt.blockNumber,
       state: owned && receipt.confirmations >= this.minConfirmations ? 'confirmed' : 'pending',
       adapterData: encodeRgData(data), createdAt: roundToHour(Math.floor(nowMs / 1000)),
@@ -384,18 +408,17 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   }
 
   /** EP-RG-5: bound the broadcaster's fee in token and amount. */
-  private checkBroadcasterFee(raw: BroadcasterFee, token: Address, amount: bigint, userMaxBps: number | undefined): BroadcasterFee {
+  private checkBroadcasterFee(raw: unknown, token: Address, amount: bigint, userMaxBps: number | undefined): BroadcasterFee {
     if (userMaxBps !== undefined && (!Number.isInteger(userMaxBps) || userMaxBps < 0 || userMaxBps > 10_000)) {
       return fail('INVALID_INPUT', 'maxFeeBps must be an integer in 0..10000');
     }
-    if (typeof raw !== 'object' || raw === null) return fail('FEE_TOO_HIGH', 'the broadcaster fee is invalid');
-    const bf: BroadcasterFee = { feeToken: raw.feeToken, feeAmount: raw.feeAmount };
-    if (!isNonZeroAddress(bf.feeToken)) return fail('FEE_TOO_HIGH', 'the broadcaster fee token is invalid');
-    if (bf.feeToken.toLowerCase() !== token.toLowerCase()) return fail('FEE_TOO_HIGH', 'the broadcaster asks to be paid in another token');
-    if (typeof bf.feeAmount !== 'bigint') return fail('SDK_OUTPUT_REJECTED', 'broadcaster feeAmount must be a bigint');
+    const { feeToken, feeAmount } = readFields(raw, ['feeToken', 'feeAmount'], 'broadcaster fee');
+    if (!isNonZeroAddress(feeToken)) return fail('FEE_TOO_HIGH', 'the broadcaster fee token is invalid');
+    if (feeToken.toLowerCase() !== token.toLowerCase()) return fail('FEE_TOO_HIGH', 'the broadcaster asks to be paid in another token');
+    if (typeof feeAmount !== 'bigint') return fail('SDK_OUTPUT_REJECTED', 'broadcaster feeAmount must be a bigint');
     const cap = BigInt(Math.min(this.maxBroadcasterFeeBps, userMaxBps ?? 10_000));
-    if (bf.feeAmount < 0n || bf.feeAmount * 10_000n > cap * amount) return fail('FEE_TOO_HIGH', 'the broadcaster fee exceeds your limit');
-    return bf;
+    if (feeAmount < 0n || feeAmount * 10_000n > cap * amount) return fail('FEE_TOO_HIGH', 'the broadcaster fee exceeds your limit');
+    return { feeToken, feeAmount };
   }
 
   private async poiStatus(walletId: string, chainId: number, token: Address): Promise<PoiStatus> {
@@ -403,30 +426,24 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   }
 
   /** Status for display only. The self-sent path needs no list provider, so a silent or failing one must not stop it (EP-RG-7). */
-  private async shownPoiStatus(walletId: string, chainId: number, token: Address): Promise<PoiStatus | 'unknown'> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<'unknown'>((resolve) => {
-      timer = setTimeout(() => { resolve('unknown'); }, POI_DISPLAY_TIMEOUT_MS);
-    });
-    try {
-      return await Promise.race([this.poiStatus(walletId, chainId, token).catch(() => 'unknown' as const), late]);
-    } finally {
-      clearTimeout(timer);
-    }
+  private shownPoiStatus(walletId: string, chainId: number, token: Address): Promise<PoiStatus | 'unknown'> {
+    return within(POI_DISPLAY_TIMEOUT_MS, () => this.poiStatus(walletId, chainId, token), 'unknown' as const);
   }
 
   private populateUnshield(a: Parameters<RailgunWalletPort['populateUnshield']>[0]): Promise<PopulatedTx> {
     return guarded('populateUnshield', () => this.wallet.populateUnshield(a));
   }
 
-  public async quoteExit(n: PoolNote, o: ExitOptions): Promise<ExitQuote> {
-    if (typeof n !== 'object' || n === null) return fail('NOTE_STATE', 'note is missing');
+  public async quoteExit(note: PoolNote, options: ExitOptions): Promise<ExitQuote> {
+    if (typeof note !== 'object' || note === null) return fail('NOTE_STATE', 'note is missing');
+    const n = { ...note };
     assertChainAllowed(n.chainId);
     if (n.routeId !== 'railgun' || n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
     if (typeof n.depositedAmount !== 'bigint' || n.depositedAmount <= 0n || n.depositedAmount >= SNARK_SCALAR_FIELD) {
       return fail('NOTE_STATE', 'note amount is outside valid range');
     }
-    if (typeof o !== 'object' || o === null) return fail('INVALID_INPUT', 'exit options must be an object');
+    if (typeof options !== 'object' || options === null) return fail('INVALID_INPUT', 'exit options must be an object');
+    const o = { ...options };
     if (o.maxFeeBps !== undefined && (!Number.isInteger(o.maxFeeBps) || o.maxFeeBps < 0 || o.maxFeeBps > 10_000)) {
       return fail('INVALID_INPUT', 'maxFeeBps must be an integer in 0..10000');
     }
@@ -468,26 +485,54 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     };
   }
 
-  public async executeExit(n: PoolNote, q: ExitQuote, t: ExitTransport): Promise<ExitResult> {
-    if (typeof n !== 'object' || n === null) return fail('NOTE_STATE', 'note is missing');
+  /** EP-RG-7: only a `valid` status may go to a broadcaster. */
+  private assertPoiValid(status: unknown): void {
+    if (status === 'valid') return;
+    if (status === 'blocked') {
+      fail('NOTE_STATE', 'the proof-of-innocence lists block this note; only the emergency exit remains (whether it is accepted is UNVERIFIED)');
+    }
+    if (status === 'unsupported') {
+      fail('NOTE_STATE', 'the proof-of-innocence status cannot be checked on this chain; only the emergency exit remains');
+    }
+    fail('NOTE_STATE', 'the proof-of-innocence status of this note is not valid yet; ask for a new quote later');
+  }
+
+  private assertNotHandedOver(noteId: string): void {
+    if (this.handedOver.has(noteId)) fail('NOTE_STATE', 'this note was already given to a broadcaster; check the chain');
+  }
+
+  /**
+   * Proves the unshield and hands it to a broadcaster.
+   *
+   * @returns `newState: 'exiting'` whenever the transaction may have left this device. Store it before anything else.
+   *   `txHash` is `null` when the outcome is unknown: check the chain, do not try again.
+   */
+  public async executeExit(note: PoolNote, quote: ExitQuote, t: ExitTransport): Promise<ExitResult> {
+    if (typeof note !== 'object' || note === null) return fail('NOTE_STATE', 'note is missing');
+    const n = { ...note };
     assertChainAllowed(n.chainId);
     if (n.routeId !== 'railgun') return fail('NOTE_STATE', 'quote belongs to another note');
     if (typeof n.depositedAmount !== 'bigint' || n.depositedAmount <= 0n || n.depositedAmount >= SNARK_SCALAR_FIELD) {
       return fail('NOTE_STATE', 'note amount is outside valid range');
     }
-    if (typeof q !== 'object' || q === null || typeof q.adapterData !== 'object' || q.adapterData === null) {
+    if (typeof quote !== 'object' || quote === null || typeof quote.adapterData !== 'object' || quote.adapterData === null) {
       return fail('NOTE_STATE', 'exit quote is invalid');
     }
+    const q = { ...quote, adapterData: { ...quote.adapterData } };
     if (q.noteId !== n.noteId || q.routeId !== 'railgun') return fail('NOTE_STATE', 'quote belongs to another note');
     if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
+    this.assertNotHandedOver(n.noteId);
     if (q.via === 'self') return fail('NOT_SUPPORTED', 'use prepareSelfUnshield for self-broadcast exits');
     if (q.via !== 'broadcaster') return fail('NOTE_STATE', 'unsupported exit quote route');
     if (typeof t !== 'object' || t === null || typeof t.now !== 'function') {
       return fail('INVALID_INPUT', 'exit transport must provide now()');
     }
-    const nowMs = t.now();
-    if (!Number.isFinite(nowMs) || nowMs < 0) return fail('INVALID_INPUT', 'transport clock returned an invalid timestamp');
-    if (!Number.isFinite(q.expiresAt) || nowMs > q.expiresAt) return fail('RELAYER_REJECTED', 'quote expired');
+    const assertFresh = (): void => {
+      const nowMs = t.now();
+      if (!Number.isFinite(nowMs) || nowMs < 0) fail('INVALID_INPUT', 'transport clock returned an invalid timestamp');
+      if (!Number.isFinite(q.expiresAt) || nowMs > q.expiresAt) fail('RELAYER_REJECTED', 'quote expired');
+    };
+    assertFresh();
     const dest = checkedAddress(q.destination, 'destination', 'INVALID_INPUT');
     const walletId = q.adapterData['walletId'];
     if (typeof walletId !== 'string' || walletId.length === 0) return fail('INVALID_INPUT', 'quote is missing walletId');
@@ -502,15 +547,10 @@ export class RailgunAdapter implements ExternalPoolAdapter {
       feeToken: checkedAddress(q.adapterData['feeToken'], 'feeToken', 'INVALID_INPUT'),
       feeAmount: big(q.adapterData['broadcasterFee'] ?? '', 'broadcaster fee'),
     }, token, n.depositedAmount, undefined);
-    const ppoi = q.adapterData['ppoiStatus'];
-    if (ppoi === 'blocked') {
-      return fail('NOTE_STATE', 'the proof-of-innocence lists block this note; only the emergency exit remains (whether it is accepted is UNVERIFIED)');
-    }
-    if (ppoi !== 'valid' && ppoi !== 'unsupported') {
-      return fail('NOTE_STATE', 'the proof-of-innocence status of this note is not valid yet; ask for a new quote later');
-    }
+    this.assertPoiValid(q.adapterData['ppoiStatus']);
     await this.verifyArtifacts(entry);
     const unshieldBps = await this.fee(n.chainId, proxy, 'unshieldFee', true);
+    this.assertPoiValid(await this.poiStatus(walletId, n.chainId, token)); // the quote may be a minute old
     const { tx, value: unshieldValue } = checkUnshieldTx(
       await this.populateUnshield({ walletId, chainId: n.chainId, token, amount: n.depositedAmount, recipient: dest, broadcasterFee: bf, sendWithPublicWallet: false }),
       { proxy, chainId: n.chainId, token, destination: dest, maxValue: n.depositedAmount, selfSent: false },
@@ -519,12 +559,23 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const received = unshieldValue - unshieldFee;
     if (received !== q.netAmount || unshieldValue + bf.feeAmount !== n.depositedAmount) return fail('ACCOUNTING_MISMATCH', 'the unshield amounts differ from the quote');
     assertAccounting(n.depositedAmount, received, unshieldFee + bf.feeAmount);
-    let reported: unknown;
-    try {
-      reported = await this.wallet.broadcast(tx, n.chainId);
-    } catch {
-      return fail('RELAYER_REJECTED', 'the broadcaster did not confirm the hand-over; check the chain before a new attempt');
+    // A proof can take minutes: check again what may have changed.
+    this.assertPoiValid(await this.poiStatus(walletId, n.chainId, token));
+    assertFresh();
+    this.assertNotHandedOver(n.noteId);
+    this.handedOver.add(n.noteId);
+    const reported: unknown = await within(BROADCAST_REPLY_TIMEOUT_MS, async () => {
+      try {
+        return await this.wallet.broadcast(tx, n.chainId);
+      } catch (e) {
+        return e;
+      }
+    }, undefined);
+    if (reported instanceof ExternalPoolError && reported.code === 'RELAYER_NOT_ALLOWED') {
+      this.handedOver.delete(n.noteId); // the port says that nothing left this device
+      throw reported;
     }
+    // Every other failure is an unknown outcome: the broadcaster may hold the transaction, so the note must not be used again.
     // A hash from a broadcaster is not a receipt. `exited` is final in the vault, so the caller sets it after inclusion.
     return {
       noteId: n.noteId, txHash: isHex32(reported) ? reported : null, destination: dest, exitedAmount: received, feeAmount: unshieldFee + bf.feeAmount, newState: 'exiting',
@@ -556,12 +607,13 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   /**
    * Self-broadcast unshield for a quote made with `selfBroadcast` and `ackN3` (EP-RG-6).
    *
-   * @param n Note.
+   * @param note Note.
    * @param q Quote with `via: 'self'`.
    * @param from Gas-funded address that will send the transaction (funding it links it to its funder, N3).
    */
-  public async prepareSelfUnshield(n: PoolNote, q: ExitQuote, from: Address): Promise<PreparedTx[]> {
-    if (typeof n !== 'object' || n === null) return fail('NOTE_STATE', 'note is missing');
+  public async prepareSelfUnshield(note: PoolNote, q: ExitQuote, from: Address): Promise<PreparedTx[]> {
+    if (typeof note !== 'object' || note === null) return fail('NOTE_STATE', 'note is missing');
+    const n = { ...note };
     assertChainAllowed(n.chainId);
     if (typeof n.depositedAmount !== 'bigint' || n.depositedAmount <= 0n || n.depositedAmount >= SNARK_SCALAR_FIELD) {
       return fail('NOTE_STATE', 'note amount is outside valid range');
@@ -586,8 +638,9 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     return this.selfUnshield(n, resolved, walletId, dest, sender);
   }
 
-  public async prepareEmergencyExit(n: PoolNote, seed?: SecretBox): Promise<PreparedTx[]> {
-    if (typeof n !== 'object' || n === null) return fail('NOTE_STATE', 'note is missing');
+  public async prepareEmergencyExit(note: PoolNote, seed?: SecretBox): Promise<PreparedTx[]> {
+    if (typeof note !== 'object' || note === null) return fail('NOTE_STATE', 'note is missing');
+    const n = { ...note };
     assertChainAllowed(n.chainId);
     if (n.routeId !== 'railgun') return fail('NOTE_STATE', 'note does not belong to railgun');
     if (typeof n.depositedAmount !== 'bigint' || n.depositedAmount <= 0n || n.depositedAmount >= SNARK_SCALAR_FIELD) {
@@ -605,41 +658,55 @@ export class RailgunAdapter implements ExternalPoolAdapter {
 
   /** Rows of one rescan: bounded, and without the error text of the SDK. */
   private async *scanRows(walletId: string, chainId: number): AsyncIterable<unknown> {
-    const it = await guarded('scanShields', () => this.wallet.scanShields({ walletId, chainId })[Symbol.asyncIterator]());
+    const it = await guarded('scanShields', () => {
+      const raw: Partial<AsyncIterator<unknown>> | undefined = this.wallet.scanShields({ walletId, chainId })[Symbol.asyncIterator]();
+      if (typeof raw !== 'object' || raw === null || typeof raw.next !== 'function') return sdkReject('the rescan cannot be read');
+      return raw as AsyncIterator<unknown>;
+    });
     let done = false;
     try {
-      for (let rows = 0; rows <= MAX_SCANNED_SHIELDS; rows++) {
-        const next = await guarded('scanShields', () => it.next());
-        if (next.done === true) {
+      for (let rows = 0; ; rows++) {
+        const step = readFields(await guarded('scanShields', () => it.next()), ['done', 'value'], 'rescan step');
+        if (step.done === true) {
           done = true;
           return;
         }
-        if (rows === MAX_SCANNED_SHIELDS) return fail('SDK_OUTPUT_REJECTED', 'the rescan yields too many shields');
-        yield next.value;
+        if (rows === MAX_SCANNED_ROWS) return fail('SDK_OUTPUT_REJECTED', 'the rescan yields too many rows; the shields found so far are kept');
+        yield step.value;
       }
     } finally {
-      if (!done) await Promise.resolve(it.return?.()).catch(() => undefined);
+      // The SDK may throw here or never answer. Neither may leak its text or hide the first error.
+      if (!done) await within(CLOSE_TIMEOUT_MS, async () => { await it.return?.(); }, undefined);
     }
   }
 
-  public async *recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
-    if (typeof scan !== 'object' || scan === null || !Array.isArray(scan.stealthAddresses)) {
+  /**
+   * Shields of the user, as notes. A note is `confirmed` or `exited` only when the shield or its spend has
+   * `minConfirmations`; until then, and without a known chain head or spend block, it is `pending`.
+   */
+  public async *recover(seed: SecretBox, context: ScanContext): AsyncIterable<PoolNote> {
+    if (typeof context !== 'object' || context === null || !Array.isArray(context.stealthAddresses)) {
       return fail('INVALID_INPUT', 'scan context is malformed');
     }
+    const scan = { ...context };
     assertChainAllowed(scan.chainId);
+    if (scan.toBlock !== undefined && typeof scan.toBlock !== 'bigint') return fail('INVALID_INPUT', 'scan toBlock is invalid');
     assertRegularSecretBox(seed);
     const { proxy } = await this.proxy(scan.chainId, false);
     const mine = new Set(scan.stealthAddresses.map((a) => normalizedAddress(a, 'stealthAddress').toLowerCase()));
     const { walletId } = await this.openWallet(seed);
     // Without a chain head no shield counts as confirmed; it is still returned, so it is not lost.
     const head = await guarded('getBlockNumber', () => scan.chain.getBlockNumber(scan.chainId)).catch(() => -1n);
+    const deep = (block: bigint): boolean => head >= block + BigInt(this.minConfirmations);
+    const hidden = (block: bigint | undefined): boolean => block !== undefined && scan.toBlock !== undefined && block > scan.toBlock;
+    let own = 0;
     for await (const row of this.scanRows(walletId, scan.chainId)) {
-      if (typeof row !== 'object' || row === null) return fail('SDK_OUTPUT_REJECTED', 'scanned shield entry must be an object');
-      const s = { ...(row as ScannedShield) };
+      const s = readFields(row, SHIELD_FIELDS, 'scanned shield');
       const depositor = checkedAddress(s.depositor, 'scanned depositor', 'SDK_OUTPUT_REJECTED');
       if (!mine.has(depositor.toLowerCase())) continue;
+      if (++own > MAX_OWN_SHIELDS) return fail('SDK_OUTPUT_REJECTED', 'the rescan yields too many shields; the first ones are kept');
       if (!isHex32(s.txHash)) return fail('SDK_OUTPUT_REJECTED', 'scanned txHash is malformed');
-      if (!Number.isSafeInteger(s.logIndex) || s.logIndex < 0) return fail('SDK_OUTPUT_REJECTED', 'scanned logIndex is invalid');
+      if (typeof s.logIndex !== 'number' || !Number.isSafeInteger(s.logIndex) || s.logIndex < 0) return fail('SDK_OUTPUT_REJECTED', 'scanned logIndex is invalid');
       if (typeof s.blockNumber !== 'bigint' || s.blockNumber < 0n) return fail('SDK_OUTPUT_REJECTED', 'scanned blockNumber is invalid');
       if (typeof s.treeNumber !== 'bigint' || s.treeNumber < 0n || s.treeNumber > MAX_UINT256) {
         return fail('SDK_OUTPUT_REJECTED', 'scanned treeNumber is invalid');
@@ -654,11 +721,19 @@ export class RailgunAdapter implements ExternalPoolAdapter {
         return fail('SDK_OUTPUT_REJECTED', 'scanned amount is outside valid note range');
       }
       if (typeof s.spent !== 'boolean') return fail('SDK_OUTPUT_REJECTED', 'scanned spent flag is invalid');
+      const spentBlock = s.spent ? s.spentBlock : undefined; // only meaningful for a spent shield
+      if (spentBlock !== undefined && (typeof spentBlock !== 'bigint' || spentBlock < s.blockNumber)) {
+        return fail('SDK_OUTPUT_REJECTED', 'scanned spentBlock is invalid');
+      }
       const token = checkedAddress(s.token, 'scanned token', 'SDK_OUTPUT_REJECTED');
+      if (hidden(s.blockNumber)) continue;
+      const spent = s.spent && !hidden(spentBlock);
+      const since = spent ? spentBlock : s.blockNumber;
+      const state = since === undefined || !deep(since) ? 'pending' : spent ? 'exited' : 'confirmed';
       const data: RgNoteData = { v: 1, proxy, token, treeNumber: s.treeNumber.toString(), position: s.position.toString(), shieldFee: s.fee.toString() };
       yield {
         noteId: computeNoteId('railgun', scan.chainId, s.txHash, s.logIndex), routeId: 'railgun', chainId: scan.chainId, asset: token, depositedAmount: s.amount,
-        depositor, depositTx: s.txHash, depositBlock: s.blockNumber, state: s.spent ? 'exited' : head >= s.blockNumber + BigInt(this.minConfirmations) ? 'confirmed' : 'pending', adapterData: encodeRgData(data), createdAt: 0,
+        depositor, depositTx: s.txHash, depositBlock: s.blockNumber, state, adapterData: encodeRgData(data), createdAt: 0,
       };
     }
   }
