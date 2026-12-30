@@ -466,6 +466,10 @@ Facts:
   `rt:test/runtime.e2e.test.mjs:28`).
 - App page and runtime share one origin. The policy limits what the SDK can send. It does not protect against someone who
   can change the files of the host (`rt:README.md:107-108`).
+- The worker also shares the stored data of that origin. At `0d8d5d3ba` nothing stops code in the worker from reading,
+  changing or deleting the other databases of the app, among them the encrypted seller vault and the wallet attempt
+  journal, or from taking its locks (W4-RUNTIME-01). Later guards refuse every other database and lock. They run in the
+  same realm as the SDK, so only a separate origin for the runtime would be a hard boundary.
 - W5 hang: FIXED in `55d08397`. Every port call has a watchdog (call 30 s, sync 15 min, prove 10 min, verify 2 min;
   `rg:provider.ts:86`); on timeout the signal is aborted, the journal goes to `failed` and the error is `PORT_TIMEOUT`
   (`rg-dev:42`, R1-W5). In the runtime an abort ends the whole worker, because a worker cannot stop an SDK call

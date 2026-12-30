@@ -61,4 +61,7 @@ and trusted setup evidence (OD-04), testnet transactions (OD-06), POI node choic
 - A hosted GhostPay build cannot run RAILGUN. The feature is usable only with a locally built runtime on a loopback address.
 - App page and runtime share one origin. The boundary limits what the SDK can send. It does not protect against a hostile
   app page or host.
+- The worker shares the stored data of the origin: databases, locks and files of the app. Its guards let it use only its own
+  database and lock, but they run in the same realm as the SDK and are a second layer. Only a separate origin for the
+  runtime would be a hard boundary.
 - Every SDK update means a new runtime build, a new pin and a new qualification run.

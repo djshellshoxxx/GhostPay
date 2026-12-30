@@ -36,7 +36,7 @@ Differences from the design of this runtime, from upstream and from the qualific
 |---|---|---|---|
 | P1 | `wallet.wipe` also works in a worker that was not booted. | A corrupt store cannot be booted, and it must be possible to delete it. | It waits for the self-check and takes the engine lock first. Afterwards the worker answers `not-booted`. |
 | P2 | The self-check starts when the port arrives, not at boot. | A failure should be known early. | `boot` waits for it. Without a pass there is no chain request and no database. |
-| P3 | A refused request of any code in the worker ends the runtime with `egress-refused`. | Such a try is a sign of changed code. | The app has to start a new worker. |
+| P3 | A refused request of any code in the worker ends the runtime with `egress-refused`. So does a try to use another database or another lock than the ones of the engine. | Such a try is a sign of changed code. | The app has to start a new worker. |
 | P4 | A transfer to the own private address is refused with `recipient-refused`. | It would cost gas and change nothing. The output roles would also be unclear. | Notes cannot be merged by a transfer to oneself. |
 | P5 | `restore.scan` below the creation block of the stored wallet gives `wallet-mismatch`. | The engine keeps the start position of a wallet. | Wipe and import again with a lower block. |
 | P6 | The self-check also compares the text of the enforced policy with the agreed one. The design asks only for the `eval` and `fetch` probes. | A probe cannot find one more allowed host in `script-src` or `connect-src`. The guards cannot stop `import()`, only the policy can. | Any other source or directive gives `csp-not-enforced`. Only `frame-ancestors` may be added. A browser that does not report the text of the policy is refused as well. |
@@ -46,6 +46,10 @@ Differences from the design of this runtime, from upstream and from the qualific
 
 ## Accepted limits
 
+- The worker shares the origin, and so the stored data, with the app. The guards let it open and delete only the engine
+  database and take only the engine lock, and they remove the other storage functions (W4-RUNTIME-01). No browser policy
+  enforces this. The guards run in the same realm as the SDK, so they are a second layer against faulty or changed SDK
+  code, not a hard boundary. Only a separate origin for the runtime would be one.
 - The seed exists as text in the worker while a wallet is made, imported or derived.
 - A worker cannot stop an SDK call. The app ends the whole worker to cancel.
 - The comparison after a scan uses the same node as the scan. It finds missing logs, not a node that lies in both answers.
