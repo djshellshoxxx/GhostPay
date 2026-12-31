@@ -86,7 +86,14 @@ export type RpcFailure =
   /** Another HTTP error status. */
   | { readonly kind: 'http'; readonly status: number };
 
-class RpcFailureError extends ChainAdapterError {
+/**
+ * An `RPC_FAILURE` that also says why, for {@link rpcFailure}. A custom {@link RpcTransport} can throw it too.
+ *
+ * @remarks The client retries it only when `detail` starts with `transport`. `failure` does not decide that.
+ *
+ * @security `detail` must be fixed text: never a URL, key, header or response text.
+ */
+export class RpcFailureError extends ChainAdapterError {
   public constructor(detail: string, public readonly failure: RpcFailure) {
     super('RPC_FAILURE', detail);
   }

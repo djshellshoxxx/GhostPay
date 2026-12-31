@@ -7,6 +7,7 @@ import {
   createInvoice,
   encodeFragment,
   FRAGMENT_PREFIX,
+  isNewerInvoiceFragment,
   parseFragment,
   parseStrictJson,
   signerPublicKeyHex,
@@ -153,9 +154,12 @@ export async function parseInvoiceInput(input: string, options: { readonly passp
     return { invoice, signature, signatureValid: signature !== undefined && verifyInvoiceSignature({ invoice, signature }), encrypted: false, passphraseProtected: false };
   }
   let fragment = text;
-  if (!text.startsWith(FRAGMENT_PREFIX)) {
-    assertPaymentLink(text, { allowInsecureLocalhost: options.allowInsecureLocalhost === true });
-    fragment = new URL(text).hash;
+  if (!text.startsWith(FRAGMENT_PREFIX) && !isNewerInvoiceFragment(text)) {
+    const at = text.indexOf('#');
+    const newer = at > 0 && isNewerInvoiceFragment(text.slice(at));
+    // The link check knows only the current version: a newer link has its page checked here, and its version below.
+    assertPaymentLink(newer ? `${text.slice(0, at)}${FRAGMENT_PREFIX}newer` : text, { allowInsecureLocalhost: options.allowInsecureLocalhost === true });
+    fragment = newer ? text.slice(at) : new URL(text).hash;
   }
   const parsed = await parseFragment(fragment, passphrase === undefined ? {} : { passphrase });
   return { invoice: parsed.invoice, signature: parsed.signature, signatureValid: parsed.verification.signatureValid, encrypted: parsed.encrypted, passphraseProtected: parsed.passphraseProtected };

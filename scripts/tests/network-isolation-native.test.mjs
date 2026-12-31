@@ -72,7 +72,7 @@ test('browser transport boundaries against controlled native HTTP endpoints', { 
     rpc: 'packages/chain-adapters/src/rpc.ts', errors: 'packages/chain-adapters/src/errors.ts',
   }, sourceHashes);
   const chainExports = join(output, 'chain-adapters', 'index.js');
-  await writeFile(chainExports, "export { ChainAdapterError } from './errors.js';\nexport { RpcHttpError, isUnroutableOnionFetch, validateRpcUrl } from './rpc.js';\n");
+  await writeFile(chainExports, "export { ChainAdapterError } from './errors.js';\nexport { RpcFailureError, RpcHttpError, isUnroutableOnionFetch, validateRpcUrl } from './rpc.js';\n");
   const solana = await compile(output, 'solana-stealth', {
     rpc: 'packages/solana-stealth/src/rpc.ts', errors: 'packages/solana-stealth/src/errors.ts',
   }, sourceHashes);

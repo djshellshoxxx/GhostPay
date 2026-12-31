@@ -1,9 +1,13 @@
 # Release readiness, as of consolidation batch 10
 
-Assessed 2026-12-31 (UTC) and re-read after batch 9 merged. Basis: `main` `c0877c475` (batch 9) plus batch 10 (this
-change, not yet in `main`). This is an AI-assisted review of gates, records, workflows, pull requests and branches. It
+Assessed 2026-12-31 (UTC) and re-read after batch 10 merged. Basis: `main` `bad4b682d` (batch 10, #1341). This is an
+AI-assisted review of gates, records, workflows, pull requests and branches. It
 authorizes nothing. Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has the history of
-batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests and owner questions.
+batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests and owner questions. Batch 11, the change
+that carries this edit, came after this reading: it takes in #1342, #1343 and #1344 with review fixes, which closes the
+open item below about the CLI and `#gpi=v2.` links, and C5R2-PAY-1 ([ledger](LEDGER.md#batch-11)). It also records
+C5-NET-3, listed below as open, as fixed on 2026-12-27 with limits
+([security findings](../../engineering/SECURITY_FINDINGS.md)).
 
 ## Verdict
 
@@ -14,14 +18,13 @@ batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests 
 
 ## State of `main`
 
-- `main` is `c0877c475` (batch 9, #1340). CI on it passed all 29 jobs (run 52910609752). Hosting kit and Privacy Pools
-  qualification passed there too. Its tree equals batch 9's head `ed716b510`, which passed the full CI run
-  52906905492.
+- `main` was `bad4b682d` (batch 10, #1341) at this reading. CI on it passed all 29 jobs (run 52933326777), and Hosting
+  kit and Privacy Pools qualification passed. Its tree equals batch 10's head `da6b27ab8`, which passed every check on
+  its pull request (45 passed, 3 skipped, 1 neutral), Mythril included.
 - `main` was red three times on the way. `2dfd24fb3` (batch 6) failed the audit gate on a new `ws` advisory, fixed by
   #1336. `e751d7f61` (#1293) and `b6904ba9f` (batch 8, run 52890523347) failed on Privacy Pools test timing, and #1338
   changed the waits. One green run does not prove the timing race is gone.
 - The latest scheduled Nightly is still red, and none has run since (RR-18).
-- Batch 10 had no CI run when this was written.
 
 ## Testnet beta blockers, in priority order
 
@@ -120,14 +123,14 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 ## What did pass
 
 - Batch heads before merge, each with 3 deploy or release jobs skipped and 1 neutral: #1296 43 passed, #1306 40,
-  #1318 41, #1323 38, #1327 36, #1333 37, #1336 41, #1337 43, #1340 47. One macOS Chrome job on #1306 never got a runner.
+  #1318 41, #1323 38, #1327 36, #1333 37, #1336 41, #1337 43, #1340 47, #1341 45. One macOS Chrome job on #1306 never got a runner.
 - CI on `main`: `43937dc76`, `6a70ba65e`, `8b0e0c462` and `330568a85` 27 of 27; `50d67fb93`, `7f6b73e02`,
-  `3cfe06f9b` and `c0877c475` passed.
+  `3cfe06f9b`, `c0877c475` and `bad4b682d` passed.
 - Run locally for this record on `69806b859`: the ledger page cap test (5 passed), the LATE-L1 cases (3 passed) and the
   policy withdrawal journal tests (12 passed). These are targeted runs only.
 - Batch 9's combined head `ed716b510` passed the full CI run 52906905492.
-- Batch 10, locally, without Foundry: 695 of 708 script tests passed, 12 were skipped (no `ssh-keygen`, no built web
-  app) and 1 failed for lack of `cast`; the 21 device lab tests passed; the matrix check still exits 1 with 66 cells.
+- Batch 10, locally, with Foundry 1.8.5: 727 of 739 script tests passed, 12 were skipped (no `ssh-keygen`, no built web
+  app) and none failed; the 21 device lab tests passed; the matrix check still exits 1 with 66 cells.
 
 ## What the owner must decide or do
 
@@ -147,8 +150,10 @@ authorize publication.
 
 ## What was not checked
 
-- No full local build or test run for this assessment. Batch 10 changed no file under `apps/web` or `.github`, and its
-  web, browser, Foundry and most workspace suites were not run here. The device lab change was not tried on a phone.
+- No full local build or test run for this assessment. Batch 10 changed no file under `.github`. Under `apps/web` it
+  changed the run-as-program check of three build scripts and the size budget, added a helper and changed one test. Its
+  web, browser, Foundry and most workspace suites ran in pull request CI, not locally. The device lab change was not
+  tried on a phone.
 - Secret scanning, push protection, CodeQL setup, the repository description and the Pages run were not read again after
   batch 9. Branch protection, rulesets, tags, releases, release runs, Nightly runs and Dependabot alerts were.
 - `release.yml` has never run. RR-15, RR-16 and RR-17 come from reading code and CI timings.

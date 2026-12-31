@@ -8,7 +8,7 @@ AI-assisted review, not an audit. It authorizes nothing, and no pull request or 
   request. Closing it loses nothing. For a branch it can also mean that what differs is not worth taking.
 - **blocked: owner decision**: something it carries waits for the owner. Do not merge the head.
 
-"Ported in batch 10" means on the batch 10 branch, not yet in `main`. "On `main`" comes from reading code, trial merges
+"Ported in batch 10" means merged with batch 10 (`bad4b682d`). "On `main`" comes from reading code, trial merges
 and line or blob comparison, not from running the old branches. Large pull requests were sampled.
 
 ## Pull requests

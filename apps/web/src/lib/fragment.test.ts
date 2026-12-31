@@ -8,6 +8,14 @@ describe('fragment helpers', () => {
     expect(readInvoiceFragment({ hash: '#other', pathname: '/', search: '' })).toBeUndefined();
     expect(readInvoiceFragment({ hash: '', pathname: '/', search: '' })).toBeUndefined();
   });
+  it('takes a link from a newer version too, so that Pay can say what it is and the address bar is cleared', () => {
+    expect(readInvoiceFragment({ hash: '#gpi=v2.abc', pathname: '/', search: '' })).toBe('#gpi=v2.abc');
+    expect(readInvoiceFragment({ hash: '#gpi=v0.abc', pathname: '/', search: '' })).toBeUndefined();
+    expect(extractFragment(' https://x.test/pay#gpi=v2.abc ')).toBe('#gpi=v2.abc');
+    expect(extractFragment('#gpi=v2.abc')).toBe('#gpi=v2.abc');
+    expect(extractFragment('garbage#gpi=v2.abc')).toBeUndefined();
+    expect(extractFragment('https://x.test/#gpi=v2.ab\ncd')).toBeUndefined();
+  });
   it('clears via replaceState keeping path and query but not the hash', () => {
     const replaceState = vi.fn();
     clearFragment({ hash: '#gpi=v1.abc', pathname: '/app/', search: '?x=1' }, { replaceState });
