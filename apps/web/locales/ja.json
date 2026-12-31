@@ -799,6 +799,7 @@
     "policy.create.destinationLabel": "移動先（出金できる唯一のアドレス）",
     "policy.create.destinationHint": "自分が管理し、今後も保持するウォレットを使用してください。後で変更するには遅延時間の2倍がかかり、鍵を持つ人なら誰でもその変更を取り消せます。",
     "policy.create.delayLabel": "出金の遅延",
+    "policy.create.delayHint": "この遅延は、出金が実行可能になる前に取り消すための猶予です。レイヤー2（ロールアップ）ネットワークでは、停止したシーケンサーや検閲するシーケンサーが取り消しトランザクションを止めておく可能性があるため、短い遅延では足りないことがあります。",
     "policy.create.limitsLegend": "トークンごとの上限（任意）",
     "policy.create.limitsHint": "空欄なら上限はありません。上限を設定すると、行のないトークンは一切出金できません。金額は基本単位、ウィンドウは秒で指定し、コインにはトークンとして「native」を指定します。",
     "policy.create.tokenLabel": "トークン{n}",

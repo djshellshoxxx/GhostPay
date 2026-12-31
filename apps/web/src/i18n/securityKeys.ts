@@ -1833,6 +1833,7 @@ export const SECURITY_KEY_GROUPS = {
     'policy.create.badMeta',
     'policy.create.badDestinations',
     'policy.create.delayLabel',
+    'policy.create.delayHint',
     'policy.create.limitsLegend',
     'policy.create.limitLabel',
     'policy.create.windowLabel',

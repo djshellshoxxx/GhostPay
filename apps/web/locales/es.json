@@ -799,6 +799,7 @@
     "policy.create.destinationLabel": "Destino (la única dirección a la que pueden ir los retiros)",
     "policy.create.destinationHint": "Usa una cartera que controles y conserves. Cambiarla después tarda el doble del retraso y cualquiera con tus claves puede cancelarlo.",
     "policy.create.delayLabel": "Retraso de retiro",
+    "policy.create.delayHint": "Este retraso es tu plazo para cancelar un retiro antes de que pueda ejecutarse. En una red de capa 2 (rollup), un secuenciador detenido o que censure puede retener tu transacción de cancelación, así que un retraso corto puede no bastar.",
     "policy.create.limitsLegend": "Límites por token (opcionales)",
     "policy.create.limitsHint": "Déjalo vacío para no imponer límites. Con límites, un token sin fila nunca puede retirarse. Los importes son unidades base; la ventana, segundos; usa el token \"native\" para la moneda nativa.",
     "policy.create.tokenLabel": "Token {n}",
