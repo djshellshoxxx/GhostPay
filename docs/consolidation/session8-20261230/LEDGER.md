@@ -231,20 +231,23 @@ Branch `s8/b10`, base `c0877c475`. Not in `main`, and no CI run, when this was w
 - Device lab server, from #906: a loopback Host allowlist, duplicate Host refusal, a 10 s request timeout and a deferred
   TLS handshake. The LAN mode stays out. A different `adb reverse` device port, the emulator alias `10.0.2.2` and a
   custom TLS hostname now get 421. Not tried with a real phone.
+- Fixes from the batch review: the device lab server writes a file in 64 KiB pieces, so the timeout no longer cuts off
+  a slow reader; `make-manifest.mjs` says when a redirect stopped it; and `deploy.sh broadcast` now checks that the
+  manifest script can read the RPC before it sends anything. Each has a test that failed first.
 - Documentation ports: the Bitcoin regtest status (`4ee371170`), the Pages owner checklist and the release public keys
   note (#1082), recovery register row REC-P1-03 (#1105), tracker rows 9 and 10 (`fix/beta-rows-9-10-20261203`), and the
   owner's 2026-12-24 answer on 15 parked pull requests (`78371eb94`, copied, not confirmed again with the owner).
 - [Dispositions](DISPOSITIONS.md) records the state of 16 open pull requests and of the branches an earlier ledger
   marked wanted or in-queue. 15 of the pull requests wait for an owner decision; #1105 is superseded.
 - Local checks on the merged branch, without Foundry: `node --test` on `scripts/tests`, `scripts/agent` and
-  `scripts/testnet` ran 705 tests, 692 passed, 12 skipped and 1 failed (`verify-sources.test.mjs` needs `cast`; the test
-  and its script are unchanged). The 20 device lab Python tests, the link and anchor check and the secret scan passed.
+  `scripts/testnet` ran 708 tests, 695 passed, 12 skipped and 1 failed (`verify-sources.test.mjs` needs `cast`; the test
+  and its script are unchanged). The 21 device lab Python tests and the secret scan passed. The link and anchor check
+  passed on the changed documents; across the repository it reports nine broken links in files this batch leaves alone.
   SDK tests, typecheck and lint ran on `s8/b10-1339`, whose SDK files are identical here, and were not run again.
 
 Follow-ups seen while porting, not done:
 
-- REC-P1-03 says an unresolved lock vanishing from storage disarms signing. `state.sweep.test.ts` (SI-P1-f) has a lock
-  removed from the `localStorage` mirror staying held. The row also says no real browser run for the failed-write case.
+- REC-P1-03 records no real browser run for the failed-write case.
 - `docs/ai/HANDOFF.md` still says the sweep journal has no Web Locks.
 - `docs/developer/api/btc-silent-payments.md` and the package README say spending was never checked against Bitcoin
   Core. `scripts/regtest/README.md` records a successful regtest run.
@@ -255,9 +258,9 @@ Follow-ups seen while porting, not done:
 | Work | Owner | State |
 |---|---|---|
 | #1292 reconciliation and vault fixes | reconciliation session | closed as superseded, proof table on the pull request |
-| #1294 RAILGUN | its own session | deferred scope, not merged |
+| #1294 RAILGUN | its own session | draft, waits for OD-09, OD-22, OD-23, OD-25 and OD-26 (Q36); held here, not merged |
 | #1293 Privacy Pools V1 | its own session | merged 2026-12-31 as `e751d7f61`; the integration lock was free and was not taken |
-| Pay resume | Session 6 | claimed |
+| Pay resume | Session 6, then Session 2 | taken over by Session 2 and merged (#1316, batch 4); `claude/s6-pay-resume-1229` is superseded |
 | #1338 Privacy Pools test fix | Privacy Pools session | merged by the coordinator as `3cfe06f9b` |
 | #1339 `.onion` guard | its own session, `claude/bold-darwin-eddkb4` | draft at `845a2075d`, taken into batch 10 with two fixes |
 | #1330 AI workflows by manual dispatch | `nodata/gallant-feynman-qiwag9-ai-schedules` | held workflow change |
@@ -280,7 +283,8 @@ is the earlier summary.
 7. #217 fee-token freeze acknowledgement, #212 dependabot scope, #1148 and #1191 secret-box browser lane, #835 Tor
    static kit.
 8. The 2026-12-29 supplemental directive (RAILGUN, gas sponsorship and more) appears only in a document on an unmerged
-   branch. It is treated as not approved.
+   branch. It is treated as not approved. The 2026-12-30 RAILGUN instruction that #1294 cites is also recorded only on
+   its branch, and RAILGUN stays held here.
 9. Indexer scan source: resuming re-requests the windows of saved payments, and since #1329 the resume window is asked
    twice when it holds one, so the indexer operator can tell. Removing it means re-reading saved blocks through the scan
    RPC, which shows that provider more. The Indexer operator disclosure should say this either way.

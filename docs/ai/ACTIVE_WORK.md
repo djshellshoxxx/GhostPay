@@ -1,3 +1,9 @@
+## GP-1231-S8-B10-REVIEW: batch 10 review findings (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10`, on top of the batch 10 records.
+- Owned paths: `tools/device-compatibility/{serve.py,test_serve.py,README.md}`, `scripts/testnet/{make-manifest.mjs,make-manifest.test.mjs,deploy.sh}`, `scripts/tests/testnet-deploy.test.mjs`, `docs/operators/testnet-runbook.md`, the REC-P1-03 row in `docs/audits/fund-recovery-register-20261203.md`, the four `docs/consolidation/session8-20261230/` records and this entry.
+- Acceptance: the slow-reader, redirect-hint and pre-broadcast tests fail before their fix and pass after; every open pull request row ends as merged, superseded or blocked.
+
 ## GP-1231-S8-B10-RECORDS: batch 10 merge and final records (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10`, base `c0877c475`, with `s8/b10-1339`, `s8/b10-lab` and `s8/b10-docs` merged.

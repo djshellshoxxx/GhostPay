@@ -33,7 +33,7 @@ batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests 
 | 4 | RR-15 | The `release.yml` test step should fail. It sets `REQUIRE_ANVIL=1` for every workspace, gives no `solc` and builds only `packages/contracts`, so the `solc` guard tests and the payer-sponsor, Privacy Pools and RAILGUN anvil suites fail | `.github/workflows/release.yml` job `verify`; `packages/chain-adapters/src/quote.anvil.test.ts:11,32`; `apps/web/src/features/registry/registry.anvil.test.ts:16,62`; `packages/payer-sponsor/src/e2e.anvil.test.ts:40`; `anvil.integration.test.ts` in `packages/external-pools-privacypools` (line 67) and `packages/external-pools-railgun` (line 47); `ci.yml` sets `SOLC_BIN`. Read from code, never run. Held #1156 has a patch. Do not take the later form in #1159: it sets `REQUIRE_ANVIL=1` for every workspace again, which is this failure | Blocker | Owner (workflow) |
 | 5 | RR-16 | The release build never gets the release public keys, so it cannot check a signed manifest. With a manifest committed, the build fails | `release.yml` step "Deterministic release build"; `pages.yml:102` passes the variable; `apps/web/scripts/validate-deployments.mjs:25`. Held #1156 and #1091 add it | Blocker | Owner (workflow) |
 | 6 | RR-03 | `main` has no branch protection and there are no rulesets, so no required checks, reviews or `v*` tag rule | REST `branches/main` (`protected: false`), `rulesets` (`[]`) | Blocker | Owner |
-| 7 | RR-06 | 66 release matrix cells are unverified across the seven enabled testnets | `node scripts/check-chain-matrix.mjs --release` exits 1 with 66 cells | Blocker | External evidence, or owner disables chains |
+| 7 | RR-06 | 66 release matrix cells are unverified across the seven enabled testnets | `node scripts/check-chain-matrix.mjs --release` exits 1 with 66 cells. Held #1127 has evidence for most of these cells (its author reports 12 left open), not reviewed or rechecked here (Q15) | Blocker | External evidence, or owner disables chains |
 | 8 | RR-07 | No current host. A Pages run on 2026-11-28 published a build with no manifests; the URL returns 404 and Pages is off. The shared origin question (GP-PAGES-01) is open | [Pages run](https://github.com/djshellshoxxx/GhostPay/actions/runs/46140248213), `docs/engineering/SECURITY_FINDINGS.md:16`, `README.md:279` | Blocker | Owner |
 | 9 | RR-12 | ADR-0029 is still Proposed, and a release needs the owner's separate publication authorization | `docs/adr/ADR-0029-github-pages-static-beta.md:3`, `docs/pages/README.md:166`, `README.md:86` | Blocker | Owner |
 | 10 | RR-14 | Fee recipient not chosen. No custody, independent RPC arrangement or operator rehearsal on record | `docs/audits/08-completion-gates.md:58`, `README.md:284` | Blocker | Owner |
@@ -126,8 +126,8 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 - Run locally for this record on `69806b859`: the ledger page cap test (5 passed), the LATE-L1 cases (3 passed) and the
   policy withdrawal journal tests (12 passed). These are targeted runs only.
 - Batch 9's combined head `ed716b510` passed the full CI run 52906905492.
-- Batch 10, locally, without Foundry: 692 of 705 script tests passed, 12 were skipped (no `ssh-keygen`, no built web
-  app) and 1 failed for lack of `cast`; the 20 device lab tests passed; the matrix check still exits 1 with 66 cells.
+- Batch 10, locally, without Foundry: 695 of 708 script tests passed, 12 were skipped (no `ssh-keygen`, no built web
+  app) and 1 failed for lack of `cast`; the 21 device lab tests passed; the matrix check still exits 1 with 66 cells.
 
 ## What the owner must decide or do
 

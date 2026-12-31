@@ -26,7 +26,7 @@ Question numbers point to [Owner questions](#owner-questions).
 | #1190 | `a6276a5fb` | blocked: owner decision | nothing | its Solana memo caps and tweak wipe are on `main`. Its unmounted activity history is byte-identical to #1137. The rest is carried stack content | **Q5:** approve or reject #1137? Also the #1189 questions |
 | #1233 | `0b9c94501` | blocked: owner decision | nothing | its 18 source pull requests and repairs are on `main`. Only carried held drafts and the Tor path filter remain | **Q9** (the Tor path filter, as under #1188). Also Q1 to Q7, Q10 |
 | #1319 | `a9b760e9e` | blocked: owner decision | nothing | no subset is shown safe: two viem copies, a stale `ws` entry, a missing coverage plugin, and most bumps need edits in canceled, paused or frozen workspaces. 34 checks fail. It clears no open alert | **Q29:** may viem move to one new version by editing the manifests of the canceled and frozen workspaces? Also Q30, Q31 |
-| #209 | `b5e2ea3e5` | blocked: owner decision | nothing | only `.github/` changes: the `release.yml` Anvil policy (also in #1156), an attestation job, nightly suites and Dependabot docker entries. The rest is on `main` in the same or a stronger form | **Q13:** should the Pages workflow get `id-token` and attestation permission to attest `SHA256SUMS`, with the deploy blocked if that fails? Also Q8, Q12 |
+| #209 | `b5e2ea3e5` | blocked: owner decision | nothing | `.github/` changes: the `release.yml` Anvil policy (also in #1156), an attestation job, nightly suites and Dependabot docker entries. The rest is on `main` in the same or a stronger form, apart from test-only Chromium recovery checks ([not taken](#not-taken)) | **Q13:** should the Pages workflow get `id-token` and attestation permission to attest `SHA256SUMS`, with the deploy blocked if that fails? Also Q8, Q12 |
 | #246 | `509a80043` | blocked: owner decision | nothing | seven relayer hardenings plus a circuit breaker on failed gas price reads, the fee-token freeze check (also open #217), the privacy features below and held Solana, TRON, P14 and workflow parts. TM12 and TM15 are owner-deferred (D11c) | **Q19:** is `apps/relayer` still paused, or may these low-severity hardenings be ported? Also Q2, Q12, Q20 to Q25, Q28 |
 | #835 | `1b091ad86` | blocked: owner decision | nothing. Its Foundry test gate is not needed: local CI already skips those script tests without `cast`, and CI installs Foundry | the static Tor onion hosting kit and Dependabot scanning of composite actions | **Q26:** should GhostPay ship the static-only Tor onion hosting recipe (`deploy/tor-static`, `scripts/tor`, a pinned Tor 0.4.9.17 source build and a `tor-static.yml` workflow)? Also Q12 |
 | #906 | `d57edadaf` | blocked: owner decision | device lab server: Host allowlist, duplicate Host refusal and request timeout, with the deferred TLS handshake they need. Its LAN mode stays out | the fee-token freeze check (#217), the Tor kit and held workflow changes. Not taken: the [BTC unfinished amount and freeze-risk test](#not-taken) | **Q20:** merge #217, so `DeployPolicy` refuses a non-zero `FLAT_FEE` unless `FEE_TOKEN_FREEZE_ACK` names the fee token? Also Q12, Q26 |
@@ -76,8 +76,9 @@ Finality and testnet tooling
     about 26 to 60 minutes on Ethereum Sepolia and the rollups, going by #1127's block times, which were not checked.
     Base Sepolia depends on one of them: #1127 also lowers its block time from 2,000 to 200 ms, and at 2,000 ms 10,000
     blocks is about 5.5 hours.
-15. Should #1127's read-only evidence collector, fork rehearsal and Base Sepolia run sheet go to `main`, with or without
-    its depth changes?
+15. Should #1127's read-only evidence collector, fork rehearsal, Base Sepolia run sheet and chain matrix evidence
+    (`matrix.json`, `evidence-sources.json` and `docs/chains/evidence/`; its author reports 66 open cells before and 12
+    after) go to `main`, with or without its depth changes?
 
 Release trust
 
@@ -125,6 +126,19 @@ From the branch table below, not from a pull request
 32. Should the default-off payment gate on a stored wallet-attempt backup, with its marker and warning panel
     (`tor/w2-journal-backup`), be added?
 
+Open pull requests outside the 16 above
+
+33. Approve the `ci.yml` change in #1234, which runs the seller vault and local tag two-tab IndexedDB checks in Chromium
+    in the `e2e (full)` job?
+34. Approve the agent configuration in #1249? It turns off 10 of the 12 Trail of Bits plugins enabled by default (each
+    can be turned on again) and adds scoped rules, a negative knowledge file and a state snapshot. The
+    [ledger](LEDGER.md#owner-decisions) also reports one wrong record in that file.
+35. Should the two AI workflows start by manual dispatch only (#1330)? Both schedules go, so the daily run's merging of
+    approved `codex/ghostpay-cloud-*` pull requests would also wait for a manual run.
+36. #1294 (RAILGUN): what are your answers to OD-09, OD-22, OD-23, OD-25 and OD-26 in its
+    `docs/qualification/gp-railgun-01/OWNER_DECISIONS.md`? It cites an instruction of 2026-12-30 that is recorded only on
+    that branch, not on `main`. RAILGUN stays held here.
+
 ## Open finding held under #1135
 
 Wallet review focus: when the control that opened the review is gone, closing the review moves focus to the header's
@@ -141,6 +155,10 @@ reading and not run. #1135 carries a fix and its test. Status: open (Q2, Q4).
   full-rollback cases R7 and R8 in `MythrilFactoryDispositions.t.sol`. What the old file adds is documentation of the
   stranded prefunded address and of recovery once the token behaves.
 - Foundry test gate (#835). Local CI and CI already handle a missing `cast`; only a direct `node --test` run differs.
+- Seller vault recovery checks R1 to R3 (#209), about 160 lines in `apps/web/scripts/test-seller-vault-idb.mjs`. Test
+  only. The behaviour is partly covered by `apps/web/e2e/independent-keystore-recovery.spec.ts` and
+  `apps/web/src/lib/keyVault.test.ts`, and `docs/handoffs/consolidation-2026-11-04/lanes/C3.md` already records them as
+  optional salvage.
 
 ## Branches an earlier ledger marked wanted or in-queue
 
