@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, unquote
 HERE = Path(__file__).resolve().parent
 LOOPBACK = "127.0.0.1"
 REQUEST_TIMEOUT_SECONDS = 10
+RESPONSE_CHUNK_BYTES = 64 * 1024
 SNAPSHOT_POLICY = (
     "default-src 'self'; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; "
     "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
@@ -101,7 +102,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", SNAPSHOT_POLICY)
         self.end_headers()
         try:
-            self.wfile.write(data)
+            # The timeout bounds each write as a whole, so a slow reader needs the body in pieces.
+            body = memoryview(data)
+            for start in range(0, len(body), RESPONSE_CHUNK_BYTES):
+                self.wfile.write(body[start:start + RESPONSE_CHUNK_BYTES])
         except (BrokenPipeError, ConnectionResetError):
             pass
 

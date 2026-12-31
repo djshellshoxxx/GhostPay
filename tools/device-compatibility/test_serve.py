@@ -12,6 +12,7 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -187,6 +188,24 @@ class SnapshotServerTests(unittest.TestCase):
         with mock.patch.object(serve.Handler, "timeout", .2), self.running_server() as server:
             with socket.create_connection(("127.0.0.1", server.server_port), timeout=3) as sock:
                 self.assertEqual(sock.recv(1), b"")
+
+    def test_a_slow_but_steady_client_gets_the_whole_file(self):
+        # A socket timeout bounds a whole sendall, so the body has to be written in pieces.
+        data = bytes(16 * 1024 * 1024)
+        (self.root / "assets/large.bin").write_bytes(data)
+        rate = 8 * 1024 * 1024  # Bytes per second: about 2 s in all, well over the patched timeout.
+        received = bytearray()
+        with mock.patch.object(serve.Handler, "timeout", .75), self.running_server() as server:
+            with socket.socket() as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 256 * 1024)  # Little room to hide in.
+                sock.settimeout(3)
+                sock.connect(("127.0.0.1", server.server_port))
+                sock.sendall(b"GET /assets/large.bin HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+                start = time.monotonic()
+                while chunk := sock.recv(64 * 1024):
+                    received += chunk
+                    time.sleep(max(0, start + len(received) / rate - time.monotonic()))
+        self.assertEqual(len(received.partition(b"\r\n\r\n")[2]), len(data))
 
     def test_a_silent_tls_client_is_dropped_without_blocking_others(self):
         openssl = shutil.which("openssl")
