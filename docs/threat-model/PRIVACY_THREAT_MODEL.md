@@ -117,7 +117,7 @@ The invoice is a bearer link carried in the URL fragment, which is not sent to t
 
 ### 5.10 Hosting
 
-`apps/web/index.html:10` sets `Referrer-Policy: no-referrer` via meta and `public/_headers` repeats it, so app navigation and RPC requests carry no referrer. The default RPC transport sets `redirect: 'error'` but not `credentials` or `referrerPolicy` (`packages/chain-adapters/src/rpc.ts:99-105`); cookies are not sent cross-origin by default and the page-level policy covers the referrer, so this is defense in depth only. The reference nginx has `access_log off` (`deploy/nginx/nginx.conf:13`) and passes the client IP to the relayer as `X-Forwarded-For` (`proxy_set_header X-Forwarded-For` in `location /api/`, `deploy/nginx/nginx.conf:69`). A CDN or other host in front keeps its own logs.
+`apps/web/index.html:10` sets `Referrer-Policy: no-referrer` via meta and `public/_headers` repeats it, so app navigation and RPC requests carry no referrer. The default RPC transport also sets `redirect: 'error'`, `credentials: 'omit'` and `referrerPolicy: 'no-referrer'` (`packages/chain-adapters/src/rpc.ts:285-293`). The reference nginx has `access_log off` (`deploy/nginx/nginx.conf:13`) and passes the client IP to the relayer as `X-Forwarded-For` (`proxy_set_header X-Forwarded-For` in `location /api/`, `deploy/nginx/nginx.conf:69`). A CDN or other host in front keeps its own logs.
 
 ### 5.11 Relayer retention (from code, to be compared with `apps/relayer/PRIVACY.md`)
 

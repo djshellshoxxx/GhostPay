@@ -139,6 +139,7 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
   - The `pool-sdk` relayer client, the `sdk` merchant client (`client.merchant`) and the `pool-prover` default artifact
     loader, when you inject no `fetch` or loader.
   - The viem transports of `pool-relayer` (frozen) and of the `confidential-amounts` encryption backend.
+  - The deployment script `scripts/testnet/make-manifest.mjs` (`--rpc` or `RPC_URL`).
 - Redirects (3xx) are refused. `Cookie`, `Referer`, `Host`, `Proxy-Authorization` and CR/LF header values are refused.
 - Error messages and self-test details do not echo hostnames, `.onion` addresses, paths, keys or SOCKS credentials.
 - TLS 1.2 or newer with certificate and hostname verification for `https` targets, also when

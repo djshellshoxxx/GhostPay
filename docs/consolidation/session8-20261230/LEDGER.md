@@ -166,7 +166,8 @@ batch branch (the source branches are untouched) and reviewed again by another a
   with other tag sequences are refused.
 - #1314 (Antigravity, `e2855d1eb`): transport deadlines, cancels and caps. Fixed first: the second-RPC comparison has no
   default request cap (its body still names one), and a narrowed window is tried larger again after 4 to 32 windows, so
-  a command-line scan no longer runs out of its request budget where `main` succeeded.
+  the tested dense stretches no longer spend a command-line scan's request budget. A contrived limit pattern still can
+  (backlog below).
 
 ## Ownership of work outside the batches
 
@@ -222,8 +223,11 @@ batch branch (the source branches are untouched) and reviewed again by another a
   - With a second RPC that fails at random in 20% or more of requests, the comparison withholds more pages than before
     #1314 and narrows more blocks to the router lane. A contrived limit pattern can still spend the CLI request budget
     where the earlier code succeeded.
-  - A memo can carry hidden data in variation selectors after ordinary letters. The web's own mixed-script check is
-    narrower than the one in `payment-uri`.
+  - A receipt memo can carry hidden data in variation selectors after ordinary letters. The invoice schema accepts
+    several invisible characters in memos; the web review screen marks them. The check for merchant and file names
+    (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`.
+  - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
+    high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
   - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
     guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check.
   - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the

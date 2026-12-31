@@ -1,6 +1,6 @@
 # Release readiness, after consolidation batch 8
 
-Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). A separate read-only check re-ran the blocker evidence on `8b0e0c462`: RR-03 to RR-14 and RR-M1 to RR-M6 still hold. RR-13 rests on an old SonarCloud run (2026-11-07). This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
+Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). A separate read-only check re-ran the blocker evidence on `8b0e0c462`: RR-03 to RR-14 and RR-M1 to RR-M6 still hold. RR-13 rests on an old SonarCloud run (2026-11-07). Batches 4 to 8 changed findings and records below; the blocker evidence was not re-run after `8b0e0c462`. This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
 
 ## Verdict
 
@@ -36,14 +36,14 @@ RR-01 (batch 1 not merged) and RR-02 (red `main`) were cleared on 2026-12-30.
 | RR-M2 | Every mainnet is `enabled: false` | `packages/chain-adapters/src/config/chains.ts:48` | Blocker | Owner, then code |
 | RR-M3 | No custody, verified deployment or operator rehearsal for real funds | `docs/audits/08-completion-gates.md:56` | Blocker | Owner and external |
 | RR-M4 | No licence chosen | `README.md:287`, repo API `license:null` | High | Owner |
-| RR-M5 | README says the audit round still has open findings. S3-19 is one still recorded open | `README.md:101`, `docs/engineering/SECURITY_FINDINGS.md:68` | Medium | Code and owner |
+| RR-M5 | README says the audit round still has open findings. S3-19 is one still recorded open | `README.md:101`, `docs/engineering/SECURITY_FINDINGS.md:71` | Medium | Code and owner |
 | RR-M6 | Other completion gates are open: trusted setup for any verifier that holds value, provider privacy disclosures fixed or accepted, current release tool runs, dated chain and feed verification, and human review of accessibility, languages, devices and legal scope | `docs/audits/08-completion-gates.md:65` | High | Owner and external |
 
 The completion gate files the professional audit under "mainnet or public launch", but `README.md:86` requires an independent security review for release. Until the owner says otherwise, RR-11 blocks the beta.
 
 ## Not blocking, worth tracking
 
-- C5-NET-1 is still open in code: saving the same URL as first and second RPC isn't refused (`apps/web/src/views/Settings.tsx:197`, `apps/web/src/AppShell.tsx:520`). Low. The fix waits on the owner's call on #1139.
+- C5-NET-1 is still open in code: saving the same URL as first and second RPC isn't refused (`apps/web/src/views/Settings.tsx:197`, `apps/web/src/AppShell.tsx:547`). Low. The fix waits on the owner's call on #1139.
 - `npm audit` reports a low `elliptic` advisory with no patched version. It's dev only, through `hardhat` in `confidential-contracts`. The owner can accept it.
 - Full `npm audit` showed a high `parse5` advisory, dev only through `jsdom`. Batch 2 bumped it. A moderate `minimatch` advisory, also dev only, remains. `npm audit --omit=dev` finds 0.
 - Batch 2 merged fixes for the scan network check (#1297), the direct sweep review (#1298) and the second RPC after
@@ -65,12 +65,13 @@ The completion gate files the professional audit under "mainnet or public launch
   disables certificate checks over Tor; more Node fetch paths refuse `.onion`; two unused scan sources report
   contradicting records; a full rate limit table no longer leaves one shared bucket.
 - Fixed in batch 8: the SDK merchant client refuses redirects (#1314); six more paths keep `.onion` names out of local
-  DNS, among them the Bitcoin payjoin v1 sender, whose URL comes from the payee (#1335); hidden tag characters in memos
-  are limited to the three recommended flags, and calldata, nesting and response sizes are capped (#1315, #1314).
-- Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; a few paths have no
-  `.onion` guard (listed in `docs/operators/tor-compatibility.md`); a memo can still carry hidden data in variation
-  selectors that follow ordinary letters; `@0xbow/privacy-pools-core-sdk` bundles an older `ws` that no override reaches
-  (paused module).
+  DNS, among them the Bitcoin payjoin v1 sender, whose URL comes from the payee (#1335); hidden tag characters in
+  receipt memos are limited to the three recommended flags, and calldata, nesting and response sizes are capped
+  (#1315, #1314).
+- Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; a few paths have
+  no `.onion` guard (listed in `docs/operators/tor-compatibility.md`); receipt memos can still carry hidden data in
+  variation selectors, and the invoice schema accepts several invisible characters, which the web marks;
+  `@0xbow/privacy-pools-core-sdk` bundles an older `ws` that no override reaches (paused module).
 - Cleared 2026-12-31: a high `ws` advisory published on 2026-12-30 failed the audit gate on every branch. #1336 moved to
   8.23.4, and the next `main` run passed all 27 jobs.
 - The scheduled Nightly on `43937dc76` (run 52734205698) failed its dependency signature check
