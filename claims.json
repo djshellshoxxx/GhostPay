@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T20:17:36.285Z",
+  "updated_at": "2026-12-31T20:19:59.231Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4017,6 +4017,25 @@
       ],
       "claimed_at": "2026-12-31T20:17:36.285Z",
       "heartbeat_at": "2026-12-31T20:17:36.285Z"
+    },
+    {
+      "id": "GP-1231-AG-MIRROR-A11Y",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/mirror-notice-label-ja-and-a11y-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "f0ccb531",
+      "pr": 1358,
+      "status": "ready_for_review",
+      "scope": "Keep mirror verification link (English) label visible for reviewed non-English locales (LEDGER:468), restore ja pagesMirror.shared never-emphasis, remove unused held?: KnownDefect params in a11y.exp.ts (LEDGER:436).",
+      "paths": [
+        "apps/web/src/i18n/MirrorNoticeLanguage.tsx",
+        "apps/web/src/i18n/MirrorNoticeLanguage.test.tsx",
+        "apps/web/locales/ja.json",
+        "apps/web/e2e/experience/a11y.exp.ts"
+      ],
+      "claimed_at": "2026-12-31T20:19:59.231Z",
+      "heartbeat_at": "2026-12-31T20:19:59.231Z"
     }
   ],
   "observed_external": [
