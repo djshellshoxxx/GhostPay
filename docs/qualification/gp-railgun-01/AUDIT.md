@@ -1,10 +1,10 @@
-# GP-RAILGUN-01 security review record (pass 1 to pass 5 and their fixes)
+# GP-RAILGUN-01 security review record (pass 1 to pass 6 and their fixes)
 
 Status: review record for the owner. It approves, activates or merges nothing. RAILGUN stays disabled by default
 (`sp:activation.ts:45`) and limited to synthetic assets and test networks.
 Date: 2026-12-31. First version: 2026-12-16. Sections 1 to 4 are the dated record of pass 1, R1 and pass 2 at
-`2e3b66a1`. Sections 5 and 6 are the record of pass 2 and pass 3 and end at `0d8d5d3ba`. Sections 8 and 9 are the later
-passes. Section 7 lists the residual risks and describes `62c0025e1`.
+`2e3b66a1`. Sections 5 and 6 are the record of pass 2 and pass 3 and end at `0d8d5d3ba`. Sections 8 to 10 are the later
+passes. Section 7 lists the residual risks and describes `c86102383`.
 
 **What this is not.** This is not a professional security audit and not an independent third-party audit. It is an
 AI-assisted, multi-agent review with adversarial verification. The review agents ran in the same project as the agents
@@ -15,21 +15,16 @@ or "secure" claim may be made from this document. Some briefs and worker reports
 review" (`sources/REMEDIATION.md:7`, `sources/REMEDIATION2.md:9`, `rep:coordinator-facts.md:29`). There it only means
 separate review agents in the same project, not independence from the authors.
 
-**Open findings at `62c0025e1`:**
+**Open findings at `c86102383`:**
 - W6-CRYPTO-05, W6S-03 and FV-03: one question for the owner (OD-09).
 - E2E-RG-02: a wallet that was restored with a backup file asks for the 12 words at every unlock (OD-18).
 - V3-ASM-F7: the Spanish, Arabic and Japanese safety texts need a review by a native speaker.
-- RT-E09 fails on `62c0025e1` in all five device settings: axe reports the colour contrast of three submit buttons in
-  the open wallet (`EVIDENCE.md` section 10.2). Test repair in `5c0945bb9`, no result of a GitHub run is recorded yet.
-- RT-W01 fails in Firefox 157.0: the test ends without an answer from the worker, so nothing is shown there about the
-  guards (`EVIDENCE.md` section 10.2, OD-20). Test repair in `5c0945bb9`, no result in Firefox is
-  recorded yet.
 
-`5c0945bb9` and the merge with `main` `dcc58121f` are newer than `62c0025e1`. A run on that merge was queued when this
-was written (`EVIDENCE.md` section 10.2). The last two findings stay open until a run on GitHub passes.
+RT-E09 and RT-W01 in Firefox failed in the first runs of the RAILGUN workflow on GitHub. Both passed on `be2e9a639`. Why
+RT-W01 failed in Firefox is not known (section 10.2).
 
-REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). The last repairs and five
-commits of the integration have no review by anybody else (section 9.6).
+REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). Some of the last repairs
+and some commits of the integration have no review by anybody else (sections 9.6 and 10.3).
 
 ## How to read this document
 
@@ -38,7 +33,7 @@ Code baseline:
   `6867d3e1`: `git diff 6867d3e1 2e3b66a1 -- packages apps tools` is empty. So pass-2 references, which were made
   against `6867d3e1`, are also valid at `2e3b66a1`. Read a line with `git show 2e3b66a1:<path>`. The UI files have
   moved since to `apps/web/src/features/railgun/ui/`.
-- Sections 5 to 9: references are at `62c0025e1`. Lines that had moved since `0d8d5d3ba` were changed.
+- Sections 5 to 10: references are at `c86102383`. Lines that had moved since `0d8d5d3ba` were changed.
 - In sections 1 to 4, a reference to another qualification document names its section or OD number, because those
   documents were rewritten.
 
@@ -59,6 +54,7 @@ Shorthand:
 | `web:` `h:` | `apps/web/src/features/future/railgun-settlement/` (moved since, see above), `tools/railgun-qualification/` |
 | V3T, V3-FLOW, V3-PANELS, V3-ASM, ASMV | findings of pass 4 (section 8) |
 | W4, V4 | findings of pass 5 (section 9) |
+| W5, V5, W6-APPROVAL | findings of pass 6 (section 10). W6-APPROVAL-1 has nothing to do with the ids W6-01, W6-CRYPTO, W6S of pass 1 |
 | RT, E2E-RG | test and finding ids of the runtime and the browser specs (`EVIDENCE.md` section 10.7) |
 | `sp-dev:n` `rg-dev:n` `h-dev:n` `rec-readme:n` | line n of the settlement-provider, settlement-railgun or harness `DEVIATIONS.md`, or of `rg:recovery/README.md` |
 
@@ -160,19 +156,19 @@ the `path:line` of its `it(`/`test(` call.
 
 ### 1.5 What passes 1 and 2 did not cover
 
-The column "Since then" gives the state at `62c0025e1`.
+The column "Since then" gives the state at `c86102383`.
 
 | Area | Status at `2e3b66a1` | Source | Since then |
 |---|---|---|---|
 | Live POI node / PPOI aggregator | Not exercised. The recovery-privacy lens made no network calls (other pass-1 lenses made read-only Sepolia calls); the committed Sepolia run did not run the POI probe. An earlier accidental R1-D run sent one `ppoi_health` POST, which the egress proxy refused | `P1[2].checked[15]`; `P1[0].checked[2]`; `EVIDENCE.md` section 2.3 (`readOnly`, POI probe not run, "Disclosure") | unchanged: no POI request is made by this code. A public node answered a status question on 2026-12-30 (`RESEARCH.md` section 8) |
 | Waku broadcaster | Not installed or run in the harness; only fakes. The waku client tarball was read, not executed | `EVIDENCE.md` section 1.1; `P1[2].checked[8]`; `rep:phase2a-2.md:80` | unchanged |
 | Sepolia transactions | None sent. Sepolia was used only for `eth_call`/`getCode`/`getStorageAt`/`getLogs`; every send targeted local anvil 31337 | `P1[3].checked[13]`; `P2[1].review.notes` | unchanged. The pins were read again on 2026-12-30 (`EVIDENCE.md` section 10.3) |
-| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | the runtime and the app view ran in Chrome for Testing 159 with committed specs (`EVIDENCE.md` section 10.7). On GitHub both also ran in Chromium 156. Of the runtime, eight tests ran on `62c0025e1` in the Playwright builds of WebKit 27.2 (8 passed) and Firefox 157.0 (6 passed, 2 failed) (`EVIDENCE.md` section 10.2). Safari, Tor Browser, headed Chromium and physical phones: still NOT TESTED |
+| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | the runtime and the app view ran in Chrome for Testing 159 with committed specs (`EVIDENCE.md` section 10.7). On GitHub both also ran in Chromium 156. Of the runtime, eleven tests passed on `be2e9a639` in the Playwright builds of WebKit 27.2 and Firefox 157.0 (`EVIDENCE.md` section 10.2). Safari, Tor Browser, headed Chromium and physical phones: still NOT TESTED |
 | Circuits and trusted setup | Not reviewed. Vkey digests were matched to on-chain keys (54/54). Circuit soundness, the setup ceremony and its participants were not examined [UNVERIFIED]. No circuit licence was found | `P1[0].checked[2]`; `RESEARCH.md` section 5; `EVIDENCE.md` section 1.5; OD-04 | unchanged |
 | Upstream contract audit | Not performed, and no upstream audit report could be retrieved. The contracts were read only where the adapter depends on them (signal order, fee math, proxy slots). The deployed Sepolia implementation matches upstream `4beb117f`, not the `36bcf5ed` source used in local tests | `RESEARCH.md` section 11; `P1[0].checked[0]`, `P1[1].checked[14]`, `P1[3].checked[9]`; OD-04, OD-06 | ten upstream reports were retrieved on 2026-12-30 and read for scope, commit and finding status (`RESEARCH.md` section 11). None names the deployed `4beb117f` |
 | W5 browser harness (`h:browser/`) | Not named as reviewed by either pass (0 matches for `browser/` in `P1` and `P2`). R1 did not change it (OD-11 facts) | grep of both JSON files | unchanged. The isolated runtime replaces it as the browser design; it was reviewed as WP2 (section 6.3) |
-| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | run again on `0497a5010`, evidence committed: port 80 of 80, local 55 of 55, recovery 60 of 60. The harness job on GitHub gave the same numbers on `62c0025e1` (`EVIDENCE.md` section 10.2; the evidence files of that job are not committed) |
-| Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md` section 7.3 | an encrypted engine store and an encrypted app store exist. The browser specs RT-R02 to RT-R05 delete them or put an old copy back, and restore. A changed, removed or added record is refused in Chromium (`tools/railgun-runtime/test/runtime.browser.test.mjs:270`), and a rescan gives the balance back after a killed worker (`:524`) |
+| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | run again on `0497a5010`, evidence committed: port 80 of 80, local 55 of 55, recovery 60 of 60. The harness job on GitHub passed on `62c0025e1`, `dcc58121f` and `be2e9a639` (`EVIDENCE.md` section 10.2; the evidence files of that job are not committed) |
+| Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md` section 7.3 | an encrypted engine store and an encrypted app store exist. The browser specs RT-R02 to RT-R05 delete them or put an old copy back, and restore. A changed, removed or added record is refused in Chromium (`tools/railgun-runtime/test/runtime.browser.test.mjs:297`), and a rescan gives the balance back after a killed worker (`:549`) |
 | PoC sources | Kept in session scratch, not committed (no W6 PoC file in `git ls-files`). The committed JSON records the commands and outputs | `P1[1].checked[1]` | the scratch directory is gone; only the regression tests remain |
 
 ---
@@ -431,7 +427,7 @@ Notes:
 - Rule for a fix: a failing test first, with the finding id in the test name. The tests of section 5.2 use the ids as
   they are written there (for example `REG-08: …`). `rg-dev` and `sp-dev` list the same items as `R2-REG-08` and so on.
 - The review reports are session files and are not in the repository. The tables below hold their result. A row names
-  one test that carries the id; other tests may carry it too (`git grep -n "REG-08" 62c0025e1 -- '*.test.ts*'`).
+  one test that carries the id; other tests may carry it too (`git grep -n "REG-08" c86102383 -- '*.test.ts*'`).
 - Test files are given without the leading `packages/`. Commits can be read with `git show <id>`; all of them are
   ancestors of `0d8d5d3ba`.
 - "n/a" and a missing severity column mean that the source gives no severity.
@@ -663,10 +659,10 @@ Isolated runtime (`tools/railgun-runtime`):
 
 | ID | Severity | Finding | Status | Test | Commits |
 |---|---|---|---|---|---|
-| WP2-V01 | medium | The scan rules had a test only for an empty store | fixed | `tools/railgun-runtime/test/runtime.browser.test.mjs:354` "RT-W06 WP2-V01: a store that was synced before does not take a failing scan for a …" | `d307cdb0` |
+| WP2-V01 | medium | The scan rules had a test only for an empty store | fixed | `tools/railgun-runtime/test/runtime.browser.test.mjs:381` "RT-W06 WP2-V01: a store that was synced before does not take a failing scan for a …" | `d307cdb0` |
 | WP2-V02 | low | The policy self-check did not see a wider `script-src` | fixed: the text of the enforced policy is compared | `tools/railgun-runtime/test/guards.test.mjs:111` "RT-W02 WP2-V02 policy: only the agreed policy counts, in any order, with or without …" | `0ab55d82` |
-| WP2-V03 | low | An empty log answer was taken as a complete scan | fixed: the scan is compared with the contract | `tools/railgun-runtime/test/runtime.browser.test.mjs:408` "RT-W06 WP2-V03: a log answer that is too short is refused, and an honest answer repairs …" | `d307cdb0` |
-| WP2-V04 | low | A reload during a proof locked the next start out | fixed: the start waits up to 6 s for the lock | `tools/railgun-runtime/test/runtime.browser.test.mjs:495` "RT-W08 WP2-V04: a reload in the middle of a proof does not lock the next start out" | `d307cdb0` |
+| WP2-V03 | low | An empty log answer was taken as a complete scan | fixed: the scan is compared with the contract | `tools/railgun-runtime/test/runtime.browser.test.mjs:435` "RT-W06 WP2-V03: a log answer that is too short is refused, and an honest answer repairs …" | `d307cdb0` |
+| WP2-V04 | low | A reload during a proof locked the next start out | fixed: the start waits up to 6 s for the lock | `tools/railgun-runtime/test/runtime.browser.test.mjs:522` "RT-W08 WP2-V04: a reload in the middle of a proof does not lock the next start out" | `d307cdb0` |
 | WP2-V05 | low | The README said the recovery words never enter the app page | fixed (text) | none | `3586e2d5` |
 | WP2-V06 | low | One indexer address was still in the bundle | fixed | `tools/railgun-runtime/test/build.test.mjs` (RT-B03) | `b21f4d40` |
 | WP2-V07 | info | A key for another curve ended the runtime | fixed: such a proof is not valid | `tools/railgun-runtime/test/prover.test.mjs:12` "WP2-V07 prover: a key for another curve or protocol is not valid, and snarkjs does not …" | `b21f4d40` |
@@ -676,15 +672,15 @@ App storage (`apps/web/src/features/railgun/storage`):
 | ID | Severity | Finding | Status | Test | Commits |
 |---|---|---|---|---|---|
 | WP3-V1 | medium | The vault could be made current by a restore that took the old journal as complete | fixed | `apps/web/src/features/railgun/storage/recovery.test.ts:105` "WP3-V1 T18: after a ${kind} a restore that takes the old journal as complete does not …" | `a2789290` |
-| WP3-V2 | medium | After a backup import a repeated payment gave no warning | fixed | `apps/web/src/features/railgun/storage/backup-file.test.ts:198` "WP3-V2: a vault whose tag key was already given out takes no backup, because its …" | `a2789290` |
+| WP3-V2 | medium | After a backup import a repeated payment gave no warning | fixed | `apps/web/src/features/railgun/storage/backup-file.test.ts:201` "WP3-V2: a vault whose tag key was already given out takes no backup, because its …" | `a2789290` |
 | WP3-V3 | low | A rolled-back vault still recorded new payments | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:450` "WP3-V3: a vault of unknown age records no new payment, but still reconciles the old …" | `a2789290` |
 | WP3-V4 | low | A full localStorage made the vault unusable after a reload | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:413` "WP3-V4: a vault whose anchor cannot be repaired opens for reading and for a backup, and …" | `a2789290` |
 | WP3-V5 | low | A tab that does not answer made every later open hang | fixed | `apps/web/src/features/railgun/storage/idb.test.ts:133` "WP3-V5: an open that waits for a blocked delete ends as unavailable, and its late …" | `01a542b8` |
 | WP3-V6 | low | Deleting all data waits for the runtime store and gives up after 5 s | documented residual: stop the runtime first | none | `a2789290` |
 | WP3-V7 | low | Four mutants survived the storage tests | fixed: tests added | `apps/web/src/features/railgun/storage/idb.test.ts:96` "WP3-V7 T8: one different byte in the iv is a conflict" | `01a542b8`, `a2789290` |
 | WP3-V8 | info | A copy from right after the creation opened without a warning | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:407` "WP3-V8: a create that fails leaves neither an anchor nor a vault" | `a2789290`, `56be0824` |
-| WP3-V9 | low | A proposed text promised too much about backups | fixed (text in `apps/web/DEVIATIONS.md:301`) | none | `0d8d5d3b` |
-| WP3-V10 | info | The length rule at unlock used the raw text | fixed | `apps/web/src/features/railgun/storage/backup-file.test.ts:134` "WP3-V10: a file opens with another spelling of its passphrase" | `7bf5260e` |
+| WP3-V9 | low | A proposed text promised too much about backups | fixed (text in `apps/web/DEVIATIONS.md:302`) | none | `0d8d5d3b` |
+| WP3-V10 | info | The length rule at unlock used the raw text | fixed | `apps/web/src/features/railgun/storage/backup-file.test.ts:137` "WP3-V10: a file opens with another spelling of its passphrase" | `7bf5260e` |
 | WP3-V11 | info | A record was read twice while it was written | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:693` "WP3-V11: a record is read once: what is stored, what is read back and its key are the …" | `a2789290` |
 
 Payment request (`packages/settlement-railgun/src/request`):
@@ -719,7 +715,7 @@ Release and bundle gates:
 | UI-V2-07 | low | A tick for one payment also counted for the next | fixed | `settlement-railgun/src/ui-model-r2.test.ts:239` "UI-V2-07: every review, allowed or refused, carries the digest and a short payment line" | `3f198cf1`, `036c211d` |
 | UI-V2-08 | info | A limit that the spend gate refuses was shown as a confirmed backup | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:597` "UI-V2-08: a limit that the spend gate refuses is never shown as a confirmed backup, and …" | `26abaf4c` |
 | UI-V2-09 | low | A header pointed to a section that did not exist | fixed; the section is in `rg-dev` "UI model" | `settlement-railgun/src/ui-model-r2.test.ts:656` "UI-V2-09 / r2-items-from-docs item 5: the record of the UI decisions" | `8ca325fc`, `0d8d5d3b` |
-| UI-V2-10 | info | No view collected the consent to give up one possibly paid payment | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:666` "UI-V2-10: only an open entry that a transaction on the chain may have settled offers …" | `26abaf4c`, `036c211d`, `5c530e55` |
+| UI-V2-10 | info | No view collected the consent to give up one possibly paid payment | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:675` "UI-V2-10: only an open entry that a transaction on the chain may have settled offers …" | `26abaf4c`, `036c211d`, `5c530e55` |
 
 ### 6.5 Limits of pass 3
 
@@ -735,7 +731,7 @@ These were the limits at the end of pass 3. The notes in brackets say what chang
 - **The real SDK harness** has no recorded run on `0d8d5d3ba`. (Its newest committed run is on `0497a5010`,
   `EVIDENCE.md` section 10.2.)
 - **CI does not run the harness.** (The workflow `railgun-qualification.yml` does so since `f795348b4`. Its harness job
-  passed on `62c0025e1`.)
+  passed on `62c0025e1`, `dcc58121f` and `be2e9a639`.)
 - The table of section 1.5 still holds, except for the rows marked there.
 
 ### 6.6 Review of the documents in this folder
@@ -761,10 +757,10 @@ They change text only, so no test in the repository covers them. Their commits c
 ## 7. Residual risks that wait for the owner
 
 None of these is accepted. The owner decides each one through the OD named (`OWNER_DECISIONS.md`, summary table and
-Appendix C). "Recorded as" gives the id and its line at `62c0025e1`. The last column says what the passes after pass 1
+Appendix C). "Recorded as" gives the id and its line at `c86102383`. The last column says what the passes after pass 1
 changed.
 
-| Residual | Recorded as | Findings | OD | State at `62c0025e1` |
+| Residual | Recorded as | Findings | OD | State at `c86102383` |
 |---|---|---|---|---|
 | POI status is asserted by the local wallet engine; a lying port is not detected (list keys and refresh age are pinned) | R1-W1c-D1 (`rg-dev:29`) | W1c D1, W6-05 | OD-07 | unchanged |
 | A signed but unbroadcast transaction has no deadline; an abandoned attempt may still land; a retried deposit can pay twice | R1-W6-04 (`sp-dev:34`), R1-W6-04-DEPOSIT (`rg-dev:30`), R1-W6-04-RETRY (`rg-dev:32`), R1-INT-W6-04 (`sp-dev:53`, `rg-dev:57`), R1-INT-RETRY-TREE (`rg-dev:59`), AB2-R3-08 (`rg-dev:111`) | W6-04, W6-01, REG-03, REG-08, REG-08b, FV2-03, AB2-R3-08 | OD-14 | the dead ends of pass 2 are closed; the open question stays: which acknowledgements are enough |
@@ -774,7 +770,7 @@ changed.
 | Approval records: no scheme and no key chosen; records for 0.1.0 and 0.2.0 are void | R1-W6S-10 (`sp-dev:38`), R1-W6-07 (`sp-dev:37`), R2-VERSION (`rg-dev:69`), R1-F-AUTH (`rg:ui-model.ts:19`) | W6S-10, W6-07, REG-INFO-2 | OD-13 | unchanged; REG-INFO-2 is documented |
 | `confirmed` means included at depth, not delivered; no receipt from the payee | R1-W6-CRYPTO-01 (`rg-dev:33`) | W6-CRYPTO-01 | OD-15 | unchanged |
 | The upstream fee can change (up to 50%) between quote and inclusion; reconcile only reports it afterwards | R1-W6-CRYPTO-04 (`rg-dev:36`), R1-F-FEE-BLOCK (`rg:ui-model.ts:23`) | W6-CRYPTO-04, DOC-2 | OD-16 | the block label is fixed (DOC-2); the window stays |
-| A verifier that knows the test vectors is not detected; the runtime verifies in the same worker that proves | R1-W6-CRYPTO-03 (`rg-dev:35`), WP1-VERIFIER (`rg-dev:167`) | W6-CRYPTO-03, REG-07 | OD-19 | REG-07 fixed; the rest unchanged |
+| A verifier that knows the test vectors is not detected; the runtime verifies in the same worker that proves | R1-W6-CRYPTO-03 (`rg-dev:35`), WP1-VERIFIER (`rg-dev:176`) | W6-CRYPTO-03, REG-07 | OD-19 | REG-07 fixed; the rest unchanged |
 | The package takes the artifact digests from the port | R1-W6S-06 (`rg-dev:37`), harness P2 (`h-dev:40`) | W6-CRYPTO-06, W6S-06, REG-INFO-1 | OD-19 | the runtime hashes every circuit file before each use (RT-B02); the harness check reads the files again (REG-INFO-1 fixed) |
 | Notes are stored on the device | R1-RG-PRIV-02 (`rg-dev:40`), R1-INT-RG-PRIV-02 (`sp-dev:52`, `rg-dev:58`), harness P1 (`h-dev:39`) | RG-PRIV-02 | OD-12 | the runtime store and the app store are encrypted; a weak passphrase, a script in the open page and a rollback of the whole browser profile stay (`PRIVACY.md`) |
 | Restore session key and wallet fingerprint can be computed from the public 0zk address | R1-RG-PRIV-03 (`rec-readme:468-469`) | RG-PRIV-03 | OD-12 | unchanged in the package; the app store does not use them as clear keys |
@@ -788,22 +784,24 @@ changed.
 | The app page policy does not allow the SDK; the runtime needs its own page, its own policy and a loopback address | R1-W5 (`sp-dev:42`, `rg-dev:42`), harness P3 (`h-dev:41`), R1-F-RUNTIME (`rg:ui-model.ts`) | W5 findings 1, 2, 4 | OD-10, OD-20 | new design; a hosted use stays blocked |
 | The runtime worker shares the origin with the app. Its guards refuse the other databases and locks, but they run in the same realm as the SDK, and code in the worker can destroy the engine database | `tools/railgun-runtime/DEVIATIONS.md`, ADR-0032 "Consequences" | W4-RUNTIME-01 | OD-10 | the guards are new; only a separate origin would be a hard border |
 | Witness data and recovery words are inside a Web Worker | ADR-0032 (Proposed) | W5 finding 3 | OD-11 | the prover starts no further worker; the owner has not accepted the ADR |
-| A stopped `wallet.create` can leave a stored wallet nobody has seen | WP1-CREATE (`rg-dev:165`) | WP1-R10 | OD-23 | new; wiping is the only way on |
+| A stopped `wallet.create` can leave a stored wallet nobody has seen | WP1-CREATE (`rg-dev:174`) | WP1-R10 | OD-23 | new; wiping is the only way on |
 | poseidon-lite 0.3.0 and @scure/base 1.2.6 have no exception from ADR-0004 | R1-W6-CRYPTO-05 / W6S-03 (`rg-dev:45`) | W6-CRYPTO-05, W6S-03, FV-03 | OD-09 (blocks merge) | **OPEN**. ADR-0032 is Proposed. `THIRD_PARTY.md` has both libraries |
 | Licences: GPL-3.0 and LGPL-3.0 code, UNLICENSED contracts, circuits without a licence text | R1-W6S-05 (`rg-dev:43`) | W6S-09, W6S-05 | OD-03 | the runtime is a second place with this code; it is built on a developer machine or inside a job of the RAILGUN workflow, and no job keeps or publishes it |
 | The official 01x02 verification key of the upstream circuit is committed in three files, one of them production code | W4-GATES-1 in `packages/settlement-railgun/DEVIATIONS.md`; `THIRD_PARTY.md` | W4-GATES-1 | OD-03 | new; a test fails when a fourth file holds the key |
 | No audit policy for the npm trees of the harness and the runtime | none | W6S-08 | OD-22 | open for two trees now |
-| Four packages of the web closure wait for a review | `WEB_PENDING_OWNER_REVIEW` in `scripts/tests/lean-core-reachability.test.mjs` | none | OD-25 | new |
+| Four packages of the web closure wait for a review | `WEB_PENDING_OWNER_REVIEW` in `scripts/tests/lean-core-reachability.test.mjs` | none | OD-25 | new. The Privacy Pools V1 view of `main` now uses one of them too (`@ghostpay/external-pools`) |
 | The guard for the wallet disclosure skips one call of the RAILGUN view | `apps/web/src/lib/walletDisclosure.callsites.test.ts` | V3-PANELS-8 | OD-26 | new; the real connection has a test |
 | A deposit that stops after its token approval leaves that approval in the token contract | `apps/web/DEVIATIONS.md`, "RAILGUN view" | W4-PEOPLE-03 | OD-27 | new; the view says so and offers no way to take it back |
 | The check that an invoice is paid once knows only the payments of one browser vault | `apps/web/DEVIATIONS.md`, "RAILGUN view" | V3-FLOW-1 | OD-14 | new |
 | The search for a payment without its hash covers the first 100,000 and the newest 400,000 blocks. A chain change deeper than the confirmations is not handled | W4-FUNDS-2 in `packages/settlement-railgun/DEVIATIONS.md` | W4-FUNDS-2 | OD-14 | new |
 | The engine store is full at 50,000 records, long before the first note tree of 65,536 notes. A second tree ends in `sync-incomplete` | S12 in `tools/railgun-runtime/DEVIATIONS.md` | V3T-3 | OD-23 | new; this runtime cannot sync such a wallet |
-| Two words are allowed in one named chunk of a flagged build | `apps/web/scripts/scan-bundle.mjs` | WP6-V1, WP6-V4 | OD-24 | new |
+| Two words are allowed in one named chunk of a build with the RAILGUN flag | `apps/web/scripts/scan-bundle.mjs` | WP6-V1, WP6-V4 | OD-24 | new |
 | The deployed Sepolia implementation matches `4beb117f`; the local tests use `36bcf5ed` | R2-DOC-1 (`rg-dev:80`) | W6S-01, DOC-1 | OD-06 | the provenance text says so now; the difference stays |
 | BN254 security level (activation blocked by GP-CS-001 D1) | none | none (`BN254.md`) | OD-02 | unchanged |
 | No upstream report covers the deployed or the pinned version; no independently verified setup transcript | none | none (`RESEARCH.md` sections 5 and 11) | OD-04 | ten reports were read for scope on 2026-12-30 |
-| The app view was tested in Chromium only (Chrome for Testing 159 and 156). The runtime also ran in WebKit 27.2 (8 of 8 tests) and Firefox 157.0 (6 of 8). Phones and tablets are emulated. Safari was not tested | none | none | OD-20 | `EVIDENCE.md` section 10.2; the values of the final head: section 10.4 |
+| The app view was tested in Chromium only (Chrome for Testing 159 and 156). Of the runtime, eleven tests also run in WebKit 27.2 and Firefox 157.0; all passed on `be2e9a639`. Phones and tablets are emulated. Safari was not tested | none | none | OD-20 | `EVIDENCE.md` section 10.2; the values of the final head: section 10.4 (to be filled by the qualification run) |
+| An older copy of the app database is not noticed when the app wrote to it right before the whole browser stopped, because the browser can write the counter in localStorage up to a minute later | `apps/web/DEVIATIONS.md`, "RAILGUN app storage" | W5-LEADS-3 | OD-12 | new; an imported backup is noticed. This was not tried in a browser |
+| A token that the contract blocks between the approval and the deposit still costs the user the fee of the approval | W5-LEADS-2 (`rg-dev:141`) | W5-LEADS-2 | OD-23 | new; the quote of a deposit reads the block list |
 
 Closed since the first version of this table: the lean build guard that did not name the packages (W6S-07, FV-02,
 OD-21).
@@ -821,7 +819,7 @@ Other decision ids are listed with their kind and OD in `ODC`.
 - All of these agents are AI agents of the same project. Section 1.1 applies to them as well.
 - The review reports are session files and are not in the repository. The tables hold their result. Sections 8 and 9
   name the file and the name of a test and no line. Other tests may carry the same ID.
-- The assembled view went in with `9e5f0ccad`. All commits below are ancestors of `62c0025e1`.
+- The assembled view went in with `9e5f0ccad`. All commits below are ancestors of `c86102383`.
 
 ### 8.2 Runtime and harness
 
@@ -882,7 +880,7 @@ ASM-1 to ASM-3 were found by the assembly run, which gave no severity. ASMV and 
 | ASM-1 | n/a | The page named a missing approval before the approval had been read, and did not say why an invoice is not paid twice | closed | `flow/session.test.ts` "ASM-1 …" | `6b21083b9` |
 | ASM-2 | n/a | A blocked request button gave no reason | closed | `panels/payments.test.tsx` "ASM-2 …" | `78594f889` |
 | ASM-3 | n/a | A stopped payment looked like a running one, and a refused one looked sent | closed together with ASMV-F2 | `RailgunView.test.tsx` and `panels/repairs.test.tsx` "ASM-3 …" | `6dc29836a`, `b6569237e` |
-| ASMV-F1 | medium | A wallet that answers with the hash of another transaction closed the payment for good | closed: the chain search finds the payment. The page can keep showing the wrong hash | `flow/payments.test.ts` "ASMV-F1: …"; browser spec ASMV-F1 | `0d3e55405` |
+| ASMV-F1 | medium | A wallet that answers with the hash of another transaction closed the payment for good | closed: the chain search finds the payment. The page shows the wrong hash until then (W5-REQUEST-4) | `flow/payments.test.ts` "ASMV-F1: …"; browser spec ASMV-F1 | `0d3e55405` |
 | ASMV-F2 | low | After a second refusal the page said "Sent" | closed | `RailgunView.test.tsx` "ASM-3, ASMV-F2: …"; browser spec ASMV-F2 | `b6569237e` |
 | ASMV-F3 | low | An approval that ended while the disclosure dialog was open did not stop the payment | closed: it is read again at the hand-off | `flow/payments.test.ts` "RT-F03, ASMV-F3: …"; browser spec ASMV-F3 | `0d3e55405` |
 | ASMV-F4, V3-ASM-F4 | low | The deposit review named a signature that the wallet is never asked for | closed | `flow/payments.test.ts` "ASMV-F4, V3-ASM-F4: …" | `0d3e55405` |
@@ -924,7 +922,7 @@ Test files are under `apps/web/src/features/railgun/`.
 | W4-COMPLETE-01 | low | The invoice form of the app has no local test chain, and no text said how to make such an invoice | closed in the text. The form still does not offer chain 31337 | `panels/wave4.test.tsx` "W4-COMPLETE-01, W4-COMPLETE-02: …" | `3f98b3e31` |
 | W4-COMPLETE-02 | medium | An invoice for another network, another token or the coin of the network gave only "Check the marked fields" | closed | `flow/payments.test.ts` "W4-COMPLETE-02: …" | `7eb082507` |
 | W4-COMPLETE-03 | low | The view did not say that the browser can delete its data | closed | `panels/wave4.test.tsx` "W4-COMPLETE-03: …" | `f2922f2e3` |
-| W4-COMPLETE-06 | info | No browser test for two tabs, an aborted write and full storage | closed by the specs RT-S07 to RT-S09. Open: a page crash in the middle of one write was not produced | `apps/web/e2e/railgun-storage.spec.ts` | `c48d3ab7a` |
+| W4-COMPLETE-06 | info | No browser test for two tabs, an aborted write and full storage | closed by the specs RT-S07 to RT-S09. The crash of a page in the middle of a write is covered since `cc61d2d65` by RT-S13 (payment) and RT-S14 (import), in Chromium only | `apps/web/e2e/railgun-storage.spec.ts` | `c48d3ab7a` |
 | W4-COMPLETE-07 | info | No code reads the list of owner approvals, and nothing said so | closed in the text | none (text) | `3f98b3e31` |
 | V4-FIXAPP-1 | low | Rest of W4-PEOPLE-01 after a restore with a backup file whose payments are all settled | closed | `flow/payments.test.ts` "V4-FIXAPP-1: …" | `22f0af68d` |
 | V4-FIXAPP-2 | low | The new button for browser storage lost the keyboard focus | closed | `apps/web/src/components/BackupPanel.test.tsx` "V4-FIXAPP-2: …" (three tests) | `32c7bf96c` |
@@ -956,7 +954,7 @@ Tests are in `packages/settlement-railgun/src/remediation-w4.test.ts` under the 
 | W4-RUNTIME-01 | medium | Code in the runtime worker could list, read, change and delete the other databases of the origin and take the lock of the app | closed as a second layer: the guards refuse every other database and lock. The guards run in the same realm as the SDK, and code in the worker can still destroy the engine database. Only a separate origin would be a hard border (OD-10) | `tools/railgun-runtime/test/guards.test.mjs` "W4-RUNTIME-01 guards: …"; `runtime.browser.test.mjs` "W4-RUNTIME-01 (none headers)" and "(hosting headers)" | `16b151ee3`, `b4652d253` |
 | V4FT-1 | info | The test for W4-RUNTIME-01 did not cover all functions that its name promised | closed | `guards.test.mjs` "W4-RUNTIME-01 V4FT-1 guards: …" | `eeb327eee` |
 | W4-GATES-2 | info | The text about the RAILGUN texts in the default and the lean bundle was wrong for the lean build | corrected | `apps/web/scripts/localBuildProfile.test.mjs` | `8dc135ad3` |
-| W4-COMPLETE-04 | low (reported as medium) | No CI job ran the real SDK, the runtime or the view | closed by the workflow `railgun-qualification.yml`. First run on `62c0025e1`: four jobs passed, two failed (`EVIDENCE.md` section 10.2) | `scripts/tests/railgun-qualification-workflow.test.mjs` | `f795348b4` |
+| W4-COMPLETE-04 | low (reported as medium) | No CI job ran the real SDK, the runtime or the view | closed by the workflow `railgun-qualification.yml`. On its first run (`62c0025e1`) two of six jobs failed. On `be2e9a639` all six passed (`EVIDENCE.md` section 10.2) | `scripts/tests/railgun-qualification-workflow.test.mjs` | `f795348b4` |
 | W4-COMPLETE-05 | low | The guide of the runtime described the app part as future work | corrected | none (text) | `c2a70faac`, `eeb327eee` |
 
 ### 9.5 Browser specs and workflow
@@ -987,13 +985,12 @@ The V4CI tests are in `scripts/tests/railgun-qualification-workflow.test.mjs`. T
   reviewed by anybody else: `22f0af68d`, `32c7bf96c`, `83a4ab4d2` and `34dbcb685` (view), `47ae541ee` (adapter),
   `eeb327eee` (runtime tests), `29b461c7a` and `89a8cdc4b` (browser specs), `304952e11` (workflow).
 - **Commits of the integration without any review** when this was written: `8dc135ad3`, `62c0025e1`, the test repair
-  `5c0945bb9`, and the merges with `main` `712d97643` and `dcc58121f`. `8dc135ad3` left a syntax error in
-  `apps/web/e2e/railgun-recovery.spec.ts`. `62c0025e1` removed it.
+  `5c0945bb9`, and the merges with `main` `712d97643` and `dcc58121f`. Later commits: section 10.3. `8dc135ad3` left a
+  syntax error in `apps/web/e2e/railgun-recovery.spec.ts`. `62c0025e1` removed it.
 - **The first full run on `62c0025e1` failed** in two of six jobs, RT-E09 in the app and RT-W01 in Firefox. The harness,
-  the runtime in Chromium and the runtime in WebKit passed (`EVIDENCE.md` section 10.2). `5c0945bb9` changes both
-  tests as a repair. No result of a GitHub run with it is recorded yet.
-- **One engine for the app view.** Every browser result of the view is from Chromium. In Firefox and WebKit only eight
-  tests of the runtime have run.
+  the runtime in Chromium and the runtime in WebKit passed. What happened next is in section 10.2.
+- **One engine for the app view.** Every browser result of the view is from Chromium. In Firefox and WebKit only
+  eleven tests of the runtime run.
 - One harness mutant (`journalCoverage` written as complete in the restore) stays green in the harness, because
   the harness only uses complete inventories. The spec RT-R03 restores from the words alone. It was not run against that
   mutant.
@@ -1002,3 +999,79 @@ The V4CI tests are in `scripts/tests/railgun-qualification-workflow.test.mjs`. T
   was the cause is an inference. Since `22f0af68d` it waits for the state, and its file passed 8 of 8 runs under load
   (V4-FIXAPP-6, section 9.2).
 - These reviews were made by AI agents of the same project. None of them is an independent audit.
+
+## 10. Pass 6: review after the first integration (ids W5, V5 and W6-APPROVAL)
+
+Reviewers read the branch at `62c0025e1`. A separate run judged each finding before anything was changed. Another run
+checked the repairs at `9dae04440` and found V5-FIX-1 to V5-FIX-4. The repairs of these four were tested by the lane
+that wrote them. The coordinating agent read V5-FIX-1, V5-FIX-2 and V5-FIX-4 afterwards. A further review was running
+when this was written, and its result is not in this file. All of these agents are AI agents of the same project.
+
+"Reported as" is given where the separate run changed the severity. Test files without a folder are in
+`apps/web/src/features/railgun/`, `packages/settlement-railgun/src/`, `apps/web/e2e/` or the test folders under
+`tools/`.
+
+| ID | Severity | Finding | State | Test | Commits |
+|---|---|---|---|---|---|
+| W5-INTEGRATION-1 | medium | RT-E09 failed on the colour contrast of waiting buttons | closed. The spec now waits until the fade of a button has ended (`5c0945bb9`), and `main` took the fade away (`39b3b76f2`, `3472996b6`, in this branch since `be2e9a639`) | `railgun-layout.spec.ts` RT-E09, `apps/web/src/styles/tokens.contrast.test.ts` | `39b3b76f2`, `3472996b6`, `5c0945bb9` |
+| W5-INTEGRATION-2 | info | Some texts and the list of required specs could change without a red test | closed | `panels/wave4.test.tsx` and `ui-model-r2-recovery.test.ts` "W5-INTEGRATION-2: …", `railgun-gates.spec.ts` "control: evidence is refused …" | `bd1a841a8`, `cc61d2d65` |
+| W5-REQUEST-1 | low (reported as medium) | The documents did not say what happened to every donor branch | closed: section 10.1 | none (text) | the change that added this section |
+| W5-REQUEST-2 | low | The npm files of the SDK were not compared with the source tags | closed: OD-19. The script of the comparison is not committed | none (text) | the change that added this section |
+| W5-REQUEST-3 | low | Railway Wallet was used as a reference without a note on its licence | closed: `RESEARCH.md` section 2 | none (text) | the change that added this section |
+| W5-REQUEST-4 | low | The page kept the hash that the wallet named, also when another transaction made the payment | closed | `remediation-w5.test.ts`, `flow/payments.test.ts` "W5-REQUEST-4: …", `railgun-payments.spec.ts` ASMV-F1 | `909776dda` |
+| W5-REQUEST-5 | low | Nobody had checked which npm advisories can be reached in the runtime | checked by reading and by an import trace: OD-22. The policy waits for the owner | none (text) | the change that added this section |
+| W5-REQUEST-6 | info | The Sepolia check refused a build that is the same byte for byte | closed | `sepolia.unit.test.mjs` "W6S-01: …" | `304c772be` |
+| W5-LEADS-1 | low | Notes of other people could make a transfer fail again and again for up to five minutes, each time after a full proof | closed: an older gas estimate is kept only while a new one is at most 10 percent higher | `runtime.e2e.test.mjs` and `port.unit.test.mjs` "W5-LEADS-1: …" | `b902e741c` |
+| W5-LEADS-2 | low | A deposit of a token that the RAILGUN contract blocks was refused only after the user had paid for the approval | closed: the quote reads `tokenBlocklist` and refuses with `TOKEN_BLOCKED`. Residual in section 7 | `remediation-w5.test.ts`, `flow/payments.test.ts` "W5-LEADS-2: …" | `909776dda`, `6535f1339` |
+| W5-LEADS-3 | medium | After a stop of the whole browser an imported backup could open as if nothing was missing | closed for an import. Open: an older copy of the database of an existing wallet (`apps/web/DEVIATIONS.md`, RAILGUN app storage; section 7) | `storage/backup-file.test.ts` "W5-LEADS-3: …" | `7c6eee642` |
+| V5-FIX-1 | low | A token approval that the wallet replaced (a speed-up) stopped the deposit for good, because the app waited only for the hash that the wallet had named | closed: without a receipt the app reads the allowance and goes on only when it covers the amount. Tested with a scripted wallet that replaced its approval on the local chain, not with a real wallet | `flow/submit.test.ts` and `flow/payments.test.ts` "V5-FIX-1: …", `railgun-payments.spec.ts` V5-FIX-1 | `46ccd0aa2` |
+| V5-FIX-2 | info | No test checked the hash of a payment whose fee differs from the review | closed | `remediation-w5.test.ts` "V5-FIX-2 (control): …", `remediation-r1.test.ts` "W6-CRYPTO-04: …" | `37a78097d` |
+| V5-FIX-3 | info | The text about the comparison of the SDK files gave numbers that a second build did not repeat | closed: OD-19 gives no numbers for `.js.map` and `.d.ts` files | none (text) | the change that added this section |
+| V5-FIX-4 | info | A test of the Arabic note failed in one of ten runs | closed. Cause: the page gets its direction in an effect, which can run after the text is there, and the test did not wait for it. The app code was not changed | `panels/panels.test.tsx` "V3-ASM-F7: …" | `ce80f6df3` |
+| W6-APPROVAL-1 | low | A wallet lets the user lower the amount of the token approval. That approval succeeds, so the app asked for the deposit, which then failed on the chain and cost its network fee. Found by reading the repair of V5-FIX-1, and shown with a unit test that failed | closed: the app always reads the allowance after the approval. When it is lower than the deposit needs, no deposit is sent and the page says why. Tested with a scripted wallet, not with a real wallet | `flow/submit.test.ts` and `flow/payments.test.ts` "W6-APPROVAL-1: …", `railgun-payments.spec.ts` W6-APPROVAL-1 | `c86102383` |
+
+### 10.1 Where the code of earlier branches went
+
+| Pull request or branch | Head | What this branch has | What was left out, and why |
+|---|---|---|---|
+| #875 | `860cabd22` | merged; an ancestor of this branch | nothing |
+| #1003 | `6f82e97df` | merged; an ancestor of this branch | nothing |
+| #996 (closed) | `c87270bc` | the parts under `packages/external-pools` and `packages/external-pools-railgun`, as `452a32e16` | the hunks of pool-circuits, pool-prover and pool-sdk, which are frozen work of another lane, and its ACTIVE_WORK text |
+| #1138 | `0ebf45e1` | this one commit (`external-pools`), as `2912fd27` | the other commit of that pull request (`f22e18e6`, deploy script and rehearsal) is not part of this branch and has no RAILGUN code |
+| #1007 (closed, not merged) | `d0a741227` | its clean-up after a failed import is the same in `packages/external-pools/src/vault.ts` | its module `vaultRestore.ts`, its tests and its documents. `snapshot-restore.ts` from #1138 has the same purpose. The two modules were not compared line by line |
+| #1013 (closed, not merged) | `57f4ac19` | an ancestor of this branch through `ae86c69c0` | nothing up to this commit |
+| `nodata/quirky-franklin-vz6apa`, the branch of #1013 | `ca59fcbaedb2160f516ef288adfbbae17bc1a807` | not merged: seven commits after `57f4ac19` (30 files, +3856/-299, 2026-12-24), a second remediation of the same findings | replaced by passes 2 and 3 of this lane, which fixed the same finding ids separately |
+
+Notes on `ca59fcbae`:
+- Two differences are deliberate. The deposit gate is in the app and not in the provider
+  (`packages/settlement-railgun/DEVIATIONS.md`, REG-4 row). `journalLossAcknowledged` together with OD-18 stands in for
+  `acceptJournalLoss`.
+- Its four donor test files were run against the code of this branch: 49 of 74 tests (settlement-railgun) and 5 of 8
+  (settlement-provider) fail. The reasons are other API names, other messages, README texts and the gate difference
+  above. No missing fix was found.
+- That check went by finding id and by the reason of each failure, not line by line. REG-03b and DOCS-6 have no test
+  with their id here.
+
+### 10.2 Failures of the first runs on GitHub
+
+The runs and their numbers are in `EVIDENCE.md` section 10.2.
+
+| Test | Failed on | What is known about the cause | Repair | Passed on |
+|---|---|---|---|---|
+| RT-E09 (contrast) | `62c0025e1`, all five device settings | known: axe measured the fill of a button while it was still fading. The colours after the fade pass | `5c0945bb9` (test), then `39b3b76f2` and `3472996b6` from `main` (the fill does not fade any more) | `dcc58121f` with the test change only, `be2e9a639` with both |
+| RT-W01 "inside the runtime worker every way out is gone", in Firefox 157.0 only | `62c0025e1` and `dcc58121f` | **not known.** Playwright 1.64.1 gives the same text, "Execution context was destroyed", for every protocol error in Firefox. `5c0945bb9` names the end of the worker as the cause. That is not proven: the test failed again with the change of that commit | `0b58ab817`: the test no longer uses `worker.evaluate`. Test code in front of the built worker makes the tries and answers over a BroadcastChannel | `be2e9a639` |
+| RT-W08 and RT-W07/RT-W08, in Chromium | `dcc58121f` | known: the tests stopped a proof after a fixed 1500 ms, and the proof was already done by then | `0b58ab817`: one whole proof is measured, and the next one is stopped at half of that time | `be2e9a639` |
+
+No code of the runtime was changed for the last two rows.
+
+### 10.3 Limits of pass 6
+
+- **No finished second review is recorded here for:** the repairs of V5-FIX-1 to V5-FIX-4 (the coordinating agent read
+  them once, except V5-FIX-3), W6-APPROVAL-1 (`c86102383`), the test repairs `5c0945bb9` and `0b58ab817`, the merges
+  with `main` `dcc58121f`, `be2e9a639` and `ab9028785`, and the text of this section.
+- **One stop of the whole browser was tried,** once in a review, for the import of a backup file. It is not part of the
+  specs.
+- **A scripted wallet** stands in for a real one in every test of a replaced or lowered approval.
+- **No GitHub run is recorded for `c86102383`.** The newest recorded run is on `be2e9a639` (`EVIDENCE.md` section 10.2).
+  The values of the final head are open in `EVIDENCE.md` section 10.4.
+- None of this is an independent audit.
