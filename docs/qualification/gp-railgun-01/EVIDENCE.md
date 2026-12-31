@@ -10,8 +10,8 @@ Date: 2026-12-31. First version: 2026-12-16.
   was corrected: local paths of ended sessions were removed, references to the other documents of this folder now name
   sections, and the words about the reviews and the pull request were brought up to date.
 - **Section 9** lists which of their statements are out of date.
-- **Section 10** describes `c86102383`. It names the commit of every run, and the values that only the qualification run
-  can fill in.
+- **Section 10** describes `c86102383` and names the commit of every run. Section 10.4 is the final qualification on
+  `ba52f807b`, the last commit of this branch that changes product code or tools.
 
 ## Baseline and how to read this
 
@@ -70,7 +70,7 @@ Facts about the diffs between these commits:
 | Key | Source |
 |---|---|
 | repo `path:line` | file at `6867d3e1` |
-| `<name>.json key` | harness evidence. The path is `tools/railgun-qualification/evidence/<name>.json` unless another path is given; `key` is the JSON key. In sections 1 to 8 read `local-e2e.json`, `port-e2e.json` and `recovery-e2e.json` at `6867d3e1` (`git show 6867d3e1:<path>`). The files in the tree are newer: they hold the runs on `0497a5010` |
+| `<name>.json key` | harness evidence. The path is `tools/railgun-qualification/evidence/<name>.json` unless another path is given; `key` is the JSON key. In sections 1 to 8 read `local-e2e.json`, `port-e2e.json` and `recovery-e2e.json` at `6867d3e1` (`git show 6867d3e1:<path>`). The files in the tree are newer: they hold the runs on `ba52f807b` |
 | `M1 <log>` | post-merge verification logs `m1-{sp,rg,web,webtc,build}.log`. They were never committed (`.gitignore:10` leaves out `*.log`) and are gone; section 9 says what can still be checked |
 | `fixd-<log>` | R1-D logs. They were session files and are gone; the R1-D report holds their numbers |
 | `CI <sha>` | `gh api repos/{owner}/{repo}/commits/<sha>/check-runs`, read-only, at the time stated; job logs via `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs`, saved locally (not committed; re-fetch with the job-logs API) as `verif-ci/{rest1,rest2,web,tscheck}.log` |
@@ -807,7 +807,8 @@ The results in sections 1 to 8 are those of 2026-12-16. This table lists the sta
 
 Up to `0d8d5d3ba` the harness directory had not changed: `git diff --stat 6867d3e1 0d8d5d3ba --
 tools/railgun-qualification` is empty. After it the harness was brought in line with the merged adapter, and
-`local-e2e.json`, `port-e2e.json` and `recovery-e2e.json` were made again on `0497a5010`. Each file names its commit,
+`local-e2e.json`, `port-e2e.json` and `recovery-e2e.json` were made again on `0497a5010`, and for the last time on
+`ba52f807b` (section 10.4). Each file names its commit,
 changed source files (none) and a digest of the built adapter in `base`. `local-e2e-run1-clean-cache.json`,
 `local-e2e-run2-warm-cache.json`, `provenance-sepolia.json` and `sepolia-verification.json` are still the files of
 2026-12-16.
@@ -911,7 +912,8 @@ one at half of that time.
 Other agents of the same project made these runs. They are not independent. The three harness files name the same Node
 version, number of processors and memory size as the machine of section 10.1. The logs are not committed. Where the
 evidence of a run is committed, the table names the file. Every run names the commit it was made on. No run in this
-section is the final run.
+section is the final run. The final run renewed the four evidence files, so the results of this table are in the older
+version of each file (`git show 71c8957f1:<path>`).
 
 | What | Commit | Result |
 |---|---|---|
@@ -934,10 +936,11 @@ section is the final run.
 What changed between these commits and `c86102383`:
 - **Harness.** The adapter changed after `0497a5010` (`9e5f0ccad` and `35cd035b3` in comments only, `22fa69e67`,
   `687e8d9e9`, `47ae541ee`, `8dc135ad3`, `909776dda`), and the harness after it in `304c772be` and `b902e741c`. The
-  three committed harness results do not cover these changes. The run on `c86102383` on GitHub covers them.
+  harness results of `0497a5010` do not cover these changes. The run on `c86102383` on GitHub and the final run cover
+  them.
 - **Runtime.** After `16b151ee3` one source file changed, `src/engine-port.mjs` in `b902e741c` (W5-LEADS-1). The other
   changes are tests, the README and `DEVIATIONS.md` (`git diff --stat 16b151ee3 c86102383 -- tools/railgun-runtime`).
-  The digest `8ccd88e3…` in the browser evidence belongs to the build before `16b151ee3`.
+  The digest `8ccd88e3…` in the browser evidence of `89a8cdc4b` belongs to the build before `16b151ee3`.
 - **App view.** `89a8cdc4b` does not have the repairs of passes 5 and 6 of the view, the adapter and the runtime. The
   run on `c86102383` on GitHub has them (`AUDIT.md` sections 9 and 10).
 
@@ -976,40 +979,77 @@ The harness repeated the read on 2026-12-30 and its output is committed:
 verification keys equal, 6 of 6 sampled circuit files equal, MATCH MODULO LINKS+METADATA with `4beb117` and `665a08e`.
 No transaction, no key.
 
-### 10.4 To be filled by the qualification run
+### 10.4 Final qualification at `ba52f807b`
 
-These values are not known when this is written. The last recorded values of the same fields are in section 10.2, each
-on an older commit. Do not copy them into this table and do not guess.
+`ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad` is the last commit that changes product code or tools. It has the repairs of the last review
+round (`AUDIT.md` section 10) and `main` up to `bad4b682d`. The commits after it change documents, the four evidence
+files and three test files only: `git diff --stat ba52f807b HEAD -- . ':!docs' ':!tools/railgun-qualification/evidence'
+':!apps/web/e2e/railgun/evidence'` lists `apps/web/DEVIATIONS.md`, the README of the harness, and the README and
+`DEVIATIONS.md` of the runtime, and the three test files of `53fce4b67`, and nothing else.
 
-| Field | Meaning | Value |
+The local runs were made on 2026-12-31 in a checkout without changed files, on the machine of section 10.1, by the agent
+that coordinates this lane. The test steps are those of `.github/workflows/railgun-qualification.yml`, without
+`scripts/railgun/prepare.sh` (the pinned files and the built contracts were already there) and without the Firefox and
+WebKit job. Everything ran on the local chain 31337 with test tokens.
+
+| What | Local result | Committed evidence |
 |---|---|---|
-| `finalHead` | commit that is qualified | to be filled by the qualification run |
-| `ci.runId` | id of the CI run on that commit | to be filled by the qualification run |
-| `ci.success` | number of successful check runs | to be filled by the qualification run |
-| `ci.skipped` | number of skipped check runs, with their names | to be filled by the qualification run |
-| `ci.failure` | number of failed check runs | to be filled by the qualification run |
-| `web.unit.passed` | unit tests of `apps/web` that passed, with failed and skipped next to it | to be filled by the qualification run |
-| `harness.localE2e` | checks passed / total of `local-e2e.json` | to be filled by the qualification run |
-| `harness.portE2e` | checks passed / total of `port-e2e.json` | to be filled by the qualification run |
-| `harness.recoveryE2e` | checks passed / total of `recovery-e2e.json` | to be filled by the qualification run |
-| `runtime.e2e` | tests passed / total of `npm run test:e2e` in `tools/railgun-runtime` | to be filled by the qualification run |
-| `runtime.unit` | tests passed / total of `npm test` in `tools/railgun-runtime` | to be filled by the qualification run |
-| `runtime.browser` | tests passed / total of `npm run test:browser` in `tools/railgun-runtime` | to be filled by the qualification run |
-| `runtime.manifestSha256` | SHA-256 of `manifest.json` of the runtime build that was tested | to be filled by the qualification run |
-| `app.browserSpecs` | passed / total of `npm run test:e2e:railgun -w @ghostpay/web`, with known defects next to it, and the commit in `railgun-browser.json` | to be filled by the qualification run |
-| `workflow.runId` | id of the run of `RAILGUN qualification` on the final head, and the result of each job | to be filled by the qualification run |
+| RAILGUN view in the built app (`npm run test:e2e:railgun -w @ghostpay/web`) | 43 of 43 passed in 731 seconds, no known defect | `apps/web/e2e/railgun/evidence/railgun-browser.json` |
+| Settlement with the real SDK (`npm run e2e`) | 55 of 55 checks | `tools/railgun-qualification/evidence/local-e2e.json` |
+| Adapter through the real SDK (`test/port.e2e.test.mjs`) | 80 of 80 checks and the one recorded residual `R1-W1c-D1.engineAssertedPoi` (OD-07, not decided) | `tools/railgun-qualification/evidence/port-e2e.json` |
+| Recovery after lost storage (`test/recovery.e2e.test.mjs`) | 60 of 60 checks | `tools/railgun-qualification/evidence/recovery-e2e.json` |
+| Harness, offline tests | 38 passed, 0 failed. 3 skipped by design, they are the three runs above | none |
+| Runtime, Node tests (`npm test`) | 134 passed, 0 failed, 0 skipped | none |
+| Runtime, browser tests (`npm run test:browser`) | 27 passed, 0 failed, 0 skipped | none |
+| Runtime, deposit, transfer and withdrawal with real proofs (`npm run test:e2e`) | 6 passed, 0 failed, 0 skipped | none |
+| Runtime, two builds | equal. SHA-256 of `manifest.json`: `62eec9d9ac665f41135d0f87cb8a1e4c0af8329347b223901c77328776c39999` | in `railgun-browser.json` |
+| `npm run typecheck` and `npm run lint`, all workspaces | no error, on `ba52f807b` | none |
+| Package suites with coverage, on `ba52f807b` | `settlement-provider` 178 passed, `settlement-railgun` 1303 passed (coverage 99 / 97.15 / 99.88 / 99.93), `external-pools` 248 passed, `external-pools-railgun` 86 passed (on `ccff4b350`, with `REQUIRE_ANVIL=1` and the built contracts in `RG_CONTRACTS_OUT`; without them 85 passed and 1 skipped) | none |
+| Script tests of the repository, on `ccff4b350` | 868 passed, 0 failed, 11 skipped (they need `ssh-keygen`, which this machine does not have; the machines of GitHub do) | none |
+| Whole web suite with coverage, on `ccff4b350` | 9149 passed, 0 failed, 64 skipped, and 612 of 612 in the second run without coverage. No test of `features/railgun` is among the skipped ones (840 of 840 passed) | none |
 
-The fields `browserMatrix.browser`, `.version`, `.runtime` and `.result` are the columns of this table. "Runtime" says
-whether the runtime starts there, with its error code if it does not. "Result" says tested, emulated or not tested, and
-the outcome.
+On GitHub all ten workflows passed on `ccff4b350`, which has the code of `ba52f807b`, the three repaired test files and the
+new evidence: 53 jobs succeeded, none failed, and 3 were skipped (release gates, the deploy to Pages and its
+smoke test, which run on `main` only). `RAILGUN qualification` is run 52943716347, with all six jobs. `CI` is run 52943716369. The runs on `ba52f807b` itself (52937054133 and 52937054110) were cancelled by that push. In the
+first one five of the six jobs had passed, and the Firefox job had not started its tests.
+
+**What failed before it.** The same qualification had passed on `71c8957f1`, locally and in the RAILGUN workflow (run
+52914162371). In `CI` on that commit (run 52914162446) two tests failed, and the run was
+then cancelled: WP6-V1 of `scripts/tests/release-paused-exclusions.test.mjs` and one test of
+`apps/web/src/scanBundle.test.ts`. Both expected the
+web build of `main` without its new second step, `apply-csp.mjs`, which came in with the merge `043a00f38`. `c994dd65a`
+repairs the two tests and changes no product code. The runs of `CI` and `RAILGUN qualification` on it were cancelled by a
+newer push before they ended (52919917063 and 52919916901). After it only two actions of the RAILGUN controller got another name
+(`39fa1ee35`), and one browser spec was added (`4d1584ff7`).
+
+The run on `4d1584ff7` was stopped. That commit named the new spec RT-S15 in the list of `e2e/railgun/evidence.mjs`, but
+not in the second list that a control in `railgun-gates.spec.ts` keeps on purpose, so the control failed (COD-1).
+`16bbe07f7` repairs the list. `31864b32e` gives an unfinished check of an invoice a text of its own (MRG-1). Both came from
+the last review (`AUDIT.md` section 10).
+
+The local RAILGUN run passed on `31864b32e` too. A check of that commit then found the same kind of mistake in five more places
+(FIX-1 to FIX-5), and `69758e3b1` and `255dce73c` repair them. So the qualification was made again, and the RAILGUN
+part of it passed on `255dce73c`. A check of these repairs found seven more points: one new mistake and two small side effects
+of the repairs, and four older mistakes of the same kind (LAST-REG-1 to LAST-SWP-3). `c9eba4601` and `844f3051f` repair them.
+`c9eba4601` changes the runtime, and the RAILGUN part passed on `844f3051f` as well. The check of those repairs found nothing
+new that they had broken, but four more old points (LCO-1, LCO-2, LAP-1, LAP-2), one low and three info. `0de45c9e7` repairs
+them. The check of that commit found two small mistakes that it had made itself (END-1, END-2), and `ecf2e5307` repairs those.
+Then `main` had moved, and the branch took it over (`9097287bf`). `ba52f807b` brings its new start check into the RAILGUN tools,
+and everything was run once more. Every RAILGUN step passed. In the suites of the whole repository
+nine RAILGUN tests in two files failed (eight in `scanBundle.test.ts`, one in `release-paused-exclusions.test.mjs`): they run a
+copy of `scan-bundle.mjs`, and since the merge that script needs a second file that they did not copy. A tenth test, in a third
+file, failed only because the run before it had just written new evidence. `53fce4b67` repairs the three test files and changes no product
+code, and both suites passed after it. The files of the runs on `31864b32e`, `255dce73c` and `844f3051f` are not kept.
 
 | Browser | Version | Runtime | Result |
 |---|---|---|---|
-| Chromium of Playwright 1.64.1, desktop | to be filled by the qualification run | to be filled by the qualification run | to be filled by the qualification run |
-| Same browser with the device settings Pixel 7, iPhone SE, iPad Mini, and Pixel 7 in Arabic (emulation) | to be filled by the qualification run | to be filled by the qualification run | to be filled by the qualification run |
-| Firefox of Playwright 1.64.1 | to be filled by the qualification run | to be filled by the qualification run | to be filled by the qualification run |
-| WebKit of Playwright 1.64.1 | to be filled by the qualification run | to be filled by the qualification run | to be filled by the qualification run |
+| Chromium, desktop | 159.0.8154.112 locally, 156.0.8078.4 on GitHub | starts | tested: the view and the runtime pass |
+| Same browser with the device settings Pixel 7, iPhone SE, iPad Mini, and Pixel 7 in Arabic | same | starts | emulated: the layout and accessibility spec RT-E09 passes |
+| Firefox of Playwright 1.64.1 | 157.0, on GitHub only | starts | runtime only: 11 of 11 tests passed. The view was **NOT TESTED** |
+| WebKit of Playwright 1.64.1 | 27.2, on GitHub only | starts | runtime only: 11 of 11 tests passed. The view was **NOT TESTED** |
 | Tor Browser, Safari, physical phones | none | not known | **NOT TESTED** |
+
+This file cannot hold the CI result of the commit that adds it. That result is on pull request #1294.
 
 ### 10.5 Isolated runtime: dependencies and build
 
@@ -1039,7 +1079,8 @@ the outcome.
   - The run steps passed locally in fresh clones of `72060be13` and `304952e11`, except the Firefox and WebKit runs and
     the Playwright downloads. These commits do not have the repairs of passes 5 and 6 of the view, the
     adapter and the runtime.
-  - The runs on GitHub are in section 10.2. The first two failed. The runs on `be2e9a639` and `c86102383` passed.
+  - The runs on GitHub are in sections 10.2 and 10.4. The first two failed. The runs on `be2e9a639`, `c86102383`,
+    `71c8957f1` and `ccff4b350` passed. The run on `ba52f807b` was cancelled by a newer push.
     `EXPECTED` in `scripts/railgun/engines.mjs` says `supported` for Firefox and WebKit. The runtime does start in both.
   - It tests the head of a pull request and not the merge with `main`. Since W6-SHARED-2 (`6bb989f68`) a change of the page
     policy, the build files, the bundle scan or `App.tsx` starts it too. A pull request that changes only files outside of
@@ -1052,9 +1093,9 @@ the outcome.
 | Test type | State at `c86102383` |
 |---|---|
 | Property-based and fuzz | plus a model fuzz over pay, land, lose and restore: 18 known and 600 random histories (`packages/settlement-railgun/src/model.fuzz.test.ts:13`, `:30`), a fuzz of equal notes (`packages/external-pools/src/equal-notes.fuzz.test.ts`) and one of the payment request (RT-Q07) |
-| Browser | runtime tests and browser specs of the app view in Chrome for Testing 159.0.8154.112 and 156.0.8078.4. Eleven runtime tests in WebKit 27.2 and Firefox 157.0, without the app view. All passed on `be2e9a639` and `c86102383` (section 10.2). Safari, Tor Browser and physical phones: **NOT TESTED** |
-| Accessibility and layout | RT-E09: axe, sideways scroll and 44 px targets on the desktop and with four device settings. It failed on `62c0025e1` (colour contrast) and passed on `dcc58121f`, `be2e9a639` and `c86102383` (section 10.2). These are emulation on the Chromium engine. No run with a screen reader is recorded |
-| Recovery | plus the drills RT-R02 to RT-R05 with deleted and old databases in a real browser profile, and restores that a lock, a reload or a killed page stops (V3-ASM-F2, E2E-RG-01). A page that is killed at a write of a payment or of an import opens again (RT-S13, RT-S14, Chromium only). A stop of the whole browser was tried once in a review and is not part of the specs. A loss on a real device was **NOT TESTED** |
+| Browser | runtime tests and browser specs of the app view in Chrome for Testing 159.0.8154.112 and 156.0.8078.4. Eleven runtime tests in WebKit 27.2 and Firefox 157.0, without the app view. All passed on `be2e9a639`, `c86102383`, `71c8957f1` and `ccff4b350` (sections 10.2 and 10.4). Safari, Tor Browser and physical phones: **NOT TESTED** |
+| Accessibility and layout | RT-E09: axe, sideways scroll and 44 px targets on the desktop and with four device settings. It failed on `62c0025e1` (colour contrast) and passed on `dcc58121f`, `be2e9a639`, `c86102383` and `ba52f807b`. These are emulation on the Chromium engine. No run with a screen reader is recorded |
+| Recovery | plus the drills RT-R02 to RT-R05 with deleted and old databases in a real browser profile, and restores that a lock, a reload or a killed page stops (V3-ASM-F2, E2E-RG-01). A page that is killed at a write of a payment or of an import opens again (RT-S13, RT-S14, Chromium only). A payment record that cannot be read is repaired or cancelled (RT-S15, Chromium only). A stop of the whole browser was tried once in a review and is not part of the specs. A loss on a real device was **NOT TESTED** |
 | Two tabs, aborted write, full storage | RT-S07, RT-S08 and RT-S09 in the built app |
 | Production build | the default and the lean build have no RAILGUN file and make no RAILGUN request (RT-E01), and they refuse runtime files (RT-G01). Builds with the flag start nothing without a pin or with a wrong pin (RT-E02, RT-E03) |
 | Stress | unchanged: no load test against a chain |
@@ -1085,6 +1126,7 @@ fails when a page asks another origin for something or writes an error to the co
 | `railgun-recovery.spec.ts` | V3-ASM-F2, E2E-RG-01, one spec without an ID | A restore that a lock, a reload or a killed page stops can start again. A deletion leaves nothing of RAILGUN in the browser |
 | `railgun-storage.spec.ts` | RT-S07, RT-S08, RT-S09 | Two tabs, a transaction that aborts between two writes, and no space left |
 | `railgun-storage.spec.ts` | RT-S13, RT-S14 | A page that is killed at a write of a payment opens with the old or the new state, and nothing is paid twice. A page that is killed while a backup file is imported opens without a payment, and the import can be made again |
+| `railgun-storage.spec.ts` | RT-S15 | One stored payment does not open any more. The view closes the three operations. A payment that the wallet had is repaired, and one that never left the device is cancelled. The wallet gets no second request, and both results are still there after a reload |
 | `railgun-layout.spec.ts` | RT-E09 | axe, sideways scroll and 44 px targets on the desktop, Pixel 7, iPhone SE, iPad Mini, and Pixel 7 in Arabic. These are device settings of the Chromium engine, not devices |
 
 Eleven more results are controls. They prove that the checks of the specs can fail and that no recovery word is kept in
@@ -1095,16 +1137,14 @@ storage code on purpose. A stop of the whole browser is not part of them. V5-FIX
 is taken out. All three ran in Chromium only and are in the list of required specs of `evidence.mjs`. W6-APPROVAL-1 is
 in that list too, and also ran in Chromium only. The wallet in these specs is a scripted one.
 
-**Committed evidence.** `apps/web/e2e/railgun/evidence/railgun-browser.json`: commit `89a8cdc4b`, clean tree, started
-2026-12-30T23:29:49Z, 513 seconds, Playwright 1.64.1, Chromium 159.0.8154.112, anvil 31337. 38 results: 37 passed and
-one known defect, E2E-RG-01. `evidence.mjs` refuses a report in which a required spec is missing, was skipped, failed or
-needed a second try. E2E-RG-01 is fixed after that run (`8dc135ad3`), and its spec is a normal one since `62c0025e1`.
-That spec passed in all four runs on GitHub. This file does not have RT-S13, RT-S14, V5-FIX-1 and
-W6-APPROVAL-1, which `evidence.mjs` requires now.
+RT-S15 makes the decryption of one payload fail in the page. The rows on the disk stay as they are, because a changed row
+would close the whole vault. It failed with each of three faults that were put into the app on purpose: the operations stay
+open, the repair does nothing, and the cancelling does nothing. It is in the list of required specs too.
 
-**Newest results.** On GitHub 42 of 42 passed on `c86102383` in Chromium 156.0.8078.4, among them RT-S13, RT-S14,
-V5-FIX-1 and W6-APPROVAL-1. The evidence file of that run is not committed. On a developer machine 41 of 41 passed on
-`37a78097d` in Chrome for Testing 159.0.8154.112. The run on the final head is open (section 10.4).
+**Committed evidence.** `apps/web/e2e/railgun/evidence/railgun-browser.json`: commit `ba52f807b`, clean tree, started
+2026-12-31T09:09:35Z, 731 seconds, Playwright 1.64.1, Chromium 159.0.8154.112, anvil 31337. 43 of 43 results passed, no
+known defect. `evidence.mjs` refuses a report in which a required spec is missing, was skipped, failed or needed a second
+try.
 
 **Limits of these specs.**
 - One engine, Chromium. The wallet is a scripted one, not a wallet extension.
@@ -1114,7 +1154,9 @@ V5-FIX-1 and W6-APPROVAL-1. The evidence file of that run is not committed. On a
 - The layout check measures the controls in the main part of the page and in an open dialog, not the frame of the app.
 - No targeted change of the app code was tried against RT-E02, RT-E04, RT-E06 and RT-R04. RT-E04 did fail with faults
   that were put into a package, into the runtime and into the word list of the page.
-- No failing run of the spec W6-APPROVAL-1 is recorded. Its unit test failed before the repair (`AUDIT.md` section 10).
+- W6-APPROVAL-1 failed on 2026-12-31 when the line that the repair had removed was put back (the app took a successful
+  approval as enough without reading the allowance). The page then never said "Not sent". The change was taken out again
+  and is not committed.
 - For each ID that the two points above do not name, at least one spec was seen to fail with app code that was changed
   on purpose or not yet repaired. RT-E01 has two specs. The one for the default build failed, and the one for the lean
   build stayed green under the same change. These trial runs are not committed.

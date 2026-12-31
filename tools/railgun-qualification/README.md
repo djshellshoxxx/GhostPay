@@ -105,16 +105,16 @@ Gas used: transfer 01x02 about 1,079,200, unshield 01x02 about 1,134,950, transf
 Artifact sizes on disk: 01x02 zkey 6,121,318 B, wasm 3,007,613 B, vkey 3,255 B. 02x02 zkey 8,461,426 B,
 wasm 3,936,627 B, vkey 3,421 B. Compressed downloads: 01x02 4,429,517 B, 02x02 5,652,671 B.
 
-### Latest runs (2026-12-30, 4 vCPU Xeon @ 2.10 GHz, 16 GB, warm cache)
+### Latest runs (2026-12-31, 4 vCPU Xeon @ 2.10 GHz, 16 GB, warm cache)
 
-All three ran on commit `0497a5010bea2029e5d9105fadff40a8e0b87b5b` with no changed source files.
+All three ran on commit `ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad` with no changed source files.
 
 | | `npm run e2e` | `test/port.e2e.test.mjs` | `test/recovery.e2e.test.mjs` |
 |---|---|---|---|
 | Evidence | `evidence/local-e2e.json` | `evidence/port-e2e.json` | `evidence/recovery-e2e.json` |
 | Result | PASS 55/55 checks | PASS 80/80 checks, 1 accepted residual (W1c D1) | PASS 60/60 checks |
-| Time of the run | 13.0 s | 28.5 s | 14.9 s |
-| Proofs | 01x02 1,779 and 1,597 ms, 02x02 1,890 ms | 6 proofs, 1,214 to 1,933 ms | 3 proofs, 991 to 1,274 ms |
+| Time of the run | 10.9 s | 24.9 s | 14.8 s |
+| Proofs | 01x02 1,205 and 1,027 ms, 02x02 1,251 ms | 6 proofs, 1,032 to 1,263 ms | 3 proofs, 1,018 to 1,294 ms |
 
 The two files of 2026-12-16 above were not made again. A run with a clean cache would delete `.cache`, which several
 checkouts shared on that day.

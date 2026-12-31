@@ -142,4 +142,7 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 | `npm run test:e2e` | 6 passed, 0 failed, 0 skipped. The four proofs of RT-W03 took 3.2 to 4.2 seconds in the browser |
 | `npm run build`, twice | equal files, manifest SHA-256 `c537987f0910529e5395c8c764d008d636ccb972d0b00e597073174126d43ad4` |
 
+After the change of the store in `c9eba4601` (D7 in [DEVIATIONS.md](DEVIATIONS.md)) the same commands gave 134, 27 and 6 passed, and the
+manifest SHA-256 `62eec9d9ac665f41135d0f87cb8a1e4c0af8329347b223901c77328776c39999`. The coverage was not measured again.
+
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).

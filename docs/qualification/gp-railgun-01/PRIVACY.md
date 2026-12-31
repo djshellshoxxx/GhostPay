@@ -22,8 +22,8 @@ version: 2026-12-16.
 - Each status was taken from the worker reports and then checked against the code. The line numbers are those of
   `c86102383`. Where a report and the code differ, this file follows the code and says so.
 - Test counts are those of the named run on its commit. Local package runs are in `EVIDENCE.md` section 10.1.
-  The committed harness evidence is from `0497a5010`. The harness also passed in each finished run of the RAILGUN
-  workflow, the newest one on `c86102383` (`EVIDENCE.md` section 10.2).
+  The committed harness evidence is from `ba52f807b`. The harness also passed in each finished run of the RAILGUN
+  workflow (`EVIDENCE.md` sections 10.2 and 10.4).
 - Every statement has a source. `[UNVERIFIED]` means nobody checked it in this qualification.
 - Path shorthands:
   - `sp:` = `packages/settlement-provider/src/`, `rg:` = `packages/settlement-railgun/src/`, `rt:` =
@@ -224,7 +224,8 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
   runtime keeps no such cache. It reads the files from its own folder, so the server of that folder sees which shape is
   asked for.
 - **CSP.** The app policy is unchanged (`git diff 6867d3e1 c86102383 -- apps/web/public/_headers apps/web/index.html` is
-  empty). The runtime page has a stricter one of its own: `default-src 'none'`, `script-src 'self' 'wasm-unsafe-eval'`,
+  empty). Since then `main` has taken `wss:` out of `connect-src` (`03cd70e26`, merged in `043a00f38`). RAILGUN does not use
+  it. The runtime page has a stricter policy of its own: `default-src 'none'`, `script-src 'self' 'wasm-unsafe-eval'`,
   `worker-src blob:`, `connect-src 'self'` (`rt:src/csp.mjs:3`). The runtime compares the policy that the browser
   enforces with this text before it opens anything (RT-W02).
   - Today's GhostPay CSP (`apps/web/index.html:13`, `apps/web/public/_headers:5`) stops the SDK: engine start fails
@@ -499,12 +500,12 @@ How the adapter's disclosures compare at `c86102383`:
   - W6-03 [CONFIRMED, medium] and W6-10 [PLAUSIBLE, low]: FIXED, `55d08397`, tests "W6-03: ..." and "W6-10: ..."
     (`rg:remediation-r1.test.ts:75-112`). The restore side is in section 7 and `OWNER_DECISIONS.md` OD-18.
 - 16 negative transactions on local anvil 31337 were rejected, with state unchanged in all 16 (`ev:local-e2e.json`
-  `negatives[].stateUnchanged`; run on `0497a5010`, 55/55 checks). 14 were reverted by
+  `negatives[].stateUnchanged`; run on `ba52f807b`, 55/55 checks). 14 were reverted by
   the contract (`rejectedByEthCall`, mined status 0). 2 were refused by the node before inclusion
   (`rejectedByNode`: `d3.eip155.wrongChainIdSignature` "invalid chain id for signer", `b1.replaySameSignedTx` "nonce
   too low").
 - Port-level tampering was refused: recipient swap, proof byte, commitment, target, POI-mode mismatch and tampered
-  cached artifact (`ev:port-e2e.json` `f.cases`; run of 2026-12-30 on `0497a5010`, 80/80 checks).
+  cached artifact (`ev:port-e2e.json` `f.cases`; run of 2026-12-31 on `ba52f807b`, 80/80 checks).
 
 **What it cannot verify at `c86102383`:**
 - **POI status.**
@@ -771,13 +772,12 @@ Limits of the evidence:
     real-snarkjs test passing, and the apps/web unit suite (5,064 passed, 1 skipped, including the RAILGUN folder's 36
     tests); 49 check runs, 45 success, 3 skipped (including "Release gates"), 1 neutral, 0 failure (`EVIDENCE.md`
     section 3.6);
-  - the harness E2E (port, recovery, local) was run on `0497a5010` after it was brought in line with the merged adapter
-    (80/80, 60/60 and 55/55 checks). It also passed on `62c0025e1`, `dcc58121f`, `be2e9a639` and `c86102383` on GitHub
-    (`EVIDENCE.md` section 10.2);
-  - the browser specs of the app were recorded on `89a8cdc4b` (`EVIDENCE.md` section 10.7) and run on GitHub. RT-E09
+  - the harness E2E (port, recovery, local) was run on `0497a5010` and again on `ba52f807b` (80/80, 60/60 and 55/55
+    checks both times). It also passed on GitHub (`EVIDENCE.md` sections 10.2 and 10.4);
+  - the browser specs of the app are recorded on `ba52f807b`, 43 of 43 (`EVIDENCE.md` section 10.7), and run on GitHub. RT-E09
     failed on `62c0025e1` (colour contrast). All 38 results passed on `dcc58121f` and `be2e9a639`, and all 42 on
     `c86102383`.
-- Local package runs, and the results that the qualification run has to fill in, are in `EVIDENCE.md` section 10.
+- Local package runs and the final qualification are in `EVIDENCE.md` section 10.
 - POI node, quick-sync indexer, Waku and broadcaster behaviour comes from reading upstream source and docs and from two
   status reads, not from live runs with a wallet.
 - The matrices describe the code at `c86102383` and the pinned upstream versions. Owner decisions on the residuals,
