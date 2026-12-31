@@ -3885,6 +3885,102 @@
       "claimed_at": "2026-12-31T13:11:34Z",
       "heartbeat_at": "2026-12-31T18:05:32Z",
       "integration": "in main with batch 12 (31e91cf65)"
+    },
+    {
+      "id": "GP-1231-AG-CHECKOUT-REVOKE",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "45717a63",
+      "pr": 1352,
+      "status": "ready_for_review",
+      "claimed_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "scope": "Failed Continue Revoke retention (LEDGER:448), S3-19 exact-allowance Revoke (Pay.tsx:2470), idle lock preserving public completed/submitted outcome without seller keys/vault (LEDGER:449).",
+      "paths": [
+        "apps/web/src/AppShell.tsx",
+        "apps/web/src/lib/useWalletPrivacy.ts",
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/views/Pay.test.tsx",
+        "apps/web/src/views/Pay.allowance.test.tsx",
+        "apps/web/src/AppShell.idleClock.test.tsx"
+      ]
+    },
+    {
+      "id": "GP-1231-AG-RECON-REPLAY",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/reconciliation-two-decision-and-scan-replay-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "fb47a24b",
+      "pr": 1353,
+      "status": "ready_for_review",
+      "claimed_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "scope": "Order-independent two-decision late backup & scan revalidation guard + preview disclosure (LEDGER:442-443) and scanClient replayedIds Set shrinking on reorg (LEDGER:463-464).",
+      "paths": [
+        "packages/ux-vault/src/reconciliation-portable.ts",
+        "packages/ux-vault/src/reconciliation-overflow-link.test.ts",
+        "apps/web/src/components/ReconciliationLedger.tsx",
+        "apps/web/src/components/ReconciliationLedger.test.tsx",
+        "apps/web/src/lib/scanClient.ts (replayedIds only)",
+        "apps/web/src/lib/scanClient.privacyReorg.test.ts"
+      ]
+    },
+    {
+      "id": "GP-1231-AG-TOR-INVOICEERR",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/tor-onion-guards-and-invoice-error-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "b16a2465",
+      "pr": 1354,
+      "status": "ready_for_review",
+      "claimed_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "scope": "Non-frozen .onion guards (deploy.sh, pre-deploy-check.sh, verify-sepolia-deployment.mjs + redirect error, fork-e2e/anvil.mjs, chain-evm-extra custom fetch) and FORBIDDEN_CHARACTER error message.",
+      "paths": [
+        "packages/chain-evm-extra/src/cli-lib.ts",
+        "scripts/testnet/deploy.sh",
+        "packages/contracts/scripts/pre-deploy-check.sh",
+        "scripts/privacy-pools/verify-sepolia-deployment.mjs",
+        "scripts/privacy-pools/fork-e2e/anvil.mjs",
+        "scripts/tests/onion-guards.test.mjs",
+        "docs/operators/tor-compatibility.md",
+        "apps/web/src/lib/errors.ts"
+      ]
+    },
+    {
+      "id": "GP-1231-AG-DOCS-MATRIX",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/hd12-recovery-matrix-and-stale-records-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "122a387b",
+      "pr": 1355,
+      "status": "ready_for_review",
+      "claimed_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "scope": "HD-12 alert hint + deleteUnreadable guidance, E4/T2b/HD-12 recovery-matrix assertions, 7 P13 broken links fixed, stale records reconciled.",
+      "paths": [
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/views/Sweep.test.tsx",
+        "apps/web/e2e/recovery-matrix/expiry.matrix.ts",
+        "apps/web/e2e/recovery-matrix/tabs.matrix.ts",
+        "apps/web/e2e/recovery-matrix/storage.matrix.ts",
+        "docs/handoffs/P13_TFHE_QA_20261208.md",
+        "docs/beta/CORE_BETA_COMPLETION_TRACKER.md",
+        "docs/threat-model/THREAT_MODEL.md",
+        "docs/threat-model/PRIVACY_THREAT_MODEL.md",
+        "docs/audits/08-completion-gates.md",
+        "docs/audits/fund-recovery-register-20261203.md",
+        "tools/payment-journal-reader/README.md",
+        "apps/web/deployments/README.md",
+        "README.md",
+        "docs/user/privacy-limits.md",
+        "docs/consolidation/session8-20261230/LEDGER.md"
+      ]
     }
   ],
   "observed_external": [
