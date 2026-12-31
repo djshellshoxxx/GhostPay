@@ -12,7 +12,7 @@ import { CHAIN, GRID, KEY_ID, MANIFEST, memoryCheckpoints, newSeller, sellerLog,
 import { InlineWorker } from '../test/inlineWorker';
 import { handlerTransport } from '../test/rpcDisclosure';
 import { runScan } from './scanClient';
-import { createWindowedScanClient } from './scanPrivacy';
+import { createWindowedScanClient, guardScanClient } from './scanPrivacy';
 
 // The saved block, the resume point and a later payment share grid window [0, GRID - 1], which is final at HEAD.
 const SAVED = 100;
@@ -102,6 +102,14 @@ it('finds a later payment in the same window after a replay page missing a saved
   const primary = await provider('primary');
   primary.chain.intercept = nthAnswer(isAnnouncementRead, () => []);
   expect(await scan(primary)).toEqual(RECOVERED);
+});
+
+// `openScanClients` hands the app the windowed client inside the route guard, which has to pass the cache clearer on.
+it('finds a later payment through the route guard the app puts around the windowed client', async () => {
+  const { provider, scan } = fixture();
+  const primary = await provider('primary');
+  primary.chain.intercept = nthAnswer(isAnnouncementRead, () => []);
+  expect(await scan({ ...primary, client: guardScanClient(primary.client, () => undefined) })).toEqual(RECOVERED);
 });
 
 it('finds a later payment in the same window after a replay page whose chain id request went unanswered', async () => {
