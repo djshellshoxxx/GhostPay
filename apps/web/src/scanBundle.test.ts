@@ -419,10 +419,9 @@ describe('scan-bundle command line, RAILGUN view allowance', () => {
   }
 
   function run(files: Record<string, string>, env: Record<string, string>): { status: number | null; output: string } {
-    // The script compares its own path with argv[1], so the root must not contain a symlink.
-    const root = realpathSync(join(build(files).dist, '..'));
+    const root = join(build(files).dist, '..');
     mkdirSync(join(root, 'scripts'));
-    for (const name of ['scan-bundle.mjs', 'localBuildProfile.mjs', 'stoppedProducts.mjs', 'validate-deployments.mjs']) {
+    for (const name of ['scan-bundle.mjs', 'isMain.mjs', 'localBuildProfile.mjs', 'stoppedProducts.mjs', 'validate-deployments.mjs']) {
       copyFileSync(join(webRoot, 'scripts', name), join(root, 'scripts', name));
     }
     mkdirSync(join(root, 'deployments'));

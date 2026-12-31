@@ -1,7 +1,7 @@
 // The promises of .github/workflows/railgun-qualification.yml and of its scripts in scripts/railgun. No network.
 //   node --test scripts/tests/railgun-qualification-workflow.test.mjs
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -337,9 +337,12 @@ test('check-evidence.mjs takes only a pass of this commit', (t) => {
   ];
   for (const e of bad) assert.notDeepEqual(problemsOf(e, now), [], JSON.stringify(e));
 
-  // The evidence that git tracks comes from an earlier commit, so a run that wrote nothing cannot hand it out.
-  const out = join(temp(t), 'evidence');
-  const old = join(root, 'tools/railgun-qualification/evidence/port-e2e.json');
+  // The evidence that git tracks comes from an earlier commit, so a run that wrote nothing cannot hand it out. It is read from
+  // the commit: after a local run the file in the checkout is a new one.
+  const dir = temp(t);
+  const out = join(dir, 'evidence');
+  const old = join(dir, 'port-e2e.json');
+  writeFileSync(old, execFileSync('git', ['-C', root, 'show', 'HEAD:tools/railgun-qualification/evidence/port-e2e.json'], { maxBuffer: 1 << 26 }));
   const r = spawnSync(process.execPath, [join(SCRIPTS, 'check-evidence.mjs'), out, old], { encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /made from commit/);

@@ -787,6 +787,7 @@ test('WP6-V1 release-build.sh writes no full-profile tarball with a RAILGUN runt
       'scripts/release/verify-release-core.mjs',
       'apps/web/package.json',
       'apps/web/scripts/scan-bundle.mjs',
+      'apps/web/scripts/isMain.mjs',
       'apps/web/scripts/localBuildProfile.mjs',
       'apps/web/scripts/stoppedProducts.mjs',
       'apps/web/scripts/validate-deployments.mjs',
