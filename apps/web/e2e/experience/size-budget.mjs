@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { isMain } from '../../scripts/isMain.mjs';
 
 /** Emitted name without its content hash: index-ZOt_x2wY.js -> index.js */
 export const plainName = (file) => file.replace(/-[\w-]{8}(\.\w+)$/, '$1');
@@ -31,7 +32,7 @@ export function checkBudget(sizes, budget) {
   return problems;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const site = process.argv[2];
   if (site === undefined) { console.error('usage: size-budget.mjs <siteDir> [--json]'); process.exit(2); }
   const sizes = measureSizes(site);

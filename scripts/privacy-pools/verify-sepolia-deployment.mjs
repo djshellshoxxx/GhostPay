@@ -13,14 +13,14 @@
 // Exit codes: 0 all checks passed on both nodes; 1 a mismatch; 2 could not verify (usage or RPC failure).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createPublicClient, http } from 'viem';
 
 import { readArtifactPins } from './manifest-pins.mjs';
 import { checkNode } from './node-checks.mjs';
 import { PINS } from './sepolia-pins.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 export const verifyUsage =
   'usage: verify-sepolia-deployment.mjs [--artifacts <dir>] [--forge-out <dir>] [--out <file>] ' +
@@ -154,6 +154,6 @@ export async function main(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 }

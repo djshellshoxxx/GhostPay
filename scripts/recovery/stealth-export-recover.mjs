@@ -11,8 +11,8 @@
 //        [--expected-meta-address <st:eth:0x...>] [--scan-announcement <json>|@<path>]... [--reveal-private-keys]
 // Exit status: 0 success, 1 refused (fixed error code on stderr), 2 usage error.
 import { createDecipheriv, scrypt } from 'node:crypto';
-import { closeSync, openSync, readSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { closeSync, openSync, readSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
@@ -1051,6 +1051,14 @@ export async function main(argv, { stdin = process.stdin, stdout = process.stdou
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Both sides resolved: Node keeps symlinks in argv[1] only. Inline, since this script is copied and run on its own.
+const startedHere = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false; // Imported: argv[1] is absent or names no file.
+  }
+};
+if (startedHere()) {
   process.exitCode = await main(process.argv.slice(2));
 }

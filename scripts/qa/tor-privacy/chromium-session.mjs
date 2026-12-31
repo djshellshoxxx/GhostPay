@@ -12,6 +12,7 @@ import { startSocksObserver } from './lib/socks-observer.mjs';
 import { startStaticServer } from './lib/static-server.mjs';
 import { parseStrace, classifyDestinations } from './lib/strace-parser.mjs';
 import * as C from './lib/chromium-driver.mjs';
+import { isMain } from '../../lib/is-main.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -279,7 +280,7 @@ function summaryMd(runs) {
   return L.join('\n');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const pw = await C.loadPlaywright();
   const lean = arg('artifact', process.env.TORQA_ARTIFACT); const full = arg('full-artifact', process.env.TORQA_FULL_ARTIFACT);
   const only = arg('only', 'all'); const runId = arg('run-id', new Date().toISOString().replace(/[:.]/g, '-'));

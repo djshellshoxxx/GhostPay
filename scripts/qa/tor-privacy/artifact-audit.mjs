@@ -7,9 +7,9 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { STOPPED_PRODUCTS, stoppedProductForModule } from '../../../apps/web/scripts/stoppedProducts.mjs';
 import { checkLeanReport } from '../../pages/verify-pages-site.mjs';
+import { isMain } from '../../lib/is-main.mjs';
 
 // ---------------------------------------------------------------- CSP
 /** Parses a CSP string into { directive: [sources] } (lower-cased names, first occurrence wins per spec). */
@@ -588,8 +588,7 @@ export function diffAudits(lean, full) {
 }
 
 // ---------------------------------------------------------------- CLI
-const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
-if (isMain) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
   const out = opt('--json');

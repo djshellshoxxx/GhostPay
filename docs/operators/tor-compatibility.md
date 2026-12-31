@@ -132,14 +132,15 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
   reaches your local DNS resolver. This also applies on a system that routes everything through Tor. It covers the RPC
   transports, the default OHTTP relay request, `ops-monitor` (mirrors, metrics, webhooks), the relayer (RPC URLs, alert
   webhook, `ops health`), the `chain-evm-extra` CLI, the RPC clients of `light-indexer`, `solana-stealth` and
-  `tron-adapter`, and the `btc-payjoin` v1 sender, whose `pj=` URL comes from the payee. The libraries accept `.onion`
-  when you inject a `fetch` that goes through Tor (`solana-stealth` and `tron-adapter` take only `https://` onion URLs).
+  `tron-adapter`, the `sdk` merchant client, `scripts/testnet/make-manifest.mjs`, and the `btc-payjoin` v1 sender, whose
+  `pj=` URL comes from the payee. The libraries accept `.onion` when you inject a `fetch` that goes through Tor
+  (`solana-stealth`, `tron-adapter` and the `sdk` merchant client take only `https://` onion URLs).
 - The paths below have no such check and can send an `.onion` name to your local DNS resolver. Do not give them
   `.onion` URLs:
-  - The `pool-sdk` relayer client, the `sdk` merchant client (`client.merchant`) and the `pool-prover` default artifact
-    loader, when you inject no `fetch` or loader.
+  - The `pool-sdk` relayer client and the `pool-prover` default artifact loader, when you inject no `fetch` or loader.
   - The viem transports of `pool-relayer` (frozen) and of the `confidential-amounts` encryption backend.
-  - The deployment script `scripts/testnet/make-manifest.mjs` (`--rpc` or `RPC_URL`).
+  - The shell scripts that hand `RPC_URL` to Foundry (`cast`, `forge`): `scripts/testnet/deploy.sh` and
+    `packages/contracts/scripts/pre-deploy-check.sh`.
   - The Privacy Pools scripts `verify-sepolia-deployment.mjs` (`PP_SEPOLIA_RPC_A`, `PP_SEPOLIA_RPC_B`) and
     `sepolia-fork-e2e.mjs` (`--fork-url` or `PP_FORK_URL`) in `scripts/privacy-pools/`.
 - Redirects (3xx) are refused. `Cookie`, `Referer`, `Host`, `Proxy-Authorization` and CR/LF header values are refused.

@@ -286,11 +286,18 @@ function registrationFacts(q: RegisterInvoiceRequest): RegisterInvoiceRequest {
   return { nonce, chainId, currency, minorUnits, expiresAt };
 }
 
+/** True when Node's own `fetch` would send a `.onion` name to the local DNS (RFC 7686). A browser routes its own requests. */
+function leaksOnionName(url: string): boolean {
+  const g = globalThis as { readonly process?: { readonly versions?: { readonly node?: string } }; readonly window?: unknown };
+  return g.process?.versions?.node !== undefined && g.window === undefined && new URL(url).hostname.replace(/\.+$/, '').endsWith('.onion');
+}
+
 /**
  * Creates the self-hosted merchant API client. Documented in `docs/remote/usability/openapi/ghostpay-merchant-api.yaml`.
  *
  * @remarks No network is touched at creation. Every call needs a configured `baseUrl`;
  * the fetch comes from the caller (or `globalThis.fetch` resolved lazily at call time).
+ * In Node, a `.onion` `baseUrl` needs a `fetch` that goes through Tor: calls without one throw {@link SdkConfigError}.
  * Responses are strictly validated; money stays decimal strings.
  *
  * @security The API key is sent only in the `Authorization` header and never appears in
@@ -311,6 +318,7 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     if (baseUrl === undefined) throw new SdkConfigError('baseUrl is required for merchant API calls');
     const doFetch = configuredFetch ?? (globalThis as { fetch?: FetchLike }).fetch;
     if (typeof doFetch !== 'function') throw new SdkConfigError('no fetch implementation available');
+    if (configuredFetch === undefined && leaksOnionName(baseUrl)) throw new SdkConfigError('an onion baseUrl needs a fetch that goes through Tor');
     const signal = options?.signal;
     const callerAborted = (): boolean => signal?.aborted === true;
     const fail = (error: SdkAbortedError | SdkNetworkError | SdkResponseError): never => {

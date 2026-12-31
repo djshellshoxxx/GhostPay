@@ -15,7 +15,6 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { startFork } from './fork-e2e/anvil.mjs';
@@ -29,6 +28,7 @@ import { backupGate, preflight } from './fork-e2e/scenarios/preflight.mjs';
 import { interruptedRagequit, ragequits } from './fork-e2e/scenarios/ragequit.mjs';
 import { backupRestoreExit, logFreeRecovery } from './fork-e2e/scenarios/recovery.mjs';
 import { PINS } from './sepolia-pins.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 const USAGE =
   'usage: sepolia-fork-e2e.mjs --artifacts <dir> [--anvil <bin>] [--fork-url <url>] [--fork-block <n>] [--out <file>]';
@@ -172,7 +172,7 @@ export async function main(argv, { env = process.env, log = console.error } = {}
   return passed ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   // The prover keeps worker threads alive, so the process is ended explicitly.
   process.exit(await main(process.argv.slice(2)));
 }
