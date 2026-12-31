@@ -15,7 +15,7 @@ One limit matters before anyone tries it. The local build as shipped carries no 
 | `main` the work started from | `6deec10b0d89909f70e57fc72a2728a711217a92` |
 | `main` at the first qualification | `43937dc76735df3cb885709c0c7af08d5081ff92` |
 | Newest `main` merged into the branch | `330568a855b5c6b7f2a820a243530ac0e83b2e71` |
-| Last commit in #1293 that changes pool code (later: docs, merges, and one test added after the merge) | `c0beb6fc6f4392d8e2013556e971a6dcb6864428` |
+| Last commit in #1293 that changes pool code (later: docs, merges, and the test changes in #1338) | `c0beb6fc6f4392d8e2013556e971a6dcb6864428` |
 | Upstream contracts and circuit files | `0xbow-io/privacy-pools-core` at `6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a` |
 | SDK | `@0xbow/privacy-pools-core-sdk` 1.5.0 |
 | Pull request | [#1293](https://github.com/djshellshoxxx/GhostPay/pull/1293) |
@@ -46,7 +46,7 @@ Merged into `main` on 2026-12-31.
 | Encrypted recovery | Backup must be saved and read back before a deposit. Restore is tested in package tests and in a second browser context. Notes can be rebuilt from the seed, with the conditions below. |
 | Interrupted transactions | Tests stop the page at every vault write, lose the relayer's request or answer, and restart. Nothing is resent on its own. |
 | Fail-closed behaviour | A wrong chain is refused. A changed Entrypoint implementation stops deposits and relayed exits, not the return. A circuit file that does not match its pin stops any proof that uses it; a deposit makes no proof and does not check the files. An approval-list root mismatch, unknown state root, fee above the cap, expired quote or swapped recipient stops a relayed exit before it is sent. |
-| Browsers | CI runs Chromium, Firefox and WebKit, including Pixel 7 and iPhone 14 emulation (no real devices). All of them passed on `63baacfb`. |
+| Browsers | CI runs Chromium, Firefox and WebKit, including Pixel 7 and iPhone 14 emulation (no real devices). All of them passed on `63baacfb`. On the merge commit `e751d7f6`, which has the same files, the WebKit job failed once on iPhone emulation: the backup test reloaded the page while the view was still reading the chain, and WebKit reports the cut-off read as a page error. #1338 makes the test wait for those reads. |
 | Emergency exit | Return to the depositing address needs no approval list and no relayer, and still works after an Entrypoint upgrade. It does need a working RPC, circuit files that match their pins, the key of the depositing address and ETH there for gas. |
 
 V2 is not touched and nothing substitutes V2 contracts for V1. There is no new contract, custom cryptography, backend, database or GhostPay relayer.

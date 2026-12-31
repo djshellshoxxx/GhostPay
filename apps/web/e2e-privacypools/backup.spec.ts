@@ -45,6 +45,9 @@ test('a saved backup is encrypted, is checked by reading it back and restores th
       const tabLog = watch(tab, browserName);
       await openApp(tab);
       await openPools(tab);
+      // The heading shows while the view still reads the chain. A reload then cuts that read off, and WebKit reports
+      // that as a page error. The vault gate appears once the reads are done.
+      await expect(tab.getByRole('button', { name: 'Create pool vault' })).toBeVisible();
       return { tab, providers, tabLog };
     };
     const source = await open(second);
