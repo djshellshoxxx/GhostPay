@@ -11,7 +11,8 @@ Date: 2026-12-31. First version: 2026-12-16.
   sections, and the words about the reviews and the pull request were brought up to date.
 - **Section 9** lists which of their statements are out of date.
 - **Section 10** describes `c86102383` and names the commit of every run. Section 10.4 is the final qualification on
-  `ba52f807b`, the last commit of this branch that changes product code or tools.
+  `ba52f807b`, the last own commit of this branch that changes product code or tools. A later merge of `main` is at the end of
+  that section.
 
 ## Baseline and how to read this
 
@@ -981,9 +982,9 @@ No transaction, no key.
 
 ### 10.4 Final qualification at `ba52f807b`
 
-`ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad` is the last commit that changes product code or tools. It has the repairs of the last review
-round (`AUDIT.md` section 10) and `main` up to `bad4b682d`. The commits after it change documents, the four evidence
-files and three test files only: `git diff --stat ba52f807b HEAD -- . ':!docs' ':!tools/railgun-qualification/evidence'
+`ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad` is the last own commit that changes product code or tools. It has the repairs of the last review
+round (`AUDIT.md` section 10) and `main` up to `bad4b682d`. The commits after it, up to
+`fe255e8f9`, change documents, the four evidence files and three test files only: `git diff --stat ba52f807b fe255e8f9 -- . ':!docs' ':!tools/railgun-qualification/evidence'
 ':!apps/web/e2e/railgun/evidence'` lists `apps/web/DEVIATIONS.md`, the README of the harness, and the README and
 `DEVIATIONS.md` of the runtime, and the three test files of `53fce4b67`, and nothing else.
 
@@ -1050,6 +1051,15 @@ code, and both suites passed after it. The files of the runs on `31864b32e`, `25
 | Tor Browser, Safari, physical phones | none | not known | **NOT TESTED** |
 
 This file cannot hold the CI result of the commit that adds it. That result is on pull request #1294.
+
+**After it: `main` up to `1ed6a24a0`.** The merge `8e2bf6533` takes over consolidation batch 11 of `main`. There was no
+conflict, and it changes no file in `packages/settlement-*`, `packages/external-pools*`, `tools/railgun-*`,
+`apps/web/src/features/railgun`, `apps/web/e2e/railgun` or `scripts/railgun`. One changed function is used by the view:
+`extractFragment` now lets a link of a newer invoice version through, and `openFragment` then refuses it. The view shows the
+same answer as before, "invalid". On this merge, locally on 2026-12-31: typecheck, lint and build without an error, script
+tests 868 passed, 0 failed, 11 skipped, whole web suite 9165 passed, 0 failed, 64 skipped, `settlement-provider` 178,
+`settlement-railgun` 1303, `external-pools` 248 and `external-pools-railgun` 86 passed. The runs with real proofs and the
+browser run of the table above were not repeated locally on it. GitHub runs them again on the pull request.
 
 ### 10.5 Isolated runtime: dependencies and build
 

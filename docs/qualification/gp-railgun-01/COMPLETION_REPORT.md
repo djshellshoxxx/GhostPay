@@ -15,7 +15,7 @@ No transaction was sent on a public network, and nothing was deployed.
 | What | Value |
 | --- | --- |
 | Commit that was qualified (all product code and tools) | `ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad` |
-| Newest `main` merged into the branch | `bad4b682df989e883d951a1286b85044ea2db416` |
+| Newest `main` merged into the branch | `1ed6a24a0c984fd9a3daf8910c8a7b903aa5f72e` (the qualified commit had `bad4b682d`) |
 | Pull request | [#1294](https://github.com/djshellshoxxx/GhostPay/pull/1294), draft |
 | RAILGUN SDK | `@railgun-community/engine` 9.9.1, `@railgun-community/wallet` 11.3.5, `@railgun-community/shared-models` 8.2.3 |
 | Prover | `snarkjs` 0.7.6 |
@@ -23,7 +23,7 @@ No transaction was sent on a public network, and nothing was deployed.
 | Upstream contracts of the local tests | `Railgun-Privacy/contract` at `36bcf5ed` |
 | Code that is deployed on Sepolia, read only | matches `4beb117f` |
 
-Commits after the qualified one change documents, recorded evidence and three test files only (`53fce4b67`). The commit and the run ids are in [EVIDENCE.md](EVIDENCE.md) section 10.4.
+The own commits after the qualified one change documents, recorded evidence and three test files only (`53fce4b67`). The last merge of `main` (`8e2bf6533`) changes no file of the RAILGUN parts. The runs are in [EVIDENCE.md](EVIDENCE.md) section 10.4, and the GitHub runs on the newest commit are on the pull request.
 
 ## Where the earlier work went
 
@@ -49,7 +49,7 @@ So the RAILGUN work of these sources that is on `main` today is #875 and #1003, 
 - **Gates.** Off without the build flag, no runtime without its pinned hash, payments on chain 31337 only, an approval that is bound to the exact deployment (on 31337 a synthetic one from the local config file; for any other chain none exists and no verifier for one is built), and lean, Pages and release checks that refuse RAILGUN files. One optional button reads the public Sepolia contract through the RPC of the user and sends no transaction.
 - **CI.** `.github/workflows/railgun-qualification.yml` repeats the qualification on pull requests that touch these paths and, once it is on `main`, every night and by hand.
 
-A merge brings 370 commits and 500 files. In the normal app it changes the focus handling of the browser storage panel, on the seller keys and backup screens, and adds the texts of the view. It also changes the bundle, Pages and release checks.
+A merge brings 372 commits and 500 files. In the normal app it changes the focus handling of the browser storage panel, on the seller keys and backup screens, and adds the texts of the view. It also changes the bundle, Pages and release checks.
 
 There is no new contract, custom cryptography, backend or broadcaster. The RAILGUN and the Privacy Pools code do not use each other. Both use the shared package `external-pools`.
 
@@ -72,7 +72,7 @@ Read only on Sepolia (2026-12-30): 54 of 54 verification keys and 6 of 6 sampled
 
 ## Review
 
-Six review passes were made by separate AI agents of this project. In passes 1, 2, 5 and 6 another agent checked the findings before they were fixed. For passes 3 and 4, and for the review of the repairs of pass 2, no such check is recorded. The confirmed code findings are fixed or are named residuals for the owner. Almost all fixes have a test of their own (V4E2E-4 has none). The repairs of pass 3 had no review of their own. After pass 6 the merge `043a00f38` of `main` and then each new repair were read again, until a last reader found nothing that the repairs had made worse. Two of these checks had found small mistakes that a repair had made itself, and those are fixed. Two small older points stay open (AUDIT.md section 10.3). Also without a second full reading: the whole difference of the shared package `external-pools` (its vault, recovery and snapshot restore were reviewed), the integration commit `0d8d5d3ba` by itself (it wires the lanes together and replaces the old gate test), the last merge of `main` `9097287bf`, the repair of three test files `53fce4b67`, the Spanish, Arabic and Japanese wording, and the last document changes ([AUDIT.md](AUDIT.md) sections 6.5 and 10.3). This is not an independent audit. The skills from Trail of Bits and "Mats" named in the request were not installed in this session, so they were not used.
+Six review passes were made by separate AI agents of this project. In passes 1, 2, 5 and 6 another agent checked the findings before they were fixed. For passes 3 and 4, and for the review of the repairs of pass 2, no such check is recorded. The confirmed code findings are fixed or are named residuals for the owner. Almost all fixes have a test of their own (V4E2E-4 has none). The repairs of pass 3 had no review of their own. After pass 6 the merge `043a00f38` of `main` and then each new repair were read again, until a last reader found nothing that the repairs had made worse. Two of these checks had found small mistakes that a repair had made itself, and those are fixed. Two small older points stay open (AUDIT.md section 10.3). Also without a second full reading: the whole difference of the shared package `external-pools` (its vault, recovery and snapshot restore were reviewed), the integration commit `0d8d5d3ba` by itself (it wires the lanes together and replaces the old gate test), the last two merges of `main` (`9097287bf` and `8e2bf6533`), the repair of three test files `53fce4b67`, the Spanish, Arabic and Japanese wording, and the last document changes ([AUDIT.md](AUDIT.md) sections 6.5 and 10.3). This is not an independent audit. The skills from Trail of Bits and "Mats" named in the request were not installed in this session, so they were not used.
 
 ## Blockers
 

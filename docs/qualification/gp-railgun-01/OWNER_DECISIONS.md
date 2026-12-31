@@ -1298,7 +1298,7 @@ Facts:
 - Local runs are in `EVIDENCE.md` section 10.1. The RAILGUN workflow failed on `62c0025e1` and on `dcc58121f` and passed
   on `be2e9a639`, `c86102383`, `71c8957f1` and `ccff4b350` with all six jobs (sections 10.2 and 10.4).
 - Main came into the branch on 2026-12-31 with the merges `712d97643`, `dcc58121f`, `be2e9a639`, `ab9028785`,
-  `043a00f38` and `9097287bf` (up to `bad4b682d`). GitHub said on the
+  `043a00f38`, `9097287bf` and `8e2bf6533` (up to `1ed6a24a0`). GitHub said on the
   same day that #1294 has no conflict with main. Main now has a second opt-in view, Privacy Pools V1, with a flag of its
   own. The two views do not use each other's code. What they share is in OD-21, OD-24 and OD-25.
 - The final product code is `ba52f807b`. All local RAILGUN runs passed on it. Two suites of the repository failed there, because

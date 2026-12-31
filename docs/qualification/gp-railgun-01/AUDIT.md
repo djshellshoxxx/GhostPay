@@ -25,7 +25,8 @@ RT-E09 and RT-W01 in Firefox failed in the first runs of the RAILGUN workflow on
 
 REG-INFO-1 is closed (section 8.2). Everything else is fixed, a named residual (section 7) or a small open point
 that section 10 names (FIX-5, LAST-SWP-2, LCO-1 and the two points in 10.3). The repairs of pass 3 have no review of their own
-(section 6.5), and neither have the merge `9097287bf`, the test repair `53fce4b67` and the last document changes (section 10.3).
+(section 6.5), and neither have the merges `9097287bf` and
+`8e2bf6533`, the test repair `53fce4b67` and the last document changes (section 10.3).
 
 ## How to read this document
 
@@ -1118,7 +1119,7 @@ No code of the runtime was changed for the last two rows.
   names no single check of the adapter repair `47ae541ee`. The last round read the test repairs `5c0945bb9` and
   `0b58ab817`, the repairs of V5-FIX-1, V5-FIX-2 and V5-FIX-4, W6-APPROVAL-1 and the merges `dcc58121f`, `be2e9a639` and
   `ab9028785`.
-- **No second review is recorded for** the merge `9097287bf` with `main`, the test repair `53fce4b67`, and the documents
+- **No second review is recorded for** the merges `9097287bf` and `8e2bf6533` with `main`, the test repair `53fce4b67`, and the documents
   after `5a61867bb`, apart from three checks of their text against the evidence. The corrections from the second check were not read again.
 - **The last round did not read** the whole difference of `packages/external-pools` (vault, recovery and snapshot restore
   were reviewed in section 5.4) or the wording in Spanish, Arabic and Japanese.
