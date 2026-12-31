@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T13:27:11Z",
+  "updated_at": "2026-12-31T14:46:08Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3883,8 +3883,8 @@
         "apps/web/src/views/Pay.approvalRecheck.test.tsx (one test)"
       ],
       "claimed_at": "2026-12-31T13:11:34Z",
-      "heartbeat_at": "2026-12-31T13:27:11Z",
-      "integration": "#1349 at 20dc5e179"
+      "heartbeat_at": "2026-12-31T14:46:08Z",
+      "integration": "#1349 taken by S8 into batch 12 with S8's fixes for a flaky test and stale docs; S2 pushes nothing more"
     }
   ],
   "observed_external": [
