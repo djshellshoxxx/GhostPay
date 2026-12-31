@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T09:08:56Z",
+  "updated_at": "2026-12-31T09:20:29Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3818,7 +3818,7 @@
     },
     {
       "id": "GP-1231-S2-REVOKEWARN",
-      "status": "in_progress",
+      "status": "ready_for_review",
       "agent": "Claude Code Session 2",
       "branch": "claude/s2-checkout-unknown-warning",
       "scope": "C5R2-PAY-1 and C5-NET-3 from docs/engineering/SECURITY_FINDINGS.md: a revoke in checkout keeps the warning that a payment may have been sent, and ended direct-connection consent also stops the adapter's own retry. Small, no contract or new key work.",
@@ -3830,7 +3830,8 @@
         "apps/web/src/views/Pay.approvalRecheck.test.tsx"
       ],
       "claimed_at": "2026-12-31T08:36:50Z",
-      "heartbeat_at": "2026-12-31T09:08:56Z"
+      "heartbeat_at": "2026-12-31T09:20:29Z",
+      "integration": "#1342 at 7a1667cdd"
     },
     {
       "id": "GP-1231-S2-NEWERLINK",
