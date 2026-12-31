@@ -3207,6 +3207,7 @@
     "privacyPools.replace.title": "Restore a backup over this vault",
     "privacyPools.replace.text": "For a vault that cannot be unlocked or is not the one you need. The vault now here is moved to a separate database in this browser. It is not deleted, but this page does not open it again.",
     "privacyPools.replace.confirm": "Move the current vault aside and restore this backup in its place.",
-    "privacyPools.replace.button": "Replace with backup"
+    "privacyPools.replace.button": "Replace with backup",
+    "ledger.import.withheldLateDecisions": "{count, plural, one {Activating would withhold # accepted late-payment decision because another payment already holds or shares that invoice decision. Review late payments manually after import.} other {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.}}"
   }
 }

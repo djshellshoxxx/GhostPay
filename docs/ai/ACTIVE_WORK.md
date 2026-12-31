@@ -9069,3 +9069,17 @@ Acceptance: a timeout and a lost connection on this transport read like the same
 Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
 
 Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.
+
+## GP-1231-AG-RECON-REPLAY · Two-decision late backup/revalidation guard and scanClient replayedIds Set · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/reconciliation-two-decision-and-scan-replay-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/ux-vault/src/reconciliation-portable.ts` (`lateDecisionConflict`, `revalidated`, `mergeImportResult`, `priorLateConflicts` in `observeInvoicePayments`, optional `withheldLateDecisionCount` on `ReconciliationImportPreview`)
+  - `packages/ux-vault/src/reconciliation-overflow-link.test.ts`
+  - `apps/web/src/components/ReconciliationLedger.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json` (`ledger.import.withheldLateDecisions`)
+  - `apps/web/src/lib/scanClient.ts` (`replayedIds` Set replacing `replayedInAll` only; zero overlap with held PR #1134 `maxSecondaryLagBlocks` hunks)
+  - `apps/web/src/lib/scanClient.test.ts`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: held PR #1134 (`maxSecondaryLagBlocks`, lines 77-80 and 462), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: restoring a two-decision backup into an empty vault (or importing an unlinked second decision beside a local decision) strips conflicting `lateAcceptedAt` order-independently and discloses `withheldLateDecisionCount` in preview/UI; legacy conflicting `imported-history` records cannot both be promoted by `observeInvoicePayments`; `replayedIds` shrinks when a reorg drops replayed matches so `maxMatchesPerScan` is strictly enforced on subsequent pages.

@@ -21,10 +21,12 @@ import type { ToWorker } from './scannerCore';
 
 const hoisted = vi.hoisted(() => ({
   fetchOverride: undefined as ((opts: FetchOptions) => Promise<FetchResult>) | undefined,
+  realFetch: undefined as ((opts: FetchOptions) => Promise<FetchResult>) | undefined,
 }));
 
 vi.mock('@ghostpay/chain-adapters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ghostpay/chain-adapters')>();
+  hoisted.realFetch = actual.fetchAnnouncements;
   return {
     ...actual,
     fetchAnnouncements: (opts: FetchOptions) =>
@@ -246,6 +248,46 @@ describe('scanClient confirmed reorg unreplayedBlocks pruning', () => {
     });
     expect(onReorg).not.toHaveBeenCalled();
     expect(new Set(res.unreplayedBlocks)).toEqual(new Set([50n, 100n, 120n]));
+  });
+
+  it('removes rolled-back replayed matches from the replay budget credit so maxMatchesPerScan holds after a reorg', async () => {
+    const keys = generateKeySet();
+    const meta = encodeMetaAddress(keys);
+    const replayPay = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: meta, block: 120, index: 0, caller: FAKE_ROUTER, token: TOKEN_84532, amount: 1_000_000n });
+    const inc1 = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: meta, block: 260, index: 0, caller: FAKE_ROUTER, token: TOKEN_84532, amount: 2_000_000n });
+    const inc2 = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: meta, block: 280, index: 0, caller: FAKE_ROUTER, token: TOKEN_84532, amount: 3_000_000n });
+    const client = buildClient(300, [replayPay.log, inc1.log, inc2.log]);
+    let reorged = false;
+    hoisted.fetchOverride = async (opts: FetchOptions): Promise<FetchResult> => {
+      if (opts.toBlock === 120n && opts.cursor.nextBlock === 120n) {
+        return hoisted.realFetch!(opts);
+      }
+      if (!reorged && opts.cursor.nextBlock === 200n) {
+        reorged = true;
+        return {
+          announcements: [],
+          cursor: { nextBlock: 250n, last: { number: 249n, hash: blockHash(249) } },
+          truncated: true,
+          skipped: 0,
+          head: 300n,
+          reorg: { rolledBackTo: 100n },
+        };
+      }
+      if (opts.cursor.nextBlock === 250n) {
+        const res = await hoisted.realFetch!({ ...opts, toBlock: 265n });
+        return { ...res, cursor: { nextBlock: 270n, last: { number: 265n, hash: blockHash(265) } }, truncated: true };
+      }
+      return hoisted.realFetch!({ ...opts, toBlock: 300n });
+    };
+    const res = await runScan({
+      ...baseScanArgs(keys, client),
+      cursor: { nextBlock: 200n, last: { number: 199n, hash: blockHash(199) } },
+      replayBlocks: [120n],
+      maxMatchesPerScan: 1,
+    });
+    expect(res.limitReached).toBe(true);
+    expect(res.matches).toHaveLength(1);
+    expect(res.matches[0]?.announcement.blockNumber).toBe(260n);
   });
 });
 
