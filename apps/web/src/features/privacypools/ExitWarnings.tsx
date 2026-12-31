@@ -26,14 +26,18 @@ const TEXT: Readonly<Partial<Record<LintWarning['code'], MessageKey>>> = {
 /** Sepolia's slot time. Missed slots only make a deposit older than counted, so the timing warning errs towards showing. */
 const SLOT_SEC = 12;
 
+/** The head read is advice only: a node that does not answer it must not hold the quote back while the quote expires. */
+const HEAD_TIMEOUT_MS = 3000;
+
 /**
  * When the deposit was made, counted back from the head block. No read names the deposit's block: that would be one
- * more hint connecting it to this withdrawal. Undefined when the block is not known (0) or the head cannot be read.
+ * more hint connecting it to this withdrawal. Undefined when the block is not known (0) or the head cannot be read in time.
  */
 async function depositTime(rpc: Pick<RpcClient, 'request'>, block: bigint, now: number): Promise<number | undefined> {
   if (block === 0n) return undefined;
   try {
-    const age = BigInt(await rpc.request('eth_blockNumber', []) as string) - block;
+    const head = await rpc.request('eth_blockNumber', [], AbortSignal.timeout(HEAD_TIMEOUT_MS));
+    const age = BigInt(head as string) - block;
     return age < 0n ? undefined : now - Number(age) * SLOT_SEC;
   } catch {
     return undefined;

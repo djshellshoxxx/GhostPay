@@ -313,8 +313,8 @@ The view in `src/features/privacypools/` follows `docs/qualification/privacy-poo
   seller wallet is kept. `usedDestinations` is not passed either: neither the vault nor a note records where it was
   withdrawn to, so two notes sent to one address get no reuse warning and the view says reuse is not checked. GhostPay
   addresses come from a signed Sepolia manifest in the bundle, so there are none without one. The deposit time is
-  counted back from the head block at 12 s a block, so that no read names the deposit's block; without the head block
-  timing is shown as not checked. The minimum delay is one hour.
+  counted back from the head block at 12 s a block, so that no read names the deposit's block; without the head block,
+  read with a 3 s limit so that a silent node cannot hold the quote while it expires, timing is shown as not checked. The minimum delay is one hour.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of

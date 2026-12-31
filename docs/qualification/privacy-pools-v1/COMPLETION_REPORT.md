@@ -57,7 +57,7 @@ V2 is not touched and nothing substitutes V2 contracts for V1. There is no new c
 
 ## Review
 
-The change went through AI-assisted adversarial review by separate agents. The first round reported 34 findings (4 high, 5 medium, 25 low, one of them uncertain). Later rounds, after `main` was merged in and before this report, led to further fixes: sends after a vault lock, saves from another tab, a download with no time limit, missing exit warnings, no test of the UI deposit and mistakes in this report. From the first round, two points remain: the storage names under known limits (item 9), and the shared-code coverage that sits in #1294 until that merges. This is not an independent audit.
+The change went through AI-assisted adversarial review by separate agents. The first round reported 34 findings (4 high, 5 medium, 25 low, one of them uncertain). Later rounds, after `main` was merged in and before this report, led to further fixes: sends after a vault lock, saves from another tab, a download with no time limit, missing exit warnings, no test of the UI deposit, a quote that a silent node could hold back, warning tests that could not fail in three ways and mistakes in this report. From the first round, two points remain: the storage names under known limits (item 9), and the shared-code coverage that sits in #1294 until that merges. This is not an independent audit.
 
 ## Open items
 
@@ -85,7 +85,7 @@ The change went through AI-assisted adversarial review by separate agents. The f
 14. Spanish, Japanese and Arabic strings are machine drafted.
 15. No real-device testing and no independent audit.
 16. Dropdowns elsewhere in the app may trigger the same WebKit style warning under our CSP that the relayer dropdown did here. Not checked.
-17. The SDK's Node build bundles an older `ws` without the fix for GHSA-rx28-c24h-x234, out of reach of the override and `npm audit`. The web app does not contain it and GhostPay opens no WebSocket through the SDK. It goes when upstream rebuilds (package DEVIATIONS 40).
+17. The SDK's Node build bundles `ws` 8.17.1, which has several high-rated advisories and is out of reach of the override and `npm audit`. The web app does not contain it and GhostPay opens no WebSocket through the SDK. It goes only when an upstream build bundles `ws` 8.23.4 or later; no `ethers` release pinned that on 2026-12-31 (package DEVIATIONS 40).
 
 ## Reproducing
 

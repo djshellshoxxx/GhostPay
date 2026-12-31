@@ -1,19 +1,22 @@
 // @vitest-environment jsdom
+import { createClient, findChain } from '@ghostpay/chain-adapters';
 import { Vault, type ExitQuote, type PoolNote } from '@ghostpay/external-pools';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ManifestState } from '../../lib/manifest';
 import type { Services } from '../../lib/services';
 import { exitWarnings } from './ExitWarnings';
+import { SEPOLIA } from './review';
 import { setup } from './view.testutil';
-import { PASS, approve, button, deposit, find, installBrowser, removeBrowser, type Setup, type User } from './viewSteps.testutil';
+import { PASS, approve, button, deposit, find, installBrowser, removeBrowser, type User } from './viewSteps.testutil';
 
 beforeEach(installBrowser);
 afterEach(removeBrowser);
 
 const A = '0x9999999999999999999999999999999999999999';
 const OTHER = '0x7777777777777777777777777777777777777777';
+const CLEAN = '0x5555555555555555555555555555555555555555';
 const AMOUNT = /The whole note is withdrawn, so the amount on chain matches the amount deposited/;
 const SOON = /The deposit is less than an hour old/;
 const UNKNOWN = /The deposit time could not be read/;
@@ -31,20 +34,30 @@ async function quote(user: User): Promise<HTMLButtonElement> {
   return await button('Withdraw') as HTMLButtonElement;
 }
 
-async function quoted(user: User, s: Setup): Promise<HTMLButtonElement> {
-  await deposit(user, s);
-  await approve(s);
-  return quote(user);
-}
-
 describe('what a relayed withdrawal quote warns about', () => {
   it('warns about amount and timing before the Withdraw button, and still withdraws', async () => {
     const user = userEvent.setup();
     const s = setup();
     const inner = s.rpc.request.bind(s.rpc);
-    const asked: { method: string; params: readonly unknown[] }[] = [];
-    (s.rpc as { request: typeof inner }).request = (method, params) => { asked.push({ method, params }); return inner(method, params); };
-    const withdraw = await quoted(user, s);
+    let asked: { method: string; params: readonly unknown[] }[] = [];
+    let held = false;
+    let answerHead: (() => void) | undefined;
+    (s.rpc as { request: typeof inner }).request = (method, params) => {
+      asked.push({ method, params });
+      if (!held || method !== 'eth_blockNumber') return inner(method, params);
+      return new Promise((resolve) => { answerHead = () => { resolve(inner(method, params)); }; });
+    };
+    await deposit(user, s);
+    await approve(s);
+    asked = [];
+    held = true;
+    await user.type(screen.getByLabelText('Destination address'), A);
+    await user.click(screen.getByRole('button', { name: 'Get quote' }));
+    // The button does not come before its warnings.
+    await waitFor(() => { expect(answerHead).toBeDefined(); });
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    answerHead!();
+    const withdraw = await button('Withdraw') as HTMLButtonElement;
     for (const text of [AMOUNT, SOON, REUSE]) {
       expect(screen.getByText(text).compareDocumentPosition(withdraw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -53,9 +66,10 @@ describe('what a relayed withdrawal quote warns about', () => {
     const vault = await Vault.open(s.storage, PASS);
     const [note] = await vault.listNotes();
     vault.lock();
-    // Timing is judged without asking the node about the deposit's own block.
-    const block = `0x${note!.depositBlock.toString(16)}`;
-    expect(asked.filter((r) => r.method === 'eth_getBlockByNumber' && r.params[0] === block)).toEqual([]);
+    // Timing is judged without telling the node which block or transaction was the deposit.
+    const sent = JSON.stringify(asked.map((r) => r.params));
+    expect(sent).not.toContain(`"0x${note!.depositBlock.toString(16)}"`);
+    expect(sent).not.toContain(note!.depositTx.slice(2));
     expect(withdraw.disabled).toBe(false);
     await user.click(withdraw);
     await find('Withdrawn');
@@ -74,6 +88,13 @@ describe('what a relayed withdrawal quote warns about', () => {
     expect(screen.queryByText(SOON)).toBeNull();
     expect(screen.queryByText(UNKNOWN)).toBeNull();
     expect(withdraw.disabled).toBe(false);
+    // A second quote carries its own warnings, not the first one's.
+    await user.clear(screen.getByLabelText('Destination address'));
+    await user.type(screen.getByLabelText('Destination address'), CLEAN);
+    await user.click(screen.getByRole('button', { name: 'Get quote' }));
+    await button('Withdraw');
+    screen.getByText(AMOUNT);
+    expect(screen.queryByText(GHOSTPAY)).toBeNull();
   }, 60_000);
 });
 
@@ -97,4 +118,19 @@ describe('exitWarnings', () => {
   ])('judges %s', async (_name, block, answer, expected) => {
     expect(await keys(block, answer)).toEqual(expected.map((k) => `privacyPools.exit.${k}`));
   });
+
+  it('gives up on a node that never answers the head read', async () => {
+    // The real client: its own limit is 10 s with two retries, far longer than a quote should wait.
+    const rpc = await createClient(findChain(SEPOLIA)!, 'https://rpc.test', {
+      transport: {
+        send(_url, body, { signal }) {
+          const { id, method } = JSON.parse(body) as { id: number; method: string };
+          if (method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id, result: '0xaa36a7' }));
+          return new Promise<string>((_, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')); }); });
+        },
+      },
+    });
+    expect(await exitWarnings(note(1000n), quote, rpc, services))
+      .toEqual(['warnAmount', 'warnTimeUnknown', 'warnReuse'].map((k) => `privacyPools.exit.${k}`));
+  }, 15_000);
 });
