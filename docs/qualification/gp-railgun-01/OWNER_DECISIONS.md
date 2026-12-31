@@ -49,7 +49,7 @@ has the facts and what each choice changes. OD-01 is resolved and is not in this
 - History: the work started in draft PR #1013 (head `57f4ac19`). That PR was closed on 2026-12-24 without a merge. Its
   commits came into this branch through the merge `ae86c69c0`, so all R1 commits named below are ancestors of
   `62c0025e1`. R1 was merged there as `48938cc4`. The current pull request is draft #1294, not merged (both states read
-  with `gh api repos/{owner}/{repo}/pulls/<n>` on 2026-12-30).
+  with `gh api repos/{owner}/{repo}/pulls/<n>` on 2026-12-30 and again on 2026-12-31).
 - After R1 there were four more review and fix rounds (pass 2 to pass 5), the new runtime, storage and app gates, the
   app view, its browser specs and a workflow. Their findings, commits and tests are in `AUDIT.md` sections 5, 6, 8 and
   9.
@@ -243,7 +243,7 @@ copies, or replace the self-test data with a key, proof and signals of an own sm
 the pinned check W6-CRYPTO-03) and remove the key from the fixtures; (iii) R1-W6S-05: confirm that the package's
 test-time snarkjs import is inside the D7 gate, or move that test to the harness lane (`rg-dev:43`).
 
-Ids to ratify: R1-W6S-05 (`rg-dev:43`). W6S-09 stays a blocker (`rep:r1b-d.md`).
+Ids to ratify: R1-W6S-05 (`rg-dev:43`); W4-GATES-1 (`rg-dev:131`). W6S-09 stays a blocker (`rep:r1b-d.md`).
 
 Blocks: activation, and any publication of the runtime.
 
@@ -548,7 +548,7 @@ Current: app policy unchanged. The runtime page runs only from the loopback serv
 Also decide: the watchdog defaults (configurable 1 ms to 1 h, `rg-dev:42`).
 
 Ids to ratify: R1-W5 (both: `rg-dev:42`, `sp-dev:42`); R1-F-RUNTIME (`rg:ui-model.ts:20-21`); W4-RUNTIME-01
-(`rt:DEVIATIONS.md:49-52`); harness P3 (`h-dev:41`).
+(`rt:DEVIATIONS.md:49-52`); harness P3 (`h-dev:41`); the WP2 rows of the runtime (named in OD-19).
 
 Blocks: activation, hosted use.
 
@@ -585,6 +585,8 @@ Current: option C is implemented for local use. ADR-0032 is Proposed.
 | B. Single thread in the app page | Page blocked during each proof: up to 2,609 ms on desktop and 17,112 ms at 6x emulation (`bev` `summary.baseline.proofMainSingleThread.maxHeartbeatGapMs`, `summary.throttle6Mobile.proofMainSingleThread.maxHeartbeatGapMs`); needs OD-10 B |
 | C. One own worker, single thread inside (**current**) | Slower proof, page stays usable; the owner must accept the hand-off of words and store key and add it to the invariant |
 | D. Refuse | No in-product prover |
+
+Ids to ratify: the WP2 rows of the runtime (named in OD-19).
 
 Blocks: activation.
 
@@ -780,9 +782,10 @@ transaction; whether the search windows of W4-FUNDS-2 are wide enough.
 
 Ids to ratify: R1-W6-04 (`sp-dev:34`; `rec-readme:480-481`); R1-W6-04-DEPOSIT, R1-W6-04-RETRY (`rg-dev:30`,
 `:32`); R1-INT-W6-04 (`sp-dev:53`, `rg-dev:57`); R1-INT-RETRY-TREE (`rg-dev:59`); R1-W6-09 (`sp-dev:36`); R1-F-WATCHED
-(`rg:ui-model.ts:22`); R2-REG-08, R2-REG-09, R2-NEW-03, R2-NEW-06, R2-NEW-07 (`rg-dev:77-78`, `:91`, `:94-95`;
-`sp-dev:63-68`); AB2-R3-02, AB2-R3-08 (`rg-dev:107`, `:111`; `sp-dev:76`); UI-MATCHING-DEPOSIT, UI-GIVE-UP
-(`rg-dev:150`, `:153`); W4-FUNDS-2 (`rg-dev:129`).
+(`rg:ui-model.ts:22`); R2-REG-02, R2-REG-03 (`rg-dev:71-72`; `sp-dev:62`); R2-REG-08, R2-REG-09, R2-NEW-03, R2-NEW-06,
+R2-NEW-07 (`rg-dev:77-78`, `:91`, `:94-95`; `sp-dev:63-68`); AB2-R3-02, AB2-R3-08 (`rg-dev:107`, `:111`; `sp-dev:76`);
+UI-MATCHING-DEPOSIT, UI-GIVE-UP, UI-UNKNOWN (`rg-dev:150`, `:153-154`); W4-FUNDS-2 (`rg-dev:129`); the first part of
+R1-W6-03 (`rec-readme:470-475`), shared with OD-18.
 
 Blocks: activation.
 
@@ -1016,7 +1019,8 @@ residual (R1-RG-REC-01).
 Ids to ratify: R1-W6-10 (`rg-dev:39`); R1-floor (`sp-dev:43`); R1-RG-REC-02 (`rg-dev:41`); R1-RG-REC-01 both
 parts, R1-W6-03 both parts (`rec-readme:462-479`); R2-FV-01, R2-REG-2 (`rec-readme:486-490`); C2V2-05, C2V2-06
 (`rg-dev:116-117`); UI-LOSS-INPUTS, UI-BACKUP-LIMIT (`rg-dev:152`, `:155`); R1-INT-WIRING, R1-INT-BINDINGS
-(`rg-dev:55-56`).
+(`rg-dev:55-56`); R2-REG-4 (`rg-dev:79`, `rec-readme:491-492`); E2E-RG-02 (`apps/web/DEVIATIONS.md`, "RAILGUN view");
+AB2-R3-02 (`rg-dev:107`), shared with OD-14.
 
 Blocks: activation.
 
@@ -1070,7 +1074,8 @@ port-attested. The runtime files are bound to one build by the SHA-256 of `manif
 | C. Wait for upstream tags or provenance matching npm | Timing outside GhostPay control |
 
 Ids to ratify: R1-W6S-06 (`rg-dev:37`); R1-W6-CRYPTO-03 (`rg-dev:35`); WP1-VKEY, WP1-VERIFIER (`rg-dev:162`, `:167`);
-harness P2 (`h-dev:40`).
+harness P2 (`h-dev:40`); the WP2 rows of the runtime, S1 to S11 and P1 to P9 (`rt:DEVIATIONS.md:9-19`, `:37-45`), shared
+with OD-10 and OD-11.
 
 Blocks: activation.
 
@@ -1085,11 +1090,13 @@ Facts:
   both.
 - Committed specs run the view, the runtime, the recovery and the app storage in Chromium (`EVIDENCE.md` section 10.7).
   The last committed run is on `89a8cdc4b`. On `62c0025e1` 33 of 38 results passed on GitHub; RT-E09 failed because of
-  the colour contrast of three buttons. The wallet in these specs is a script, not a wallet extension.
+  the colour contrast of three buttons. Test repair in `5c0945bb9`, no GitHub run on it yet. The wallet in these specs
+  is a script, not a wallet extension.
 - The workflow `RAILGUN qualification` runs eight tests of the runtime in the Firefox and WebKit builds of Playwright
   1.64.1 (`scripts/railgun/engines.mjs`). First run, on `62c0025e1`: in WebKit 27.2 all eight passed. In Firefox 157.0
   the runtime started and six passed; two ended without an answer from the worker, so they show nothing about the guards
-  there. The app view was not run in either. The WebKit build of Playwright is not Safari (`EVIDENCE.md` section 10.2).
+  there. Test repair in `5c0945bb9`, no run in Firefox yet. The app view was not run in either. The WebKit build of
+  Playwright is not Safari (`EVIDENCE.md` section 10.2).
 - Safari, Tor Browser, physical mobile and headed Chromium were not run (`bev` `notTested`). Mobile
   figures are emulation; workers were likely not throttled [UNVERIFIED] (W5 finding 7).
 - A browser matrix for the app view is part of the qualification run. To be filled by the qualification run: fields
@@ -1118,7 +1125,7 @@ the CSP false positive for callers that use it (OD-10).
 
 Also decide: who reviews the Spanish, Arabic and Japanese safety texts, and whether this is needed before activation.
 
-Ids to ratify: R1-F-RUNTIME (`rg:ui-model.ts:20-21`), shared with OD-10.
+Ids to ratify: R1-F-RUNTIME (`rg:ui-model.ts:20-21`) and R1-W5 (`sp-dev:42`), both shared with OD-10.
 
 Blocks: activation.
 
@@ -1203,13 +1210,14 @@ Facts:
 - Open before a merge: OD-09 (dependency exception), OD-22 (audit policy), OD-25 (web closure), OD-26 (exception in the
   disclosure guard), and the ratification of the ids in Appendix C.
 - Local runs on `62c0025e1` are in `EVIDENCE.md` section 10.1. The first run of the RAILGUN workflow on this commit
-  failed in two of six jobs: RT-E09 in the app and RT-W01 in Firefox (section 10.2). Both have to be repaired or decided
-  before a merge.
-- GitHub reported on 2026-12-31 that #1294 has conflicts with main.
+  failed in two of six jobs: RT-E09 in the app and RT-W01 in Firefox (section 10.2). Test repair for both in
+  `5c0945bb9`, no GitHub run on it yet. Before a merge both need a run that passes, or a decision.
+- GitHub reported on 2026-12-31 that #1294 has conflicts with main. It starts no `pull_request` workflow while they exist
+  (`EVIDENCE.md` section 10.2), so the run on the final head has to wait until they are resolved.
 - To be filled by the qualification run: the fields of `EVIDENCE.md` section 10.4.
 - The independent review of the whole difference to main is not done yet. It belongs to the end of this lane. The last
-  repairs of the view, the commits `8dc135ad3` and `62c0025e1` and the merge of main in `712d97643` had no review when
-  this was written (`AUDIT.md` section 9.6).
+  repairs of the view, the commits `8dc135ad3`, `62c0025e1` and `5c0945bb9` and the merge of main in `712d97643` had no
+  review when this was written (`AUDIT.md` section 9.6).
 - MISSION §14: merge only when authorized and independently qualified.
 
 | Option | Consequence |
@@ -1220,7 +1228,7 @@ Facts:
 
 Ids to ratify here (no other decision covers them; Appendix C): R1-W6-CRYPTO-02, R1-W6-13, R1-RG-REC-05,
 R1-W6-08, R1-W3, R1-INT-JOURNAL, R1-INT-TESTKIT, R1-RG-INFO-01, harness P4 and P7 to P11, runtime S12, W4-FUNDS-1,
-W4-FUNDS-3, the WP1 and WP4 rows (`rg-dev:157-182`).
+W4-FUNDS-3, UI-REVIEW-SUBJECT (`rg-dev:151`), the WP1 and WP4 rows (`rg-dev:157-182`).
 
 Blocks: merge.
 
@@ -1353,7 +1361,7 @@ so; the full tables are in `AUDIT.md` sections 5, 6, 8 and 9.
 | W6-CRYPTO-04 | low | OD-16 | B, F | FIXED `55d08397`, `10ae1934` (fee as of block, governance caveat, `fee-discrepancy`) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-04 |
 | W6-CRYPTO-05 | low | OD-09 | B, E | **OPEN** until the owner decides ADR-0032 (Proposed). THIRD_PARTY.md part done |
 | W6-CRYPTO-06 | info | OD-19 | B | package: ACCEPTED-RESIDUAL R1-W6S-06 (port-attested digests); harness port: FIXED `0d2ce3a2` (P2) |
-| W6-CRYPTO-07 | info | engineering (E2E labels) | D | FIXED `0d2ce3a2` (local E2E a1 expects "Snark: Invalid negation", d2 relabelled; `ev:local-e2e.json` 55/55, label `r1-fix-d`) |
+| W6-CRYPTO-07 | info | engineering (E2E labels) | D | FIXED `0d2ce3a2` (local E2E a1 expects "Snark: Invalid negation", d2 relabelled; `ev:local-e2e.json` 55/55, run on `0497a5010`) |
 | W6-CRYPTO-08 | info | engineering (proof-point checks) | B | FIXED `55d08397` (documentation plus pinning test) |
 | W6-CRYPTO-09 | info | engineering (real-snarkjs test skips in CI) | B, D | FIXED `55d08397`, `84e02a62` (test runs by default; `REQUIRE_SNARKJS=1` fails instead of skipping), `0d2ce3a2` (harness verifier passes the known-answer test) |
 | W6-03 | medium | engineering (receipt-to-intent binding) | B, C | FIXED `55d08397`, `cdf1ddb9`, `9aeaccc9` (`rg:provider.ts:1116-1127`), extended in passes 2 and 3 (R2-NEW-01, AB2-R3-03, R3SR-V2-06) + ACCEPTED-RESIDUAL R1-W6-03 (restore does not bind the sender) |
