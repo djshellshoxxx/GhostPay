@@ -20,11 +20,14 @@ separate review agents in the same project, not independence from the authors.
 - E2E-RG-02: a wallet that was restored with a backup file asks for the 12 words at every unlock (OD-18).
 - V3-ASM-F7: the Spanish, Arabic and Japanese safety texts need a review by a native speaker.
 - RT-E09 fails on `62c0025e1` in all five device settings: axe reports the colour contrast of three submit buttons in
-  the open wallet (`EVIDENCE.md` section 10.2).
+  the open wallet (`EVIDENCE.md` section 10.2). Test repair in `5c0945bb9`, no GitHub run on it yet.
 - RT-W01 fails in Firefox 157.0: the test ends without an answer from the worker, so nothing is shown there about the
-  guards (`EVIDENCE.md` section 10.2, OD-20).
+  guards (`EVIDENCE.md` section 10.2, OD-20). Test repair in `5c0945bb9`, no run in Firefox yet.
 
-REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). The last repairs and three
+`5c0945bb9` is one commit newer than `62c0025e1`. "No run yet" was read on GitHub on 2026-12-31 at 02:23 UTC. The last
+two findings stay open until a run on GitHub passes.
+
+REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). The last repairs and four
 commits of the integration have no review by anybody else (section 9.6).
 
 ## How to read this document
@@ -163,12 +166,12 @@ The column "Since then" gives the state at `62c0025e1`.
 | Live POI node / PPOI aggregator | Not exercised. The recovery-privacy lens made no network calls (other pass-1 lenses made read-only Sepolia calls); the committed Sepolia run did not run the POI probe. An earlier accidental R1-D run sent one `ppoi_health` POST, which the egress proxy refused | `P1[2].checked[15]`; `P1[0].checked[2]`; `EVIDENCE.md` section 2.3 (`readOnly`, POI probe not run, "Disclosure") | unchanged: no POI request is made by this code. A public node answered a status question on 2026-12-30 (`RESEARCH.md` section 8) |
 | Waku broadcaster | Not installed or run in the harness; only fakes. The waku client tarball was read, not executed | `EVIDENCE.md` section 1.1; `P1[2].checked[8]`; `rep:phase2a-2.md:80` | unchanged |
 | Sepolia transactions | None sent. Sepolia was used only for `eth_call`/`getCode`/`getStorageAt`/`getLogs`; every send targeted local anvil 31337 | `P1[3].checked[13]`; `P2[1].review.notes` | unchanged. The pins were read again on 2026-12-30 (`EVIDENCE.md` section 10.3) |
-| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | the runtime and the app view ran in Chrome for Testing 159 with committed specs (`EVIDENCE.md` section 10.7). Firefox and WebKit: a workflow exists, no run yet; to be filled by the qualification run (`EVIDENCE.md` section 10.4). The rest is unchanged |
+| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | the runtime and the app view ran in Chrome for Testing 159 with committed specs (`EVIDENCE.md` section 10.7). On GitHub both also ran in Chromium 156. Of the runtime, eight tests ran on `62c0025e1` in the Playwright builds of WebKit 27.2 (8 passed) and Firefox 157.0 (6 passed, 2 failed) (`EVIDENCE.md` section 10.2). Safari, Tor Browser, headed Chromium and physical phones: still NOT TESTED |
 | Circuits and trusted setup | Not reviewed. Vkey digests were matched to on-chain keys (54/54). Circuit soundness, the setup ceremony and its participants were not examined [UNVERIFIED]. No circuit licence was found | `P1[0].checked[2]`; `RESEARCH.md` section 5; `EVIDENCE.md` section 1.5; OD-04 | unchanged |
 | Upstream contract audit | Not performed, and no upstream audit report could be retrieved. The contracts were read only where the adapter depends on them (signal order, fee math, proxy slots). The deployed Sepolia implementation matches upstream `4beb117f`, not the `36bcf5ed` source used in local tests | `RESEARCH.md` section 11; `P1[0].checked[0]`, `P1[1].checked[14]`, `P1[3].checked[9]`; OD-04, OD-06 | ten upstream reports were retrieved on 2026-12-30 and read for scope, commit and finding status (`RESEARCH.md` section 11). None names the deployed `4beb117f` |
 | W5 browser harness (`h:browser/`) | Not named as reviewed by either pass (0 matches for `browser/` in `P1` and `P2`). R1 did not change it (OD-11 facts) | grep of both JSON files | unchanged. The isolated runtime replaces it as the browser design; it was reviewed as WP2 (section 6.3) |
-| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | run again on `0497a5010`, evidence committed: port 80 of 80, local 55 of 55, recovery 60 of 60. No run on `62c0025e1` is recorded here |
-| Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md` section 7.3 | an encrypted engine store and an encrypted app store exist. The browser specs RT-R02 to RT-R05 delete them or put an old copy back, and restore. A changed, removed or added record is refused in Chromium (`tools/railgun-runtime/test/runtime.browser.test.mjs:188`), and a rescan gives the balance back after a killed worker (`:442`) |
+| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | run again on `0497a5010`, evidence committed: port 80 of 80, local 55 of 55, recovery 60 of 60. The harness job on GitHub gave the same numbers on `62c0025e1` (`EVIDENCE.md` section 10.2; the evidence files of that job are not committed) |
+| Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md` section 7.3 | an encrypted engine store and an encrypted app store exist. The browser specs RT-R02 to RT-R05 delete them or put an old copy back, and restore. A changed, removed or added record is refused in Chromium (`tools/railgun-runtime/test/runtime.browser.test.mjs:270`), and a rescan gives the balance back after a killed worker (`:524`) |
 | PoC sources | Kept in session scratch, not committed (no W6 PoC file in `git ls-files`). The committed JSON records the commands and outputs | `P1[1].checked[1]` | the scratch directory is gone; only the regression tests remain |
 
 ---
@@ -899,7 +902,7 @@ ASM-1 to ASM-3 were found by the assembly run, which gave no severity. ASMV and 
 - Each area then had a repair run, a review of the repair and a second repair run.
 - The browser specs and the workflow were written in the same round. They had an own review and an own repair run.
 - Reported and not counted: W4-RUNTIME-03 (many progress messages of the worker can slow down the page). It is the
-  accepted residual WP1-VALUES in `packages/settlement-railgun/DEVIATIONS.md`.
+  recorded residual WP1-VALUES in `packages/settlement-railgun/DEVIATIONS.md` (OD-23, not decided).
 
 ### 9.2 App view
 
@@ -926,7 +929,7 @@ Test files are under `apps/web/src/features/railgun/`.
 | V4-FIXAPP-2 | low | The new button for browser storage lost the keyboard focus | closed | `apps/web/src/components/BackupPanel.test.tsx` "V4-FIXAPP-2: …" (three tests) | `32c7bf96c` |
 | V4-FIXAPP-3, V4-FIXAPP-5 | info | Two sentences in `apps/web/DEVIATIONS.md` did not fit the view | corrected | `flow/payments.test.ts` "V4-FIXAPP-3: …" | `22f0af68d`, `83a4ab4d2` |
 | V4-FIXAPP-4 | info | Two texts were not tied to the switch of OD-18 | closed | `panels/setup.test.tsx` "V3-ASM-F1: …" | `22f0af68d` |
-| V4-FIXAPP-6 | info | Two tests could fail on a busy machine | closed | the tests themselves | `22f0af68d`, `34dbcb685` |
+| V4-FIXAPP-6 | info | Two tests could fail on a busy machine: one of V3-FLOW-12 and one of V3-ASM-F7 | closed: the first waits for the state and not for a number of steps, the second may wait up to 20 s for the Arabic texts | the tests themselves | `22f0af68d`, `34dbcb685` |
 
 ### 9.3 Packages
 
@@ -982,15 +985,19 @@ The V4CI tests are in `scripts/tests/railgun-qualification-workflow.test.mjs`. T
 - **Repairs without a second review.** The last repair run of each lane was tested by the lane that wrote it and not
   reviewed by anybody else: `22f0af68d`, `32c7bf96c`, `83a4ab4d2` and `34dbcb685` (view), `47ae541ee` (adapter),
   `eeb327eee` (runtime tests), `29b461c7a` and `89a8cdc4b` (browser specs), `304952e11` (workflow).
-- **Commits of the integration without any review** when this was written: `8dc135ad3`, `62c0025e1` and the merge with
-  `main` `712d97643`. `8dc135ad3` left a syntax error in `apps/web/e2e/railgun-recovery.spec.ts`. `62c0025e1` removed
-  it.
+- **Commits of the integration without any review** when this was written: `8dc135ad3`, `62c0025e1`, the merge with
+  `main` `712d97643`, and the test repair `5c0945bb9`. `8dc135ad3` left a syntax error in
+  `apps/web/e2e/railgun-recovery.spec.ts`. `62c0025e1` removed it.
 - **The first full run on `62c0025e1` failed** in two of six jobs, RT-E09 in the app and RT-W01 in Firefox. The harness,
-  the runtime in Chromium and the runtime in WebKit passed (`EVIDENCE.md` section 10.2).
+  the runtime in Chromium and the runtime in WebKit passed (`EVIDENCE.md` section 10.2). `5c0945bb9` repairs both tests.
+  No GitHub run on it is recorded yet.
 - **One engine for the app view.** Every browser result of the view is from Chromium. In Firefox and WebKit only eight
   tests of the runtime have run.
 - One harness mutant (`journalCoverage` written as complete in the restore) stays green in the harness, because
   the harness only uses complete inventories. The spec RT-R03 restores from the words alone. It was not run against that
   mutant.
-- One test of V3-FLOW-12 failed once in four runs of the folder on a loaded machine. The cause is not known.
+- One test of V3-FLOW-12 ("a retry without a receipt for the approval is refused") failed once in four runs of the
+  folder on a loaded machine, in a checkout without `22f0af68d`. The test then gave the flow only 25 steps. That this
+  was the cause is an inference. Since `22f0af68d` it waits for the state, and its file passed 8 of 8 runs under load
+  (V4-FIXAPP-6, section 9.2).
 - These reviews were made by AI agents of the same project. None of them is an independent audit.
