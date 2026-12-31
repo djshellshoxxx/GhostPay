@@ -23,6 +23,7 @@ import PrivacyPoolsView from './PrivacyPoolsView';
 import { SEPOLIA } from './review';
 import { PoolRuntimeContext } from './runtime';
 import { setup } from './view.testutil';
+import { afterRestore } from './viewSteps.testutil';
 
 const PASS = 'violet comet maple lantern';
 let downloaded: Blob | undefined;
@@ -158,7 +159,7 @@ describe('deposit and return', () => {
     await user.upload(await screen.findByLabelText('Backup file'), file);
     await user.type(screen.getByLabelText('Backup password'), PASS);
     await user.click(screen.getByRole('button', { name: 'Restore' }));
-    await find(/A saved backup was checked/);
+    await afterRestore(/A saved backup was checked/);
   }, 60_000);
 });
 
