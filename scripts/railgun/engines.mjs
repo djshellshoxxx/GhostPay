@@ -6,7 +6,8 @@
 // First the unchanged runtime page starts in both header modes. When the runtime itself says `csp-not-enforced` in both, and
 // it asked the chain nothing and stored nothing, the result is "unsupported browser". That is the only way around the
 // tests. Everything else that is not a pass ends with exit code 1: another code, one mode that works and one that does not,
-// a missing browser, a skipped or missing test.
+// a missing browser, a step without an end, a skipped, todo or missing test, and a result other than the one in EXPECTED.
+// Every end, also an error, is written to the job summary.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -15,10 +16,26 @@ import { spec } from 'node:test/reporters';
 
 const REPO = resolve(import.meta.dirname, '../..');
 const TESTS = join(REPO, 'tools/railgun-runtime/test');
-/** Chromium has the whole suite in its own job. It is here to try this script. */
-export const ENGINES = Object.freeze(['firefox', 'webkit', 'chromium']);
+/**
+ * The engines with the result that each must have. A fault of ours in the self-check looks the same as a browser that does
+ * not enforce the policy, so a change from one to the other needs a reviewed edit here. Firefox and WebKit had no run yet:
+ * when the first one ends with "unsupported browser", look for the reason before you change the line.
+ * Chromium has the whole suite in its own job. It is here to try this script.
+ */
+export const EXPECTED = Object.freeze({ firefox: 'supported', webkit: 'supported', chromium: 'supported' });
 /** Each ID with the number of its tests in runtime.browser.test.mjs. */
 export const WANTED = Object.freeze({ 'RT-W01': 4, 'RT-W02': 2, 'RT-W08': 2 });
+/** Limits in ms. A page that never answers must not keep the job until its own limit, which leaves no reason behind. */
+const SETUP_LIMIT = 180_000;
+const STEP_LIMIT = 60_000;
+const TESTS_LIMIT = 480_000;
+
+/** The outcome of `promise`, or an error that names the step when it takes longer than `ms`. */
+function within(ms, step, promise) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms: ${step}`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * @param {ReadonlyArray<{mode: string, started: string, code: string, fatal: string | null, rpc: number, databases: number}>} probes
@@ -37,9 +54,9 @@ export function judgeProbes(probes) {
   return codes.has('ok') ? 'supported' : 'unsupported browser';
 }
 
-/** @param {ReadonlyArray<{name: string, ok: boolean, skipped: boolean}>} tests @returns {string[]} Empty when every wanted test ran and passed. */
+/** @param {ReadonlyArray<{name: string, ok: boolean, skipped: boolean, todo: boolean}>} tests @returns {string[]} Empty when every wanted test ran and passed. */
 export function judgeTests(tests) {
-  const problems = tests.filter((t) => !t.ok || t.skipped).map((t) => `${t.skipped ? 'skipped' : 'failed'}: ${t.name}`);
+  const problems = tests.filter((t) => !t.ok || t.skipped || t.todo).map((t) => `${t.skipped ? 'skipped' : t.todo ? 'todo' : 'failed'}: ${t.name}`);
   for (const [id, count] of Object.entries(WANTED)) {
     const ran = tests.filter((t) => t.name.includes(id)).length;
     if (ran !== count) problems.push(`${id}: ${ran} of ${count} tests ran`);
@@ -49,58 +66,65 @@ export function judgeTests(tests) {
 
 async function probe(engine) {
   const { HEADER_MODES, newKey, openPage, startAll } = await import(join(TESTS, 'browser.testutil.mjs'));
-  const env = await startAll();
+  const env = await within(SETUP_LIMIT, `set-up with ${engine}`, startAll());
   try {
     const name = env.browser.browserType().name();
     if (name !== engine) throw new Error(`the test set-up started ${name}, not ${engine}: browser.testutil.mjs has to read RG_BROWSER`);
     const probes = [];
     for (const mode of HEADER_MODES) {
-      const p = await openPage(env, mode);
+      const step = (what, promise) => within(STEP_LIMIT, `${what} in ${engine}, ${mode} headers`, promise);
+      const p = await step('open the page', openPage(env, mode));
       env.tap.methods.length = 0;
-      const started = await p.rg('start', 'probe');
-      const r = started === 'started' ? await p.call('probe', 'boot', p.bootArgs(newKey())) : { ok: false, code: started };
+      const started = await step('start', p.rg('start', 'probe'));
+      const r = started === 'started' ? await step('boot', p.call('probe', 'boot', p.bootArgs(newKey()))) : { ok: false, code: started };
       if (!r.ok) await new Promise((done) => { setTimeout(done, 500); }); // `fatal` is a message of its own after the answer
       probes.push({
-        mode, started, code: r.ok ? 'ok' : r.code, fatal: await p.rg('fatal', 'probe'), rpc: env.tap.methods.length,
-        databases: await p.page.evaluate(async () => (await indexedDB.databases()).length),
+        mode, started, code: r.ok ? 'ok' : r.code, fatal: await step('read fatal', p.rg('fatal', 'probe')), rpc: env.tap.methods.length,
+        databases: await step('list the databases', p.page.evaluate(async () => (await indexedDB.databases()).length)),
       });
-      await p.close();
+      await step('close the page', p.close());
     }
     return { version: env.browser.version(), probes };
   } finally {
-    await env.close();
+    await within(STEP_LIMIT, `stop ${engine}`, env.close()).catch((e) => console.error(e)); // must not hide the first error
   }
 }
 
 async function runTests() {
   const tests = [];
-  const stream = run({ files: [join(TESTS, 'runtime.browser.test.mjs')], testNamePatterns: Object.keys(WANTED).map((id) => new RegExp(id)), concurrency: false });
+  const stream = run({ files: [join(TESTS, 'runtime.browser.test.mjs')], testNamePatterns: Object.keys(WANTED).map((id) => new RegExp(id)), concurrency: false, timeout: TESTS_LIMIT });
   // A failure outside of a test (a file that does not load, a hook) also comes as a failed entry, so it is kept.
-  const add = (ok) => (e) => { if (e.nesting === 0) tests.push({ name: e.name, ok, skipped: e.skip !== undefined && e.skip !== false, durationMs: Math.round(e.details.duration_ms) }); };
+  const marked = (x) => x !== undefined && x !== false;
+  const add = (ok) => (e) => { if (e.nesting === 0) tests.push({ name: e.name, ok, skipped: marked(e.skip), todo: marked(e.todo), durationMs: Math.round(e.details.duration_ms) }); };
   stream.on('test:pass', add(true));
   stream.on('test:fail', add(false));
   for await (const text of stream.compose(spec)) process.stdout.write(text);
   return tests;
 }
 
-async function main([engine, flag, out]) {
-  if (!ENGINES.includes(engine) || (flag !== undefined && (flag !== '--out' || out === undefined))) throw new Error('usage: engines.mjs <firefox|webkit|chromium> [--out <file.json>]');
+function report(lines) {
+  const text = `${lines.join('\n')}\n`;
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+}
+
+/** Runs the probe and the tests, and reports them. @returns {Promise<string[]>} Empty when the result is the expected one. */
+async function qualify(engine, out) {
   process.env.RG_BROWSER = engine;
   const { version, probes } = await probe(engine);
   console.log(JSON.stringify({ engine, version, probes }, null, 2));
   const result = judgeProbes(probes);
   const tests = result === 'supported' ? await runTests() : [];
   const problems = result === 'supported' ? judgeTests(tests) : [];
-  const lines = [
-    `### RAILGUN runtime in ${engine} ${version}`, '',
+  if (result !== EXPECTED[engine]) problems.push(`the result is "${result}", and EXPECTED in scripts/railgun/engines.mjs says "${EXPECTED[engine]}"`);
+  report([
+    `### RAILGUN runtime in ${engine} ${version}${problems.length > 0 ? ': failed' : ''}`, '',
     result === 'supported'
-      ? `Supported: ${tests.filter((t) => t.ok && !t.skipped).length} passed, ${problems.length} problems (RT-W01, RT-W02, RT-W08).`
+      ? `Supported: ${tests.filter((t) => t.ok && !t.skipped && !t.todo).length} passed, ${problems.length} problems (RT-W01, RT-W02, RT-W08).`
       : 'Unsupported browser: the runtime stopped with `csp-not-enforced` before it asked the chain or stored anything. RT-W01, RT-W02 and RT-W08 did not run.',
-    ...problems.map((p) => `- ${p}`), '',
-  ];
-  console.log(lines.join('\n'));
+    ...problems.map((p) => `- ${p}`),
+  ]);
   if (result !== 'supported') console.log(`::warning::RAILGUN runtime: ${engine} ${version} is an unsupported browser (csp-not-enforced)`);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   if (out !== undefined) {
     const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8' }).trim();
     writeFileSync(out, `${JSON.stringify({
@@ -108,7 +132,19 @@ async function main([engine, flag, out]) {
       browser: { name: engine, version }, result: problems.length > 0 ? 'failed' : result, problems, probes, tests,
     }, null, 2)}\n`);
   }
-  return problems.length > 0 ? 1 : 0;
+  return problems;
+}
+
+async function main([engine, flag, out]) {
+  if (!Object.hasOwn(EXPECTED, engine ?? '') || (flag !== undefined && (flag !== '--out' || out === undefined))) throw new Error('usage: engines.mjs <firefox|webkit|chromium> [--out <file.json>]');
+  try {
+    return (await qualify(engine, out)).length > 0 ? 1 : 0;
+  } catch (e) {
+    // An indented block, so that nothing in the message counts as Markdown. Playwright colours its messages.
+    const message = String(e?.message ?? e).replace(/\x1b\[[0-9;]*m/g, '').slice(0, 2000);
+    report([`### RAILGUN runtime in ${engine}: failed`, '', ...message.split('\n').map((l) => `    ${l}`)]);
+    throw e;
+  }
 }
 
 if (process.argv[1] === import.meta.filename) {

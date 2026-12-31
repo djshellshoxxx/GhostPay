@@ -9,18 +9,32 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { EXPECTED } from './engines.mjs';
 
-const HARNESS = Object.freeze(['railgun-sdk-local-e2e', 'railgun-adapter-real-sdk-port-e2e', 'railgun-recovery-real-sdk-e2e']);
+/**
+ * The kinds of harness evidence with the residuals that each may name. A residual is a limit that the run cannot show,
+ * and the DEVIATIONS.md of settlement-railgun accepts it. The first kind records neither defects nor residuals.
+ */
+const HARNESS = Object.freeze({
+  'railgun-sdk-local-e2e': null,
+  'railgun-adapter-real-sdk-port-e2e': ['R1-W1c-D1.engineAssertedPoi'],
+  'railgun-recovery-real-sdk-e2e': [],
+});
 
 /** @returns {string[]} Why the file must not be used. Empty when it is good. */
 export function problemsOf(evidence, { head, runtimeSha256 }) {
   const problems = [];
   const want = (ok, text) => { if (!ok) problems.push(text); };
-  if (HARNESS.includes(evidence?.kind)) {
+  if (Object.hasOwn(HARNESS, evidence?.kind ?? '')) {
     want(evidence.base?.commit === head, `made from commit ${evidence.base?.commit}, not ${head}`);
     want(Array.isArray(evidence.base?.changedFiles) && evidence.base.changedFiles.length === 0, 'the source had changes');
     want(evidence.result === 'PASS', `the result is ${evidence.result}`);
     want(evidence.checks?.length > 0 && evidence.checks.every((c) => c.pass === true), 'not every check passed');
+    // The harness reports a reproduced defect as a todo test and still writes PASS, because \`result\` looks at the checks only.
+    const accepted = HARNESS[evidence.kind];
+    want(accepted === null ? evidence.defects === undefined : Array.isArray(evidence.defects), 'the list of defects is not as expected');
+    for (const d of evidence.defects ?? []) want(d.reproduced === false, `the defect ${d.id} (${d.severity}) is reproduced`);
+    want((evidence.residuals ?? []).map((r) => r.id).join() === (accepted ?? []).join(), 'the residuals are not the accepted ones');
   } else if (evidence?.format === 'ghostpay-railgun-browser/1') {
     want(evidence.commit === head, `made from commit ${evidence.commit}, not ${head}`);
     want(evidence.dirty === false, 'the source had changes');
@@ -29,7 +43,8 @@ export function problemsOf(evidence, { head, runtimeSha256 }) {
   } else if (evidence?.format === 'ghostpay-railgun-engine/1') {
     want(evidence.commit === head, `made from commit ${evidence.commit}, not ${head}`);
     want(evidence.dirty === false, 'the source had changes');
-    want(['supported', 'unsupported browser'].includes(evidence.result) && evidence.problems?.length === 0, `the result is ${evidence.result}`);
+    const expected = EXPECTED[evidence.browser?.name];
+    want(expected !== undefined && evidence.result === expected && evidence.problems?.length === 0, `the result is ${evidence.result}, and ${expected} is expected`);
   } else {
     problems.push('not an evidence file of the RAILGUN qualification');
   }

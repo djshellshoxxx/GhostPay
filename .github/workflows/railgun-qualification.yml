@@ -6,7 +6,8 @@ name: RAILGUN qualification
 # So neither leaves a job: no artifact, no cache, no job output has them. Each job fetches and builds what it needs with
 # scripts/railgun/prepare.sh. The caches hold npm downloads and Playwright browsers only. The artifacts are evidence JSON.
 #
-# A failed download fails the job, and so does a skipped test (scripts/railgun/run-tests.sh, engines.mjs).
+# A failed download fails the job, and so does a skipped test or a failing test marked todo (scripts/railgun/run-tests.sh,
+# engines.mjs, check-evidence.mjs).
 on:
   pull_request:
     paths:
@@ -31,9 +32,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the older run of it. Scheduled and manual runs are never cancelled.
+# A new push to a pull request cancels the older run of it. A scheduled or manual run has a group of its own, because
+# GitHub keeps only one waiting run for each group and cancels the others.
 concurrency:
-  group: railgun-qualification-${{ github.event_name }}-${{ github.ref }}
+  group: railgun-qualification-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -113,7 +115,7 @@ jobs:
         working-directory: tools/railgun-runtime
         run: |
           npm run check
-          bash ../../scripts/railgun/run-tests.sh 0 npm test
+          bash ../../scripts/railgun/run-tests.sh 0 0 npm test
       - name: Two equal builds, equal to the one of the build job
         working-directory: tools/railgun-runtime
         env:
@@ -125,10 +127,10 @@ jobs:
           echo "$RUNTIME_SHA256  dist/railgun-runtime/manifest.json" | sha256sum -c -
       - name: Isolation, failures and restarts in Chromium
         working-directory: tools/railgun-runtime
-        run: bash ../../scripts/railgun/run-tests.sh 0 npm run test:browser
+        run: bash ../../scripts/railgun/run-tests.sh 0 0 npm run test:browser
       - name: Deposit, transfer and withdrawal with real proofs in Chromium
         working-directory: tools/railgun-runtime
-        run: bash ../../scripts/railgun/run-tests.sh 0 npm run test:e2e
+        run: bash ../../scripts/railgun/run-tests.sh 0 0 npm run test:e2e
 
   harness:
     name: SDK harness with real proofs
@@ -158,20 +160,21 @@ jobs:
       # The three anvil tests are skipped here by design. The next three steps run them.
       - name: Offline tests
         working-directory: tools/railgun-qualification
-        run: bash ../../scripts/railgun/run-tests.sh 3 npm test
+        run: bash ../../scripts/railgun/run-tests.sh 3 0 npm test
       - name: Settlement with the real SDK
         working-directory: tools/railgun-qualification
         run: npm run e2e
+      # The one todo test is the accepted residual R1-W1c-D1. check-evidence.mjs compares its name.
       - name: Adapter through the real SDK
         working-directory: tools/railgun-qualification
         env:
           REQUIRE_ANVIL: '1'
-        run: bash ../../scripts/railgun/run-tests.sh 0 node --test test/port.e2e.test.mjs
+        run: bash ../../scripts/railgun/run-tests.sh 0 1 node --test test/port.e2e.test.mjs
       - name: Recovery after lost storage
         working-directory: tools/railgun-qualification
         env:
           REQUIRE_ANVIL: '1'
-        run: bash ../../scripts/railgun/run-tests.sh 0 node --test test/recovery.e2e.test.mjs
+        run: bash ../../scripts/railgun/run-tests.sh 0 0 node --test test/recovery.e2e.test.mjs
       - name: Take the evidence of this commit
         working-directory: tools/railgun-qualification/evidence
         run: node ../../../scripts/railgun/check-evidence.mjs "$RUNNER_TEMP/railgun-evidence" local-e2e.json port-e2e.json recovery-e2e.json
@@ -229,7 +232,8 @@ jobs:
           retention-days: 14
 
   # RT-W01, RT-W02 and RT-W08 in the other engines. "Unsupported browser" is a result only when the runtime itself stops
-  # with `csp-not-enforced`. engines.mjs writes the result to the job summary.
+  # with `csp-not-enforced`, and a result other than EXPECTED in engines.mjs fails the job. engines.mjs writes every
+  # result, also a failure, to the job summary.
   engines:
     name: Runtime in ${{ matrix.engine }}
     needs: build
