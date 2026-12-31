@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateAgainstSchema, validateAll } from './make-manifest.mjs';
+import { buildManifest, validateAgainstSchema, validateAll } from './make-manifest.mjs';
 
 const schema = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../deployments/schema.json'), 'utf8'));
 const a = (n) => `0x${n.toString(16).padStart(40, '0')}`;
@@ -44,4 +44,10 @@ test('legacy --copy-web fails with safe offline-signing guidance', () => {
 test('feeBps outside 0..10000 and non-25 feeBps are rejected', async () => {
   assert.match(validateAgainstSchema({ ...good(), feeBps: 10001 }, schema).join(), /above maximum/);
   await assert.rejects(() => validateAll({ ...good(), feeBps: 30 }));
+});
+test('a .onion RPC URL is refused before any request, so the name never reaches the local DNS', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => Promise.reject(new Error('called')));
+  for (const rpc of ['https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion', 'http://rpc.ONION.:8545/key'])
+    await assert.rejects(buildManifest({ rpc }), /\.onion RPC URLs are not supported/);
+  assert.equal(fetch.mock.callCount(), 0);
 });
