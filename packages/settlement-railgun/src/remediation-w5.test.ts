@@ -1,5 +1,6 @@
 // Regression tests for the wave 5 review of the provider (GP-RAILGUN-01, W5-*). Each test carries its finding id and was written
 // to fail on the code before its fix, unless its comment says that it is a control.
+import { intentDigest } from '@ghostpay/settlement-provider';
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { railgunViewAbi } from './chain.js';
@@ -24,6 +25,20 @@ describe('W5-REQUEST-4: a landed payment names the transaction that is on chain'
       expect(await a.provider.reconcile(named)).toMatchObject({ status: 'confirmed', state: 'confirmed', transactionHash: hashOf(op) });
     });
   }
+  it('V5-FIX-2 (control): a payment whose fee differs from the review names its transaction too, in each state', async () => {
+    const s = await harness({ ...pinned, wallet: 'payee' });
+    s.chain.fees = { ...s.chain.fees, unshieldFee: 24n }; // the transaction of the capture paid 25
+    const i = intentOf('withdrawal');
+    await authorizeReviewed(s, i, contextOf('withdrawal'));
+    s.chain.receipts.set(hashOf('withdrawal'), { ...receiptOf(CAPTURE.unshield), blockNumber: s.chain.block });
+    for (const n of CAPTURE.unshield.nullifiers) s.chain.spent.add(`0:${lower(n)}`);
+    const named = { intentDigest: await intentDigest(i), txHash: h32(0xbad) };
+    const flagged = { status: 'fee-discrepancy', feeCheck: 'discrepancy', transactionHash: hashOf('withdrawal') };
+    expect(await s.provider.reconcile(named)).toMatchObject({ ...flagged, state: 'included' });
+    s.chain.block += 5n;
+    expect(await s.provider.reconcile(named)).toMatchObject({ ...flagged, state: 'confirmed' });
+    expect(await s.provider.reconcile(named), 'from the record').toMatchObject({ ...flagged, state: 'confirmed' });
+  });
   it('W5-REQUEST-4 (control): without its own transaction on chain a result names none', async () => {
     const a = await submitted('transfer', pinned);
     expect(await a.provider.reconcile({ intentDigest: a.d, txHash: h32(0xbad) })).not.toHaveProperty('transactionHash');

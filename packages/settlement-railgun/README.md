@@ -563,7 +563,7 @@ stay (OD-03). `remediation-w4.test.ts` fails when another file of this package h
 - `calldata.test.ts`: decoding, every refusal, proofs, chain state.
 - `provider.test.ts`: conformance and negative cases.
 - `remediation-r1.test.ts`: one regression test per R1 finding id (W6, RG, W6S, W1c extras, W5).
-- `remediation-w5.test.ts`: the regression tests of W5-REQUEST-4 and W5-LEADS-2.
+- `remediation-w5.test.ts`: the regression tests of W5-REQUEST-4 and W5-LEADS-2, and the control V5-FIX-2.
 - `remediation-w4.test.ts`: one regression test per finding of the wave 4 review.
 - `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
   count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),

@@ -577,8 +577,8 @@ describe('W6-CRYPTO-02/03/04/06/08', () => {
     a.chain.receipts.set(unshieldHash, { ...rc, logs } satisfies ChainReceipt);
     a.chain.block = BigInt(CAPTURE.unshield.receipt.blockNumber) + 1n;
     const r = await a.provider.reconcile({ intentDigest: a.d, txHash: unshieldHash });
-    expect(r).toMatchObject({ status: 'fee-discrepancy', state: 'confirmed', feeCheck: 'discrepancy' });
-    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'fee-discrepancy', feeCheck: 'discrepancy' });
+    expect(r).toMatchObject({ status: 'fee-discrepancy', state: 'confirmed', feeCheck: 'discrepancy', transactionHash: unshieldHash });
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'fee-discrepancy', feeCheck: 'discrepancy', transactionHash: unshieldHash });
   });
   it('W6-CRYPTO-04: a deposit fee read on chain is compared too (match)', async () => {
     const a = await submitted('deposit');
