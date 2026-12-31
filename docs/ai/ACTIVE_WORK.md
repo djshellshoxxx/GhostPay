@@ -1,9 +1,10 @@
 ## PR 1314 review fixes: no default request cap on the second-provider comparison (2026-12-30)
 
 - Worker: Claude Code session. Branch `s8/fix-1314`, base: merge of PR head `e2855d1eb` into `238fd2e64` (`1bfeb9f49`).
-- Owned paths: `packages/chain-adapters/src/{scanVerify.ts,transportBudget.test.ts}` and this additive claim.
-- Change: `compareProviders` has no default `maxRequests`; the cap is opt-in. A kept (halved) window is tried larger again after 256 windows, so a dense stretch does not slow the rest of a page. This supersedes the `[50, 1000]` default named in the GP-1230-AG-TRANSPORT-HARDEN claim.
-- Acceptance: a second provider with a small range or result limit compares the whole page as on main; the new tests fail with the default cap and pass without it; `apps/web` scan tests pass.
+- Owned paths: `packages/chain-adapters/src/{scanVerify.ts,transportBudget.test.ts}`, `packages/cli/src/scan-commands.test.ts`, the `compareProviders` signature in `docs/developer/api/chain-adapters.md`, and this additive claim.
+- Change: `compareProviders` has no default `maxRequests`; the cap is opt-in. A kept (halved) window is tried larger again after 4 windows, then after twice as many each time the larger size is refused (at most 32), and after 4 again once a larger size is served; so after a dense stretch at most 32 windows are compared at the kept size before the next try. A first version of this fix waited 256 windows, which spent a `scan run` command's whole 256-call budget after a 200-block dense stretch (main: 43 to 51 `eth_getLogs` calls to the second provider; now 33 to 40). This supersedes the `[50, 1000]` default named in the GP-1230-AG-TRANSPORT-HARDEN claim.
+- Acceptance: a second provider with a small range or result limit compares the whole page as on main. The tests for the default cap fail with it and pass without it. The grow-back test passes with or without the cap: it guards the retry rule and fails with the 256-window wait, as do the CLI dense-stretch cases at the start and middle of a page. `apps/web` scan tests pass.
+- Call bounds raised: three fixed-range-limit bounds added by this PR allow for the refused tries (101 to 106, twice; 202 to 210). Main takes 199, 199 and 400 there.
 
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
