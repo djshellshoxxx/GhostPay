@@ -57,3 +57,5 @@
     under a passphrase) are `VerificationUnavailableError`. The last does not give a passphrase oracle: a wrong
     passphrase or tampering fails the GCM tag as `OperationError`, which keeps its old class. All three have static
     guidance in `packages/ux-core`.
+    The web app, CLI and SDK intake still accept only `#gpi=v1.`, so a link with a newer prefix gets their older
+    not-an-invoice message; they reach the newer-version error only for `v` above 2 inside a v1 link.

@@ -205,7 +205,8 @@ and no full CI run on this head.
 
 Each of the four ports was reviewed by an agent that did not write it. Two reviews asked for changes: a wrong claim
 about workers under a narrowed policy, and a stale "images are unpinned" line in the hosting guide. Those and the low
-findings were fixed on the batch branch. No second review of those fixes is recorded here.
+findings were fixed on the batch branch. Two further agents then reviewed the merged diff at `69806b859`, reading
+only, and approved it; their low findings are fixed in this change.
 
 ### How the batch 9 items were found
 
@@ -230,7 +231,7 @@ compared.
 
 ## Owner decisions
 
-1. #1134, #1135, #1137, #1139: approve or reject. They block #1155's proof bridge, #1165, #1187 to #1190, #1229, #1232
+1. #1134, #1135, #1137, #1139: approve or reject. They block #1165, #1187 to #1190, #1229, #1232
    and #1233. #1135 now also holds the checkout half of the HD-6 fix.
 2. Solana scan-window feature (#1121, #1124, #1125): release the scope hold or close.
 3. Duplicate second RPC is accepted as a cross-check (C5-NET-1 in `docs/engineering/SECURITY_FINDINGS.md`). The fix
@@ -256,7 +257,7 @@ compared.
     with no languages, and has not run on `main` since 2026-12-20. The description "Get paid on-chain without revealing
     your wallet" says more than [privacy limits](../../user/privacy-limits.md) does.
 
-## Follow-up backlog (not lost, not yet ported)
+## Follow-up backlog (not lost; open unless marked fixed)
 
 - Relayed sweep ignores the relayer's quote lifetime and deadline window (relayer paused).
 - Vault import allows 10,000,000 PBKDF2 iterations before authentication; an older branch capped it at 1,000,000.
@@ -335,6 +336,8 @@ compared.
 - The pinned `nginx-unprivileged:1.27-alpine` tag was last built on 2025-06-23, and Dependabot has no docker entry.
 - Seen by a reviewer and not verified: the Solana devnet scan may count a token-only payment as already swept (held
   scope).
+- The open Low item on L2 sequencer delay (`docs/audits/mythril-14290880802-expiry-dispositions.md`) also asks for
+  owner documentation. Only the field hint is done.
 
 ## Branch census
 
@@ -347,7 +350,7 @@ in time record and is not edited afterwards.
 | `leaf` | 383 | No longer branch holds all of its commits, and no other class fits |
 | `subsumed` | 299 | All of its commits outside `main` are also on the branch in `subsumed_by`. That branch need not be in `main`, so this does not mean merged |
 | `in-batch-1` | 40 | Contained in the batch 1 head as it was then (`bf38029d4`) |
-| `content-in-main` | 22 | A trial merge into the base changed nothing |
+| `content-in-main` | 22 | A trial merge into the base changed nothing, with `docs/ai/ACTIVE_WORK.md` merged as union (with git's default merge, 9 of them conflict in that file) |
 | `patch-equivalent-in-main` | 7 | Every commit had a patch-equivalent commit on the base |
 | `unrelated-history` | 3 | No common ancestor with `main` |
 

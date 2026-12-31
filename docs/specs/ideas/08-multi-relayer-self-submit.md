@@ -139,7 +139,7 @@ export function buildSelfSubmit(order: SweepOrder, sigs: SignedSweep, manifest: 
 `relayerClient.ts` gets `getInfo(base, fetchFn)` only; `post()` hardening (16 KiB cap, no redirects, no credentials) is reused unchanged. `sweep.ts` `getSweepQuote` takes a `Candidate`; error strings stay `UserFacingError`.
 
 ### 4.5 CSP and egress
-`connect-src 'self' https: wss:` already allows arbitrary relayer origins (`public/_headers`). No change. Playwright egress test (existing) is extended: with `selfSubmitOnly` the only network calls are the user's RPC and the wallet; with relayers, only `/v1/info`, `/v1/quote`, `/v1/sweep` to the chosen origin.
+`connect-src 'self' https:` already allows arbitrary relayer origins (`public/_headers`). No change. Playwright egress test (existing) is extended: with `selfSubmitOnly` the only network calls are the user's RPC and the wallet; with relayers, only `/v1/info`, `/v1/quote`, `/v1/sweep` to the chosen origin.
 
 ## 5. Self-submit mechanics and privacy
 

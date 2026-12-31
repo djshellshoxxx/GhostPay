@@ -27,7 +27,7 @@ Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has
 | 1 | RR-11 | No independent security review. AI and self review do not count | `README.md:88`, `SECURITY.md:3` | Blocker | External |
 | 2 | RR-05 | No testnet deployment of record, signed manifest or release public key. Payments stay disabled | `deployments/` has only the local `31337.json`; `apps/web/deployments/` has only a README; `apps/web/src/lib/releaseKeys.ts` | Blocker | Owner and external |
 | 3 | RR-04 | No release signing key is pinned, so `release.yml` rejects every tag | `.github/release-signers/allowed_signers` (comments only); no tags, releases or release runs | Blocker | Owner |
-| 4 | RR-15 | The `release.yml` test step should fail. It sets `REQUIRE_ANVIL=1` but gives the tests no `solc` | `.github/workflows/release.yml` job `verify`; `packages/chain-adapters/src/quote.anvil.test.ts:11,32`; `apps/web/src/features/registry/registry.anvil.test.ts:16,62`; `ci.yml` sets `SOLC_BIN`. Read from code, never run. Held #1156 has a patch | Blocker | Owner (workflow) |
+| 4 | RR-15 | The `release.yml` test step should fail. It sets `REQUIRE_ANVIL=1` for every workspace, gives no `solc` and builds only `packages/contracts`, so the `solc` guard tests and the payer-sponsor, Privacy Pools and RAILGUN anvil suites fail | `.github/workflows/release.yml` job `verify`; `packages/chain-adapters/src/quote.anvil.test.ts:11,32`; `apps/web/src/features/registry/registry.anvil.test.ts:16,62`; `packages/payer-sponsor/src/e2e.anvil.test.ts:40`; `anvil.integration.test.ts` in `packages/external-pools-privacypools` (line 67) and `packages/external-pools-railgun` (line 47); `ci.yml` sets `SOLC_BIN`. Read from code, never run. Held #1156 has a patch | Blocker | Owner (workflow) |
 | 5 | RR-16 | The release build never gets the release public keys, so it cannot check a signed manifest. With a manifest committed, the build fails | `release.yml` step "Deterministic release build"; `pages.yml:102` passes the variable; `apps/web/scripts/validate-deployments.mjs:25`. Held #1156 and #1091 add it | Blocker | Owner (workflow) |
 | 6 | RR-03 | `main` has no branch protection and there are no rulesets, so no required checks, reviews or `v*` tag rule | REST `branches/main` (`protected: false`), `rulesets` (`[]`) | Blocker | Owner |
 | 7 | RR-06 | 66 release matrix cells are unverified across the seven enabled testnets | `node scripts/check-chain-matrix.mjs --release` exits 1 with 66 cells | Blocker | External evidence, or owner disables chains |
@@ -94,7 +94,7 @@ Product and repository:
 - The repository description says "Get paid on-chain without revealing your wallet". That is more than
   [privacy limits](../../user/privacy-limits.md) says: sweeping to a wallet you use shows the link.
 
-The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not-lost-not-yet-ported).
+The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not-lost-open-unless-marked-fixed).
 
 ## Records that are out of date
 
@@ -111,7 +111,7 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 
 - Batch heads before merge, each with 3 deploy or release jobs skipped and 1 neutral: #1296 43 passed, #1306 40,
   #1318 41, #1323 38, #1327 36, #1333 37, #1336 41, #1337 43. One macOS Chrome job on #1306 never got a runner.
-- CI on `main`: `43937dc76` 29 of 29; `6a70ba65e`, `8b0e0c462` and `330568a85` 27 of 27; `50d67fb93`, `7f6b73e02` and
+- CI on `main`: `43937dc76`, `6a70ba65e`, `8b0e0c462` and `330568a85` 27 of 27; `50d67fb93`, `7f6b73e02` and
   `3cfe06f9b` passed.
 - Run locally for this record on `69806b859`: the ledger page cap test (5 passed), the LATE-L1 cases (3 passed) and the
   policy withdrawal journal tests (12 passed). These are targeted runs only.
@@ -122,7 +122,8 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 
 1. Arrange an independent security review, and a professional audit before any mainnet step.
 2. Protect `main` (required checks, reviews, a `v*` tag rule) and pin a release signing key.
-3. Approve a `release.yml` fix: `solc`, release public keys, time limit. #1156 covers the first two.
+3. Approve a `release.yml` fix: `solc`, `REQUIRE_ANVIL` only for the workspaces CI runs that way, release public keys,
+   time limit. #1156 covers all but the time limit.
 4. Pick chains and the fee recipient, deploy to one testnet and sign its manifest. Disable the rest.
 5. Decide ADR-0029 and a dedicated origin. Finish legal terms, the security contact and the licence.
 6. Decide the held pull requests: #1134, #1135 (has the HD-6 fix), #1137, #1139, the workflow ones (#1071, #1103,
