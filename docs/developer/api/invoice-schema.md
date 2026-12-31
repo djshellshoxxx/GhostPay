@@ -128,7 +128,10 @@ non-negative safe integer. Expiry is advisory client policy; nothing on-chain en
 | `DecryptionError` | `DECRYPT` | wrong key, tampering, AAD mismatch |
 | `SigningError` | `SIGNING` | key/signer mismatch; refusing to encode an invalidly signed invoice |
 | `RandomnessError` | `RANDOMNESS` | no CSPRNG |
-| `UnsupportedError` | `UNSUPPORTED` | unknown `alg`, or no `crypto.subtle` |
+| `UnsupportedError` | `UNSUPPORTED` | unknown `alg` or scrypt parameters, conflicting encode options |
+| `MissingSignatureError` | `MISSING_SIGNATURE` | no `sig` field; subclass of `SchemaError`, path `sig` |
+| `NewerVersionError` | `NEWER_VERSION` | `#gpi=vN.` above 1, or invoice `v` above 2 |
+| `VerificationUnavailableError` | `VERIFICATION_UNAVAILABLE` | no `crypto.subtle`, Web Crypto failed or was aborted, or scrypt could not finish while opening |
 
 ## Verified example
 
@@ -186,7 +189,7 @@ try { await parseFragment('#gpi=v1.AAAA'); } catch (e) { e instanceof InvoiceErr
   plaintext without invalidating the signature (`DEVIATIONS.md` item 1).
 - Do not log the fragment or `ParsedInvoice` private fields. Render all strings as text, never as HTML.
 - `encodeFragment` is async (Web Crypto). In Node 22 `globalThis.crypto.subtle` exists; in other runtimes a missing
-  `subtle` raises `UnsupportedError`.
+  `subtle` raises `VerificationUnavailableError`.
 - Keep `fiat.minorUnits` and `amountPolicy` consistent yourself; the schema does not.
 
 Tests: `schema.test.ts`, `json.test.ts`, `base64url.test.ts`, `sign.test.ts`, `envelope.test.ts`, `expiry.test.ts`,

@@ -48,3 +48,12 @@
     request a passphrase before an invoice exists to authenticate. Earlier validation errors retain their types.
     Both codes have static guidance in `packages/ux-core`. This is an additive shared API restoration: no current
     browser caller opts in, no signature/encryption format changes, and default invoice review is unchanged.
+16. **Three rejections have their own class** (no input is newly accepted). A recognized signed container that lacks
+    only `sig` is `MissingSignatureError` (was `SchemaError`, still a subclass of it). A `#gpi=vN.` prefix above 1
+    (was `FragmentFormatError`) or an invoice `v` above 2 (was `SchemaError`) is `NewerVersionError`; in `A256GCM` the
+    version is read after GCM authentication and before the private part is validated. Missing Web Crypto (was
+    `UnsupportedError`), a failed key import or a failed scrypt derivation while opening (each was the raw provider
+    error), and an `AbortError` or `NotSupportedError` from AES-GCM (was `DecryptionError`, or `WrongPassphraseError`
+    under a passphrase) are `VerificationUnavailableError`. The last does not give a passphrase oracle: a wrong
+    passphrase or tampering fails the GCM tag as `OperationError`, which keeps its old class. All three have static
+    guidance in `packages/ux-core`.

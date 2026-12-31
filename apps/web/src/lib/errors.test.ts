@@ -1,6 +1,9 @@
 import { ChainAdapterError, RpcHttpError, createClient, findChain, type ClientOptions } from '@ghostpay/chain-adapters';
 import { GhostPayCryptoError } from '@ghostpay/core-crypto';
-import { FragmentFormatError, FragmentTooLargeError, SchemaError, DecryptionError } from '@ghostpay/invoice-schema';
+import {
+  FragmentFormatError, FragmentTooLargeError, SchemaError, DecryptionError,
+  MissingSignatureError, NewerVersionError, VerificationUnavailableError,
+} from '@ghostpay/invoice-schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ar from '../../locales/ar.json';
 import en from '../../locales/en.json';
@@ -17,6 +20,13 @@ describe('userMessage', () => {
     expect(userMessage(new FragmentTooLargeError())).toMatch(/16 KiB/);
     expect(userMessage(new DecryptionError())).toMatch(/changed or damaged/);
     expect(userMessage(new SchemaError('fiat.minorUnits'))).toBe('The invoice is not valid and was rejected.');
+  });
+  it('says why an unsigned, newer or locally unreadable invoice was not opened', () => {
+    expect(userMessage(new MissingSignatureError())).toMatch(/no signature/);
+    expect(userMessage(new NewerVersionError())).toMatch(/newer version/);
+    const unavailable = userMessage(new VerificationUnavailableError());
+    expect(unavailable).toMatch(/interrupted/);
+    expect(unavailable).not.toMatch(/damaged|changed|passphrase/);
   });
   it('does not echo chain or crypto details beyond the code', () => {
     expect(userMessage(new ChainAdapterError('PREVIEW_MISMATCH', 'secret detail'))).toBe('Blocked by a safety check (PREVIEW_MISMATCH).');

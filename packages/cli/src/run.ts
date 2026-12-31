@@ -102,8 +102,12 @@ function describe(e: unknown): CliError {
   // link. The error does not say which one it was, so the hint covers both.
   if (e instanceof JsonParseError)
     return new CliError('fail', e.code, 'the input does not contain JSON that this command accepts.', 'For a payment link, copy the whole link again. For a file, look for things such as a syntax error, a repeated key, a byte order mark at the start, or a number that is not a whole number of 0 or more. Write amounts as strings.');
+  // Nothing was decrypted or checked, so this must not read as a verdict on the input.
+  if (e instanceof InvoiceError && e.code === 'VERIFICATION_UNAVAILABLE')
+    return new CliError('fail', e.code, `local encryption or decryption could not run (${e.code}).`, 'The input was not judged. Free some memory and try again, or run `ghostpay doctor` to check Web Crypto.');
   if (e instanceof InvoiceError)
-    return new CliError('fail', e.code, `invoice rejected (${e.code}${e.path === undefined ? '' : ` at ${e.path}`}).`, 'Check the input against the invoice schema.');
+    return new CliError('fail', e.code, `invoice rejected (${e.code}${e.path === undefined ? '' : ` at ${e.path}`}).`,
+      e.code === 'NEWER_VERSION' ? 'Update GhostPay and try again, or ask the seller for a compatible invoice.' : 'Check the input against the invoice schema.');
   if (e instanceof BillingError)
     return new CliError('fail', e.code, `rejected (${e.code}${e.where === undefined ? '' : ` at ${e.where}`}): ${e.message}.`);
   if (e instanceof LedgerError || e instanceof HooksError || e instanceof SandboxError || e instanceof I18nError)
