@@ -220,7 +220,7 @@ async function runScenario(launcher, origin, scenario) {
         if (!ok) throw new Error(`harness: step ${i} (${step.op}) did not take effect: ${JSON.stringify(rec.result ?? rec.error).slice(0, 200)}`);
       }
       const obs = await snapshot(world, step.reservation !== undefined);
-      oracle.check(i, step, before, obs, rec.result);
+      oracle.check(i, step, before, obs, rec.result, rec.error);
       // A real exact proposal for the reserved invoice is an SI11 violation, even if it replaces the manual action.
       if (step.reservation && !oracle.violations.some((v) => v.inv === 'SI11')) {
         if (rec.error !== undefined || !verifyReservation(step, world, before, obs, rec.result)) {

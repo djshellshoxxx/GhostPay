@@ -47,7 +47,7 @@ export class SellerOracle {
       .map((p) => ({ ...p, depth: head - p.truth.block + 1 }));
   }
 
-  check(stepIndex, step, before, obs, result) {
+  check(stepIndex, step, before, obs, result, error) {
     const freshScan = step.op === 'scan' && result?.outcome === 'finished';
     // Strict when the chain has not changed since the last finished scan (any tab: the vault is shared), so a
     // premature link through confirm, reload or the other tab is scored, not excused as SA6 (audit finding 3).
@@ -167,6 +167,8 @@ export class SellerOracle {
     }
     // SI8: after both seller tabs re-rendered (scenario 'compareTabs' step), they agree on what is linked.
     if (step.op === 'compareTabs') {
+      // A step that threw may leave a tab showing its earlier ledger, which would pass the checks below.
+      if (error !== undefined) this.harnessIssues.push(`step ${stepIndex}: compareTabs did not complete: ${error}`);
       // Two tabs that show nothing agree vacuously, so each must show the unlocked ledger with every registered invoice.
       for (const tab of ['S1', 'S2']) {
         const o = obs[tab];
