@@ -241,21 +241,25 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
     mounted.current = true;
     return () => { mounted.current = false; stopOperation(); };
   }, []);
-  // Home's "Restore keys from a backup file" lands on the keystore import. The focus is deferred because the shell
-  // focuses the page after a view change, and the ref keeps the request across StrictMode's repeated effect run.
+  // Home's "Restore keys from a backup file" lands on the keystore import. It waits for the vault check, whose panel is
+  // inserted above and would push the focused input out of view. The focus is deferred because the shell focuses the
+  // page after a view change, and the ref keeps the request across StrictMode's repeated effect run.
   const importSection = useRef<HTMLDetailsElement>(null);
   const openImport = useRef(false);
   useEffect(() => {
     openImport.current ||= takeKeystoreImportRequest();
-    if (!openImport.current) return;
+    if (!openImport.current || vaultState === 'checking') return;
     const timer = setTimeout(() => {
       openImport.current = false;
-      if (importSection.current === null) return;
-      importSection.current.open = true;
-      fileInput.current?.focus();
+      const section = importSection.current;
+      if (section === null) return;
+      section.open = true;
+      // Only from the page itself (the body, or the main region the shell focused): a slow check must not pull focus
+      // away from a control the user has since moved to.
+      if (document.activeElement?.contains(section) === true) fileInput.current?.focus();
     });
     return () => { clearTimeout(timer); };
-  }, []);
+  }, [vaultState]);
   const suggestPass = (): void => { const next = generatePassphrase(); setSuggestedPass(next); setPass(next); setPass2(''); };
   const suggestVaultPass = (): void => { const next = generatePassphrase(); setSuggestedVaultPass(next); setVaultSavePass(next); setVaultSavePass2(''); };
   const suggestedHint = t('sellerKeys.suggested', { words: GENERATED_PASSPHRASE_WORDS, bits: GENERATED_PASSPHRASE_BITS });

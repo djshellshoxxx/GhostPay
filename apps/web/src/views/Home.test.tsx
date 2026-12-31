@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CHAINS } from '@ghostpay/chain-adapters';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App } from '../App';
+import { MemoryKeyVaultStore, setKeyVaultStoreForTests } from '../lib/keyVault';
 import { captureSessionGuard, clearSession, generateSession, importSession, markKeystoreDownloaded, waiveSessionBackup, type SessionBackup, type SessionPublic } from '../lib/session';
 import { setupState } from '../components/SetupStatus';
 import { checkoutStatusKey } from '../components/FeeSummary';
@@ -92,6 +93,47 @@ describe('Home task hub', () => {
     expect(file.closest('details')?.open).toBe(true);
     // Only the import section the button names: the hex-key form stays closed.
     expect(screen.getByText('Import existing keys (hex)').closest('details')?.open).toBe(false);
+  });
+
+  // The saved-vault panel is inserted above the import section once the vault check answers. Focus given before that is
+  // scrolled into view and then pushed below the fold, so it waits for the answer. jsdom has no layout to measure.
+  const slowSavedVault = (): (() => Promise<void>) => {
+    let answer!: () => void;
+    const saved = new Promise<string>((resolve) => { answer = () => { resolve('synthetic saved vault'); }; });
+    const store = new MemoryKeyVaultStore();
+    vi.spyOn(store, 'get').mockReturnValue(saved);
+    setKeyVaultStoreForTests(store);
+    onTestFinished(() => { setKeyVaultStoreForTests(undefined); });
+    return () => act(async () => { answer(); await saved; });
+  };
+  const settle = (): Promise<void> => act(() => new Promise((resolve) => { setTimeout(resolve, 10); }));
+
+  it('focuses the file input only once the saved-vault panel above it is in place', async () => {
+    const answerVaultCheck = slowSavedVault();
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(within(keysPanel()).getByRole('button', { name: 'Restore keys from a backup file' }));
+    const file = screen.getByLabelText('Keystore file');
+    await settle();
+    expect(document.activeElement).not.toBe(file);
+    await answerVaultCheck();
+    await waitFor(() => { expect(document.activeElement).toBe(file); });
+    expect(screen.getByRole('heading', { name: 'Encrypted seller vault saved in this browser' })).toBeTruthy();
+    expect(file.closest('details')?.open).toBe(true);
+  });
+
+  it('opens the section but leaves focus alone when the user has moved on while the vault check was still running', async () => {
+    const answerVaultCheck = slowSavedVault();
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(within(keysPanel()).getByRole('button', { name: 'Restore keys from a backup file' }));
+    await settle();
+    const elsewhere = screen.getByText('Import existing keys (hex)');
+    elsewhere.focus();
+    await answerVaultCheck();
+    await settle();
+    expect(screen.getByLabelText('Keystore file').closest('details')?.open).toBe(true);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('does the same in StrictMode, as the shipped entry point renders it', async () => {
