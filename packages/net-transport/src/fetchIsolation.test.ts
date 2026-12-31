@@ -184,10 +184,14 @@ describe('fetch transport isolation and bounded failures', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it.each([0, 100, 600, Number.NaN, 200.5])('redacts malformed upstream status %s', async (status) => {
-    const send: FetchLike = () => Promise.resolve({ ok: true, status, body: bodyStream('ok') });
-    await expect(createFetchTransport({ fetchImpl: send }).send(ENDPOINT, BODY, LIMITS))
-      .rejects.toMatchObject({ code: 'RPC_FAILURE', message: 'RPC_FAILURE: transport error or timeout' });
+  it.each([
+    [true, 0], [true, 100], [true, 600], [true, Number.NaN], [true, 200.5], [true, 503], [false, 200],
+  ])('redacts a malformed upstream answer (ok %s, status %s) and calls it unusable, not a lost connection', async (ok, status) => {
+    const send: FetchLike = () => Promise.resolve({ ok, status, body: bodyStream('ok') });
+    const error: unknown = await createFetchTransport({ fetchImpl: send }).send(ENDPOINT, BODY, LIMITS).catch((e: unknown) => e);
+    // The message is the one the adapter retries, as before.
+    expect(error).toMatchObject({ code: 'RPC_FAILURE', message: 'RPC_FAILURE: transport error or timeout' });
+    expect(rpcFailure(error)).toEqual({ kind: 'unusable' });
   });
 
   it('does not let a real HTTP redirect forward the sensitive POST to a second server', async () => {

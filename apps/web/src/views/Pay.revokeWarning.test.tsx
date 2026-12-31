@@ -29,6 +29,8 @@ const REVOKE = 'Revoke approval';
 const USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 const NEED = 100_000_000n;
 const UNKNOWN = /payment was not confirmed/i;
+const SUBMITTED = /may already have been submitted/i;
+const NO_RESEND = /do not send again/i;
 const NOTHING_SENT = /nothing was sent|no payment was sent/i;
 const REJECTED = 'You rejected the request in your wallet.';
 const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
@@ -109,11 +111,13 @@ describe('Pay: a revoke after a payment with an unknown outcome', () => {
     wallet.hold = new Promise((resolve) => { release = resolve; });
     await user.click(screen.getByRole('button', { name: REVOKE }));
     await waitFor(() => { expect(wallet.requests).toBe(3); }, { timeout: 5000 });
-    expect(alerts()).toMatch(UNKNOWN);
+    expect(alerts()).toMatch(SUBMITTED);
+    expect(alerts()).toMatch(NO_RESEND);
 
     act(() => { release(); });
     await revokeReady();
-    expect(alerts()).toMatch(UNKNOWN);
+    expect(alerts()).toMatch(SUBMITTED);
+    expect(alerts()).toMatch(NO_RESEND);
     expect(alerts()).toContain(REJECTED);
     expect(document.body.textContent).not.toMatch(NOTHING_SENT);
     expect(readAttempts().some((a) => a.kind === 'payment')).toBe(true);
@@ -125,7 +129,8 @@ describe('Pay: a revoke after a payment with an unknown outcome', () => {
     await user.click(screen.getByRole('button', { name: REVOKE }));
     await waitFor(() => { expect(screen.queryByRole('button', { name: REVOKE })).toBeNull(); }, { timeout: 5000 });
     expect(wallet.requests).toBe(3);
-    await waitFor(() => { expect(alerts()).toMatch(UNKNOWN); });
+    await waitFor(() => { expect(alerts()).toMatch(SUBMITTED); });
+    expect(alerts()).toMatch(NO_RESEND);
     expect(document.body.textContent).not.toMatch(NOTHING_SENT);
   }, 30_000);
 
@@ -137,7 +142,8 @@ describe('Pay: a revoke after a payment with an unknown outcome', () => {
     await waitFor(() => { expect(screen.queryByRole('button', { name: REVOKE })).toBeNull(); }, { timeout: 5000 });
     // The attempt record keeps a rejected payment too: only the wallet says that it was rejected.
     expect(readAttempts().some((a) => a.kind === 'payment')).toBe(true);
-    expect(alerts()).toMatch(UNKNOWN);
+    expect(alerts()).toMatch(SUBMITTED);
+    expect(alerts()).toMatch(NO_RESEND);
     expect(alerts()).not.toMatch(/approval was not cancelled/i);
   }, 30_000);
 

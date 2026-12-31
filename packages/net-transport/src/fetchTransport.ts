@@ -116,7 +116,9 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         }
         if (!Number.isInteger(res.status) || res.status < 200 || res.status > 599 || res.ok !== (res.status < 300)) {
           if (res.body !== null) cancelQuietly(res.body);
-          throw failure();
+          // Something did answer, so this is not a lost connection. The message stays, and with it the retry.
+          responseError = new RpcFailureError('transport error or timeout', { kind: 'unusable' });
+          throw responseError;
         }
         if (!res.ok) {
           if (res.body !== null) cancelQuietly(res.body);

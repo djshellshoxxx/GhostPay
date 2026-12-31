@@ -221,6 +221,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [parsed, setParsed] = useState<ParsedInvoice | undefined>(undefined);
   const [rejected, setRejected] = useState<DisplayMessage | undefined>(undefined);
   const [paste, setPaste] = useState('');
+  // Counts submits of the paste form: the link that is already open has to be read again, as its fragment stays.
+  const [pasteSubmits, setPasteSubmits] = useState(0);
   const [invoiceQrPreview, setInvoiceQrPreview] = useState<InvoiceQrPreview | undefined>();
   const [invoiceQrError, setInvoiceQrError] = useState<{ readonly source: 'qr' | 'file'; readonly message: DisplayMessage } | undefined>();
   const [invoiceQrReset, setInvoiceQrReset] = useState(0);
@@ -505,7 +507,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     return () => {
       live = false;
     };
-  }, [fragment, pinned, supportedOnly]);
+  }, [fragment, pinned, supportedOnly, pasteSubmits]);
 
   const manifest = useManifest(parsed?.invoice.chainId);
   const nowSeconds = Math.floor(services.nowMs() / 1000);
@@ -993,6 +995,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     }
     setRejected(undefined);
     app.setFragment(f);
+    setPasteSubmits((n) => n + 1);
     setPaste('');
   };
 
@@ -1748,10 +1751,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     // advice beside it and dropped the context, so the wallet's answer was never shown.
     reviewRequest.current += 1;
     revoking.current = true;
-    // Not the message on screen: it can say that the approval is still in place.
-    setPaymentWarning((shown) => !paymentMayHaveBeenSent ? undefined : shown ?? (granted === undefined
-      ? refusedAfterEarlierRequest(undefined)
-      : { key: 'transaction.approved.paymentUnknown', values: { detail: { key: 'transaction.detail.reviewWallet' } } }));
+    // Not the message on screen: it can say that the approval is still in place. This one still says that the payment
+    // may have been submitted and must not be sent again, whether or not an approval went before it.
+    setPaymentWarning((shown) => !paymentMayHaveBeenSent ? undefined : shown ?? refusedAfterEarlierRequest(undefined));
     setError(undefined);
     setPhase('busy');
     let enteredSubmitted = false;
@@ -1842,8 +1844,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
     sending.current = true;
     setApprovalRecheck(opRevision);
-    // The error of an earlier check is over; the warning about the approval itself is not.
-    approvalWarning.current ??= { message: error };
+    // The error of an earlier check is over; the warning about the approval itself is not. The one from Approve-and-send
+    // can already say that the transaction differs from the preview, and then it stays as if a check had found that.
+    const detail = typeof error === 'object' ? error.values?.['detail'] : undefined;
+    const differs = typeof detail === 'object' && 'key' in detail && detail.key === 'transaction.submissionMismatch';
+    approvalWarning.current ??= { message: error, ...(differs ? { differs: true as const } : {}) };
     setError(approvalWarning.current.message);
     void (async () => {
       try {

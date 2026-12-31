@@ -183,6 +183,23 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(sends(wallet)).toHaveLength(1);
   }, 30_000);
 
+  it('keeps the warning that Approve-and-send itself raised when a later check fails', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; seen?: 'other' | 'none' } = { approval: undefined, allowance: 0n, seen: 'other' };
+    const user = await slowApproval(wallet, chain);
+    const differs = /differs from the preview/i;
+    expect(screen.getByText(differs)).toBeTruthy();
+
+    // The receipt is there and the transaction reads as expected, but the RPC still reads the old allowance.
+    delete chain.seen;
+    chain.approval = '0x1';
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findAllByText(/approval did not take effect/i, undefined, { timeout: 5000 });
+    expect(screen.getByText(differs)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: SLOW })).toBeTruthy();
+    expect(sends(wallet)).toHaveLength(1);
+  }, 30_000);
+
   it('runs one check at a time and keeps focus on the button meanwhile', async () => {
     const wallet = new MockWallet();
     const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; hold?: Promise<void>; receipts?: number } = { approval: undefined, allowance: 0n };
