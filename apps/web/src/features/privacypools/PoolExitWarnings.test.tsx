@@ -119,18 +119,31 @@ describe('exitWarnings', () => {
     expect(await keys(block, answer)).toEqual(expected.map((k) => `privacyPools.exit.${k}`));
   });
 
-  it('gives up on a node that never answers the head read', async () => {
-    // The real client: its own limit is 10 s with two retries, far longer than a quote should wait.
-    const rpc = await createClient(findChain(SEPOLIA)!, 'https://rpc.test', {
-      transport: {
-        send(_url, body, { signal }) {
-          const { id, method } = JSON.parse(body) as { id: number; method: string };
-          if (method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id, result: '0xaa36a7' }));
-          return new Promise<string>((_, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')); }); });
-        },
+  // The real client: its own limit is 10 s with two retries, far longer than a quote should wait.
+  const realRpc = (head: (signal: AbortSignal | undefined) => Promise<string>) => createClient(findChain(SEPOLIA)!, 'https://rpc.test', {
+    transport: {
+      send(_url, body, { signal }) {
+        const { id, method } = JSON.parse(body) as { id: number; method: string };
+        const reply = (result: string): string => JSON.stringify({ jsonrpc: '2.0', id, result });
+        return method === 'eth_chainId' ? Promise.resolve(reply('0xaa36a7')) : head(signal).then(reply);
       },
-    });
-    expect(await exitWarnings(note(1000n), quote, rpc, services))
-      .toEqual(['warnAmount', 'warnTimeUnknown', 'warnReuse'].map((k) => `privacyPools.exit.${k}`));
+    },
+  });
+  // Settles only if the caller cancels, or after `ms` when that is given.
+  const answer = (signal: AbortSignal | undefined, result: string, ms?: number) => new Promise<string>((resolve, reject) => {
+    const timer = ms === undefined ? undefined : setTimeout(() => { resolve(result); }, ms);
+    signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')); });
+  });
+  const warned = (...names: string[]) => names.map((k) => `privacyPools.exit.${k}`);
+
+  it('gives up on a node that never answers the head read', async () => {
+    const rpc = await realRpc((signal) => answer(signal, ''));
+    expect(await exitWarnings(note(1000n), quote, rpc, services)).toEqual(warned('warnAmount', 'warnTimeUnknown', 'warnReuse'));
   }, 15_000);
+
+  it('still reads the deposit time from a node that answers within the limit', async () => {
+    // 0x513 is 1299, one block short of an hour after the deposit at 1000.
+    const rpc = await realRpc((signal) => answer(signal, '0x513', 500));
+    expect(await exitWarnings(note(1000n), quote, rpc, services)).toEqual(warned('warnAmount', 'warnSoon', 'warnReuse'));
+  });
 });
