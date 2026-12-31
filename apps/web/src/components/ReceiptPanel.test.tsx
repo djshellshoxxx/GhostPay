@@ -83,6 +83,21 @@ describe('ReceiptPanel', () => {
     expect(document.querySelector('[data-qr-kind="proof"]')).toBeNull();
   });
 
+  it('warns by the export actions that a shared receipt links the payment to the signing key, outside the printed receipt', async () => {
+    const seller = generateSession();
+    const user = userEvent.setup();
+    render(<ReceiptPanel match={verifiedMatch(`0x${'c'.repeat(64)}`)} sellerSignerPublicKey={seller.signerPublicKey} />);
+    // Nothing can be shared before a receipt exists.
+    expect(screen.queryByText(/links this payment to your invoice-signing key/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Invoice digest (entered manually)'), { target: { value: `0x${'d'.repeat(64)}` } });
+    await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
+    const warning = await screen.findByText(/links this payment to your invoice-signing key/);
+    expect(warning.textContent).toContain('Your invoices carry the same key');
+    // print.css hides .receipt-actions, so the seller's own warning is not printed on the receipt they hand over.
+    const actions = warning.closest('.receipt-actions');
+    expect(actions?.contains(screen.getByRole('button', { name: 'Download JSON' }))).toBe(true);
+  });
+
   it('refuses to sign a receipt when the device clock is past the latest issue time', async () => {
     const seller = generateSession();
     const user = userEvent.setup();
