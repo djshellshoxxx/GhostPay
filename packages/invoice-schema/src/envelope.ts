@@ -54,6 +54,16 @@ const MAX_ENCODED_CHARS = Math.ceil((MAX_DECODED_BYTES * 4) / 3);
 /** `#gpi=vN.` with N above 1. `v0`, leading zeros and other shapes stay format errors. */
 const NEWER_PREFIX_RE = /^#gpi=v(?:[2-9]|[1-9][0-9]+)\./;
 
+/**
+ * True for a fragment that starts like an invoice link of a version newer than this package reads. Pass it on to
+ * {@link parseFragment}, which refuses it as `NEWER_VERSION`, instead of dropping it as "not an invoice link".
+ *
+ * @security Only the prefix is looked at. The fragment is a bearer secret like any other invoice fragment.
+ */
+export function isNewerInvoiceFragment(fragment: string): boolean {
+  return NEWER_PREFIX_RE.test(fragment);
+}
+
 const HEX_SIG_RE = /^[0-9a-f]{128}$/;
 const KEY_RE = /^[0-9a-f]{64}$/;
 const NONCE_RE = /^[0-9a-f]{24}$/;
@@ -372,7 +382,7 @@ function decodeUtf8(bytes: Uint8Array): string {
 function decodeEnvelopeRoot(fragment: string): Record<string, unknown> {
   if (typeof fragment !== 'string') throw new FragmentFormatError();
   if (!fragment.startsWith(FRAGMENT_PREFIX)) {
-    if (NEWER_PREFIX_RE.test(fragment)) throw new NewerVersionError();
+    if (isNewerInvoiceFragment(fragment)) throw new NewerVersionError();
     throw new FragmentFormatError();
   }
   const encoded = fragment.slice(FRAGMENT_PREFIX.length);

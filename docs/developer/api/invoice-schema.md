@@ -91,6 +91,7 @@ interface ParsedInvoice { invoice: Invoice; signature: string; verification: Ver
 
 function encodeFragment(signed: SignedInvoice, options?: EncodeOptions): Promise<string>
 function parseFragment(fragment: string, options?: ParseOptions): Promise<ParsedInvoice>
+function isNewerInvoiceFragment(fragment: string): boolean   // `#gpi=vN.` above 1, which parseFragment refuses as NEWER_VERSION
 function isSignatureVerified(p: ParsedInvoice): p is SignatureVerifiedInvoice   // integrity only
 function isTrustedSeller(p: ParsedInvoice): p is TrustedSellerInvoice           // signature valid AND signer pinned
 ```

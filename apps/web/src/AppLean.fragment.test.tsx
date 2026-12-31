@@ -25,6 +25,41 @@ describe('static Pages invoice-fragment privacy', () => {
     expect(window.location.hash).toBe('');
   });
 
+  it.each(['opened', 'pasted'] as const)('says that a newer version is needed for a link that was %s, and leaves none of it in the address bar', async (how) => {
+    const link = '#gpi=v2.placeholder';
+    window.history.replaceState(null, '', `/app/${how === 'opened' ? link : ''}`);
+    renderWith(<AppLean />);
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    if (how === 'pasted') {
+      fireEvent.click(within(nav).getByRole('button', { name: 'Pay' }));
+      fireEvent.change(screen.getByRole('textbox', { name: /invoice link/i }), { target: { value: `https://pay.example/${link}` } });
+      fireEvent.click(screen.getByRole('button', { name: 'Read invoice' }));
+    }
+    expect(within(nav).getByRole('button', { name: 'Pay' }).getAttribute('aria-current')).toBe('page');
+    expect(await screen.findByText(/uses a newer version than this copy of GhostPay can read/)).toBeTruthy();
+    expect(window.location.href).not.toContain('placeholder');
+  });
+
+  it.each([
+    ['newer-version', '#gpi=v2.placeholder', 'opened'],
+    ['newer-version', '#gpi=v2.placeholder', 'pasted'],
+    ['damaged', '#gpi=v1.placeholder', 'pasted'],
+  ] as const)('reads a rejected %s link (%s, first %s) again when the same link is pasted', async (_kind, link, how) => {
+    window.history.replaceState(null, '', `/app/${how === 'opened' ? link : ''}`);
+    renderWith(<AppLean />);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Pay' }));
+    const paste = (): void => {
+      fireEvent.change(screen.getByRole('textbox', { name: /invoice link/i }), { target: { value: `https://pay.example/${link}` } });
+      fireEvent.click(screen.getByRole('button', { name: 'Read invoice' }));
+    };
+    if (how === 'pasted') paste();
+    const first = (await screen.findByText('Invoice rejected')).parentElement?.textContent;
+    paste();
+    // The fragment did not change, so only the submit itself can start the next read.
+    expect((await screen.findByText('Invoice rejected')).parentElement?.textContent).toBe(first);
+    expect(screen.queryByText('Reading invoice…')).toBeNull();
+  });
+
   it('clears a subsequently opened invoice fragment without losing the current path or query', () => {
     window.history.replaceState(null, '', '/app/?view=pay');
     renderWith(<AppLean />);

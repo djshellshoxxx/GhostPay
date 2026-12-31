@@ -1,4 +1,4 @@
-import { ChainAdapterError, RpcHttpError, isUnroutableOnionFetch, validateRpcUrl, type RpcTransport } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcFailureError, RpcHttpError, isUnroutableOnionFetch, validateRpcUrl, type RpcTransport } from '@ghostpay/chain-adapters';
 import { NetTransportError } from './errors.js';
 
 /** Minimal fetch shape (global `fetch`, a Nym `mixFetch`, or a test double). */
@@ -75,7 +75,8 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
       const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();
-      const failure = new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
+      let timedOut = false;
+      const failure = (): RpcFailureError => new RpcFailureError('transport error or timeout', { kind: timedOut ? 'timeout' : 'network' });
       const abortError = new DOMException('request aborted', 'AbortError');
       const isCallerAborted = (): boolean => init.signal?.aborted === true;
       if (isCallerAborted()) throw abortError;
@@ -85,8 +86,9 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
       let onCallerAbort: (() => void) | undefined;
       const deadline = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
+          timedOut = true;
           ctl.abort();
-          reject(failure);
+          reject(failure());
         }, init.timeoutMs);
         if (init.signal !== undefined) {
           onCallerAbort = (): void => {
@@ -110,11 +112,13 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         // An injected SDK may ignore AbortSignal. Discard late results without starting body consumption.
         if (ctl.signal.aborted) {
           if (res.body !== null) cancelQuietly(res.body);
-          throw isCallerAborted() ? abortError : failure;
+          throw isCallerAborted() ? abortError : failure();
         }
         if (!Number.isInteger(res.status) || res.status < 200 || res.status > 599 || res.ok !== (res.status < 300)) {
           if (res.body !== null) cancelQuietly(res.body);
-          throw failure;
+          // Something did answer, so this is not a lost connection. The message stays, and with it the retry.
+          responseError = new RpcFailureError('transport error or timeout', { kind: 'unusable' });
+          throw responseError;
         }
         if (!res.ok) {
           if (res.body !== null) cancelQuietly(res.body);
@@ -122,7 +126,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
           throw responseError;
         }
         if (res.body === null) {
-          responseError = new ChainAdapterError('RPC_FAILURE', 'empty body');
+          responseError = new RpcFailureError('empty body', { kind: 'unusable' });
           throw responseError;
         }
         const bodyReader = res.body.getReader();
@@ -131,7 +135,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         let total = 0;
         for (;;) {
           const { done, value } = await bodyReader.read();
-          if (ctl.signal.aborted) throw isCallerAborted() ? abortError : failure;
+          if (ctl.signal.aborted) throw isCallerAborted() ? abortError : failure();
           if (done) break;
           total += value.length;
           if (total > init.maxBytes) {
@@ -158,7 +162,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         // Only errors constructed in this request are safe to expose. Even a real imported error class may
         // carry URL/request data when thrown by an injected fetch, stream or SDK.
         if (responseError !== undefined && e === responseError) throw e;
-        throw failure;
+        throw failure();
       } finally {
         clearTimeout(timer);
         if (onCallerAbort !== undefined) init.signal?.removeEventListener('abort', onCallerAbort);

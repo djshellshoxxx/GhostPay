@@ -76,4 +76,19 @@ describe('CLI invoice rejection wording', () => {
       hint: 'Update GhostPay and try again, or ask the seller for a compatible invoice.',
     });
   });
+
+  it.each(commands)('says the same for a link whose own version is newer (%s %s)', async (...command) => {
+    for (const link of ['#gpi=v2.abc', 'https://pay.example/p#gpi=v2.abc']) {
+      expect(await failureOf(command, link)).toEqual({
+        code: 'NEWER_VERSION',
+        message: 'invoice rejected (NEWER_VERSION).',
+        hint: 'Update GhostPay and try again, or ask the seller for a compatible invoice.',
+      });
+    }
+  });
+
+  it('still refuses the page of a newer link by the rules for every payment link', async () => {
+    for (const page of ['http://pay.example/p', 'https://user@pay.example/p', 'https://pay.example/p?x=1', 'junk'])
+      expect((await failureOf(['invoice', 'verify'], `${page}#gpi=v2.abc`)).code).toBe('bad-link');
+  });
 });
