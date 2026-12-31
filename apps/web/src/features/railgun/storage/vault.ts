@@ -187,13 +187,17 @@ export class VaultCore {
   /**
    * Compares the opened generation with the anchor. A lower anchor is normal after a crash and is written again. When that
    * fails the vault still opens, to read it and to make a backup; it only stops writing.
+   *
+   * W5-LEADS-3: a browser can write localStorage to disk up to a minute after the database, so an anchor may miss the mark of
+   * an import. The database shows an import by itself: it has a tag key from a file, and only {@link accept} makes
+   * {@link ACCEPT_STEP} generations.
    */
   public async checkAnchor(): Promise<void> {
     const keys = this.unlocked(false);
     const anchor = await readAnchor(keys);
     this.anchorG = anchor ?? -1;
     if (anchor === null) this.setStale('anchor-missing');
-    else if (anchor > this.g) this.setStale('rolled-back');
+    else if (anchor > this.g || (this.g < ACCEPT_STEP && this.rows.has(rowName('docs', CONTENT_KEY)))) this.setStale('rolled-back');
     else if (anchor < this.g) {
       const repaired = await makeAnchor(keys, this.g);
       try { this.anchor(repaired); } catch { /* latched: see failed() */ }
@@ -269,7 +273,9 @@ export class VaultCore {
     const g = accept ? Math.max(this.g, this.anchorG) + ACCEPT_STEP : this.g + 1;
     const manifest = await this.sealManifest(keys, g, [...rows.values()]);
     const after = await makeAnchor(keys, g);
-    // While rolled back the anchor stays ahead of the store, and moves first, so no crash can hide the rollback.
+    // While rolled back the anchor stays ahead of the store, and moves first, so a crash of the page cannot hide the rollback. A
+    // crash of the whole browser can lose the newest anchors: see checkAnchor. It covers an import. An older copy of the database
+    // can still count as `ok` when its writes reach the generation of the anchor on disk before that crash.
     const ahead = this.stale === 'rolled-back' && !accept && this.anchorG <= g ? await makeAnchor(keys, g + 1) : null;
     this.unlocked(false); // locked or taken away while sealing
     if (ahead !== null) this.anchor(ahead);

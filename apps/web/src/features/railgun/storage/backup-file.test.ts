@@ -18,6 +18,9 @@ const code = async (f: () => Promise<unknown>): Promise<string> => {
 type FileJson = Record<'format' | 'iter' | 'salt' | 'iv' | 'ct', string | number>;
 const parse = (file: string): FileJson => JSON.parse(file) as FileJson;
 
+const ANCHOR = 'ghostpay.railgun.anchor';
+const anchorText = (): string => localStorage.getItem(ANCHOR) ?? '';
+
 let idb: FakeIndexedDb;
 beforeEach(() => { idb = new FakeIndexedDb().install(); installLocalStorage(); });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -217,6 +220,34 @@ describe('backup file', () => {
     const again = await openVault(PASS);
     expect([(await again.journal.list()).length, again.freshness]).toEqual([0, 'rolled-back']);
     expect(await importRailgunBackup(again, FILE_PASS, file, ADDRESS)).toEqual({ address: ADDRESS, sequence: 7 });
+  });
+
+  it('W5-LEADS-3: a browser that dies before localStorage is on disk still asks for chain evidence after an import', async () => {
+    const { file, v } = await moved();
+    await v.docs.put('origin', utf8('how the new vault began'));
+    const early = anchorText();
+    await importRailgunBackup(v, FILE_PASS, file, ADDRESS);
+    const imported = anchorText();
+    await v.docs.put('profile', utf8('one write later')); // the generation of the database is now the one of `imported`
+    v.lock();
+    // The database is on disk, and localStorage is as it was some seconds before. No payment may go out because of that.
+    for (const onDisk of [early, imported]) {
+      localStorage.setItem(ANCHOR, onDisk);
+      const again = await openVault(PASS);
+      expect([again.freshness, again.failed()]).toEqual(['rolled-back', null]);
+      again.lock();
+    }
+    localStorage.setItem(ANCHOR, early);
+    const last = await openVault(PASS);
+    await last.docs.put('profile', utf8('a write after the crash'));
+    last.lock();
+    const accepted = await openVault(PASS);
+    expect(accepted.freshness).toBe('rolled-back');
+    await accepted.acceptFreshness(acceptedReport(), encodeStub);
+    accepted.lock();
+    localStorage.setItem(ANCHOR, early); // the same end of the browser after the user accepted: that answer is in the database
+    const open = await openVault(PASS);
+    expect([open.freshness, open.failed()]).toEqual(['ok', null]);
   });
 
   it('RT-S11: export refuses a weak passphrase, a locked vault, bad facts and a file over the size limit', async () => {
