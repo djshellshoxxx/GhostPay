@@ -9,6 +9,7 @@ import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FRAGMENT_PREFIX,
+  isNewerInvoiceFragment,
   InvoiceError,
   SchemaError,
   UnsupportedError,
@@ -176,7 +177,13 @@ describe('newer link versions', () => {
   it('keeps every other prefix a format error', async () => {
     for (const fragment of ['#gpi=v0.abc', '#gpi=v01.abc', '#gpi=v2', '#gpi=v1', '#gpi=V2.abc', '#GPI=v2.abc', ' #gpi=v2.abc', 'gpi=v2.abc']) {
       expect((await failure(parseFragment(fragment))).code).toBe('FRAGMENT_FORMAT');
+      expect(isNewerInvoiceFragment(fragment)).toBe(false);
     }
+  });
+
+  it('lets a caller recognise a newer link before parsing it', () => {
+    for (const version of ['2', '3', '10', '100']) expect(isNewerInvoiceFragment(`#gpi=v${version}.!!not-base64`)).toBe(true);
+    expect(isNewerInvoiceFragment(`${FRAGMENT_PREFIX}abc`)).toBe(false);
   });
 });
 

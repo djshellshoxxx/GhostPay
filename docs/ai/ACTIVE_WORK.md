@@ -9002,3 +9002,9 @@ Acceptance: an RPC answering 307 gets no request through to the `Location` URL f
 Session 2 on `claude/s2-checkout-unknown-warning`. Owns `onRevoke` and its notice and the failed check in `onRecheckApproval` in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,consentRetry,approvalRecheck}.test.tsx` and the rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`.
 
 Acceptance: after a payment request with an unknown outcome, the warning stays on screen while a revoke is asked for, after it is refused and after it worked, and never says that the approval is still in place once it is gone. A chain request is not sent again after another tab ended the consent. The warning that a sent approval differs from the preview stays when a later check of it fails.
+
+## GP-1231-S2-NEWERLINK · A link from a newer version is named, not dropped · 2026-12-31
+
+Session 2 on `claude/s2-newer-link-message`. Owns `isNewerInvoiceFragment` in `packages/invoice-schema/src/envelope.ts`, `extractInvoiceFragment` in `packages/sdk/src/builder.ts`, the link input of `packages/cli/src/commands/invoice.ts`, `apps/web/src/lib/fragment.ts` and the tests beside them. Finishes the "`#gpi=v2.` link" item left over from batch 9.
+
+Acceptance: an opened or pasted `#gpi=v2.` link shows the newer-version message in Pay and is cleared from the address bar like a v1 link; the SDK and the CLI report `NEWER_VERSION`; the page rules for links are unchanged.

@@ -1,4 +1,4 @@
-import { FRAGMENT_PREFIX } from '@ghostpay/invoice-schema';
+import { FRAGMENT_PREFIX, isNewerInvoiceFragment } from '@ghostpay/invoice-schema';
 
 /** Minimal slice of `Location`/`History` so tests can inject fakes. */
 export interface LocationLike {
@@ -11,9 +11,12 @@ export interface HistoryLike {
   replaceState(data: unknown, unused: string, url?: string | URL | null): void;
 }
 
-/** Returns the invoice fragment if (and only if) the hash looks like one. The value is never logged. */
+/**
+ * Returns the invoice fragment if (and only if) the hash looks like one, of this version or a newer one: Pay names a
+ * newer one, and its secret must leave the address bar all the same. The value is never logged.
+ */
 export function readInvoiceFragment(loc: LocationLike): string | undefined {
-  return loc.hash.startsWith(FRAGMENT_PREFIX) ? loc.hash : undefined;
+  return loc.hash.startsWith(FRAGMENT_PREFIX) || isNewerInvoiceFragment(loc.hash) ? loc.hash : undefined;
 }
 
 /** Replaces the current history entry with the same URL minus the fragment. */
@@ -25,13 +28,13 @@ export function clearFragment(loc: LocationLike, hist: HistoryLike): void {
   hist.replaceState(hist.state ?? null, '', `${pathname}${loc.search}`);
 }
 
-/** Normalizes pasted text (full link or bare fragment) into a `#gpi=v1.` fragment. */
+/** Normalizes pasted text (full link or bare fragment) into a `#gpi=v1.` fragment, or a newer one for Pay to name. */
 export function extractFragment(input: string): string | undefined {
   const trimmed = input.trim();
   // URL() silently discards tabs/newlines; reject them before it can change the invoice hash.
   if (/\s/.test(trimmed)) return undefined;
   let fragment: string;
-  if (trimmed.startsWith(FRAGMENT_PREFIX)) {
+  if (trimmed.startsWith(FRAGMENT_PREFIX) || isNewerInvoiceFragment(trimmed)) {
     fragment = trimmed;
   } else {
     // Treat pasted links as URLs, not arbitrary text containing an invoice marker.
@@ -43,5 +46,5 @@ export function extractFragment(input: string): string | undefined {
     if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname) return undefined;
     fragment = url.hash;
   }
-  return /^#gpi=v1\.[A-Za-z0-9_-]+$/.test(fragment) ? fragment : undefined;
+  return /^#gpi=v1\.[A-Za-z0-9_-]+$/.test(fragment) || isNewerInvoiceFragment(fragment) ? fragment : undefined;
 }

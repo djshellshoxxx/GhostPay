@@ -29,6 +29,7 @@ export {
 export {
   MAX_DECODED_BYTES,
   FRAGMENT_PREFIX,
+  isNewerInvoiceFragment,
   encodeFragment,
   parseFragment,
   openFragment,

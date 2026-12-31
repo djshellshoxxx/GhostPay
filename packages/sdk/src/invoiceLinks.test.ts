@@ -55,6 +55,15 @@ describe('portable checkout invoice links', () => {
     }
   });
 
+  it('names a link from a newer version, alone or after a checkout page', async () => {
+    const client = createClient({ now: () => NOW * 1000 });
+    for (const link of ['#gpi=v2.abc', 'https://pay.example.test/GhostPay/#gpi=v2.abc']) {
+      await expect(parseInvoiceLink(link)).rejects.toMatchObject({ name: 'SdkInvoiceError', invoiceCode: 'NEWER_VERSION' });
+      await expect(client.invoices.verify(link, { pinnedSigners: [SIGNER] })).resolves.toEqual({ parsed: false, invoiceCode: 'NEWER_VERSION', verdict: undefined });
+    }
+    await expect(parseInvoiceLink('http://pay.example.test/#gpi=v2.abc')).rejects.toBeInstanceOf(SdkInputError);
+  });
+
   it('refuses unsafe page prefixes even with a valid signed fragment, with no sensitive event fields', async () => {
     const events: SdkEvent[] = [];
     const client = createClient({ now: () => NOW * 1000, onEvent: (event) => { events.push(event); } });
