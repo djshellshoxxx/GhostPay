@@ -14,8 +14,8 @@ One limit matters before anyone tries it. The local build as shipped carries no 
 | --- | --- |
 | `main` the work started from | `6deec10b0d89909f70e57fc72a2728a711217a92` |
 | `main` at the first qualification | `43937dc76735df3cb885709c0c7af08d5081ff92` |
-| Newest `main` merged into the branch | `2dfd24fb372b2fb72a203b2517994c47eab2ea5b` |
-| Last commit that changes pool code (later: docs, a merge of `main` and the `ws` pin) | `987270c4830c70c0497c992ceb75f3f23f035570` |
+| Newest `main` merged into the branch | `330568a855b5c6b7f2a820a243530ac0e83b2e71` |
+| Last commit that changes pool code (later: docs and merges of `main`) | `987270c4830c70c0497c992ceb75f3f23f035570` |
 | Upstream contracts and circuit files | `0xbow-io/privacy-pools-core` at `6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a` |
 | SDK | `@0xbow/privacy-pools-core-sdk` 1.5.0 |
 | Pull request | [#1293](https://github.com/djshellshoxxx/GhostPay/pull/1293) |
@@ -29,7 +29,6 @@ It was not merged when this was written.
 - PR #1293: the finished adapter, the web view, the local build, browser tests, the deployment checker, the fork harness and CI.
 - The Session 6 port of closed #926 (`1eb62c0e`): its source hardening and example tests. The seeded fuzz suite from the same old branch is ported as well (`32c909c0`).
 - #923 and #1003 were already on `main` and are reused as they are.
-- The `ws` override moved from 8.23.0 to 8.23.4, because `npm audit` in CI began to fail on [GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234), on `main` too.
 - #996 and #1138 change nothing in the Privacy Pools package. Their shared `external-pools` hardening tests and provider boundary are carried by [#1294](https://github.com/djshellshoxxx/GhostPay/pull/1294) (the RAILGUN lane), still open when this was written, so they are not copied here.
 
 ## What is qualified
