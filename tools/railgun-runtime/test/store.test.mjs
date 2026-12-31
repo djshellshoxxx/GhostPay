@@ -52,6 +52,27 @@ test('store: values survive a close and open, first open reports empty', async (
   assert.deepEqual(c.failures, []);
 });
 
+test('SWP-1 store: only a verdict on the data is store-corrupt; what the browser did not finish is store-write', async () => {
+  const idb = await seeded();
+  const { subtle } = crypto;
+  const ask = () => openStore({ indexedDB: idb, storeKey: KEY(), onFailure: () => {} }).then((s) => s.close().then(() => s.state), (e) => e.code);
+  /** Lets `op` fail with `error` from call number `at` on. Records are read side by side, so work of the open before may still run. */
+  const failing = async (op, at, error) => {
+    const real = subtle[op];
+    let n = 0;
+    Object.defineProperty(subtle, op, { configurable: true, value: (...a) => (++n >= at ? Promise.reject(error) : real.apply(subtle, a)) });
+    try { return await ask(); } finally { delete subtle[op]; }
+  };
+  const dom = (name) => new DOMException('engine detail', name);
+  for (const [op, at] of [['decrypt', 1], ['decrypt', 3], ['sign', 1], ['digest', 1]]) {
+    for (const error of [dom('AbortError'), dom('UnknownError'), dom('InvalidAccessError'), new RangeError('Array buffer allocation failed'), 'out of memory']) {
+      assert.equal(await failing(op, at, error), 'store-write', `${op} ${at} ${error}`);
+    }
+  }
+  assert.equal(await failing('decrypt', 1, dom('OperationError')), 'store-corrupt', 'the browser says that the data does not match');
+  assert.equal(await ask(), 'opened', 'nothing was changed');
+});
+
 test('store: the store key bytes are overwritten after use', async () => {
   const storeKey = KEY();
   await openStore({ indexedDB: new FakeIndexedDB(), storeKey, onFailure: () => {} });

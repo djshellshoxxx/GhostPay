@@ -1,7 +1,8 @@
 // Encrypted engine store. The SDK sees an ordered in-memory LevelDOWN (memdown). IndexedDB holds only AES-GCM records
 // under HMAC ids, plus one sealed manifest that fixes the set of records. WebCrypto only.
 //
-// - The whole store is read and authenticated before the SDK gets it. Any difference is `store-corrupt`.
+// - The whole store is read and authenticated before the SDK gets it. Any difference is `store-corrupt`. Work that the browser did
+//   not finish says nothing about the data and is `store-write`: the store may open the next time.
 // - A change writes its records and the new manifest in one strict transaction, so IndexedDB applies both or none.
 // - The first failure is latched: every later read, write and iteration fails. The memory index may then be ahead of
 //   the disk, so nothing may continue on it.
@@ -95,8 +96,10 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
     if (!ok) throw corrupt('record format');
     try {
       return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData }, keys.enc, record.ct));
-    } catch {
-      throw corrupt('record does not open');
+    } catch (e) {
+      // The only answer about the data. Chromium and WebKit may also give it for a decryption that they did not finish.
+      if (Object(e).name === 'OperationError') throw corrupt('record does not open');
+      throw e;
     }
   };
   /** Record plaintext: 4-byte key length, key, value. */
@@ -188,7 +191,9 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
     if (failure !== null) throw failure; // it was deleted while it was read
   } catch (e) {
     idb.close();
-    throw e instanceof RuntimeError ? e : corrupt('store does not read');
+    if (e instanceof RuntimeError) throw e;
+    // Text that does not decode or parse is damaged data. Anything else is work that was not finished.
+    throw e instanceof SyntaxError || e instanceof TypeError ? corrupt('store does not read') : new RuntimeError('store-write', 'the store was not read');
   }
 
   // ---------------------------------------------------------------------------------------------------------- writes
