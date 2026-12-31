@@ -432,9 +432,10 @@ describe('scan-bundle command line, RAILGUN view allowance', () => {
     return { status: r.status, output: `${r.stdout}${r.stderr}` };
   }
 
-  it('is what the build runs', () => {
+  it('is what the build runs first, and a refusal stops the build', () => {
     const pkg = JSON.parse(readFileSync(join(webRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-    expect(pkg.scripts['postbuild']).toBe('node scripts/scan-bundle.mjs');
+    // The steps after it are pinned in buildScripts.test.ts.
+    expect(pkg.scripts['postbuild']?.split(' && ')[0]).toBe('node scripts/scan-bundle.mjs');
   });
 
   it.each<[string, Record<string, string>]>([

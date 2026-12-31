@@ -790,6 +790,8 @@ test('WP6-V1 release-build.sh writes no full-profile tarball with a RAILGUN runt
       'apps/web/scripts/localBuildProfile.mjs',
       'apps/web/scripts/stoppedProducts.mjs',
       'apps/web/scripts/validate-deployments.mjs',
+      'apps/web/scripts/apply-csp.mjs',
+      'apps/web/scripts/csp.mjs',
     ]) {
       copyFileSync(join(REPO_ROOT, rel), join(repo, rel));
     }
