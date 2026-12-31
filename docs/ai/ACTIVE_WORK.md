@@ -9069,3 +9069,16 @@ Acceptance: a timeout and a lost connection on this transport read like the same
 Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
 
 Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.
+
+## GP-1231-AG-CHECKOUT-REVOKE · Checkout buffer-failure Revoke retention, S3-19 exact-allowance Revoke, idle lock on public outcomes · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/checkout-revoke-s3-19-idle-lock-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `apps/web/src/AppShell.tsx` (idle lock fragment/announcement guard when neither seller session nor tag vault is active)
+  - `apps/web/src/lib/useWalletPrivacy.ts` (optional `onIdleLock` callback, no breaking type change)
+  - `apps/web/src/views/Pay.tsx` (`refreshContext` lines 796/810 `keepContext` guard + `ctxRefreshFailed` check on `onSend`; `FinalPreview` line 2470 S3-19 `have > 0n`; `invalidateCheckout` preserving completed/submitted public outcome on idle lock without seller keys)
+  - `apps/web/src/views/Pay.test.tsx`, `apps/web/src/views/Pay.allowance.test.tsx`, `apps/web/src/AppShell.idleClock.test.tsx`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: held PR #1135 (`Pay.tsx` finished-payment-status hunks, `Pay.attemptReorg.test.tsx`, `WalletAttempts.tsx`, `WalletDisclosure.tsx`), `Pay.tsx:2419` reverted-approval text (overlaps #1135 hunk), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: failed `Continue` (both RPC error and `checked.status !== 'loaded'`) after an expired buffer quote keeps amounts and `Revoke approval` visible and revocable while forcing read-back if `onSend` ever runs after a failed refresh; a reopened invoice with `allowance === amount due` offers `Revoke approval` (S3-19); idle timeout with no seller session and no unlocked tag vault keeps a completed/submitted public payment hash and proof while still disconnecting the wallet, revoking temporary reveals, clearing private invoices/QR/file previews, and skipping the false `app.idle.tagsLocked` announcement.

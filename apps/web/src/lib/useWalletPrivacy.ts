@@ -34,7 +34,11 @@ export function scopeWalletRpc(rpc: RpcClient, scope: WalletPrivacyScope): RpcCl
 }
 
 /** View authority only: no keys, history storage, provider requests or broadcast outcomes are erased here. */
-export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate: (cause: WalletPrivacyInvalidation) => void): {
+export function useWalletPrivacy(
+  wallet: WalletSession | undefined,
+  onInvalidate: (cause: WalletPrivacyInvalidation) => void,
+  onIdleLock?: () => void,
+): {
   readonly capture: () => WalletPrivacyScope;
   readonly begin: () => WalletPrivacyScope;
   readonly invalidate: () => void;
@@ -44,6 +48,8 @@ export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate
   const operation = useRef(new AbortController());
   const latest = useRef(onInvalidate);
   latest.current = onInvalidate;
+  const latestIdleLock = useRef(onIdleLock);
+  latestIdleLock.current = onIdleLock;
 
   const rotate = useCallback((): void => {
     revision.current++;
@@ -83,7 +89,15 @@ export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate
   useLayoutEffect(() => {
     mounted.current = true;
     if (operation.current.signal.aborted) operation.current = new AbortController();
-    const unLock = subscribeAppLock(() => { invalidate(); });
+    const unLock = subscribeAppLock((reason) => {
+      if (reason === 'idle' && latestIdleLock.current !== undefined) {
+        if (!mounted.current) return;
+        rotate();
+        latestIdleLock.current();
+        return;
+      }
+      invalidate();
+    });
     const unSession = subscribeSession(() => { invalidate(); });
     return () => {
       mounted.current = false;
@@ -91,7 +105,7 @@ export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate
       operation.current.abort();
       unLock(); unSession();
     };
-  }, [invalidate]);
+  }, [invalidate, rotate]);
 
   useLayoutEffect(() => {
     if (wallet === undefined) return;

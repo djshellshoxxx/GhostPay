@@ -535,3 +535,25 @@ describe('GP-PAGES-04: first invoice signature after sleep', () => {
   });
 
 });
+
+describe('GP-1231-AG-CHECKOUT-REVOKE: idle lock without seller keys or unlocked tag vault', () => {
+  it('keeps the open public fragment and omits the false tags-locked announcement on idle timeout', async () => {
+    clearSession();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ lockTimeoutMin: 1 }));
+    setHash('#gpi=v1.not-a-valid-invoice-just-fragment-check');
+    const reasons: string[] = [];
+    unsubscribe = subscribeAppLock((reason) => { reasons.push(reason); });
+    const services = makeServices();
+    renderWith(<AppShell order={CORE_ORDER} profile="lean" mainPrelude={<ObserveSettings />} />, services);
+    expect(services.vault.unlocked).toBe(false);
+    expect(hasSession()).toBe(false);
+
+    wall += 60_000;
+    monotonic += 60_000;
+    await resume('focus');
+
+    expect(reasons).toEqual(['idle']);
+    expect(observedApp?.fragment).toBe('#gpi=v1.not-a-valid-invoice-just-fragment-check');
+    expect(document.querySelector('[role="status"][aria-live]')?.textContent ?? '').not.toMatch(/Local tags locked/i);
+  });
+});

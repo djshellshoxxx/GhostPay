@@ -360,6 +360,8 @@ export function AppShell(props: AppShellProps): ReactNode {
       current.expired = true;
       current.reason = reason;
       cancelTimer();
+      const hadSession = hasSession();
+      const tagsWereUnlocked = services.vault.unlocked;
       // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
       suspendSession();
       services.vault.lock();
@@ -367,10 +369,15 @@ export function AppShell(props: AppShellProps): ReactNode {
       notifyAppLock(reason);
       setMatches([]);
       selectForSweep(undefined);
-      setFragment(undefined);
+      if (reason === 'manual' || hadSession || tagsWereUnlocked) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
-      if (!hasSession()) { setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' }); return; }
+      if (!hasSession()) {
+        if (reason !== 'idle' || tagsWereUnlocked) {
+          setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' });
+        }
+        return;
+      }
       finishLock(expected);
     };
     const schedule = (delay: number): void => {

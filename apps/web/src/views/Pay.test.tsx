@@ -1201,6 +1201,44 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
   });
 
+  it.each(['rpc error', 'manifest unavailable'] as const)(
+    'keeps amounts and Revoke approval visible when Continue fails (%s) after an expired buffer',
+    async (failure) => {
+      let failContinue = false;
+      const t = await toPreparedBuffer(() => NOW, {
+        beforeReceipt: () => { t.setNow(NOW + 61); return Promise.resolve(); },
+        around: (client) => ({
+          ...client,
+          request: (method, params) => {
+            if (failContinue && failure === 'rpc error' && method === 'eth_getCode') {
+              return Promise.reject(new Error('timeout'));
+            }
+            if (failContinue && failure === 'manifest unavailable' && method === 'eth_getCode') {
+              return Promise.resolve('0x');
+            }
+            return client.request(method, params);
+          },
+        }),
+      });
+      await t.user.click(approveButton());
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+
+      failContinue = true;
+      await t.user.click(screen.getByRole('button', { name: 'Continue' }));
+      await screen.findByText(/can no longer be paid as reviewed/i, undefined, { timeout: 5000 });
+      expect(screen.queryByRole('button', { name: 'Prepare payment' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+      expect(document.querySelector('dl.amounts')).not.toBeNull();
+      const revokeBtn = screen.getByRole('button', { name: 'Revoke approval' });
+      expect(revokeBtn).toBeTruthy();
+
+      failContinue = false;
+      await t.user.click(revokeBtn);
+      await waitFor(() => expect(t.wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(2), { timeout: 5000 });
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull(), { timeout: 5000 });
+    },
+  );
+
   it.each(['no payment', 'another tab requested payment', 'reconnect during journal read', 'unreadable journal', 'partial allowance'] as const)(
     're-prepares an expired buffer with a changed confirmed grant and %s', async (scenario) => {
       const external: { allowance?: bigint } = {};
