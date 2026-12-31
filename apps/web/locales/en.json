@@ -1262,7 +1262,7 @@
     "pay.waiting.notice": "Scheduled locally. Nothing has been signed or broadcast.",
     "pay.waiting.left": "Time left: {time}",
     "pay.sendNow": "Send now",
-    "pay.noWallet": "No browser wallet found. Unlock a wallet you trust and try again. For checkout, reopen the original private invoice link.",
+    "pay.noWallet": "No browser wallet found. Unlock a wallet you trust and try again. For checkout, reopen the original private invoice link. If you open it in another browser, that browser connects on its own and can show your network address to the sites and RPC providers it contacts, unless it uses Tor or another network path you trust. The link carries the invoice, and may carry the key to its private fields, so move it only over a private channel.",
     "pay.connected": "Connected: {wallet}, {#account}{account}{/account}, chain {chain}",
     "pay.prepare": "Prepare payment",
     "pay.sent.approvalTitle": "Approval sent, verifying",
