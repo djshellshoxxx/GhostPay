@@ -1,4 +1,4 @@
-# Release readiness, after consolidation batch 6
+# Release readiness, after consolidation batch 8
 
 Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). A separate read-only check re-ran the blocker evidence on `8b0e0c462`: RR-03 to RR-14 and RR-M1 to RR-M6 still hold. RR-13 rests on an old SonarCloud run (2026-11-07). This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
 
@@ -64,10 +64,15 @@ The completion gate files the professional audit under "mainnet or public launch
   redirects from an RPC; a misspelt `GHOSTPAY_TOR_*` variable is refused; `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer
   disables certificate checks over Tor; more Node fetch paths refuse `.onion`; two unused scan sources report
   contradicting records; a full rate limit table no longer leaves one shared bucket.
-- Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; the SDK merchant
-  client follows redirects and re-sends the body; several paths have no `.onion` guard (listed in
-  `docs/operators/tor-compatibility.md`). One takes a URL from the payee: the Bitcoin payjoin v1 sender, so paying such
-  a request can show the `.onion` name to the payer's DNS resolver.
+- Fixed in batch 8: the SDK merchant client refuses redirects (#1314); six more paths keep `.onion` names out of local
+  DNS, among them the Bitcoin payjoin v1 sender, whose URL comes from the payee (#1335); hidden tag characters in memos
+  are limited to the three recommended flags, and calldata, nesting and response sizes are capped (#1315, #1314).
+- Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; a few paths have no
+  `.onion` guard (listed in `docs/operators/tor-compatibility.md`); a memo can still carry hidden data in variation
+  selectors that follow ordinary letters; `@0xbow/privacy-pools-core-sdk` bundles an older `ws` that no override reaches
+  (paused module).
+- Cleared 2026-12-31: a high `ws` advisory published on 2026-12-30 failed the audit gate on every branch. #1336 moved to
+  8.23.4, and the next `main` run passed all 27 jobs.
 - The scheduled Nightly on `43937dc76` (run 52734205698) failed its dependency signature check
   (`EMISSINGSIGNATUREKEY`, `semver@5.7.3`, a dev dependency). The same lockfile entry passed the day before. Cause not
   established. `npm audit signatures` passed locally later the same day (653 packages), so a failed key fetch is
@@ -76,10 +81,10 @@ The completion gate files the professional audit under "mainnet or public launch
 
 ## Records that are out of date
 
-- `SECURITY_FINDINGS.md:8` still says the Mythril gate awaits approval. The registry shows 13 entries approved 2026-12-13, [#819](https://github.com/djshellshoxxx/GhostPay/pull/819) merged 2026-12-21, and nightly [52506828377](https://github.com/djshellshoxxx/GhostPay/actions/runs/52506828377) passed Mythril. `RELEASE_READINESS_20261126.md:88` is stale the same way.
-- C5-RX-1, C5R2-TOR-1 and C5R2-BK-2 are listed open but look fixed here, and the C5-RX-2 page limit is now 10,000. That's from reading code, I didn't run their tests. C5R2-BK-1, C5R2-PAY-1 and C5-NET-3 weren't re-verified.
-- `README.md:223` says a prototype is published from `gh-pages`. The branch exists (last commit 2026-10-21), but `has_pages` is false.
-- `SECURITY.md:12` asks the owner to enable private vulnerability reporting. The API says it's already enabled.
+- Brought up to date in batch 8 (#1331): the Mythril gate row, the five C5 rows, the `gh-pages` publication statement in
+  `README.md` and the vulnerability reporting row in `SECURITY.md`.
+- Still stale: `RELEASE_READINESS_20261126.md:88` on the Mythril gate. C5R2-BK-1, C5R2-PAY-1 and C5-NET-3 weren't
+  re-verified.
 
 ## What did pass
 
