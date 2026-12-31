@@ -98,8 +98,15 @@ for each broadcast. No step in this guide enables payments on the Pages demo.
    ```sh
    CONFIRM_BROADCAST=1 KEYSTORE_ACCOUNT=ghostpay-testnet bash scripts/testnet/deploy.sh sepolia broadcast
    ```
-   Before it sends anything, the driver checks that `make-manifest.mjs` can read `RPC_URL`. Give the final URL:
-   that script follows no redirect and takes no `.onion` name.
+   Before it sends anything, the driver runs `make-manifest.mjs --check-rpc` and requires it to print the expected
+   chain ID. `RPC_URL` must be an `http(s)` URL, not `ws(s)`. Give the final URL: that script follows no redirect
+   and takes no `.onion` name. The refusal does not show the reason. To see it, run the same check by hand from the
+   repository root:
+   ```sh
+   node scripts/testnet/make-manifest.mjs --check-rpc --rpc "$RPC_URL"
+   ```
+   It prints the chain ID when it works. The output of a failed run can show the URL with its API key, so do not
+   paste it into tickets, chats or logs.
    After a successful broadcast, `make-manifest.mjs` writes an unsigned `deployments/11155111.json`.
    `SmokeSepolia.s.sol` checks the deployment with read-only calls. The driver finishes with
    `DEPLOYED sepolia (11155111)`. It leaves the web bundle unchanged.

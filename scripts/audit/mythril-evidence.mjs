@@ -5,7 +5,7 @@
  * Exit: 0 = all targets clean; 1 = findings; 2 = invalid/incomplete evidence.
  */
 import { readFileSync, statSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 export const EXPECTED_TARGETS = Object.freeze([
   'GhostPayRouter', 'GhostPaySweepRelayer', 'GhostPayPolicyRouter', 'PolicyAccount', 'PolicyAccountFactory',
@@ -80,7 +80,7 @@ function main(args) {
   process.exitCode = report.totalFindings === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   try { main(process.argv.slice(2)); }
   catch (error) {
     process.stderr.write('Mythril evidence invalid: ' + (error instanceof Error ? error.message : 'unknown error') + '\n');

@@ -148,10 +148,12 @@ elif [[ -n "${PRIVATE_KEY:-}" ]]; then
   signer_args=(--private-key "$PRIVATE_KEY")
 else die "no signer: set KEYSTORE_ACCOUNT (preferred) or PRIVATE_KEY"; fi
 [[ ! -e "$BROADCAST_DIR/run-latest.json" ]] || die "$BROADCAST_DIR/run-latest.json already exists (earlier deployment). Archive it or use --resume manually"
-# make-manifest runs after the broadcast, and unlike forge it follows no redirect and takes no .onion URL: try its way first.
-# Its output is dropped: it can repeat an RPC answer or the URL.
-node "$ROOT/scripts/testnet/make-manifest.mjs" --check-rpc --rpc "$RPC_URL" >/dev/null 2>&1 \
-  || die "make-manifest.mjs cannot read RPC_URL. Pass the final URL (no redirect, no .onion) and run 'npm run build:libs'. Nothing was broadcast"
+# make-manifest runs after the broadcast, and unlike forge it speaks only http(s), follows no redirect and takes no .onion
+# URL: try its way first. Exit status 0 is not proof that it read anything, so it must also print the expected chain id.
+# Its errors are dropped: they can repeat an RPC answer or the URL.
+checked="$(node "$ROOT/scripts/testnet/make-manifest.mjs" --check-rpc --rpc "$RPC_URL" 2>/dev/null)" || checked=
+[[ "$checked" == "$chain_id" ]] \
+  || die "make-manifest.mjs did not read chain id $chain_id from RPC_URL, which must be an http(s) URL. Pass the final one (no redirect, no .onion) and run 'npm run build:libs'. To see the reason, run from the repository root: node scripts/testnet/make-manifest.mjs --check-rpc --rpc \"\$RPC_URL\" (its output can show the URL with its key: do not paste or log it). Nothing was broadcast"
 
 (cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast --slow "${signer_args[@]}" ${gas_args[@]+"${gas_args[@]}"})
 

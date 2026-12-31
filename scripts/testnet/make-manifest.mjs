@@ -4,7 +4,7 @@
 //
 // Usage: node scripts/testnet/make-manifest.mjs --rpc <url> [--broadcast <run-latest.json>]
 //          [--policy-broadcast <run-latest.json>] [--out <file>] [--commit <40hex>] [--dry]
-//        node scripts/testnet/make-manifest.mjs --rpc <url> --check-rpc   (chain id only; deploy.sh, before it broadcasts)
+//        node scripts/testnet/make-manifest.mjs --rpc <url> --check-rpc   (prints the chain id only; deploy.sh, before it broadcasts)
 //   env fallback: RPC_URL. Default broadcast: packages/contracts/broadcast/Deploy.s.sol/<chainId>/run-latest.json
 // Exit codes: 0 ok, 1 usage/validation failure.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, http, keccak256, parseAbi, getAddress } from 'viem';
+import { isMain } from '../lib/is-main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SCHEMA_PATH = resolve(ROOT, 'deployments/schema.json');
@@ -165,7 +166,8 @@ async function main() {
     process.exit(1);
   }
   if (argv.includes('--check-rpc')) {
-    await (await rpcClient(rpc)).getChainId();
+    // deploy.sh compares this line, so that a run which checked nothing cannot pass.
+    process.stdout.write(`${await (await rpcClient(rpc)).getChainId()}\n`);
     return;
   }
   const m = await buildManifest({
@@ -192,7 +194,7 @@ function refusedRedirect(e) {
   return false;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(`make-manifest: ${e instanceof Error ? e.message : String(e)}`);
     if (refusedRedirect(e)) console.error('make-manifest: redirects are not followed. Pass the final RPC URL and run make-manifest again.');

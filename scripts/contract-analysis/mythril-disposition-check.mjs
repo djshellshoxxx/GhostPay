@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 export const RUNNER_PATH = 'packages/contracts/scripts/run-mythril.sh';
 export const COMPAT_PATH = 'packages/contracts/scripts/mythril-compat.py';
@@ -603,4 +604,4 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr } 
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2));

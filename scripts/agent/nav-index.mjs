@@ -13,6 +13,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { affectedSet, buildsNeeded, classifyChanges, dependents, internalDeps, loadRepo } from './workspaces.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const DEFAULT_SPEC_PATH = join(ROOT, 'scripts/agent/nav-subsystems.json');
@@ -753,8 +754,7 @@ function main(argv) {
   throw new Error(`Unknown arguments: ${argv.join(' ')}\n\n${usage()}`);
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-if (isMain) {
+if (isMain(import.meta.url)) {
   try {
     main(process.argv.slice(2));
   } catch (e) {

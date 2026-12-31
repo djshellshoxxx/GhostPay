@@ -83,6 +83,7 @@ exit ${opts.precheckExit ?? 0}
 const args = process.argv.slice(2);
 if (args.includes('--check-rpc')) {
   appendFileSync(${JSON.stringify(rpcCheckLog)}, args.join(' ') + '\\n');
+  process.stdout.write(${JSON.stringify(opts.checkRpcOutput ?? `${chainIdAnswer}\n`)});
   process.exit(${opts.checkRpcExit ?? 0});
 }
 const outIdx = args.indexOf('--out');
@@ -269,6 +270,28 @@ test('broadcast sends nothing when make-manifest.mjs could not read RPC_URL afte
   assert.equal(passed.status, 0, passed.stderr);
   assert.deepEqual(passed.rpcChecks, ['--check-rpc --rpc https://rpc.example']);
   assert.equal(passed.forgeCalls.length, 2);
+});
+
+const BROADCAST_ENV = { FEE_RECIPIENT, RPC_URL: 'https://rpc.example', CONFIRM_BROADCAST: '1', KEYSTORE_ACCOUNT: 'testnet-deployer' };
+
+test('broadcast sends nothing unless --check-rpc printed the expected chain id, even when it exits 0', () => {
+  // A script that ran nothing exits 0 and prints nothing.
+  for (const checkRpcOutput of ['', '1\n', '111551110\n', 'warning\n11155111\n']) {
+    const r = runDeploy(['sepolia', 'broadcast'], BROADCAST_ENV, { checkRpcOutput });
+    assert.equal(r.status, 1, `${JSON.stringify(checkRpcOutput)}: ${r.stderr}`);
+    assert.match(r.stderr, /REFUSED:.*make-manifest\.mjs.*[Nn]othing was broadcast/);
+    assert.deepEqual(r.forgeCalls, []);
+  }
+});
+
+test('the preflight refusal asks for an http(s) URL and says how to see the reason without showing the URL', () => {
+  const env = { ...BROADCAST_ENV, RPC_URL: 'wss://rpc.example/v2/hidden-key' };
+  const r = runDeploy(['sepolia', 'broadcast'], env, { checkRpcExit: 1, checkRpcOutput: '' });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /must be an http\(s\) URL/);
+  assert.ok(r.stderr.includes('node scripts/testnet/make-manifest.mjs --check-rpc --rpc "$RPC_URL"'), r.stderr);
+  assert.match(r.stderr, /output can show the URL with its key/);
+  assert.doesNotMatch(r.stderr, /hidden-key/);
 });
 
 test('simulate never bypasses EXPECTED_ANNOUNCER_CODEHASH', () => {

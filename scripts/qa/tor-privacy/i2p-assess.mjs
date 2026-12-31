@@ -15,7 +15,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../../lib/is-main.mjs';
 import { createWebDriver } from './lib/webdriver.mjs';
 import { startStaticServer } from './lib/static-server.mjs';
 import { parseStrace, classifyDestinations } from './lib/strace-parser.mjs';
@@ -510,8 +510,7 @@ export async function runDnsBisect({ install, artifact, host, runDir, log }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- main
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
   if (!process.env.DISPLAY && !process.env.TORQA_REEXEC) {

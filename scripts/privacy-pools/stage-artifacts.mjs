@@ -21,12 +21,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { ARTIFACT_NAMES, readArtifactPins } from './manifest-pins.mjs';
 import { artifactNotices } from './notices.mjs';
 import { PINS } from './sepolia-pins.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const USAGE = 'usage: stage-artifacts.mjs <outDir> [--from <upstream checkout>]';
@@ -148,6 +149,6 @@ export async function main(argv, { log = console.error, pins } = {}) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 }

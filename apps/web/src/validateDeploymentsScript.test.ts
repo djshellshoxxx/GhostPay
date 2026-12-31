@@ -1,7 +1,7 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { manifestDigest, validateManifest } from '@ghostpay/chain-adapters';
@@ -50,6 +50,7 @@ function sandbox(files: Record<string, string>): string {
   mkdirSync(join(root, 'deployments'));
   mkdirSync(join(root, 'node_modules', '@ghostpay'), { recursive: true });
   copyFileSync(scriptPath, join(root, 'scripts', 'validate-deployments.mjs'));
+  copyFileSync(join(dirname(scriptPath), 'isMain.mjs'), join(root, 'scripts', 'isMain.mjs'));
   symlinkSync(chainAdaptersDir(), join(root, 'node_modules', '@ghostpay', 'chain-adapters'), 'dir');
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'deployments', name), text);
   return root;
