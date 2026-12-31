@@ -73,13 +73,20 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
       isSafeMemo('\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}'),
     ).toBe(false);
 
-    for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', `${england}\uFE0F`]) {
+    for (const bad of ['\uFE0F', ' \uFE0F', 'a\uFE0F', 'a\uFE0E', 'p\uFE0Fa\uFE0Fy', '1\uFE0F', '1\uFE0E', '#\uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', '\u2764\uFE0F\uFE0F', `${england}\uFE0F`]) {
       expect(isSafeMemo(bad)).toBe(false);
     }
     expect(sanitizeForDisplay('\uFE0F')).toBe('\ufffd');
     expect(sanitizeForDisplay(' \uFE0F')).toBe(' \ufffd');
+    expect(sanitizeForDisplay('a\uFE0F')).toBe('a\ufffd');
+    expect(sanitizeForDisplay('a\uFE0E')).toBe('a\ufffd');
+    expect(sanitizeForDisplay('p\uFE0Fa\uFE0Fy')).toBe('p\ufffda\ufffdy');
+    expect(sanitizeForDisplay('1\uFE0F')).toBe('1\ufffd');
+    expect(sanitizeForDisplay('1\uFE0E')).toBe('1\ufffd');
+    expect(sanitizeForDisplay('#\uFE0F')).toBe('#\ufffd');
     expect(sanitizeForDisplay('a\u200b\uFE0F')).toBe('a\ufffd\ufffd');
-    expect(sanitizeForDisplay('a\uFE0F\uFE0F')).toBe('a\uFE0F\ufffd');
+    expect(sanitizeForDisplay('a\uFE0F\uFE0F')).toBe('a\ufffd\ufffd');
+    expect(sanitizeForDisplay('\u2764\uFE0F\uFE0F')).toBe('\u2764\uFE0F\ufffd');
     expect(sanitizeForDisplay(`${england}\uFE0F`)).toBe(`${england}\ufffd`);
   });
 

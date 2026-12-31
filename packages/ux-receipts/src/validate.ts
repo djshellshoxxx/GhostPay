@@ -59,6 +59,8 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const BIDI_AND_INVISIBLE =
   /[\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/u;
 const WHITESPACE = /\s/u;
+const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+const KEYCAP_BASE = /^[0-9#*]$/;
 // The only tag characters kept are the three recommended emoji tag sequences: black flag, the tags for gbeng, gbsct or
 // gbwls (England, Scotland, Wales), then CANCEL TAG. All other tag characters are rejected, including other well-formed
 // subdivision codes, so a memo cannot use them to carry chosen hidden text.
@@ -91,7 +93,7 @@ export function isSafeMemo(s: unknown): s is string {
 
 /**
  * Strip control/bidi/zero-width characters for display of untrusted text, keeping valid
- * emoji variation selectors (VS15/VS16 after a visible char) and the three recommended flag tag sequences.
+ * emoji variation selectors (VS15/VS16 after a pictograph, or VS16 inside a keycap) and the three recommended flag tag sequences.
  */
 export function sanitizeForDisplay(s: string): string {
   let lastFlagEnd = -1;
@@ -105,13 +107,16 @@ export function sanitizeForDisplay(s: string): string {
         return match;
       }
       const ch = bad ?? match;
+      const prev = offset > 0 ? previousCodePoint(s, offset) : '';
+      const validKeycap = ch === '\uFE0F' && KEYCAP_BASE.test(prev) && s[offset + ch.length] === '\u20E3';
       if (
         (ch === '\uFE0E' || ch === '\uFE0F') &&
         offset > 0 &&
         lastRejectedEnd !== offset &&
         lastVsEnd !== offset &&
         lastFlagEnd !== offset &&
-        !WHITESPACE.test(previousCodePoint(s, offset))
+        !WHITESPACE.test(prev) &&
+        (EXTENDED_PICTOGRAPHIC.test(prev) || validKeycap)
       ) {
         lastVsEnd = offset + ch.length;
         return ch;

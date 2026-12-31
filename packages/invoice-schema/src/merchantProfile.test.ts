@@ -106,4 +106,10 @@ describe('merchant profile', () => {
     const emojiProfile = signMerchantProfile({ ...body, name: 'Café 😀' }, KEY);
     expect(verifyMerchantProfile(JSON.stringify(emojiProfile), NOW)).toEqual({ ok: true, profile: emojiProfile });
   });
+  it('rejects format controls, private-use, noncharacters and blank Braille in name', () => {
+    for (const ch of ['\u0600', '\u06dd', '\u2061', '\u2800', '\ue000', '\ufff9', '\ufffb', '\ufffe', '\u{13430}']) {
+      expect(verifyMerchantProfile(tampered({ name: `Shop${ch}` }), NOW)).toEqual({ ok: false, reason: 'format' });
+      expect(() => signMerchantProfile({ ...body, name: `Shop${ch}` }, KEY)).toThrow();
+    }
+  });
 });

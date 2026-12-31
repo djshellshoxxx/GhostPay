@@ -43,7 +43,7 @@ export type ProfileResult =
 const HEX_SIG = /^[0-9a-f]{128}$/;
 const SIGNER = /^0[23][0-9a-f]{64}$/;
 // eslint-disable-next-line no-control-regex
-const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Noncharacter_Code_Point}\u{e0000}-\u{e007f}]/u;
 const LONE_SURROGATE = /\p{Cs}/u;
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
