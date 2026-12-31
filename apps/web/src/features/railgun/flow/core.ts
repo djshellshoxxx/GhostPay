@@ -1,6 +1,6 @@
 import { SettlementError, type JournalRecord, type PreparedOperation, type SettlementGuard, type SettlementIntent } from '@ghostpay/settlement-provider';
 import {
-  RailgunRuntimeError, RailgunSettlementError, railgunRequestErrorView, settlementErrorView,
+  RailgunRuntimeError, RailgunSettlementError, isRecoveryError, railgunRequestErrorView, settlementErrorView,
   type AuthorizedSubmission, type BucketBalances, type ChainReader, type InvoiceFacts, type LocalEngineState, type RailgunErrorReason, type RailgunRecoveryBindings, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult,
   type RestoreInputs, type RestorePhase, type RestoreReport, type RuntimeClient, type RuntimeClientErrorCode, type SettlementErrorView, type SignedRailgunRequest, type VerifiedBackupConfirmation,
   type VerifiedRailgunInventory,
@@ -41,8 +41,11 @@ const RUNTIME_REASON: Partial<Record<RuntimeClientErrorCode, RailgunErrorReason>
 };
 export const runtimeFailed = (): RailgunSettlementError => new RailgunSettlementError('WALLET_UNAVAILABLE', 'runtime');
 export const hasCode = (e: unknown, ...codes: readonly RuntimeClientErrorCode[]): boolean => e instanceof RailgunRuntimeError && codes.includes(e.code);
+/** The start checks refuse a browser without `crypto.subtle`. So here only one checksum was not finished, and trying again helps (LAP-1). */
+const causeOf = (e: unknown): unknown => (isRecoveryError(e, 'DIGEST_UNAVAILABLE') ? new RailgunVaultError('unavailable') : e);
 /** Fixed text only: the message of an error is never shown. */
-export function errorView(e: unknown): SettlementErrorView | RailgunRequestErrorView {
+export function errorView(error: unknown): SettlementErrorView | RailgunRequestErrorView {
+  const e = causeOf(error);
   if (e instanceof ShownError) return e.view;
   if (e instanceof RailgunRuntimeError) return settlementErrorView(new RailgunSettlementError(RUNTIME_REASON[e.code] ?? 'WALLET_UNAVAILABLE', 'runtime'));
   if (e instanceof RailgunVaultError) return settlementErrorView(new SettlementError(e.code === 'conflict' ? 'JOURNAL_CONFLICT' : 'JOURNAL_UNAVAILABLE', 'vault'));
@@ -282,7 +285,8 @@ export class Core {
     }
     return dead ?? result;
   }
-  private refusal(e: unknown, as: 'run' | 'side' = 'run'): Refusal {
+  private refusal(error: unknown, as: 'run' | 'side' = 'run'): Refusal {
+    const e = causeOf(error);
     if (e instanceof Refused) {
       if (e.refusal.why === 'error') {
         this.error = e.refusal.view;

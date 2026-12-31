@@ -994,6 +994,45 @@ describe('SWP-3: a payload that could not be opened now is not replaced by the p
     expect((await record(a, a.d)).version).toBe(before.version + (replaced ? 1 : 0));
     if (!replaced) expect(await record(a, a.d)).toEqual(before);
   });
+
+  /** Two attempts at one withdrawal without change over one note. The first is given up, the second is in the capture. */
+  async function twice() {
+    let theirs: Uint8Array | null = null;
+    const a = await submitted('withdrawal', { over: { seal, open: (b: Uint8Array, c: SealContext) => (theirs !== null && String(b) === String(theirs) ? no('unavailable')() : open(b, c)) } });
+    const cur = await record(a, a.d);
+    const next = { intentDigest: a.d, version: cur.version + 1, state: cur.state };
+    const own = JSON.parse(new TextDecoder().decode(await open(cur.payload, { ...next, version: cur.version }))) as object;
+    await a.journal.compareAndSet(a.d, cur.version, { ...cur, version: next.version, payload: await seal(new TextEncoder().encode(JSON.stringify({ ...own, commitments: [], txKeccak: [h32(0xabc)] })), next) });
+    a.chain.block += 5n;
+    await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true });
+    const again = withdrawal();
+    const second = await intentDigest(again);
+    await authorizeReviewed(a, again, ctx);
+    a.chain.block += 5n;
+    const payload = (await record(a, second)).payload;
+    return { a, second, blink: (on: boolean) => { theirs = on ? payload : null; } };
+  }
+  it('LCO-1: a first attempt does not take the transaction of a retry whose payload could not be opened now', async () => {
+    const { a, second, blink } = await twice();
+    for (const n of CAPTURE.unshield.nullifiers) a.chain.spent.add(`0:${lower(n)}`);
+    a.chain.receipts.set(unshieldHash, { ...receiptOf(CAPTURE.unshield), blockNumber: a.chain.block - 2n });
+    blink(true);
+    expect(await err(a.provider.reconcile({ intentDigest: a.d }))).toBe('DEPENDENCY_UNAVAILABLE/WALLET_UNAVAILABLE');
+    expect((await record(a, a.d)).state).toBe('abandoned');
+    blink(false);
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ state: 'failed', evidence: 'nullifier-spent' });
+    expect(await a.provider.reconcile({ intentDigest: second })).toMatchObject({ state: 'confirmed', transactionHash: unshieldHash });
+  });
+  it('LCO-2: such a payload is not listed as damaged, and giving it up can be tried again', async () => {
+    const { a, second, blink } = await twice();
+    blink(true);
+    expect(await err(a.provider.recoveryBindings())).toBe('DEPENDENCY_UNAVAILABLE/WALLET_UNAVAILABLE');
+    expect(await err(a.provider.reconcile({ intentDigest: second }))).toBe('DEPENDENCY_UNAVAILABLE/WALLET_UNAVAILABLE');
+    expect(await err(a.provider.abandon({ intentDigest: second, userAcknowledged: true }))).toBe('DEPENDENCY_UNAVAILABLE/WALLET_UNAVAILABLE');
+    blink(false);
+    expect((await a.provider.recoveryBindings()).unreadable).toEqual([]);
+    expect((await a.provider.abandon({ intentDigest: second, userAcknowledged: true })).state).toBe('abandoned');
+  });
 });
 
 describe('AB2-NEW-04 / REG-04 / REG-04b: records moved by R1 code stay readable after later writes', () => {

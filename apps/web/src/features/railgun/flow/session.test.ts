@@ -644,6 +644,52 @@ describe('T18: restore', () => {
     expect(r.runtime.workers.flatMap((w) => w.ops())).not.toContain('wallet.wipe');
   });
 
+  it('LAP-1: a checksum that the browser did not finish in a restore says "try again", at every place', async () => {
+    const { r, c } = await ready();
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    let at = 0;
+    for (let hit = true; hit;) {
+      at += 1;
+      let n = 0;
+      const digest = vi.spyOn(crypto.subtle, 'digest').mockImplementation((alg, data) => (++n === at ? Promise.reject(new DOMException('stopped', 'AbortError')) : real(alg, data)));
+      const answer = await c.restore({ kind: 'again', words: WORDS });
+      await idle(c);
+      digest.mockRestore();
+      hit = n >= at;
+      expect(JSON.stringify([answer, c.getSnapshot().error]), `checksum ${String(at)}`).not.toContain('DIGEST_UNAVAILABLE');
+      r.chain.block += 1n;
+      vi.setSystemTime(Date.now() + 2_000); // the note of a restore that failed holds up the next one for a second
+      c.lock(); // a write of the vault that failed closes it for writes until the next unlock
+      await c.unlock(PASS);
+      expect(await c.restore({ kind: 'again', words: WORDS }), `after checksum ${String(at)}`).toEqual(ok);
+      await idle(c);
+    }
+    expect(at).toBeGreaterThan(20);
+  });
+
+  it('LAP-2: a loss that was accepted but not stored is not shown as accepted, and is asked again', async () => {
+    const r = await rig({ policy: { allowAcceptedJournalLoss: true } });
+    const c = await start(r);
+    expect(await c.restore({ kind: 'words', words: WORDS, passphrase: PASS })).toEqual(ok);
+    r.chain.block = 1012n;
+    await r.advance(15_000);
+    await until(() => c.getSnapshot().recovery?.loss?.review.allowed === true);
+    const put = r.tap.put;
+    r.tap.put = (key) => { if (key === 'inventory') { r.tap.put = put; throw new RailgunVaultError('unavailable'); } };
+    const consent = { journalLossAcknowledged: true } as const;
+    expect(await c.acceptLoss({ words: WORDS, consent })).toEqual({ ok: false, why: 'vault', code: 'unavailable' });
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'restore-required' });
+    expect(c.getSnapshot().recovery?.report).toBeNull();
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    expect(c.getSnapshot().recovery?.loss?.review.allowed).toBe(false);
+    r.chain.block = 1024n;
+    await r.advance(15_000);
+    await until(() => c.getSnapshot().recovery?.loss?.review.allowed === true);
+    expect(await c.acceptLoss({ words: WORDS, consent })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+  });
+
   describe('REG-1 REG-2: what stops right after an accepted loss was stored does not take it back', () => {
     const stored = async (r: Rig) => {
       const bytes = await r.vault?.docs.get('inventory');

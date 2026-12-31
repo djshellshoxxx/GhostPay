@@ -777,8 +777,12 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     }
     return untried ? rgFail('WALLET_UNAVAILABLE', 'journal payloads cannot be opened now') : fail('INVALID_INPUT', 'journal payload unreadable');
   }
-  /** The payload, or null when it cannot be opened: for reads that must not stop at one bad record (R2, REG-04). */
-  const tryPayload = (r: JournalRecord): Promise<JournalPayload | null> => openPayload(r).catch(() => null);
+  /**
+   * The payload, or null when it does not open: for reads that must not stop at one bad record (R2, REG-04).
+   * @throws WALLET_UNAVAILABLE when it could not be opened now, which says nothing about the record (LCO-1, LCO-2).
+   */
+  const tryPayload = (r: JournalRecord): Promise<JournalPayload | null> =>
+    openPayload(r).catch((e: unknown) => (isRailgunError(e) && e.reason === 'WALLET_UNAVAILABLE' ? Promise.reject(e) : null));
 
   /**
    * Tells one damaged record from a sealer that does not work now (locked vault): a probe must survive seal and open.
@@ -804,8 +808,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
    */
   async function repairPayload(r: JournalRecord, previous: VerifiedRailgunInventory, head: bigint): Promise<{ readonly rec: JournalRecord; readonly p: JournalPayload }> {
     await assertSealerWorks(r);
-    // The sealer may have been locked a moment ago.
-    const again = await openPayload(r).catch((e: unknown) => (isRailgunError(e) && e.reason === 'WALLET_UNAVAILABLE' ? Promise.reject(e) : null));
+    const again = await tryPayload(r); // the sealer may have been locked a moment ago
     if (again !== null) return { rec: r, p: again };
     const known = previous.intents.find((i) => i.intentDigest === r.intentDigest && i.chainId === d.chainId);
     const npk = known?.npk ?? null;
@@ -1496,7 +1499,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (cur === undefined) return fail('INVALID_INPUT', 'no authorization recorded for this intent');
     if (PRE_SUBMISSION_STATES.includes(cur.state)) {
       // Nothing was sent, so an unreadable payload does not matter (R2, REG-04).
-      const op = (await tryPayload(cur))?.op ?? 'deposit';
+      const op = (await openPayload(cur).catch(() => null))?.op ?? 'deposit';
       return result(id, 'abandoned', await step(cur, 'abandoned', stub(op)));
     }
     const watched = cur.state === 'abandoned' && cur.everSubmitted && acknowledgePossiblyPaid === true; // AB2-R3-02

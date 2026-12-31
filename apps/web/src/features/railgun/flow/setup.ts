@@ -577,6 +577,7 @@ export function createSetup(core: Core): Setup {
 
   async function runRestore(r: Run, o: Open, copy: () => Bytes, pass: 1 | 2, answers: Answers): Promise<void> {
     const { vault } = o;
+    let unstored = (): void => undefined;
     core.send({ t: 'restore-start', pass });
     try {
       await quietly(o, async () => {
@@ -600,9 +601,12 @@ export function createSetup(core: Core): Setup {
         });
         const before = lossOf(o, deps.policy) === null ? null : o.restored;
         o.restored = { report, inputs, lastError: undefined, head: Math.max(start, before?.head ?? 0), foundAt: before?.foundAt ?? start };
+        // The report says "accepted" before that is stored. Without that the next restore finds the loss again, and the wait starts anew (LAP-2).
+        unstored = () => { if (report.journalLossAccepted === true && o.inventory === inventory) o.restored = null; };
         await r.of(finishRestore(r, o, report));
       });
     } catch (e) {
+      unstored();
       r.check();
       await r.of(readPhase(o)).catch(() => undefined);
       r.check();

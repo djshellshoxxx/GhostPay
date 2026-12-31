@@ -1736,6 +1736,20 @@ describe('records and backup', () => {
     expect(String((await r.vault?.journal.get(id))?.payload)).toBe(payload);
   });
 
+  it('LCO-2: a good record that could not be opened once is not shown as damaged', async () => {
+    const { r, c, id } = await sent();
+    c.back();
+    await idle(c);
+    const payload = String((await r.vault?.journal.get(id))?.payload);
+    let failing = true;
+    r.tap.open = (_digest, bytes) => { if (failing && String(bytes) === payload) throw new RailgunVaultError('unavailable'); };
+    expect(await c.refreshBalances()).toMatchObject({ ok: false, why: 'error', view: { reason: 'WALLET_UNAVAILABLE', retryable: true } });
+    expect(c.getSnapshot()).toMatchObject({ wallet: { blocks: { deposit: 'payment-open' } }, recovery: { unreadable: null } });
+    failing = false;
+    expect(await c.refreshBalances()).toEqual(OK);
+    expect(c.getSnapshot().recovery?.unreadable).toBeNull();
+  });
+
   it('closes an attempt that never left the device, also when its record cannot be read', async () => {
     const { r, c } = await funded({ on: { 'engine.proveTransfer': () => NEVER } });
     await review(c, 'private-transfer');
