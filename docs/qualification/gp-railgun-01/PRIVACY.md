@@ -770,7 +770,7 @@ Limits of the evidence:
   - the harness E2E (port, recovery, local) was run on `0497a5010` after it was brought in line with the merged adapter
     (80/80, 60/60 and 55/55 checks). It also passed on `62c0025e1` on GitHub (`EVIDENCE.md` section 10.2);
   - the browser specs of the app were recorded on `89a8cdc4b` (`EVIDENCE.md` section 10.7) and run on GitHub on
-    `62c0025e1`, where RT-E09 failed (colour contrast).
+    `62c0025e1`, where RT-E09 failed (colour contrast). Test repair in `5c0945bb9`, no GitHub run on it yet.
 - Local package runs on `62c0025e1`, and the results that the qualification run has to fill in, are in `EVIDENCE.md`
   section 10.
 - POI node, quick-sync indexer, Waku and broadcaster behaviour comes from reading upstream source and docs and from two
