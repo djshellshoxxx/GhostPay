@@ -1,13 +1,13 @@
 import type { Page } from '@playwright/test';
-import { CONFIRMED, expect, test, type App, type Site } from './railgun/app';
+import { CONFIRMED, expect, test, type App, type Person, type Site } from './railgun/app';
 import { APP_DB, dumpApp, tryWrite } from './railgun/storage';
 
 // The storage rows that need a browser: the Web Lock, the real quota, and a real transaction that aborts.
 // src/features/railgun/storage/*.test.ts cover the same rows with a memory database.
 
 /** A wallet with 9.975 tokens in the pool, at the review of a withdrawal. */
-async function atReview(site: Site, exit: string): Promise<App> {
-  const app = await (await site.person('payer')).open();
+async function atReview(site: Site, exit: string, payer?: Person): Promise<App> {
+  const app = await (payer ?? await site.person('payer')).open();
   await app.create();
   await app.connect();
   await app.deposit('10');
@@ -229,4 +229,92 @@ test('RT-S14: a page that is killed while a backup file is imported opens withou
     await app.expectViewOnly('7.975');
     await app.page.close();
   }
+});
+
+/**
+ * One stored payment of this page does not open: the first payload of a record in this `state`, and no other. The rows on the
+ * disk stay as they are, since a changed row would close the whole vault. Only the inner seal of the one payment fails, so a
+ * payload that is written later opens, and after a reload nothing is damaged.
+ */
+const breakPayment = (page: Page, state: string): Promise<void> => page.evaluate((wanted) => {
+  const decrypt = Reflect.get<SubtleCrypto, 'decrypt'>(SubtleCrypto.prototype, 'decrypt');
+  let broken: string | null = null;
+  SubtleCrypto.prototype.decrypt = function (this: SubtleCrypto, ...a: Parameters<SubtleCrypto['decrypt']>) {
+    const { iv, additionalData } = a[0] as AesGcmParams;
+    const text = additionalData === undefined ? '' : new TextDecoder().decode(additionalData);
+    if (text.startsWith('["ghostpay.railgun.payload"') && (JSON.parse(text) as unknown[])[4] === wanted) {
+      const id = [...(iv as Uint8Array)].join();
+      broken ??= id;
+      if (id === broken) return Promise.reject(new DOMException('damaged by the test', 'OperationError'));
+    }
+    return decrypt.apply(this, a);
+  };
+}, state);
+
+test('RT-S15: a payment record that does not open closes the payments, and it is repaired or cancelled without a second payment', async ({ site }) => {
+  test.setTimeout(400_000);
+  const { chain } = site;
+  const [paid, unpaid] = [(await chain.account()).address, (await chain.account()).address];
+  const user = await site.person('payer');
+  let app = await atReview(site, paid, user);
+  await app.authorize();
+  await app.handOff();
+  const asked = user.wallet.asked.length;
+  await app.page.close();
+
+  // The wallet had this payment, so its record is repaired from the last recovery record and the chain.
+  app = await user.open();
+  await app.at('locked');
+  await breakPayment(app.page, 'submitted');
+  await app.unlock();
+  await app.at('wallet');
+  await app.expectBlocked('block.recordsUnreadable');
+  await expect(app.button(/^Cancel this attempt/)).toHaveCount(0);
+  await app.button('Repair this record').click();
+  await expect(app.button('Repair this record')).toHaveCount(0);
+  await expect(app.view.getByText(app.x('block.recordsUnreadable'), { exact: true })).toHaveCount(0);
+  await app.openNewest();
+  await app.expectResult(CONFIRMED);
+  await app.toWallet();
+  await app.expectBalance('7.975');
+  expect(user.wallet.asked, 'a repair asks for no transaction').toHaveLength(asked);
+  expect(await chain.tokensOf(paid)).toBe(chain.units('1.995'));
+
+  // This one never left the device: the page was killed before the wallet was asked.
+  await app.connect();
+  await app.compose('withdrawal', '1', unpaid);
+  await app.tickAll();
+  await standStill(app.page, 2, 'inside');
+  const killed = killAtWrite(app);
+  void app.button('Continue').click().catch(() => undefined);
+  await killed;
+  app = await user.open();
+  await app.at('locked');
+  await breakPayment(app.page, 'authorized');
+  await app.unlock();
+  await app.at('wallet');
+  await app.expectBlocked('block.recordsUnreadable');
+  await expect(app.button('Repair this record')).toHaveCount(0);
+  await app.button(/^Cancel this attempt/).click();
+  await app.expectBlocked('block.recordsUnreadable'); // the question alone changes nothing
+  await app.tickAll();
+  await app.button('Cancel attempt').click();
+  await expect(app.button(/^Cancel this attempt/)).toHaveCount(0);
+  await app.expectBalance('7.975');
+  expect(user.wallet.asked).toHaveLength(asked);
+  expect(await chain.tokensOf(unpaid)).toBe(0n);
+
+  // Both results are on the disk: after a reload the records open, and a new payment works.
+  await app.reload();
+  await app.unlock();
+  await app.at('wallet');
+  await app.expectBalance('7.975');
+  await app.connect();
+  await app.compose('withdrawal', '2', unpaid);
+  await app.authorize();
+  await app.handOff();
+  await app.expectResult(CONFIRMED);
+  await app.toWallet();
+  await app.expectBalance('5.975');
+  expect(await chain.tokensOf(unpaid)).toBe(chain.units('1.995'));
 });
