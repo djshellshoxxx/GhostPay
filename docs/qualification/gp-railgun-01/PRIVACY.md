@@ -235,7 +235,7 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
     `summary.ghostpayCspWasmBlob`).
   - Both relaxations need owner approval. The runtime has them only in its own page, on a loopback address; hosted use
     needs OD-10.
-  - `connect-src 'self' https: wss:` of the app allows any HTTPS or WSS host, so the app policy would not limit RAILGUN
+  - `connect-src 'self' https:` of the app allows any HTTPS host, so the app policy would not limit RAILGUN
     egress to named hosts. The runtime page allows only its own origin.
   - A hung port call no longer waits forever. Every port call runs under a watchdog: call 30 s, sync 15 min, prove
     10 min and verify 2 min by default (`rg:provider.ts:88`). On timeout the call is refused with `PORT_TIMEOUT` and the

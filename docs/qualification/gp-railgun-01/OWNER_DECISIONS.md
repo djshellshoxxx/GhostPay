@@ -80,7 +80,7 @@ Source shorthand:
 | `ev:` / `sev` / `bev` | `tools/railgun-qualification/evidence/` / `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json` / `tools/railgun-qualification/browser/evidence/browser-perf.json`, with the JSON key. `local-e2e.json`, `port-e2e.json` and `recovery-e2e.json` were made again on `0497a5010` (2026-12-30) and name that commit in `base`. The two files with `2026-12-30` in their name are from that day, the others from 2026-12-16. |
 | `REV3 Dn` | GP-CS-001 rev3, `git show 0799da94:docs/ai/GP-CS-001-OWNER-DECISIONS-REV3.md` (D1 line 7, D2 8, D4 10, D5 11, D6 12, D7 13, D8 14, closing line 19) |
 | `SCOPE-1215:n` | owner scope note 2026-12-15, `docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md` line n (merged with PR #1008 on 2026-12-21) |
-| `SCOPE-1229` | owner directive of 2026-12-29, `docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md` |
+| `SCOPE-1230` | owner instruction of 2026-12-30 (RAILGUN), `docs/ai/OWNER_SCOPE_20261230_RAILGUN.md` |
 | `MISSION §n` | owner mission 2026-12-16 (not committed; quoted where used) |
 | `W6 <id>` | first review finding (pass 1, separate agents of the same project) and verifier verdict, `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier severity is used. |
 | `W1`, `W1a`, `W1b`, `W1c`, `W2`, `W3`, `W4`, `W5`, `CF` | worker reports in `docs/qualification/gp-railgun-01/sources/reports/`: phase1-1 (W1 research), phase1-3 (W1a SDK), phase1-4 (W1b Sepolia/BN254), phase2b-1 (W1c port E2E), phase1-2 (W2), phase2a-2 (W3), phase2a-1 (W4), phase2a-3 (W5), coordinator-facts (CF) |
@@ -94,7 +94,7 @@ finding ids, and the tests carry the ids in their names.
 
 | ID | Decision | Blocks | Current default |
 |---|---|---|---|
-| OD-01 | Which owner instruction governs RAILGUN work | nothing | **Resolved** by the owner directive of 2026-12-29: development approved, testnet only, off by default |
+| OD-01 | Which owner instruction governs RAILGUN work | nothing | **Resolved** by the owner's instruction of 2026-12-30: development approved, testnet only, off by default |
 | OD-02 | GP-CS-001 D1 BN254: accept, wait or reject; D1 wording | activation | wait (activation blocked) |
 | OD-03 | D7 licences (GPL-3.0 prover and engine circomlibjs, LGPL web3, UNLICENSED contracts, unlicensed circuits); distribution of the runtime bundle | activation, any publication of the runtime | SDK only in the harness and the isolated runtime. The runtime is built on a developer machine or inside a job of the RAILGUN workflow, and never published or kept |
 | OD-04 | Audit and trusted-setup evidence required | activation | no audit claim; ten upstream reports read for scope, none covers the deployed or the pinned version |
@@ -126,15 +126,17 @@ finding ids, and the tests carry the ids in their names.
 
 ## OD-01 Which owner instruction governs RAILGUN work
 
-**Resolved on 2026-12-29.** The owner directive of that date names RAILGUN: "RAILGUN integration (reverses "RAILGUN is
-deferred")." It stands under the heading "Approved for development (testnet only, disabled for production)"
-(`docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md:5-7`). `AGENTS.md:57` points to it.
+**Resolved on 2026-12-30.** The owner's request of that date is about RAILGUN and approves the work on this branch. It is
+recorded in `docs/ai/OWNER_SCOPE_20261230_RAILGUN.md`, and `AGENTS.md` points to it.
 
-What the directive keeps in force, in its own words:
-- "No GhostPay-operated backend, relayer or database, no new smart contracts and no mainnet activation without separate
-  owner approval, no purchase of provider services."
-- "These integrations stay out of the lean beta artifact and off by default until separate qualification and activation
-  approval. Existing release, paused-module and lean exclusion gates are not weakened."
+What the instruction keeps in force:
+- No new contracts, custom cryptography, backend, broadcaster operation, real funds or mainnet.
+- Only reads of public test networks, until the owner explicitly allows transactions there.
+- RAILGUN stays off by default, and the BN254, licensing, independent audit and owner activation gates stay.
+
+A broader record of 2026-12-29 on the branch `claude/s6-sup-scope-1229` was written by a session and names more features.
+An earlier version of this branch carried it. It was taken out (W6-SHARED-1), because landing it is a separate owner
+decision.
 
 What it does not say: it does not accept BN254 (OD-02), a licence (OD-03), a dependency exception (OD-09), a testnet
 transaction (OD-06), an activation or a merge. Those stay open below.
@@ -296,8 +298,8 @@ Question: Does GhostPay charge its service fee on RAILGUN settlements, and by wh
 
 Facts:
 - REV3 D5 keeps 100-20000 ppm, locked authorization and an atomic confidential fee; basis, rounding and dust are open.
-  SCOPE-1215:9 preserves "existing approved fee policy". SCOPE-1229 item 6 asks for "Privacy-preserving fee handling, with
-  every third-party fee disclosed"; it names no GhostPay fee for RAILGUN.
+  SCOPE-1215:9 preserves "existing approved fee policy". SCOPE-1230 asks for
+  fee disclosure; it names no GhostPay fee for RAILGUN.
 - The adapter discloses the `ghostpay-service` component as an exact 0 (`rg:provider.ts:627`) with
   `ghostpayServiceFee: 'not applied (D5 open)'` in the quote data (`rg:provider.ts:648`; `rg-readme:395`;
   `rg:disclosures.ts:22`). Every disclosure must carry that component (`sp:fees.ts:12`).
@@ -363,8 +365,8 @@ Facts:
   (block 12349112, incomplete liveness) and run 2 (block 12349130, the committed `sev`), and one accidental read-only
   run of the old `verify.mjs` (block 12348980; its POI probe was refused by the session egress proxy; evidence set
   aside and now gone) (`rep:r1b-d.md` EVIDENCE and FINDINGS). REV3 closing line and SCOPE-1215:5 authorize no
-  live testnet deployment or activation. SCOPE-1229 approves development, "testnet-only execution", but names no
-  permission to send a transaction to a public chain. This lane sends none.
+  live testnet deployment or activation. SCOPE-1230 approves development and allows only reads of
+  public test networks until the owner explicitly allows transactions there. This lane sends none.
 - Base Sepolia (84532) is on the settlement-provider allowlist (`sp:network.ts:8`) but has no RAILGUN entry in
   shared-models 8.2.3 (`RESEARCH.md` section 3; `rec-readme:426-428`).
 
@@ -1331,7 +1333,7 @@ Facts:
 - Every other rule stays active for that file. The same script now also refuses WebAssembly, proving keys, constraint
   files and witness files in every web build (`RAILGUN_LOCAL_ONLY`, `CIRCUIT_MAGIC`).
 - Tests: RT-G02, RT-G03, WP6-V1, WP6-V2 in `apps/web/src/scanBundle.test.ts`. Text: `apps/web/DEVIATIONS.md` item 26.
-- It touches an existing release gate. SCOPE-1229 says that existing gates "are not weakened". The lane reads the
+- It touches an existing release gate. SCOPE-1230 says that existing gates are not weakened. The lane reads the
   allowance as compatible, because no lean, release or recorded build can use it. That reading is for the owner to
   confirm.
 - The allowance is not for the Privacy Pools V1 view of main, which has the same words. That view has a build command of

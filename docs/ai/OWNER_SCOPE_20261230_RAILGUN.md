@@ -16,6 +16,7 @@ Recorded from the owner's request to the Claude Code session that opened PR #129
 - No new contracts, custom cryptography, backend, broadcaster operation, real funds or mainnet.
 - Only reads of public test networks, until the owner explicitly allows transactions there.
 - Disabled by default. The BN254, licensing, independent audit and owner activation gates stay in force.
+- Findings are resolved without weakening existing gates.
 - The private proof of innocence (PPOI) requirements and the fail-closed behaviour stay.
 - No AGPL, GPL or unlicensed material without resolving the licence requirements that apply.
 - RAILGUN stays independent of Privacy Pools. FHE and the deferred features stay excluded.

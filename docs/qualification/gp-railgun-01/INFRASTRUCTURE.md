@@ -293,7 +293,7 @@ These block activation off chain 31337 in every configuration. None of them bloc
 | Conflict | Sources |
 |---|---|
 | D1: "block activation pending independently verified BN254 security resolution". Every configuration uses BN254 Groth16 | GP-CS-001 rev3 (commit `0799da94`); `BN254.md` |
-| Resolved: the scope note of 2026-12-15 deferred RAILGUN. The owner directive of 2026-12-29 approves the development work, testnet only and off by default (OD-01) | `docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md`; `docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md` |
+| Resolved: the scope note of 2026-12-15 deferred RAILGUN. The owner's instruction of 2026-12-30 approves the development work, testnet only and off by default (OD-01) | `docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md`; `docs/ai/OWNER_SCOPE_20261230_RAILGUN.md` |
 | GhostPay web rule "no telemetry, remote fonts, third-party scripts or new egress". Every RAILGUN configuration adds egress to the POI node, indexer and IPFS gateway, and C2 adds Waku too | `.claude/skills/ghostpay-security-invariants/SKILL.md:24-25` |
 | The app policy blocks the SDK, which needs `'wasm-unsafe-eval'` and `worker-src blob:`. The app policy is unchanged. The runtime is a separate page with its own policy, served on a loopback address only. A hosted runtime page needs an owner decision (OD-10) | `apps/web/index.html:13`; `apps/web/public/_headers:5`; `rt:src/csp.mjs:3`; `bev cspScenarios`, `summary.ghostpayCsp*` |
 | The rule against posting secrets to workers. In the runtime the SDK and the prover run in one worker and the prover is single-threaded, so no witness goes to more workers. The recovery words and the store key do go to that worker (OD-11, ADR-0032 Proposed) | `SKILL.md:22-23`; `rt:src/prover.mjs:4`; `PRIVACY.md` section 1 |
