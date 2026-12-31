@@ -4,6 +4,12 @@
 - Owned paths: `scripts/testnet/make-manifest.mjs` and its test, and this entry.
 - Acceptance: the redirect and CCIP-Read tests fail without their option and pass with it; `docs/operators/tor-compatibility.md` needs no edit.
 
+## GP-S8-B10-LAB: device-lab server Host checks and request timeout (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10-lab`, base `c0877c475`. Ports part of PR #906 (`d57edadaf`); its LAN mode stays out.
+- Owned paths: `tools/device-compatibility/{serve.py,test_serve.py,README.md}` and this entry.
+- Acceptance: the new Host, duplicate-Host, idle and silent-TLS tests fail on the base and pass here; `adb reverse tcp:4173 tcp:4173` requests are still served.
+
 ## GP-1230-S8-BATCH9: improvements found only on unmerged branches (2026-12-31)
 
 - Worker: Claude Code consolidation coordinator (session 8). Branch `nodata/youthful-planck-j4uxic`, base `b6904ba9f`, then `3cfe06f9b` (#1338).

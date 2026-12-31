@@ -6,7 +6,10 @@ import io
 import json
 from pathlib import Path
 import runpy
+import shutil
+import socket
 import ssl
+import subprocess
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -142,7 +145,92 @@ class SnapshotServerTests(unittest.TestCase):
     def run_cli(self, extra):
         args = [str(serve.HERE / "serve.py"), "--build", str(self.root), "--revision", self.revision, *extra]
         with mock.patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
-            runpy.run_path(str(serve.HERE / "serve.py"), run_name="__main__")
+            return runpy.run_path(str(serve.HERE / "serve.py"), run_name="__main__")
+
+    def get_with_hosts(self, server, hosts):
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        try:
+            connection.putrequest("GET", "/", skip_host=True)
+            for host in hosts:
+                connection.putheader("Host", host)
+            connection.endheaders()
+            response = connection.getresponse()
+            return response.status, response.read()
+        finally:
+            connection.close()
+
+    def test_loopback_server_answers_only_its_own_origin(self):
+        with self.running_server() as server:
+            port = server.server_port
+            # The README's adb reverse keeps the port, so a phone sends one of these too.
+            for host in [f"127.0.0.1:{port}", f"localhost:{port}", "127.0.0.1", "localhost", f"LOCALHOST:{port}"]:
+                with self.subTest(host=host):
+                    self.assertEqual(self.get_with_hosts(server, [host])[0], 200)
+            for hosts in [["lab.example"], [f"lab.example:{port}"], [f"127.0.0.1:{port + 1}"],
+                          [f"127.0.0.1.lab.example:{port}"], [""], []]:
+                with self.subTest(hosts=hosts):
+                    status, data = self.get_with_hosts(server, hosts)
+                    self.assertEqual(status, 421)
+                    self.assertNotIn(self.files["index.html"], data)
+
+    def test_a_request_with_more_than_one_host_header_is_rejected(self):
+        with self.running_server() as server:
+            own = f"127.0.0.1:{server.server_port}"
+            for hosts in [[own, "lab.example"], ["lab.example", own], [own, own]]:
+                with self.subTest(hosts=hosts):
+                    status, data = self.get_with_hosts(server, hosts)
+                    self.assertEqual(status, 400)
+                    self.assertNotIn(self.files["index.html"], data)
+
+    def test_idle_connections_time_out(self):
+        self.assertEqual(serve.Handler.timeout, 10)
+        with mock.patch.object(serve.Handler, "timeout", .2), self.running_server() as server:
+            with socket.create_connection(("127.0.0.1", server.server_port), timeout=3) as sock:
+                self.assertEqual(sock.recv(1), b"")
+
+    def test_a_silent_tls_client_is_dropped_without_blocking_others(self):
+        openssl = shutil.which("openssl")
+        if not openssl:
+            self.skipTest("openssl is needed to create a throwaway certificate")
+        keys = tempfile.TemporaryDirectory()  # Outside the build, so the key is never served.
+        self.addCleanup(keys.cleanup)
+        cert, key = Path(keys.name) / "cert.pem", Path(keys.name) / "key.pem"
+        subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+        servers = []
+
+        class Capture(serve.ThreadingHTTPServer):
+            def serve_forever(self, poll_interval=.5):
+                servers.append(self)  # Keep the CLI's server and run it in a thread below.
+
+        with mock.patch("http.server.ThreadingHTTPServer", Capture):
+            cli = self.run_cli(["--port", "0", "--cert", str(cert), "--key", str(key)])
+        server = servers[0]
+        thread = threading.Thread(target=serve.ThreadingHTTPServer.serve_forever, args=(server, .01))
+        errors = io.StringIO()
+        with mock.patch.object(cli["Handler"], "timeout", 1), contextlib.redirect_stderr(errors):
+            thread.start()
+            silent = socket.create_connection(("127.0.0.1", server.server_port), timeout=3)
+            try:
+                client = ssl.create_default_context(cafile=str(cert))
+                connection = http.client.HTTPSConnection("127.0.0.1", server.server_port, timeout=3, context=client)
+                connection.request("GET", "/")
+                response = connection.getresponse()
+                self.assertEqual((response.status, response.read()), (200, self.files["index.html"]))
+                connection.close()
+                self.assertEqual(silent.recv(1), b"")  # The handshake is bounded by the timeout.
+                with socket.create_connection(("127.0.0.1", server.server_port), timeout=3) as plain:
+                    plain.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                    with contextlib.suppress(ConnectionError):
+                        while plain.recv(1024):
+                            pass
+            finally:
+                silent.close()
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+        self.assertEqual(errors.getvalue(), "")  # A failed handshake writes no address or traceback.
 
     def test_cli_defaults_to_loopback(self):
         with mock.patch("http.server.ThreadingHTTPServer") as factory:
