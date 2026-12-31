@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "kind": "railgun-recovery-real-sdk-e2e",
-  "label": "node-test-2026-12-30T13:29:17.273Z",
-  "generatedAt": "2026-12-30T13:29:18.248Z",
+  "label": "node-test-2026-12-31T06:33:08.896Z",
+  "generatedAt": "2026-12-31T06:33:09.912Z",
   "base": {
-    "commit": "0497a5010bea2029e5d9105fadff40a8e0b87b5b",
+    "commit": "71c8957f144bb19da2c4a964a358cb750b2ed649",
     "changedFiles": [],
-    "adapterDistSha256": "4e473b345dd540e4521a814d0ff6a604929738dfe049859c4ed585d4c5d69636"
+    "adapterDistSha256": "af167b17fda5c4140426ef59afe6397733b9a222272d3d70ce447d4e4de3037d"
   },
   "scope": "Local anvil chain 31337 only. Synthetic assets and keys. Recovery module imported from packages/settlement-railgun/dist (built). No public-chain access.",
   "environment": {
@@ -21,7 +21,7 @@
   "restores": [
     {
       "id": "2.wrongPassword",
-      "ms": 93,
+      "ms": 41,
       "refused": true,
       "reason": "WRONG_CREDENTIALS",
       "code": "RECOVERY_SAFEGUARD_UNMET",
@@ -87,7 +87,7 @@
     },
     {
       "id": "8.incompleteIntent",
-      "ms": 73,
+      "ms": 74,
       "refused": false,
       "reason": null,
       "code": null,
@@ -99,13 +99,13 @@
           "source": "creation-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637364
+          "scannedAt": 1798698795
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
+          "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
           "chainId": 31337,
           "evidence": "not-found",
           "outcome": "unresolved",
@@ -114,7 +114,7 @@
         }
       ],
       "unresolved": [
-        "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c"
+        "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359"
       ],
       "sessionWrites": 6,
       "portCalls": {
@@ -151,7 +151,7 @@
     },
     {
       "id": "3.payer.creationBlock",
-      "ms": 144,
+      "ms": 143,
       "refused": false,
       "reason": null,
       "code": null,
@@ -163,7 +163,7 @@
           "source": "creation-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637364
+          "scannedAt": 1798698795
         }
       ],
       "flags": [],
@@ -182,7 +182,7 @@
     },
     {
       "id": "3.payee.creationBlock",
-      "ms": 116,
+      "ms": 119,
       "refused": false,
       "reason": null,
       "code": null,
@@ -194,7 +194,7 @@
           "source": "creation-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637364
+          "scannedAt": 1798698795
         }
       ],
       "flags": [],
@@ -213,7 +213,7 @@
     },
     {
       "id": "3.payer.idempotent",
-      "ms": 41,
+      "ms": 40,
       "refused": false,
       "reason": null,
       "code": null,
@@ -225,7 +225,7 @@
           "source": "creation-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637364
+          "scannedAt": 1798698795
         }
       ],
       "flags": [],
@@ -244,7 +244,7 @@
     },
     {
       "id": "3.payer.deploymentBlock",
-      "ms": 215,
+      "ms": 213,
       "refused": false,
       "reason": null,
       "code": null,
@@ -256,7 +256,7 @@
           "source": "deployment-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637364
+          "scannedAt": 1798698796
         }
       ],
       "flags": [
@@ -280,7 +280,7 @@
     },
     {
       "id": "3.payee.deploymentBlock",
-      "ms": 133,
+      "ms": 132,
       "refused": false,
       "reason": null,
       "code": null,
@@ -292,7 +292,7 @@
           "source": "deployment-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637364
+          "scannedAt": 1798698796
         }
       ],
       "flags": [
@@ -316,7 +316,7 @@
     },
     {
       "id": "4.interrupted",
-      "ms": 820,
+      "ms": 821,
       "refused": true,
       "reason": "SCAN_INTERRUPTED",
       "code": "RECOVERY_SAFEGUARD_UNMET",
@@ -338,7 +338,7 @@
     },
     {
       "id": "4.resumed",
-      "ms": 438,
+      "ms": 423,
       "refused": false,
       "reason": null,
       "code": null,
@@ -350,7 +350,7 @@
           "source": "creation-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637366
+          "scannedAt": 1798698797
         }
       ],
       "flags": [],
@@ -369,7 +369,7 @@
     },
     {
       "id": "4.payee",
-      "ms": 122,
+      "ms": 123,
       "refused": false,
       "reason": null,
       "code": null,
@@ -381,7 +381,7 @@
           "source": "creation-block",
           "checkpointBlock": 1250,
           "scannedToBlock": 1250,
-          "scannedAt": 1798637366
+          "scannedAt": 1798698797
         }
       ],
       "flags": [],
@@ -400,7 +400,7 @@
     },
     {
       "id": "5.receipt",
-      "ms": 125,
+      "ms": 130,
       "refused": false,
       "reason": null,
       "code": null,
@@ -412,13 +412,13 @@
           "source": "creation-block",
           "checkpointBlock": 1263,
           "scannedToBlock": 1263,
-          "scannedAt": 1798637368
+          "scannedAt": 1798698799
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+          "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
           "chainId": 31337,
           "evidence": "receipt-success",
           "outcome": "confirmed",
@@ -440,7 +440,7 @@
     },
     {
       "id": "5.nullifiersOnly",
-      "ms": 72,
+      "ms": 73,
       "refused": false,
       "reason": null,
       "code": null,
@@ -452,13 +452,13 @@
           "source": "creation-block",
           "checkpointBlock": 1263,
           "scannedToBlock": 1263,
-          "scannedAt": 1798637368
+          "scannedAt": 1798698799
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+          "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
           "chainId": 31337,
           "evidence": "nullifiers-spent",
           "outcome": "confirmed",
@@ -480,7 +480,7 @@
     },
     {
       "id": "5.wrongCalldataDigest",
-      "ms": 65,
+      "ms": 64,
       "refused": false,
       "reason": null,
       "code": null,
@@ -492,13 +492,13 @@
           "source": "creation-block",
           "checkpointBlock": 1263,
           "scannedToBlock": 1263,
-          "scannedAt": 1798637368
+          "scannedAt": 1798698799
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+          "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
           "chainId": 31337,
           "evidence": "receipt-unbound",
           "outcome": "unresolved",
@@ -507,7 +507,7 @@
         }
       ],
       "unresolved": [
-        "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4"
+        "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9"
       ],
       "sessionWrites": 6,
       "portCalls": {
@@ -522,7 +522,7 @@
     },
     {
       "id": "5.depositByShieldEvent",
-      "ms": 81,
+      "ms": 78,
       "refused": false,
       "reason": null,
       "code": null,
@@ -534,13 +534,13 @@
           "source": "creation-block",
           "checkpointBlock": 1263,
           "scannedToBlock": 1263,
-          "scannedAt": 1798637368
+          "scannedAt": 1798698800
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+          "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
           "chainId": 31337,
           "evidence": "shield-event",
           "outcome": "confirmed",
@@ -562,7 +562,7 @@
     },
     {
       "id": "6.beforeFinality",
-      "ms": 300,
+      "ms": 283,
       "refused": false,
       "reason": null,
       "code": null,
@@ -574,13 +574,13 @@
           "source": "creation-block",
           "checkpointBlock": 1264,
           "scannedToBlock": 1264,
-          "scannedAt": 1798637370
+          "scannedAt": 1798698802
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:8c4b7a97b8d5d56b59dedba2101529a530cc28ba3e318feed34207fa14cd10a9",
+          "intentDigest": "sha256:ba8c5ea15af8de1af32c04558480e50bfb6dc097287004bd6294f2d6f09788ca",
           "chainId": 31337,
           "evidence": "receipt-success",
           "outcome": "included",
@@ -589,7 +589,7 @@
         }
       ],
       "unresolved": [
-        "sha256:8c4b7a97b8d5d56b59dedba2101529a530cc28ba3e318feed34207fa14cd10a9"
+        "sha256:ba8c5ea15af8de1af32c04558480e50bfb6dc097287004bd6294f2d6f09788ca"
       ],
       "sessionWrites": 8,
       "portCalls": {
@@ -616,13 +616,13 @@
           "source": "creation-block",
           "checkpointBlock": 1264,
           "scannedToBlock": 1264,
-          "scannedAt": 1798637370
+          "scannedAt": 1798698802
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:8c4b7a97b8d5d56b59dedba2101529a530cc28ba3e318feed34207fa14cd10a9",
+          "intentDigest": "sha256:ba8c5ea15af8de1af32c04558480e50bfb6dc097287004bd6294f2d6f09788ca",
           "chainId": 31337,
           "evidence": "receipt-success",
           "outcome": "confirmed",
@@ -644,7 +644,7 @@
     },
     {
       "id": "7.creationAfterAllActivity",
-      "ms": 250,
+      "ms": 242,
       "refused": false,
       "reason": null,
       "code": null,
@@ -656,7 +656,7 @@
           "source": "deployment-block",
           "checkpointBlock": 1276,
           "scannedToBlock": 1276,
-          "scannedAt": 1798637371
+          "scannedAt": 1798698802
         }
       ],
       "flags": [
@@ -680,7 +680,7 @@
     },
     {
       "id": "7b.creationBetweenActivities",
-      "ms": 244,
+      "ms": 240,
       "refused": false,
       "reason": null,
       "code": null,
@@ -692,7 +692,7 @@
           "source": "deployment-block",
           "checkpointBlock": 1276,
           "scannedToBlock": 1276,
-          "scannedAt": 1798637371
+          "scannedAt": 1798698802
         }
       ],
       "flags": [
@@ -703,7 +703,7 @@
       ],
       "reconciliations": [],
       "unresolved": [],
-      "sessionWrites": 8,
+      "sessionWrites": 7,
       "portCalls": {
         "deriveRailgunAddress": 1,
         "readLocalState": 2,
@@ -716,7 +716,7 @@
     },
     {
       "id": "7c.firstActivityUnknown",
-      "ms": 255,
+      "ms": 241,
       "refused": false,
       "reason": null,
       "code": null,
@@ -728,7 +728,7 @@
           "source": "deployment-block",
           "checkpointBlock": 1276,
           "scannedToBlock": 1276,
-          "scannedAt": 1798637372
+          "scannedAt": 1798698803
         }
       ],
       "flags": [
@@ -752,7 +752,7 @@
     },
     {
       "id": "7.payee.repair",
-      "ms": 244,
+      "ms": 234,
       "refused": false,
       "reason": null,
       "code": null,
@@ -764,7 +764,7 @@
           "source": "creation-block",
           "checkpointBlock": 1276,
           "scannedToBlock": 1276,
-          "scannedAt": 1798637372
+          "scannedAt": 1798698803
         }
       ],
       "flags": [],
@@ -783,7 +783,7 @@
     },
     {
       "id": "5b.payer.restore",
-      "ms": 145,
+      "ms": 138,
       "refused": false,
       "reason": null,
       "code": null,
@@ -795,7 +795,7 @@
           "source": "creation-block",
           "checkpointBlock": 1276,
           "scannedToBlock": 1276,
-          "scannedAt": 1798637372
+          "scannedAt": 1798698803
         }
       ],
       "flags": [],
@@ -814,7 +814,7 @@
     },
     {
       "id": "5b.depositWithApprovalHash",
-      "ms": 101,
+      "ms": 94,
       "refused": false,
       "reason": null,
       "code": null,
@@ -826,13 +826,13 @@
           "source": "creation-block",
           "checkpointBlock": 1289,
           "scannedToBlock": 1289,
-          "scannedAt": 1798637372
+          "scannedAt": 1798698803
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:02db1c54ea50636b1ae771ced558eeeea021bb050cb37ca43fffc612580f8ccc",
+          "intentDigest": "sha256:06e0769d6128192afc8675dee35ee8df3f7c0280e073bc445aecd8534e77596c",
           "chainId": 31337,
           "evidence": "receipt-unbound",
           "outcome": "unresolved",
@@ -841,7 +841,7 @@
         }
       ],
       "unresolved": [
-        "sha256:02db1c54ea50636b1ae771ced558eeeea021bb050cb37ca43fffc612580f8ccc"
+        "sha256:06e0769d6128192afc8675dee35ee8df3f7c0280e073bc445aecd8534e77596c"
       ],
       "sessionWrites": 7,
       "portCalls": {
@@ -868,13 +868,13 @@
           "source": "creation-block",
           "checkpointBlock": 1289,
           "scannedToBlock": 1289,
-          "scannedAt": 1798637372
+          "scannedAt": 1798698804
         }
       ],
       "flags": [],
       "reconciliations": [
         {
-          "intentDigest": "sha256:02db1c54ea50636b1ae771ced558eeeea021bb050cb37ca43fffc612580f8ccc",
+          "intentDigest": "sha256:06e0769d6128192afc8675dee35ee8df3f7c0280e073bc445aecd8534e77596c",
           "chainId": 31337,
           "evidence": "receipt-unbound",
           "outcome": "abandoned-watched",
@@ -932,23 +932,23 @@
     {
       "op": "transfer",
       "shape": "01x02",
-      "proofMs": 1257,
-      "proofCpuMs": 3411,
-      "gasEstimate": "1101020"
+      "proofMs": 1133,
+      "proofCpuMs": 3208,
+      "gasEstimate": "1101032"
     },
     {
       "op": "transfer",
       "shape": "02x02",
-      "proofMs": 1274,
-      "proofCpuMs": 3702,
+      "proofMs": 1257,
+      "proofCpuMs": 3661,
       "gasEstimate": "1102789"
     },
     {
       "op": "transfer",
       "shape": "01x02",
-      "proofMs": 991,
-      "proofCpuMs": 2770,
-      "gasEstimate": "1059609"
+      "proofMs": 975,
+      "proofCpuMs": 2736,
+      "gasEstimate": "1059561"
     }
   ],
   "scanStats": {
@@ -958,69 +958,69 @@
   },
   "engineErrorLogs": [
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:5c458bee2e1fa003d861e501b29f729288dd393687d800edd59a4a4968df0540]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e41f00a4b649b6e2fe659833dde90fb7e37aa160e709345362a93bccbb5bd731]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:ffbd2df967cbac4255df2a1d749065da5ebc0722f2795204df48108e8408c005]",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e91840d2a570409b3a15c193b1ea98f04e05ac77c6a5956cf22681488032bd9c]",
     "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
-    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:ffbd2df967cbac4255df2a1d749065da5ebc0722f2795204df48108e8408c005]"
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:e91840d2a570409b3a15c193b1ea98f04e05ac77c6a5956cf22681488032bd9c]"
   ],
   "timings": {
     "forgeBuild": {
-      "ms": 59,
+      "ms": 61,
       "cpuMs": 5
     },
     "deploy": {
-      "ms": 1086,
-      "cpuMs": 210
+      "ms": 1094,
+      "cpuMs": 212
     },
     "1.engineOfflineStart": {
-      "ms": 3,
-      "cpuMs": 3
+      "ms": 2,
+      "cpuMs": 2
     },
     "1.deriveOffline(noEngineNoDb)": {
-      "ms": 135,
-      "cpuMs": 214
+      "ms": 132,
+      "cpuMs": 206
     },
     "activity.transfer1(prove)": {
-      "ms": 2205,
-      "cpuMs": 3942
+      "ms": 1937,
+      "cpuMs": 3671
     },
     "activity.scanPayer": {
-      "ms": 77,
-      "cpuMs": 48
+      "ms": 81,
+      "cpuMs": 50
     },
     "3.restorePayer.fromCreationBlock": {
-      "ms": 145,
-      "cpuMs": 135
+      "ms": 144,
+      "cpuMs": 129
     },
     "3.restorePayer.fromDeploymentBlock": {
-      "ms": 215,
-      "cpuMs": 166
+      "ms": 213,
+      "cpuMs": 164
     },
     "4.restore.interrupted": {
-      "ms": 820,
-      "cpuMs": 148
+      "ms": 821,
+      "cpuMs": 146
     },
     "4.restore.resumed": {
-      "ms": 438,
-      "cpuMs": 214
+      "ms": 423,
+      "cpuMs": 87
     }
   },
-  "elapsedMs": 14907,
+  "elapsedMs": 14398,
   "checks": [
     {
       "id": "1.offlineDerivationEqualsEngineWallet",
@@ -1030,33 +1030,35 @@
       "id": "1.fingerprintFromOfflineAddressMatches",
       "pass": true,
       "detail": {
-        "fingerprint": "sha256:b53a9b12d5faf..."
+        "fingerprint": "sha256:b9946a8ea0429..."
       }
     },
     {
       "id": "activity.depositIncludedBeforeDepth(minConf12)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:72e07371c5939bb903ddd17079ef01fc61501a28f2d5be09b877d82c2d05d655",
+        "intentDigest": "sha256:11cd389e057e57a66208766c211feffca34157b4c093573e89b1251734390797",
         "status": "included",
         "state": "included",
         "journalVersion": 3,
         "evidence": "receipt",
         "abandonable": false,
-        "feeCheck": "match"
+        "feeCheck": "match",
+        "transactionHash": "0x92bfdf9bb6e07ca41a9868d51faf42fc6560eae22ca5d242c2146b65a582979b"
       }
     },
     {
       "id": "activity.depositConfirmedAtDepth",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:72e07371c5939bb903ddd17079ef01fc61501a28f2d5be09b877d82c2d05d655",
+        "intentDigest": "sha256:11cd389e057e57a66208766c211feffca34157b4c093573e89b1251734390797",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
         "evidence": "receipt",
         "abandonable": false,
-        "feeCheck": "match"
+        "feeCheck": "match",
+        "transactionHash": "0x92bfdf9bb6e07ca41a9868d51faf42fc6560eae22ca5d242c2146b65a582979b"
       }
     },
     {
@@ -1064,22 +1066,24 @@
       "pass": true,
       "detail": {
         "t1Rec": {
-          "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
+          "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
           "status": "confirmed",
           "state": "confirmed",
           "journalVersion": 6,
           "evidence": "receipt",
           "abandonable": false,
-          "feeCheck": "not-applicable"
+          "feeCheck": "not-applicable",
+          "transactionHash": "0x0a52c78df2b2e7847d37db31faceabd10bd9d6f67290ae63276f9ea178fc5c15"
         },
         "s2Rec": {
-          "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+          "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
           "status": "confirmed",
           "state": "confirmed",
           "journalVersion": 4,
           "evidence": "receipt",
           "abandonable": false,
-          "feeCheck": "match"
+          "feeCheck": "match",
+          "transactionHash": "0x13d4495bd75f9645972ca39466e1f1356163a00b70e89dd48df32040a773e768"
         }
       }
     },
@@ -1113,7 +1117,7 @@
       "pass": true,
       "detail": {
         "id": "2.wrongPassword",
-        "ms": 93,
+        "ms": 41,
         "refused": true,
         "reason": "WRONG_CREDENTIALS",
         "code": "RECOVERY_SAFEGUARD_UNMET",
@@ -1267,7 +1271,7 @@
       "pass": true,
       "detail": {
         "id": "8.incompleteIntent",
-        "ms": 73,
+        "ms": 74,
         "refused": false,
         "reason": null,
         "code": null,
@@ -1279,13 +1283,13 @@
             "source": "creation-block",
             "checkpointBlock": 1250,
             "scannedToBlock": 1250,
-            "scannedAt": 1798637364
+            "scannedAt": 1798698795
           }
         ],
         "flags": [],
         "reconciliations": [
           {
-            "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
+            "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
             "chainId": 31337,
             "evidence": "not-found",
             "outcome": "unresolved",
@@ -1294,7 +1298,7 @@
           }
         ],
         "unresolved": [
-          "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c"
+          "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359"
         ],
         "sessionWrites": 6,
         "portCalls": {
@@ -1308,7 +1312,7 @@
         },
         "report": {
           "phase": "reconciling",
-          "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+          "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
           "inventorySequence": 1,
           "canSpend": false,
           "journalLost": false,
@@ -1320,12 +1324,12 @@
               "source": "creation-block",
               "checkpointBlock": 1250,
               "scannedToBlock": 1250,
-              "scannedAt": 1798637364
+              "scannedAt": 1798698795
             }
           ],
           "reconciliations": [
             {
-              "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
+              "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
               "chainId": 31337,
               "evidence": "not-found",
               "outcome": "unresolved",
@@ -1334,14 +1338,14 @@
             }
           ],
           "unresolved": [
-            "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c"
+            "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359"
           ],
           "nextInventory": null,
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637364
+            "confirmedAt": 1798698795
           },
           "journalLossAccepted": false
         },
@@ -1440,7 +1444,7 @@
       "pass": true,
       "detail": {
         "id": "3.payer.creationBlock",
-        "ms": 144,
+        "ms": 143,
         "refused": false,
         "reason": null,
         "code": null,
@@ -1452,7 +1456,7 @@
             "source": "creation-block",
             "checkpointBlock": 1250,
             "scannedToBlock": 1250,
-            "scannedAt": 1798637364
+            "scannedAt": 1798698795
           }
         ],
         "flags": [],
@@ -1470,7 +1474,7 @@
         },
         "report": {
           "phase": "restored",
-          "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+          "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
           "inventorySequence": 1,
           "canSpend": false,
           "journalLost": false,
@@ -1482,14 +1486,14 @@
               "source": "creation-block",
               "checkpointBlock": 1250,
               "scannedToBlock": 1250,
-              "scannedAt": 1798637364
+              "scannedAt": 1798698795
             }
           ],
           "reconciliations": [],
           "unresolved": [],
           "nextInventory": {
             "backupVersion": 1,
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "derivationIndex": 0,
             "usesMnemonicPassword": false,
             "sequence": 2,
@@ -1502,13 +1506,13 @@
                 "creationBlock": 21,
                 "firstActivityBlock": 23,
                 "lastFullScanBlock": 1250,
-                "lastFullScanAt": 1798637364,
+                "lastFullScanAt": 1798698795,
                 "lastActivityBlock": 1238
               }
             ],
             "intents": [
               {
-                "intentDigest": "sha256:72e07371c5939bb903ddd17079ef01fc61501a28f2d5be09b877d82c2d05d655",
+                "intentDigest": "sha256:11cd389e057e57a66208766c211feffca34157b4c093573e89b1251734390797",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -1519,18 +1523,7 @@
                 "npk": null
               },
               {
-                "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
-                "chainId": 31337,
-                "state": "confirmed",
-                "everSubmitted": true,
-                "txHash": null,
-                "nullifiers": [],
-                "includedBlock": 1224,
-                "txKeccak": [],
-                "npk": null
-              },
-              {
-                "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+                "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -1539,14 +1532,25 @@
                 "includedBlock": 1238,
                 "txKeccak": [],
                 "npk": null
+              },
+              {
+                "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
               }
             ]
           },
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637364
+            "confirmedAt": 1798698795
           },
           "journalLossAccepted": false
         },
@@ -1569,7 +1573,7 @@
       "pass": true,
       "detail": {
         "id": "3.payee.creationBlock",
-        "ms": 116,
+        "ms": 119,
         "refused": false,
         "reason": null,
         "code": null,
@@ -1581,7 +1585,7 @@
             "source": "creation-block",
             "checkpointBlock": 1250,
             "scannedToBlock": 1250,
-            "scannedAt": 1798637364
+            "scannedAt": 1798698795
           }
         ],
         "flags": [],
@@ -1599,7 +1603,7 @@
         },
         "report": {
           "phase": "restored",
-          "walletFingerprint": "sha256:69bba0aa93da50553390c6411572456a2438a5a4895a4885a499f69db063eb8b",
+          "walletFingerprint": "sha256:6c979ddaece55affe75a0192188aff5d0d0b34e932761ac23ed5437ea6dc6b49",
           "inventorySequence": 1,
           "canSpend": false,
           "journalLost": false,
@@ -1611,14 +1615,14 @@
               "source": "creation-block",
               "checkpointBlock": 1250,
               "scannedToBlock": 1250,
-              "scannedAt": 1798637364
+              "scannedAt": 1798698795
             }
           ],
           "reconciliations": [],
           "unresolved": [],
           "nextInventory": {
             "backupVersion": 1,
-            "walletFingerprint": "sha256:69bba0aa93da50553390c6411572456a2438a5a4895a4885a499f69db063eb8b",
+            "walletFingerprint": "sha256:6c979ddaece55affe75a0192188aff5d0d0b34e932761ac23ed5437ea6dc6b49",
             "derivationIndex": 0,
             "usesMnemonicPassword": false,
             "sequence": 2,
@@ -1631,7 +1635,7 @@
                 "creationBlock": 21,
                 "firstActivityBlock": 1224,
                 "lastFullScanBlock": 1250,
-                "lastFullScanAt": 1798637364,
+                "lastFullScanAt": 1798698795,
                 "lastActivityBlock": 1224
               }
             ],
@@ -1639,9 +1643,9 @@
           },
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:69bba0aa93da50553390c6411572456a2438a5a4895a4885a499f69db063eb8b",
+            "walletFingerprint": "sha256:6c979ddaece55affe75a0192188aff5d0d0b34e932761ac23ed5437ea6dc6b49",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637364
+            "confirmedAt": 1798698795
           },
           "journalLossAccepted": false
         },
@@ -1674,7 +1678,7 @@
       "pass": true,
       "detail": {
         "id": "3.payer.idempotent",
-        "ms": 41,
+        "ms": 40,
         "refused": false,
         "reason": null,
         "code": null,
@@ -1686,7 +1690,7 @@
             "source": "creation-block",
             "checkpointBlock": 1250,
             "scannedToBlock": 1250,
-            "scannedAt": 1798637364
+            "scannedAt": 1798698795
           }
         ],
         "flags": [],
@@ -1704,7 +1708,7 @@
         },
         "report": {
           "phase": "restored",
-          "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+          "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
           "inventorySequence": 1,
           "canSpend": false,
           "journalLost": false,
@@ -1716,14 +1720,14 @@
               "source": "creation-block",
               "checkpointBlock": 1250,
               "scannedToBlock": 1250,
-              "scannedAt": 1798637364
+              "scannedAt": 1798698795
             }
           ],
           "reconciliations": [],
           "unresolved": [],
           "nextInventory": {
             "backupVersion": 1,
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "derivationIndex": 0,
             "usesMnemonicPassword": false,
             "sequence": 2,
@@ -1736,13 +1740,13 @@
                 "creationBlock": 21,
                 "firstActivityBlock": 23,
                 "lastFullScanBlock": 1250,
-                "lastFullScanAt": 1798637364,
+                "lastFullScanAt": 1798698795,
                 "lastActivityBlock": 1238
               }
             ],
             "intents": [
               {
-                "intentDigest": "sha256:72e07371c5939bb903ddd17079ef01fc61501a28f2d5be09b877d82c2d05d655",
+                "intentDigest": "sha256:11cd389e057e57a66208766c211feffca34157b4c093573e89b1251734390797",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -1753,18 +1757,7 @@
                 "npk": null
               },
               {
-                "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
-                "chainId": 31337,
-                "state": "confirmed",
-                "everSubmitted": true,
-                "txHash": null,
-                "nullifiers": [],
-                "includedBlock": 1224,
-                "txKeccak": [],
-                "npk": null
-              },
-              {
-                "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+                "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -1773,14 +1766,25 @@
                 "includedBlock": 1238,
                 "txKeccak": [],
                 "npk": null
+              },
+              {
+                "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
               }
             ]
           },
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637364
+            "confirmedAt": 1798698795
           },
           "journalLossAccepted": false
         },
@@ -1803,7 +1807,7 @@
       "pass": true,
       "detail": {
         "id": "3.payer.deploymentBlock",
-        "ms": 215,
+        "ms": 213,
         "refused": false,
         "reason": null,
         "code": null,
@@ -1815,7 +1819,7 @@
             "source": "deployment-block",
             "checkpointBlock": 1250,
             "scannedToBlock": 1250,
-            "scannedAt": 1798637364
+            "scannedAt": 1798698796
           }
         ],
         "flags": [
@@ -1838,7 +1842,7 @@
         },
         "report": {
           "phase": "restored",
-          "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+          "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
           "inventorySequence": 2,
           "canSpend": false,
           "journalLost": false,
@@ -1855,14 +1859,14 @@
               "source": "deployment-block",
               "checkpointBlock": 1250,
               "scannedToBlock": 1250,
-              "scannedAt": 1798637364
+              "scannedAt": 1798698796
             }
           ],
           "reconciliations": [],
           "unresolved": [],
           "nextInventory": {
             "backupVersion": 1,
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "derivationIndex": 0,
             "usesMnemonicPassword": false,
             "sequence": 3,
@@ -1875,13 +1879,13 @@
                 "creationBlock": null,
                 "firstActivityBlock": 23,
                 "lastFullScanBlock": 1250,
-                "lastFullScanAt": 1798637364,
+                "lastFullScanAt": 1798698796,
                 "lastActivityBlock": 1238
               }
             ],
             "intents": [
               {
-                "intentDigest": "sha256:72e07371c5939bb903ddd17079ef01fc61501a28f2d5be09b877d82c2d05d655",
+                "intentDigest": "sha256:11cd389e057e57a66208766c211feffca34157b4c093573e89b1251734390797",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -1892,18 +1896,7 @@
                 "npk": null
               },
               {
-                "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
-                "chainId": 31337,
-                "state": "confirmed",
-                "everSubmitted": true,
-                "txHash": null,
-                "nullifiers": [],
-                "includedBlock": 1224,
-                "txKeccak": [],
-                "npk": null
-              },
-              {
-                "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+                "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -1912,14 +1905,25 @@
                 "includedBlock": 1238,
                 "txKeccak": [],
                 "npk": null
+              },
+              {
+                "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
               }
             ]
           },
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637364
+            "confirmedAt": 1798698796
           },
           "journalLossAccepted": false
         },
@@ -1992,7 +1996,7 @@
       "pass": true,
       "detail": {
         "id": "4.resumed",
-        "ms": 438,
+        "ms": 423,
         "refused": false,
         "reason": null,
         "code": null,
@@ -2004,7 +2008,7 @@
             "source": "creation-block",
             "checkpointBlock": 1250,
             "scannedToBlock": 1250,
-            "scannedAt": 1798637366
+            "scannedAt": 1798698797
           }
         ],
         "flags": [],
@@ -2022,7 +2026,7 @@
         },
         "report": {
           "phase": "restored",
-          "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+          "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
           "inventorySequence": 3,
           "canSpend": false,
           "journalLost": false,
@@ -2034,14 +2038,14 @@
               "source": "creation-block",
               "checkpointBlock": 1250,
               "scannedToBlock": 1250,
-              "scannedAt": 1798637366
+              "scannedAt": 1798698797
             }
           ],
           "reconciliations": [],
           "unresolved": [],
           "nextInventory": {
             "backupVersion": 1,
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "derivationIndex": 0,
             "usesMnemonicPassword": false,
             "sequence": 4,
@@ -2054,13 +2058,13 @@
                 "creationBlock": 21,
                 "firstActivityBlock": 23,
                 "lastFullScanBlock": 1250,
-                "lastFullScanAt": 1798637366,
+                "lastFullScanAt": 1798698797,
                 "lastActivityBlock": 1238
               }
             ],
             "intents": [
               {
-                "intentDigest": "sha256:72e07371c5939bb903ddd17079ef01fc61501a28f2d5be09b877d82c2d05d655",
+                "intentDigest": "sha256:11cd389e057e57a66208766c211feffca34157b4c093573e89b1251734390797",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -2071,18 +2075,7 @@
                 "npk": null
               },
               {
-                "intentDigest": "sha256:c8d9585e0ae54d907ae6c5ebcfdfb6a4c89bafbbf7b2abb223f53d5b5093454c",
-                "chainId": 31337,
-                "state": "confirmed",
-                "everSubmitted": true,
-                "txHash": null,
-                "nullifiers": [],
-                "includedBlock": 1224,
-                "txKeccak": [],
-                "npk": null
-              },
-              {
-                "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+                "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
                 "chainId": 31337,
                 "state": "confirmed",
                 "everSubmitted": true,
@@ -2091,14 +2084,25 @@
                 "includedBlock": 1238,
                 "txKeccak": [],
                 "npk": null
+              },
+              {
+                "intentDigest": "sha256:784503d894e2021b9180cad1ba03117e341154c479b84f1662e8f5079d1a6359",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
               }
             ]
           },
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:b53a9b12d5faf101a114012b7c70eaac6d6c4b433923b23fa9e68d73cdeba677",
+            "walletFingerprint": "sha256:b9946a8ea042950b3d261d0c7c916aa1e68f13ce803b58ee106e62753b631cec",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637366
+            "confirmedAt": 1798698797
           },
           "journalLossAccepted": false
         },
@@ -2154,7 +2158,7 @@
       "id": "5.receiptAndNullifiers.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+        "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
         "chainId": 31337,
         "evidence": "receipt-success",
         "outcome": "confirmed",
@@ -2166,7 +2170,7 @@
       "id": "5.nullifiersOnly.confirmed(spender tx bound, W6-03)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+        "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
         "chainId": 31337,
         "evidence": "nullifiers-spent",
         "outcome": "confirmed",
@@ -2178,20 +2182,21 @@
       "id": "5.journalReconciledConfirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+        "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
         "evidence": "receipt",
         "abandonable": false,
-        "feeCheck": "not-applicable"
+        "feeCheck": "not-applicable",
+        "transactionHash": "0x722d61d2b352b3afc513526be9cbfd9e4aae271029723eb4a55b8dee4109a84c"
       }
     },
     {
       "id": "5.receiptWithUnrecordedCalldataNotAttributed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:2f97231daac0551faeb79f5dfb9930840112fb9efe656fd35e5f93e068202ff4",
+        "intentDigest": "sha256:691da30facf6a1b864f9a3f84a9a4eba94802747d368b69435b7a1020741c7e9",
         "chainId": 31337,
         "evidence": "receipt-unbound",
         "outcome": "unresolved",
@@ -2203,7 +2208,7 @@
       "id": "5.depositWithoutHash.confirmedByShieldEvent(RG-REC-06)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:c9bb55e1e76d0feccae77cc7864cdb1f8ac04733b330999d6521fa4e972af5c8",
+        "intentDigest": "sha256:1b39be19be36eafba9101b4cf265f3171a9c7e186dc18134f51f0a3a7be25cf1",
         "chainId": 31337,
         "evidence": "shield-event",
         "outcome": "confirmed",
@@ -2234,7 +2239,7 @@
       "pass": true,
       "detail": {
         "rc6a": {
-          "intentDigest": "sha256:8c4b7a97b8d5d56b59dedba2101529a530cc28ba3e318feed34207fa14cd10a9",
+          "intentDigest": "sha256:ba8c5ea15af8de1af32c04558480e50bfb6dc097287004bd6294f2d6f09788ca",
           "chainId": 31337,
           "evidence": "receipt-success",
           "outcome": "included",
@@ -2267,7 +2272,7 @@
       "pass": true,
       "detail": {
         "rc6b": {
-          "intentDigest": "sha256:8c4b7a97b8d5d56b59dedba2101529a530cc28ba3e318feed34207fa14cd10a9",
+          "intentDigest": "sha256:ba8c5ea15af8de1af32c04558480e50bfb6dc097287004bd6294f2d6f09788ca",
           "chainId": 31337,
           "evidence": "receipt-success",
           "outcome": "confirmed",
@@ -2315,13 +2320,14 @@
       "id": "6.journalIntentReconciledConfirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:8c4b7a97b8d5d56b59dedba2101529a530cc28ba3e318feed34207fa14cd10a9",
+        "intentDigest": "sha256:ba8c5ea15af8de1af32c04558480e50bfb6dc097287004bd6294f2d6f09788ca",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
         "evidence": "receipt",
         "abandonable": false,
-        "feeCheck": "not-applicable"
+        "feeCheck": "not-applicable",
+        "transactionHash": "0x55c1d3f085d498803395fd371fb68ebdd2646e292844111e6b18a432fa43377b"
       }
     },
     {
@@ -2359,7 +2365,7 @@
       "pass": true,
       "detail": {
         "id": "7.creationAfterAllActivity",
-        "ms": 250,
+        "ms": 242,
         "refused": false,
         "reason": null,
         "code": null,
@@ -2371,7 +2377,7 @@
             "source": "deployment-block",
             "checkpointBlock": 1276,
             "scannedToBlock": 1276,
-            "scannedAt": 1798637371
+            "scannedAt": 1798698802
           }
         ],
         "flags": [
@@ -2394,7 +2400,7 @@
         },
         "report": {
           "phase": "restored",
-          "walletFingerprint": "sha256:69bba0aa93da50553390c6411572456a2438a5a4895a4885a499f69db063eb8b",
+          "walletFingerprint": "sha256:6c979ddaece55affe75a0192188aff5d0d0b34e932761ac23ed5437ea6dc6b49",
           "inventorySequence": 4,
           "canSpend": false,
           "journalLost": false,
@@ -2411,14 +2417,14 @@
               "source": "deployment-block",
               "checkpointBlock": 1276,
               "scannedToBlock": 1276,
-              "scannedAt": 1798637371
+              "scannedAt": 1798698802
             }
           ],
           "reconciliations": [],
           "unresolved": [],
           "nextInventory": {
             "backupVersion": 1,
-            "walletFingerprint": "sha256:69bba0aa93da50553390c6411572456a2438a5a4895a4885a499f69db063eb8b",
+            "walletFingerprint": "sha256:6c979ddaece55affe75a0192188aff5d0d0b34e932761ac23ed5437ea6dc6b49",
             "derivationIndex": 0,
             "usesMnemonicPassword": false,
             "sequence": 5,
@@ -2431,7 +2437,7 @@
                 "creationBlock": null,
                 "firstActivityBlock": 1224,
                 "lastFullScanBlock": 1276,
-                "lastFullScanAt": 1798637371,
+                "lastFullScanAt": 1798698802,
                 "lastActivityBlock": 1264
               }
             ],
@@ -2439,9 +2445,9 @@
           },
           "journalCoverage": "complete",
           "backupConfirmation": {
-            "walletFingerprint": "sha256:69bba0aa93da50553390c6411572456a2438a5a4895a4885a499f69db063eb8b",
+            "walletFingerprint": "sha256:6c979ddaece55affe75a0192188aff5d0d0b34e932761ac23ed5437ea6dc6b49",
             "method": "seed-reentry-fingerprint-match",
-            "confirmedAt": 1798637371
+            "confirmedAt": 1798698802
           },
           "journalLossAccepted": false
         },
@@ -2509,7 +2515,7 @@
       "id": "5b.adapterReconcileApproveReceiptNotBound(W6-03)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:02db1c54ea50636b1ae771ced558eeeea021bb050cb37ca43fffc612580f8ccc",
+        "intentDigest": "sha256:06e0769d6128192afc8675dee35ee8df3f7c0280e073bc445aecd8534e77596c",
         "status": "needs-scan",
         "state": "submitted",
         "journalVersion": 2,
@@ -2544,7 +2550,7 @@
       "id": "5b.unsentShieldAbandoned",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:02db1c54ea50636b1ae771ced558eeeea021bb050cb37ca43fffc612580f8ccc",
+        "intentDigest": "sha256:06e0769d6128192afc8675dee35ee8df3f7c0280e073bc445aecd8534e77596c",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 3,
@@ -2558,7 +2564,7 @@
       "pass": true,
       "detail": {
         "rc5d": {
-          "intentDigest": "sha256:02db1c54ea50636b1ae771ced558eeeea021bb050cb37ca43fffc612580f8ccc",
+          "intentDigest": "sha256:06e0769d6128192afc8675dee35ee8df3f7c0280e073bc445aecd8534e77596c",
           "chainId": 31337,
           "evidence": "receipt-unbound",
           "outcome": "abandoned-watched",
@@ -3460,6 +3466,122 @@
         [
           "5b.depositWithApprovalHash",
           101
+        ],
+        [
+          "5b.abandonedDeposit",
+          68
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-31T06:33:08.896Z",
+      "generatedAt": "2026-12-31T06:33:09.912Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "commit": "71c8957f144bb19da2c4a964a358cb750b2ed649",
+      "defectsReproduced": [],
+      "elapsedMs": 14398,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          41
+        ],
+        [
+          "2.wrongIndex",
+          41
+        ],
+        [
+          "8.notDecodedInventory",
+          1
+        ],
+        [
+          "8.incompleteIntent",
+          74
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          143
+        ],
+        [
+          "3.payee.creationBlock",
+          119
+        ],
+        [
+          "3.payer.idempotent",
+          40
+        ],
+        [
+          "3.payer.deploymentBlock",
+          213
+        ],
+        [
+          "3.payee.deploymentBlock",
+          132
+        ],
+        [
+          "4.interrupted",
+          821
+        ],
+        [
+          "4.resumed",
+          423
+        ],
+        [
+          "4.payee",
+          123
+        ],
+        [
+          "5.receipt",
+          130
+        ],
+        [
+          "5.nullifiersOnly",
+          73
+        ],
+        [
+          "5.wrongCalldataDigest",
+          64
+        ],
+        [
+          "5.depositByShieldEvent",
+          78
+        ],
+        [
+          "6.beforeFinality",
+          283
+        ],
+        [
+          "6.afterFinality",
+          50
+        ],
+        [
+          "7.creationAfterAllActivity",
+          242
+        ],
+        [
+          "7b.creationBetweenActivities",
+          240
+        ],
+        [
+          "7c.firstActivityUnknown",
+          241
+        ],
+        [
+          "7.payee.repair",
+          234
+        ],
+        [
+          "5b.payer.restore",
+          138
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          94
         ],
         [
           "5b.abandonedDeposit",
