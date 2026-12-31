@@ -218,8 +218,8 @@ tests skip with a reason when a tool is missing):
 - Research and `deploy/` predate the 0.4.8 sunset: any tor < 0.4.9 no longer works on the network.
 - `deploy/tor/torrc`: no PoW / intro DoS / stream limits; `web:8080` is resolved once at startup (restart tor if
   `web` gets a new address).
-- `deploy/tor/Dockerfile`: the base defaults to the unpinned tag `debian:bookworm-slim` (only a comment asks for a
-  digest); `ca-certificates` is unnecessary for tor.
+- `deploy/tor/Dockerfile`: `ca-certificates` is unnecessary for tor. (Its base was an unpinned tag when this was
+  written; it is now pinned by digest.)
 - `infra/publish/torrc.example`: `Log notice file /dev/null` discards all logs including errors; it also lacks the
   DoS options.
 

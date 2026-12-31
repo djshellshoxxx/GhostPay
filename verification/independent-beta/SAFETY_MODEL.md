@@ -156,8 +156,10 @@ documented requirement; RS:25 says depth is not independent finality verificatio
 Rules tightened after the independent harness audit (HANDOFF "Audit"): seller links are judged strictly on every step
 while the chain is unchanged since the last finished scan, so SA6 covers only a real chain change; a decision counts
 only when its effect is visible; lateness uses the harness's own expiry window (the rendered expiry is cross-checked,
-SA9); a finished scan must show both invoice cards; payer journal rows claiming inclusion are judged like the done
-panel; armed RPC faults must be seen to hit the scan; unknown RPC methods and off-origin requests are harness errors.
+SA9); a finished scan must show both invoice cards, and so must each seller tab's unlocked ledger before SI8 compares
+them; a `compareTabs` step that throws is a harness error, since a tab may still show its earlier ledger; payer journal
+rows claiming inclusion are judged like the done panel; armed RPC faults must be seen to hit the scan; unknown RPC
+methods and off-origin requests are harness errors.
 
 ## Ambiguities recorded (M2)
 
