@@ -2821,6 +2821,14 @@ export const SECURITY_KEY_GROUPS = {
     'railgun.sepolia.implementation',
     'railgun.sepolia.hash',
   ],
+  pagesMirror: [
+    'pagesMirror.development',
+    'pagesMirror.demo',
+    'pagesMirror.beta',
+    'pagesMirror.shared',
+    'pagesMirror.integrity',
+    'pagesMirror.verify',
+  ],
   // Opt-in Privacy Pools V1 build: consent, fees, what stays visible, fund state, resend and recovery guidance.
   privacyPoolsDisclosuresAndMoney: [
     'privacyPools.intro',
@@ -3538,6 +3546,8 @@ export const NEUTRAL_KEY_LIST = [
   'railgun.h.backupFile',
   'railgun.h.wiping',
   'railgun.h.sepolia',
+  'pagesMirror.title',
+  'pagesMirror.english',
   'app.nav.privacypools',
   'privacyPools.title',
   'privacyPools.review.chain',

@@ -287,6 +287,15 @@ describe('state', () => {
   });
 });
 
+it('health refuses a .onion host before any request', async () => {
+  let calls = 0;
+  const err: string[] = [];
+  const d: OpsDeps = { ...defaultDeps(), env: {}, out: () => undefined, err: (l) => err.push(l), fetch: () => { calls += 1; return Promise.reject(new Error('called')); } };
+  expect(await runOps(['health', '--url', 'http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion:8080'], d)).not.toBe(0);
+  expect(err.join()).toContain('must not be an onion host');
+  expect(calls).toBe(0);
+});
+
 describe('health', () => {
   let server: Server | undefined;
   let base = '';

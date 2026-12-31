@@ -14,7 +14,7 @@ Pure, DOM-free, strict builders and parsers for payloads exchanged between a com
 
 Rules common to all parsers: reject, never repair. Input is length-bounded (2048 chars; invoice links 22200), raw non-ASCII, whitespace, `+`, fragments, empty or duplicate parameters, bad percent-encoding and invalid UTF-8 are rejected. `label`, `message` and `memo` reject control, bidi, zero-width/default-ignorable, private-use, tag and non-NFC text and are returned as PLAIN TEXT: render with `textContent`, never as HTML. Amounts use exact `bigint` decimal parsing (no floats, exponents, signs, leading zeros, zero, excess precision or overflow). Errors are `PaymentUriError` with a stable `code` and a fixed message that never contains input.
 
-Every recipient comes back as `RecipientInfo { kind, canonical, display, digest }`: show `display` in full and `digest` beside it, and pass `canonical` to a lookalike detector (`@ghostpay/address-safety`). `mixedScriptText` flags Latin+Cyrillic/Greek words in label/message.
+Every recipient comes back as `RecipientInfo { kind, canonical, display, digest }`: show `display` in full and `digest` beside it, and pass `canonical` to a lookalike detector (`@ghostpay/address-safety`). `mixedScriptText` (Bitcoin, Solana Pay and TRON requests) is true when one token of `label` or `message` (also `memo` for Solana Pay) mixes Latin with Cyrillic, Greek, Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics characters. Tokens are split on ASCII whitespace only (space, tab, line feed, carriage return, form feed, vertical tab), so punctuation and non-ASCII spaces do not split one.
 
 ```ts
 import { parsePaymentUri, buildBitcoinUri } from '@ghostpay/payment-uri';

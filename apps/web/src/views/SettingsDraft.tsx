@@ -57,11 +57,12 @@ export function SettingsLeaveGuard({ dirty, reviewed, save }: {
   useEffect(() => { stay(); }, [reviewed, stay]);
 
   // Modal: the page behind is inert and Escape closes. The focus starts on the first button, which keeps the edits.
+  // Escape is answered on cancel: the browser queues close, and a Back that came first would be refused by it unasked.
   useLayoutEffect(() => { if (asking) dialog.current?.showModal(); }, [asking]);
 
   if (!asking) return null;
   return createPortal(
-    <dialog ref={dialog} className="settings-leave-dialog" aria-labelledby={`${uid}-h`} aria-describedby={`${uid}-d`} onClose={stay}>
+    <dialog ref={dialog} className="settings-leave-dialog" aria-labelledby={`${uid}-h`} aria-describedby={`${uid}-d`} onCancel={stay} onClose={stay}>
       <h3 id={`${uid}-h`}>{t('settings.leave.title')}</h3>
       <p id={`${uid}-d`}>{t('settings.leave.body')}</p>
       <div className="actions">

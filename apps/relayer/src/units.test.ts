@@ -540,6 +540,7 @@ describe('webhook alerts', () => {
     expect(() => validateWebhookUrl('https://127.0.0.1/hook')).toThrow(/private/);
     expect(() => validateWebhookUrl('https://[::ffff:7f00:1]/hook')).toThrow(/private/);
     expect(() => validateWebhookUrl('https://hooks.internal/hook')).toThrow(/public DNS/);
+    expect(() => validateWebhookUrl('https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/hook', ['duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion'])).toThrow(/onion/);
     expect(() => validateWebhookUrl('https://hooks.example/hook', ['other.example'])).toThrow(/allowlisted/);
 
     const lookup = publicOnlyLookup((_host, _options, cb) =>

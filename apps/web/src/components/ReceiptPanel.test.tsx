@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, generateSession } from '../lib/session';
 import type { ScanMatch } from '../lib/scanClient';
-import { verifyReceipt } from '../lib/receipts';
+import * as receiptsLib from '../lib/receipts';
+import { receiptDigest, verifyReceipt, type ReceiptPayload } from '../lib/receipts';
 import { ReceiptPanel } from './ReceiptPanel';
 
 afterEach(() => {
@@ -80,12 +83,29 @@ describe('ReceiptPanel', () => {
     expect(document.querySelector('[data-qr-kind="proof"]')).toBeNull();
   });
 
+  it('refuses to sign a receipt when the device clock is past the latest issue time', async () => {
+    const seller = generateSession();
+    const user = userEvent.setup();
+    render(<ReceiptPanel match={verifiedMatch(`0x${'c'.repeat(64)}`)} sellerSignerPublicKey={seller.signerPublicKey} />);
+    fireEvent.change(screen.getByLabelText('Invoice digest (entered manually)'), { target: { value: `0x${'d'.repeat(64)}` } });
+    vi.spyOn(Date, 'now').mockReturnValue(8.64e15 + 1000);
+    await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Receipt issue time is invalid.');
+    expect(screen.queryByLabelText('Signed receipt JSON')).toBeNull();
+  });
+
   it('keeps a signed receipt readable when its timestamp exceeds the Date range', async () => {
     const seller = generateSession();
     const user = userEvent.setup();
     render(<ReceiptPanel match={verifiedMatch(`0x${'c'.repeat(64)}`)} sellerSignerPublicKey={seller.signerPublicKey} />);
     fireEvent.change(screen.getByLabelText('Invoice digest (entered manually)'), { target: { value: `0x${'d'.repeat(64)}` } });
     vi.spyOn(Date, 'now').mockReturnValue(8.64e15 + 1000);
+    // signReceipt refuses this time, so stand in a signer without that limit: readers still accept such a signature, and
+    // the panel's fallback must not throw on it. Stored receipts are covered in ReconciliationLedger.invoices.test.tsx.
+    vi.spyOn(receiptsLib, 'signReceipt').mockImplementation((fields, signingKey) => {
+      const payload: ReceiptPayload = { ...fields, version: 1, signerPublicKey: bytesToHex(secp256k1.getPublicKey(signingKey, true)) };
+      return { ...payload, signature: bytesToHex(secp256k1.sign(receiptDigest(payload), signingKey, { prehash: false, lowS: true })) };
+    });
     await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
     const json = (await screen.findByLabelText<HTMLTextAreaElement>('Signed receipt JSON')).value;
     expect(verifyReceipt(JSON.parse(json))).toBe(true);

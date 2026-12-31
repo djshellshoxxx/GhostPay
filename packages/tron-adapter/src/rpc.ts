@@ -93,6 +93,12 @@ async function readCapped(res: Response, max: number, signal: AbortSignal): Prom
   }
 }
 
+/** True when Node's own `fetch` would send a `.onion` name to the local DNS (RFC 7686). A browser routes its own requests. */
+function leaksOnionName(url: URL): boolean {
+  const g = globalThis as { readonly process?: { readonly versions?: { readonly node?: string } }; readonly window?: unknown };
+  return g.process?.versions?.node !== undefined && g.window === undefined && url.hostname.replace(/\.+$/, '').endsWith('.onion');
+}
+
 /** https only (localhost / 127.0.0.1 / [::1] may use http for a local devnet). */
 export function createHttpRpc(o: HttpRpcOptions): TronRpc {
   if (o === null || typeof o !== 'object') return fail('INVALID_INPUT');
@@ -112,6 +118,7 @@ export function createHttpRpc(o: HttpRpcOptions): TronRpc {
   if (apiKey !== undefined && typeof apiKey !== 'string') return fail('INVALID_INPUT');
   const customFetch = o.fetch;
   if (customFetch !== undefined && typeof customFetch !== 'function') return fail('INVALID_INPUT');
+  if (customFetch === undefined && leaksOnionName(u)) return fail('INVALID_INPUT');
   const f = customFetch ?? globalThis.fetch;
   if (typeof f !== 'function') return fail('INVALID_INPUT');
   const base = u.toString().replace(/\/+$/, '');

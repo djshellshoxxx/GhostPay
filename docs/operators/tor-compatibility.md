@@ -128,19 +128,20 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
 - Hostnames go to the proxy (`ATYP 0x03`); the proxy dial itself refuses local DNS; only `CONNECT`, never UDP
   `ASSOCIATE` or `BIND`.
 - No silent clearnet fallback when the proxy is down, refuses authentication or a request, or the self-test fails.
-- The RPC transports that use Node's own `fetch` (Tor off), the default OHTTP relay request and `ops-monitor` mirrors,
-  metrics and webhooks refuse `.onion` hosts before any lookup, so the name never reaches your local DNS resolver. This
-  also applies on a system that routes everything through Tor.
+- Requests that would use Node's own network stack (Tor off) refuse `.onion` hosts before any lookup, so the name never
+  reaches your local DNS resolver. This also applies on a system that routes everything through Tor. It covers the RPC
+  transports, the default OHTTP relay request, `ops-monitor` (mirrors, metrics, webhooks), the relayer (RPC URLs, alert
+  webhook, `ops health`), the `chain-evm-extra` CLI, the RPC clients of `light-indexer`, `solana-stealth` and
+  `tron-adapter`, and the `btc-payjoin` v1 sender, whose `pj=` URL comes from the payee. The libraries accept `.onion`
+  when you inject a `fetch` that goes through Tor (`solana-stealth` and `tron-adapter` take only `https://` onion URLs).
 - The paths below have no such check and can send an `.onion` name to your local DNS resolver. Do not give them
   `.onion` URLs:
-  - RPC clients of `light-indexer`, `solana-stealth` and `tron-adapter`.
-  - The `pool-sdk` relayer client, the `sdk` merchant client (`client.merchant`), the `pool-prover` default artifact
-    loader and the `chain-evm-extra` CLI. The libraries behave this way when you inject no `fetch` or loader.
-  - The `btc-payjoin` v1 sender (`V1HttpTransport`) with no injected `fetch`. The `pj=` URL comes from the payee, and
-    `http://*.onion` is accepted.
+  - The `pool-sdk` relayer client, the `sdk` merchant client (`client.merchant`) and the `pool-prover` default artifact
+    loader, when you inject no `fetch` or loader.
   - The viem transports of `pool-relayer` (frozen) and of the `confidential-amounts` encryption backend.
-  - The relayer's `ops reconcile-report` and `ops health` commands and its alert webhook. The relayer itself refuses
-    `.onion` RPC URLs at start.
+  - The deployment script `scripts/testnet/make-manifest.mjs` (`--rpc` or `RPC_URL`).
+  - The Privacy Pools scripts `verify-sepolia-deployment.mjs` (`PP_SEPOLIA_RPC_A`, `PP_SEPOLIA_RPC_B`) and
+    `sepolia-fork-e2e.mjs` (`--fork-url` or `PP_FORK_URL`) in `scripts/privacy-pools/`.
 - Redirects (3xx) are refused. `Cookie`, `Referer`, `Host`, `Proxy-Authorization` and CR/LF header values are refused.
 - Error messages and self-test details do not echo hostnames, `.onion` addresses, paths, keys or SOCKS credentials.
 - TLS 1.2 or newer with certificate and hostname verification for `https` targets, also when
