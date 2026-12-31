@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T09:20:31Z",
+  "updated_at": "2026-12-31T09:50:27Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3853,7 +3853,7 @@
     },
     {
       "id": "GP-1231-S2-SCANTIMEOUT",
-      "status": "in_progress",
+      "status": "ready_for_review",
       "agent": "Claude Code Session 2",
       "branch": "claude/s2-scan-transport-failure",
       "scope": "S8 backlog leftover of #1290 port: a timeout or lost connection on the private scan transport reads as a safety block. net-transport's fetch transport throws the same classified failure as the default RPC transport. GP-1230-AG-TRANSPORT-HARDEN (rpc.ts) is in main, its branch is gone.",
@@ -3865,7 +3865,8 @@
         "docs/developer/api/chain-adapters.md"
       ],
       "claimed_at": "2026-12-31T09:01:23Z",
-      "heartbeat_at": "2026-12-31T09:01:23Z"
+      "heartbeat_at": "2026-12-31T09:50:27Z",
+      "integration": "#1344 at 515107006"
     }
   ],
   "observed_external": [
