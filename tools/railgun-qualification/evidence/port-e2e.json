@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "kind": "railgun-adapter-real-sdk-port-e2e",
-  "label": "node-test-2026-12-31T06:32:42.828Z",
-  "generatedAt": "2026-12-31T06:32:43.827Z",
+  "label": "node-test-2026-12-31T09:25:45.520Z",
+  "generatedAt": "2026-12-31T09:25:46.435Z",
   "base": {
-    "commit": "71c8957f144bb19da2c4a964a358cb750b2ed649",
+    "commit": "ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad",
     "changedFiles": [],
-    "adapterDistSha256": "af167b17fda5c4140426ef59afe6397733b9a222272d3d70ce447d4e4de3037d"
+    "adapterDistSha256": "02fff3eb1939213fa9f57c070d44e3c4b820a8b37d0a22772fd0cbdb52622abc"
   },
   "scope": "Local anvil chain 31337 only. Synthetic assets and keys. Adapter imported from packages/settlement-railgun/dist (built). No public-chain access.",
   "environment": {
@@ -75,11 +75,11 @@
   },
   "engine": {
     "startMs": 1,
-    "loadProviderMs": 138
+    "loadProviderMs": 109
   },
   "wallets": {
-    "payer": "0zk1qydd9hhn...",
-    "payee": "0zk1qyfhyf7p...",
+    "payer": "0zk1qynh7pey...",
+    "payee": "0zk1qyr3rt5t...",
     "creationBlock": {
       "payer": 21,
       "payee": 0
@@ -90,7 +90,7 @@
     "transactions": 2,
     "gasUsed": [
       "46194",
-      "852663"
+      "852687"
     ],
     "gasLimits": [
       "100000",
@@ -98,26 +98,26 @@
     ]
   },
   "b": {
-    "gasUsed": "1079198",
-    "gasLimit": "1321224",
+    "gasUsed": "1079174",
+    "gasLimit": "1321252",
     "proofs": [
       {
         "op": "transfer",
         "shape": "01x02",
-        "proofMs": 1135,
-        "proofCpuMs": 3263,
-        "gasEstimate": "1101020"
+        "proofMs": 1080,
+        "proofCpuMs": 3124,
+        "gasEstimate": "1101044"
       }
     ]
   },
   "c": {
-    "gasUsed": "1129550",
+    "gasUsed": "1129586",
     "proofs": [
       {
         "op": "unshield",
         "shape": "01x02",
-        "proofMs": 1051,
-        "proofCpuMs": 2851,
+        "proofMs": 1032,
+        "proofCpuMs": 2958,
         "gasEstimate": "1152252"
       }
     ]
@@ -134,7 +134,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:b453f69e2f46e6b1055c8f0ddbbad3512f14550e3047ecc33b30a87db41013e4"
+        "digest": "sha256:8ac71a73f426c735f8c7056cc2fff2dd8105bcbd391c6d7b82898b2543c0f303"
       },
       "ii.proofByte": {
         "refused": true,
@@ -143,7 +143,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:18fc75f8da43117f73657d52cc62222cd53cf9701fb01eacdc88bf4a4b17ec2d"
+        "digest": "sha256:62065be62e84c1beecc80d4bfd42ee08d7c655a5292340a479f65d097a97f1de"
       },
       "iii.commitment": {
         "refused": true,
@@ -152,7 +152,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:159bfa6142e9ad622510282350862d02936f94e7e0851450d8d18d132e529413"
+        "digest": "sha256:00831d8afa33e536b700b09f80ca0215519b2b8f0e8ba8fee1cac103c54028ed"
       },
       "iv.target": {
         "refused": true,
@@ -161,7 +161,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:8d4ad7792874c4ab3e65a7318e91f70ac61a41b56f7bcb059e5482c584bf02cb"
+        "digest": "sha256:9d9ef648a3aa3290ad7603645bafdfd95177d3bc1a4d0b20c2699fa8f72b3be8"
       },
       "control.honestReplay": {
         "refused": false,
@@ -170,7 +170,7 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:062559026d687d404e13a2b7a172fcf7312b6760f9ca7769e7bc34a313b8a364"
+        "digest": "sha256:d7476fbc454b1fe343d56543e3c8e039ee6fdb5cd33990a118cebed3fe3ea723"
       },
       "v.statusPoiMismatch": {
         "refused": true,
@@ -179,7 +179,7 @@
         "journalState": null,
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:639dc6486d045900fcdf5362e9a9cd027dc1a098f0d09adb10d1752347d307dc"
+        "digest": "sha256:0c8cb592ef6fa4a54342f2087a4345675b1f3d725044fbf8f58268ce91a3bf02"
       },
       "vi.tamperedCachedArtifact": {
         "refused": true,
@@ -188,7 +188,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:500ae3be0c79e68567a6343ff4d4b8a91175d7a8143ade76b0cb4730c703ef98"
+        "digest": "sha256:b599142c575aa97b6d5bd118b9baab5d0c8468a418200b98d7a4dc7de7ca5c8d"
       },
       "vi.afterCacheRestored": {
         "refused": false,
@@ -197,7 +197,7 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:490d4a660817abd9467b37cba2f1eb407ca42bf86f3b3c07af656f710c5de36e"
+        "digest": "sha256:44e57642ecc832d599be64ee5e0279703fb6d195c437d8a3377f9de6c8e94316"
       }
     }
   },
@@ -236,43 +236,43 @@
     {
       "op": "transfer",
       "shape": "01x02",
-      "proofMs": 1135,
-      "proofCpuMs": 3263,
-      "gasEstimate": "1101020"
+      "proofMs": 1080,
+      "proofCpuMs": 3124,
+      "gasEstimate": "1101044"
     },
     {
       "op": "transfer",
       "shape": "02x02",
-      "proofMs": 1232,
-      "proofCpuMs": 3504,
+      "proofMs": 1235,
+      "proofCpuMs": 3563,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "shape": "02x02",
+      "proofMs": 1195,
+      "proofCpuMs": 3451,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "shape": "02x02",
+      "proofMs": 1263,
+      "proofCpuMs": 3641,
       "gasEstimate": "1133364"
     },
     {
       "op": "transfer",
       "shape": "02x02",
-      "proofMs": 1257,
-      "proofCpuMs": 3530,
+      "proofMs": 1208,
+      "proofCpuMs": 3485,
       "gasEstimate": "1133364"
-    },
-    {
-      "op": "transfer",
-      "shape": "02x02",
-      "proofMs": 1217,
-      "proofCpuMs": 3506,
-      "gasEstimate": "1133340"
-    },
-    {
-      "op": "transfer",
-      "shape": "02x02",
-      "proofMs": 1232,
-      "proofCpuMs": 3577,
-      "gasEstimate": "1133328"
     },
     {
       "op": "unshield",
       "shape": "01x02",
-      "proofMs": 1051,
-      "proofCpuMs": 2851,
+      "proofMs": 1032,
+      "proofCpuMs": 2958,
       "gasEstimate": "1152252"
     }
   ],
@@ -304,72 +304,72 @@
     },
     {
       "op": "transfer",
-      "ms": 211,
-      "gasEstimate": "1100984"
-    },
-    {
-      "op": "transfer",
-      "ms": 190,
-      "gasEstimate": "1101020"
-    },
-    {
-      "op": "transfer",
-      "ms": 204,
-      "gasEstimate": "1100984"
-    },
-    {
-      "op": "transfer",
-      "ms": 191,
+      "ms": 208,
       "gasEstimate": "1101032"
-    },
-    {
-      "op": "transfer",
-      "ms": 205,
-      "gasEstimate": "1100996"
-    },
-    {
-      "op": "transfer",
-      "ms": 192,
-      "gasEstimate": "1101032"
-    },
-    {
-      "op": "transfer",
-      "ms": 201,
-      "gasEstimate": "1101020"
-    },
-    {
-      "op": "transfer",
-      "ms": 184,
-      "gasEstimate": "1101020"
-    },
-    {
-      "op": "shield",
-      "source": "fallback-bound (allowance short)",
-      "gasEstimate": "1000000"
-    },
-    {
-      "op": "shield",
-      "source": "fallback-bound (allowance short)",
-      "gasEstimate": "1000000"
-    },
-    {
-      "op": "transfer",
-      "ms": 202,
-      "gasEstimate": "1065021"
-    },
-    {
-      "op": "transfer",
-      "ms": 173,
-      "gasEstimate": "1065021"
-    },
-    {
-      "op": "transfer",
-      "ms": 204,
-      "gasEstimate": "1065033"
     },
     {
       "op": "transfer",
       "ms": 183,
+      "gasEstimate": "1101044"
+    },
+    {
+      "op": "transfer",
+      "ms": 202,
+      "gasEstimate": "1101008"
+    },
+    {
+      "op": "transfer",
+      "ms": 168,
+      "gasEstimate": "1101008"
+    },
+    {
+      "op": "transfer",
+      "ms": 204,
+      "gasEstimate": "1101008"
+    },
+    {
+      "op": "transfer",
+      "ms": 183,
+      "gasEstimate": "1101020"
+    },
+    {
+      "op": "transfer",
+      "ms": 213,
+      "gasEstimate": "1101044"
+    },
+    {
+      "op": "transfer",
+      "ms": 183,
+      "gasEstimate": "1100996"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "transfer",
+      "ms": 180,
+      "gasEstimate": "1065021"
+    },
+    {
+      "op": "transfer",
+      "ms": 170,
+      "gasEstimate": "1065009"
+    },
+    {
+      "op": "transfer",
+      "ms": 200,
+      "gasEstimate": "1065021"
+    },
+    {
+      "op": "transfer",
+      "ms": 152,
       "gasEstimate": "1064985"
     },
     {
@@ -384,27 +384,67 @@
     },
     {
       "op": "transfer",
-      "ms": 185,
-      "gasEstimate": "1133364"
+      "ms": 194,
+      "gasEstimate": "1133352"
     },
     {
       "op": "transfer",
-      "ms": 199,
+      "ms": 190,
       "gasEstimate": "1133328"
     },
     {
       "op": "transfer",
-      "ms": 210,
-      "gasEstimate": "1133364"
+      "ms": 203,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 205,
+      "gasEstimate": "1133316"
+    },
+    {
+      "op": "transfer",
+      "ms": 243,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 202,
+      "gasEstimate": "1133340"
+    },
+    {
+      "op": "transfer",
+      "ms": 193,
+      "gasEstimate": "1133316"
+    },
+    {
+      "op": "transfer",
+      "ms": 207,
+      "gasEstimate": "1133376"
+    },
+    {
+      "op": "transfer",
+      "ms": 211,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 213,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 186,
+      "gasEstimate": "1133340"
     },
     {
       "op": "transfer",
       "ms": 208,
-      "gasEstimate": "1133268"
+      "gasEstimate": "1133364"
     },
     {
       "op": "transfer",
-      "ms": 189,
+      "ms": 183,
       "gasEstimate": "1133340"
     },
     {
@@ -414,13 +454,13 @@
     },
     {
       "op": "transfer",
-      "ms": 195,
-      "gasEstimate": "1133328"
+      "ms": 188,
+      "gasEstimate": "1133340"
     },
     {
       "op": "transfer",
-      "ms": 178,
-      "gasEstimate": "1133340"
+      "ms": 184,
+      "gasEstimate": "1133364"
     },
     {
       "op": "transfer",
@@ -429,73 +469,33 @@
     },
     {
       "op": "transfer",
-      "ms": 202,
-      "gasEstimate": "1133304"
-    },
-    {
-      "op": "transfer",
-      "ms": 193,
-      "gasEstimate": "1133328"
-    },
-    {
-      "op": "transfer",
-      "ms": 204,
-      "gasEstimate": "1133328"
-    },
-    {
-      "op": "transfer",
-      "ms": 192,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 201,
+      "ms": 200,
       "gasEstimate": "1133340"
     },
     {
       "op": "transfer",
-      "ms": 191,
-      "gasEstimate": "1133316"
+      "ms": 188,
+      "gasEstimate": "1133364"
     },
     {
       "op": "transfer",
-      "ms": 206,
-      "gasEstimate": "1133328"
+      "ms": 205,
+      "gasEstimate": "1133364"
     },
     {
       "op": "transfer",
-      "ms": 190,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 210,
-      "gasEstimate": "1133328"
-    },
-    {
-      "op": "transfer",
-      "ms": 199,
-      "gasEstimate": "1133328"
-    },
-    {
-      "op": "transfer",
-      "ms": 217,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 215,
+      "ms": 201,
       "gasEstimate": "1133352"
     },
     {
       "op": "unshield",
-      "ms": 205,
+      "ms": 203,
       "gasEstimate": "1152252"
     },
     {
       "op": "unshield",
-      "ms": 191,
-      "gasEstimate": "1152228"
+      "ms": 189,
+      "gasEstimate": "1152276"
     }
   ],
   "scans": {
@@ -504,13 +504,13 @@
         "head": 23,
         "lastSyncedBlock": 23,
         "attempts": 1,
-        "ms": 87
+        "ms": 88
       },
       {
         "head": 23,
         "lastSyncedBlock": 23,
         "attempts": 1,
-        "ms": 30
+        "ms": 31
       },
       {
         "head": 23,
@@ -534,37 +534,25 @@
         "head": 63,
         "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 28
-      },
-      {
-        "head": 63,
-        "lastSyncedBlock": 63,
-        "attempts": 1,
-        "ms": 17
-      },
-      {
-        "head": 63,
-        "lastSyncedBlock": 63,
-        "attempts": 1,
-        "ms": 28
-      },
-      {
-        "head": 63,
-        "lastSyncedBlock": 63,
-        "attempts": 1,
-        "ms": 16
-      },
-      {
-        "head": 63,
-        "lastSyncedBlock": 63,
-        "attempts": 1,
         "ms": 29
       },
       {
         "head": 63,
         "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 16
+        "ms": 17
+      },
+      {
+        "head": 63,
+        "lastSyncedBlock": 63,
+        "attempts": 1,
+        "ms": 27
+      },
+      {
+        "head": 63,
+        "lastSyncedBlock": 63,
+        "attempts": 1,
+        "ms": 15
       },
       {
         "head": 63,
@@ -576,7 +564,19 @@
         "head": 63,
         "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 17
+        "ms": 15
+      },
+      {
+        "head": 63,
+        "lastSyncedBlock": 63,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 63,
+        "lastSyncedBlock": 63,
+        "attempts": 1,
+        "ms": 15
       },
       {
         "head": 64,
@@ -588,7 +588,7 @@
         "head": 65,
         "lastSyncedBlock": 65,
         "attempts": 1,
-        "ms": 30
+        "ms": 29
       },
       {
         "head": 65,
@@ -600,7 +600,7 @@
         "head": 65,
         "lastSyncedBlock": 65,
         "attempts": 1,
-        "ms": 29
+        "ms": 28
       },
       {
         "head": 65,
@@ -624,61 +624,7 @@
         "head": 68,
         "lastSyncedBlock": 68,
         "attempts": 1,
-        "ms": 76
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 28
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 16
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 28
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 16
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 29
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 29
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 16
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 31
-      },
-      {
-        "head": 68,
-        "lastSyncedBlock": 68,
-        "attempts": 1,
-        "ms": 15
+        "ms": 72
       },
       {
         "head": 68,
@@ -696,7 +642,61 @@
         "head": 68,
         "lastSyncedBlock": 68,
         "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
         "ms": 28
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 15
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 15
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 30
       },
       {
         "head": 68,
@@ -714,13 +714,13 @@
         "head": 69,
         "lastSyncedBlock": 69,
         "attempts": 1,
-        "ms": 40
+        "ms": 41
       },
       {
         "head": 69,
         "lastSyncedBlock": 69,
         "attempts": 1,
-        "ms": 28
+        "ms": 27
       },
       {
         "head": 69,
@@ -744,7 +744,7 @@
         "head": 69,
         "lastSyncedBlock": 69,
         "attempts": 1,
-        "ms": 28
+        "ms": 33
       },
       {
         "head": 69,
@@ -762,7 +762,19 @@
         "head": 70,
         "lastSyncedBlock": 70,
         "attempts": 1,
-        "ms": 41
+        "ms": 40
+      },
+      {
+        "head": 70,
+        "lastSyncedBlock": 70,
+        "attempts": 1,
+        "ms": 26
+      },
+      {
+        "head": 70,
+        "lastSyncedBlock": 70,
+        "attempts": 1,
+        "ms": 16
       },
       {
         "head": 70,
@@ -771,28 +783,16 @@
         "ms": 27
       },
       {
-        "head": 70,
-        "lastSyncedBlock": 70,
-        "attempts": 1,
-        "ms": 18
-      },
-      {
-        "head": 70,
-        "lastSyncedBlock": 70,
-        "attempts": 1,
-        "ms": 29
-      },
-      {
         "head": 71,
         "lastSyncedBlock": 71,
-        "attempts": 1,
-        "ms": 45
+        "attempts": 2,
+        "ms": 358
       },
       {
         "head": 72,
         "lastSyncedBlock": 71,
         "failed": true,
-        "ms": 682
+        "ms": 680
       }
     ],
     "payee": [
@@ -800,19 +800,19 @@
         "head": 64,
         "lastSyncedBlock": 64,
         "attempts": 1,
-        "ms": 64
+        "ms": 67
       },
       {
         "head": 64,
         "lastSyncedBlock": 64,
         "attempts": 1,
-        "ms": 16
+        "ms": 15
       },
       {
         "head": 64,
         "lastSyncedBlock": 64,
         "attempts": 1,
-        "ms": 28
+        "ms": 29
       },
       {
         "head": 64,
@@ -824,7 +824,7 @@
         "head": 65,
         "lastSyncedBlock": 65,
         "attempts": 1,
-        "ms": 73
+        "ms": 71
       }
     ]
   },
@@ -850,7 +850,7 @@
     "faultProxy": {
       "forwarded": {
         "eth_blockNumber": 38,
-        "eth_call": 61,
+        "eth_call": 62,
         "eth_getLogs": 8,
         "eth_getBlockByNumber": 19,
         "eth_gasPrice": 19,
@@ -866,70 +866,70 @@
   "timings": {
     "forgeBuild": {
       "ms": 57,
-      "cpuMs": 5
+      "cpuMs": 4
     },
     "deploy": {
-      "ms": 1075,
-      "cpuMs": 195
+      "ms": 1100,
+      "cpuMs": 217
     },
     "engineStart": {
-      "ms": 140,
-      "cpuMs": 180
+      "ms": 111,
+      "cpuMs": 151
     },
     "a.authorize": {
-      "ms": 68,
-      "cpuMs": 77
+      "ms": 63,
+      "cpuMs": 68
     },
     "a.signAndSend": {
-      "ms": 80,
-      "cpuMs": 19
+      "ms": 79,
+      "cpuMs": 22
     },
     "a.reconcile": {
-      "ms": 14,
+      "ms": 15,
       "cpuMs": 16
     },
     "a.scan": {
-      "ms": 87,
-      "cpuMs": 57
+      "ms": 88,
+      "cpuMs": 60
     },
     "b.authorize(sync+prove+verify)": {
-      "ms": 1803,
-      "cpuMs": 3607
+      "ms": 1746,
+      "cpuMs": 3508
     },
     "b.signAndSend": {
-      "ms": 43,
-      "cpuMs": 53
+      "ms": 42,
+      "cpuMs": 23
     },
     "b.scanPayee": {
-      "ms": 64,
+      "ms": 67,
       "cpuMs": 30
     },
     "c.authorize(sync+prove+verify)": {
-      "ms": 1727,
-      "cpuMs": 3191
+      "ms": 1697,
+      "cpuMs": 3300
     },
     "c.signAndSend": {
-      "ms": 40,
+      "ms": 41,
       "cpuMs": 16
     },
     "f.i.recipientSwap(prove)": {
-      "ms": 2131,
-      "cpuMs": 4164
+      "ms": 2134,
+      "cpuMs": 4224
     },
     "f.ii.proofByte(prove)": {
-      "ms": 1950,
-      "cpuMs": 4075
+      "ms": 1915,
+      "cpuMs": 3895
     },
     "f.vi.tamperedCachedArtifact(prove)": {
-      "ms": 2022,
-      "cpuMs": 4142
+      "ms": 2063,
+      "cpuMs": 4268
     },
     "f.vi.afterCacheRestored(prove)": {
-      "ms": 2039,
-      "cpuMs": 4056
+      "ms": 1997,
+      "cpuMs": 3991
     }
   },
-  "elapsedMs": 24911,
+  "elapsedMs": 24914,
   "checks": [
     {
       "id": "setup.pin.01x02.equalsOfficial",
@@ -968,7 +968,7 @@
         "walletLoaded": true,
         "scannedToBlock": null,
         "scannedAt": null,
-        "walletFingerprint": "sha256:7b1f930e906039dc3f04dd3a8199d908a032d257b307238c012c9a65717ee60e",
+        "walletFingerprint": "sha256:152f418c9babb31f07b3d14d76c9c5da7f51459d465b51db5f1291636a65cd5c",
         "scannedFromBlock": 21
       }
     },
@@ -1112,7 +1112,7 @@
       "id": "a.shieldGasWithinLimit",
       "pass": true,
       "detail": {
-        "gasUsed": "852663",
+        "gasUsed": "852687",
         "gasLimit": "1200000",
         "fallback": "1000000"
       }
@@ -1125,7 +1125,7 @@
       "id": "a.reconcile.approveReceiptNotBound(W6-03)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:fbc3dc302e622f59fb1de6b0fbca7ce9a22b24b2ce23b18c0da3d2f11edceaa5",
+        "intentDigest": "sha256:af8441df05ae5ce13a57600c6ecdcf72cd9f3916208233e3de578cbe68995f05",
         "status": "needs-scan",
         "state": "submitted",
         "journalVersion": 2,
@@ -1138,42 +1138,42 @@
       "id": "a.reconcile.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:fbc3dc302e622f59fb1de6b0fbca7ce9a22b24b2ce23b18c0da3d2f11edceaa5",
+        "intentDigest": "sha256:af8441df05ae5ce13a57600c6ecdcf72cd9f3916208233e3de578cbe68995f05",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "match",
-        "transactionHash": "0xdcaa2996b050dd250e087938869fa398c86886e8b2b8464a13867e535770692e"
+        "transactionHash": "0x26d508731adc7b031f05a6c89ff43383f71ab3461c42dcd04c09ad1baf4f9f56"
       }
     },
     {
       "id": "a.reconcile.feeCheckMatch(W6-CRYPTO-04)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:fbc3dc302e622f59fb1de6b0fbca7ce9a22b24b2ce23b18c0da3d2f11edceaa5",
+        "intentDigest": "sha256:af8441df05ae5ce13a57600c6ecdcf72cd9f3916208233e3de578cbe68995f05",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "match",
-        "transactionHash": "0xdcaa2996b050dd250e087938869fa398c86886e8b2b8464a13867e535770692e"
+        "transactionHash": "0x26d508731adc7b031f05a6c89ff43383f71ab3461c42dcd04c09ad1baf4f9f56"
       }
     },
     {
       "id": "a.reconcile.terminalStaysConfirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:fbc3dc302e622f59fb1de6b0fbca7ce9a22b24b2ce23b18c0da3d2f11edceaa5",
+        "intentDigest": "sha256:af8441df05ae5ce13a57600c6ecdcf72cd9f3916208233e3de578cbe68995f05",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "match",
-        "transactionHash": "0xdcaa2996b050dd250e087938869fa398c86886e8b2b8464a13867e535770692e"
+        "transactionHash": "0x26d508731adc7b031f05a6c89ff43383f71ab3461c42dcd04c09ad1baf4f9f56"
       }
     },
     {
@@ -1334,7 +1334,7 @@
       "id": "b.reconcileBeforeSend.pending",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:e204e649e37dfa2bce20b939112230bdeced10d77c65c22bde140ef92f98e09b",
+        "intentDigest": "sha256:26fb386ab309e7e36d668d9b48987e80fe5ff8e34325f5ef1d55325d5e042306",
         "status": "pending",
         "state": "submitted",
         "journalVersion": 4,
@@ -1351,7 +1351,7 @@
       "id": "b.reconcileNoHash.logsDown.needsScan",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:e204e649e37dfa2bce20b939112230bdeced10d77c65c22bde140ef92f98e09b",
+        "intentDigest": "sha256:26fb386ab309e7e36d668d9b48987e80fe5ff8e34325f5ef1d55325d5e042306",
         "status": "needs-scan",
         "state": "submitted",
         "journalVersion": 4,
@@ -1364,29 +1364,29 @@
       "id": "b.reconcileNoHash.fullLogSearchConfirms(R2-E2E)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:e204e649e37dfa2bce20b939112230bdeced10d77c65c22bde140ef92f98e09b",
+        "intentDigest": "sha256:26fb386ab309e7e36d668d9b48987e80fe5ff8e34325f5ef1d55325d5e042306",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "not-applicable",
-        "transactionHash": "0x8c1ec8215915f811842779397e902ecc49eca6b91e74fbc61bb1b013e81305bf",
-        "recordedHash": "0x8c1ec8215915f811842779397e902ecc49eca6b91e74fbc61bb1b013e81305bf"
+        "transactionHash": "0xd4e296e94fdf186c7ceb10ac4bf7144c13adec96e174bfed2c97a185b98b9677",
+        "recordedHash": "0xd4e296e94fdf186c7ceb10ac4bf7144c13adec96e174bfed2c97a185b98b9677"
       }
     },
     {
       "id": "b.reconcile.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:e204e649e37dfa2bce20b939112230bdeced10d77c65c22bde140ef92f98e09b",
+        "intentDigest": "sha256:26fb386ab309e7e36d668d9b48987e80fe5ff8e34325f5ef1d55325d5e042306",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "not-applicable",
-        "transactionHash": "0x8c1ec8215915f811842779397e902ecc49eca6b91e74fbc61bb1b013e81305bf"
+        "transactionHash": "0xd4e296e94fdf186c7ceb10ac4bf7144c13adec96e174bfed2c97a185b98b9677"
       }
     },
     {
@@ -1440,14 +1440,14 @@
       "id": "c.reconcile.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:b94f77b29c99ab37d07315c6580f06e60ed278779c9ca65068cc90da05e4dfaa",
+        "intentDigest": "sha256:68736e9ab96482fbe6fe70824725ac2a56173ba84e2b814526c0cce3e7bad1ad",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "match",
-        "transactionHash": "0x42af345eb94434c9f7e7033b6b15d3ecf62a305b85f51141068360f2d639047f"
+        "transactionHash": "0x6b6e93066ca963af07ee3b7969ab3854216d6e469094ab6125f90238ed35e0b1"
       }
     },
     {
@@ -1547,14 +1547,14 @@
       "id": "e.newInstanceReconcilesConfirmed(noHash, Shield log by npk)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:3ee566cbe4822bbe3195e97d4126576b88a414678e89520400322494d285538e",
+        "intentDigest": "sha256:0c1a2dcb0491c36219d26a47c2dde181ab3413d63f823f5310c5a2c9f321214b",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
         "evidence": "receipt",
         "abandonable": false,
         "feeCheck": "match",
-        "transactionHash": "0x6294d71cb1b53348b3bbe17ec84e081ce38e7be7b8fadf99c15e54015ceff914"
+        "transactionHash": "0x997fbd8fc06541d4f29aa0c3436970860cb5264ad94e4801e649aeffc61b506f"
       }
     },
     {
@@ -1577,7 +1577,7 @@
       "id": "e.unsentReconcile.pendingStaysSubmitted",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:3f74ade322f49afe6a30b76a0325b67067416156234255ff264d7ee81c1ac8b3",
+        "intentDigest": "sha256:b5cba9ad19453ccf05b9b301bd120068553e291bce07d575d8cbba58943082ce",
         "status": "pending",
         "state": "submitted",
         "journalVersion": 2,
@@ -1618,7 +1618,7 @@
       "id": "e.unsentDepositAbandoned(watched)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:3f74ade322f49afe6a30b76a0325b67067416156234255ff264d7ee81c1ac8b3",
+        "intentDigest": "sha256:b5cba9ad19453ccf05b9b301bd120068553e291bce07d575d8cbba58943082ce",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 3,
@@ -1631,7 +1631,7 @@
       "id": "e.abandonedStaysWatched(reconcile still checks the chain)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:3f74ade322f49afe6a30b76a0325b67067416156234255ff264d7ee81c1ac8b3",
+        "intentDigest": "sha256:b5cba9ad19453ccf05b9b301bd120068553e291bce07d575d8cbba58943082ce",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 3,
@@ -1650,7 +1650,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:b453f69e2f46e6b1055c8f0ddbbad3512f14550e3047ecc33b30a87db41013e4"
+        "digest": "sha256:8ac71a73f426c735f8c7056cc2fff2dd8105bcbd391c6d7b82898b2543c0f303"
       }
     },
     {
@@ -1663,7 +1663,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:18fc75f8da43117f73657d52cc62222cd53cf9701fb01eacdc88bf4a4b17ec2d"
+        "digest": "sha256:62065be62e84c1beecc80d4bfd42ee08d7c655a5292340a479f65d097a97f1de"
       }
     },
     {
@@ -1676,7 +1676,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:159bfa6142e9ad622510282350862d02936f94e7e0851450d8d18d132e529413"
+        "digest": "sha256:00831d8afa33e536b700b09f80ca0215519b2b8f0e8ba8fee1cac103c54028ed"
       }
     },
     {
@@ -1689,7 +1689,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:8d4ad7792874c4ab3e65a7318e91f70ac61a41b56f7bcb059e5482c584bf02cb"
+        "digest": "sha256:9d9ef648a3aa3290ad7603645bafdfd95177d3bc1a4d0b20c2699fa8f72b3be8"
       }
     },
     {
@@ -1702,14 +1702,14 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:062559026d687d404e13a2b7a172fcf7312b6760f9ca7769e7bc34a313b8a364"
+        "digest": "sha256:d7476fbc454b1fe343d56543e3c8e039ee6fdb5cd33990a118cebed3fe3ea723"
       }
     },
     {
       "id": "f.control.unsentSpendAbandoned(nullifiersUnspent)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:062559026d687d404e13a2b7a172fcf7312b6760f9ca7769e7bc34a313b8a364",
+        "intentDigest": "sha256:d7476fbc454b1fe343d56543e3c8e039ee6fdb5cd33990a118cebed3fe3ea723",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 5,
@@ -1768,7 +1768,7 @@
         "journalState": null,
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:639dc6486d045900fcdf5362e9a9cd027dc1a098f0d09adb10d1752347d307dc"
+        "digest": "sha256:0c8cb592ef6fa4a54342f2087a4345675b1f3d725044fbf8f58268ce91a3bf02"
       }
     },
     {
@@ -1781,7 +1781,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:500ae3be0c79e68567a6343ff4d4b8a91175d7a8143ade76b0cb4730c703ef98",
+        "digest": "sha256:b599142c575aa97b6d5bd118b9baab5d0c8468a418200b98d7a4dc7de7ca5c8d",
         "attestedWasmSha256": "4da49249e8d37bff056af134c30ea9be5ba5c8a620c18f9d098f0e5edae0a0d6",
         "changedWasmSha256": "4da49249e8d37bff056af134c30ea9be5ba5c8a620c18f9d098f0e5edae0a0d6",
         "pinnedWasmSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829"
@@ -1797,14 +1797,14 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:490d4a660817abd9467b37cba2f1eb407ca42bf86f3b3c07af656f710c5de36e"
+        "digest": "sha256:44e57642ecc832d599be64ee5e0279703fb6d195c437d8a3377f9de6c8e94316"
       }
     },
     {
       "id": "f.vi.unsentControlAbandoned",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:490d4a660817abd9467b37cba2f1eb407ca42bf86f3b3c07af656f710c5de36e",
+        "intentDigest": "sha256:44e57642ecc832d599be64ee5e0279703fb6d195c437d8a3377f9de6c8e94316",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 5,
@@ -2062,6 +2062,24 @@
         1217,
         1232,
         1051
+      ]
+    },
+    {
+      "label": "node-test-2026-12-31T09:25:45.520Z",
+      "generatedAt": "2026-12-31T09:25:46.435Z",
+      "result": "PASS",
+      "checks": 80,
+      "passed": 80,
+      "commit": "ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad",
+      "defectsReproduced": [],
+      "elapsedMs": 24914,
+      "proofMs": [
+        1080,
+        1235,
+        1195,
+        1263,
+        1208,
+        1032
       ]
     }
   ]
