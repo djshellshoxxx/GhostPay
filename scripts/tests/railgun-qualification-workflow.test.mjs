@@ -349,8 +349,7 @@ test('engines.mjs: "unsupported browser" comes only from the check of the runtim
 
 test('engines.mjs: every wanted test has to run and pass', () => {
   const source = readFileSync(join(root, 'tools/railgun-runtime/test/runtime.browser.test.mjs'), 'utf8');
-  const perMode = source.slice(source.indexOf('for (const mode of HEADER_MODES)'), source.indexOf('\n}\n', source.indexOf('for (const mode of HEADER_MODES)')));
-  const names = [...source.matchAll(/^ *test\(['`](.+?)['`],/gm)].flatMap((m) => (perMode.includes(m[0]) ? ['none', 'hosting'].map((h) => m[1].replace('${mode}', h)) : [m[1]]));
+  const names = [...source.matchAll(/^ *test\(['`](.+?)['`],/gm)].flatMap(([, name]) => (name.includes('${mode}') ? ['none', 'hosting'].map((h) => name.replace('${mode}', h)) : [name]));
   const tests = names.filter((n) => Object.keys(WANTED).some((id) => n.includes(id))).map((name) => ({ name, ok: true, skipped: false, todo: false }));
   assert.deepEqual(judgeTests(tests), [], 'the counts in engines.mjs fit the test file');
   assert.notDeepEqual(judgeTests(tests.slice(1)), []);
@@ -401,7 +400,7 @@ function engineRun(t, { engine = 'firefox', page = '', tests = '', edit = (x) =>
 test('V4CI-2 engines.mjs: the exit code is 0 only for a full pass in the engine that was asked for', (t) => {
   const pass = engineRun(t, {});
   assert.equal(pass.status, 0, pass.text);
-  assert.match(pass.summary, /^### RAILGUN runtime in firefox 1\.0\n\nSupported: 8 passed, 0 problems/);
+  assert.match(pass.summary, /^### RAILGUN runtime in firefox 1\.0\n\nSupported: 11 passed, 0 problems/);
   assert.deepEqual([pass.evidence.result, pass.evidence.dirty, pass.evidence.browser.name, pass.evidence.problems], ['supported', false, 'firefox', []]);
 
   for (const [what, tests] of Object.entries({
