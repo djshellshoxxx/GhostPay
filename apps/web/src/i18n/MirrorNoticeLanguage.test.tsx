@@ -62,7 +62,9 @@ it('lays the notice out in the warning language once that language is reviewed',
   document.body.prepend(note);
   const warning = document.createElement('span');
   warning.dataset.mirror = 'integrity';
-  note.append(warning);
+  const label = document.createElement('span');
+  label.dataset.mirrorLanguage = '';
+  note.append(warning, label);
 
   render(<I18nProvider initialPreference="ar"><MirrorNoticeLanguage /></I18nProvider>);
   await waitFor(() => { expect(warning.lang).toBe('ar'); });
@@ -70,4 +72,8 @@ it('lays the notice out in the warning language once that language is reviewed',
   expect(warning.textContent).not.toContain('This host cannot send security headers');
   expect(note.lang).toBe('ar');
   expect(note.dir).toBe('rtl');
+  expect(label.hidden).toBe(false);
+  expect(label.lang).toBe('ar');
+  expect(label.dir).toBe('rtl');
+  expect(label.textContent).toBe('(الإنجليزية)');
 });
