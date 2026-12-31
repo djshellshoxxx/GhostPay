@@ -204,12 +204,6 @@ test('E2E-RG-01: a restore that a lock stopped in the scan can start again at on
   await app.restoreAgain();
   await app.expectViewOnly('9.975');
 });
-  // Known defect, and the fix is not in the tests. The restore keeps a note in the vault for 300 s (`leaseSeconds` of
-  // restoreRailgunWallet), and a lock gives it no time to end the note. Until then the app names another tab, although
-  // this tab holds the only lock. Nothing is lost: the same restore works after 5 minutes, see V3-ASM-F2 above.
-  test.fail(true, 'after a lock in the scan the app refuses the next restore for up to 5 minutes and blames another tab');
-  await expect(refused).toHaveCount(0, { timeout: 1_000 });
-});
 
 test('a deletion leaves nothing of RAILGUN in the browser and says before that a restored wallet can only be viewed', async ({ site }) => {
   const app = await funded(site);
