@@ -4,6 +4,7 @@ import {
   parseFragment,
   signInvoice,
   FRAGMENT_PREFIX,
+  isNewerInvoiceFragment,
   MAX_LINE_ITEMS,
   SchemaError,
   type EncodeOptions,
@@ -65,11 +66,14 @@ export function normalizeHttpUrl(raw: string): string | undefined {
   } catch { return undefined; }
 }
 
-/** @internal Both public parsers accept a bare fragment or a checkout URL. Neither visits the page. */
+/**
+ * @internal Both public parsers accept a bare fragment or a checkout URL. Neither visits the page. A newer link is
+ * returned too, so that the parser names it `NEWER_VERSION`.
+ */
 export function extractInvoiceFragment(link: unknown): string | undefined {
   if (typeof link !== 'string' || link.length > MAX_INVOICE_LINK_LENGTH || link !== link.trim() || hasControlChar(link)) return undefined;
   const at = link.indexOf('#');
-  if (at < 0 || !link.startsWith(FRAGMENT_PREFIX, at)) return undefined;
+  if (at < 0 || !(link.startsWith(FRAGMENT_PREFIX, at) || isNewerInvoiceFragment(link.slice(at)))) return undefined;
   if (at > 0 && normalizeHttpUrl(link.slice(0, at)) === undefined) return undefined;
   return link.slice(at);
 }

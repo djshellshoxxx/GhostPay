@@ -25,6 +25,21 @@ describe('static Pages invoice-fragment privacy', () => {
     expect(window.location.hash).toBe('');
   });
 
+  it.each(['opened', 'pasted'] as const)('says that a newer version is needed for a link that was %s, and leaves none of it in the address bar', async (how) => {
+    const link = '#gpi=v2.placeholder';
+    window.history.replaceState(null, '', `/app/${how === 'opened' ? link : ''}`);
+    renderWith(<AppLean />);
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    if (how === 'pasted') {
+      fireEvent.click(within(nav).getByRole('button', { name: 'Pay' }));
+      fireEvent.change(screen.getByRole('textbox', { name: /invoice link/i }), { target: { value: `https://pay.example/${link}` } });
+      fireEvent.click(screen.getByRole('button', { name: 'Read invoice' }));
+    }
+    expect(within(nav).getByRole('button', { name: 'Pay' }).getAttribute('aria-current')).toBe('page');
+    expect(await screen.findByText(/uses a newer version than this copy of GhostPay can read/)).toBeTruthy();
+    expect(window.location.href).not.toContain('placeholder');
+  });
+
   it('clears a subsequently opened invoice fragment without losing the current path or query', () => {
     window.history.replaceState(null, '', '/app/?view=pay');
     renderWith(<AppLean />);
