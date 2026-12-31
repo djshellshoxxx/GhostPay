@@ -36,6 +36,11 @@ export function removeBrowser(): void {
 }
 
 export const find = (text: RegExp | string) => screen.findByText(text, {}, { timeout: 10_000 });
+/**
+ * The wait for anything that follows a restore. A restore derives the vault key several times over, and V8 coverage
+ * makes scrypt about ten times slower: seconds on an idle machine, more than the usual wait on a busy runner.
+ */
+export const afterRestore = (text: RegExp | string) => screen.findByText(text, {}, { timeout: 30_000 });
 export const button = (name: RegExp | string) => screen.findByRole('button', { name }, { timeout: 10_000 });
 export const fileText = (b: Blob) => new Promise<string>((resolve) => { const r = new FileReader(); r.onload = () => { resolve(r.result as string); }; r.readAsText(b); });
 export const reviewRegion = () => screen.findByRole('region', { name: 'These exact transactions will be signed' }, { timeout: 10_000 });
@@ -105,5 +110,5 @@ export async function restore(user: User, text: string): Promise<void> {
   await user.upload(await screen.findByLabelText('Backup file'), new File([text], 'backup.json', { type: 'application/json' }));
   await user.type(screen.getByLabelText('Backup password'), PASS);
   await user.click(screen.getByRole('button', { name: 'Restore' }));
-  await find(/A saved backup was checked/);
+  await afterRestore(/A saved backup was checked/);
 }

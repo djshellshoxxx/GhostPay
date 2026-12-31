@@ -22,7 +22,7 @@ One limit matters before anyone tries it. The local build as shipped carries no 
 | Head of the pull request at the merge | `63baacfba4d2f230445589fdca31459d7985f9fa` |
 | Merge commit on `main` | `e751d7f61a019ad056b3d5e659b6c87a456a05a7` |
 
-The fork run and the local counts on the pull request are at `987270c4`. The pool code change after it is in the web view's quote warnings and their tests, which the fork run does not use. On `63baacfb` all 10 CI workflows passed. `e2e (lean)` failed once on a colour contrast flake that comes from `main`, explained on the pull request, and passed on its one re-run.
+The fork run and the local counts on the pull request are at `987270c4`. The pool code change after it is in the web view's quote warnings and their tests, which the fork run does not use. On `63baacfb` all 10 CI workflows passed. `e2e (lean)` failed once on a colour contrast flake that comes from `main`, explained on the pull request, and passed on its one re-run. On the merge commit `e751d7f6`, which has the same files, two tests of this work failed on timing: the WebKit backup test (see Browsers below) and a web unit test that gave a backup restore 10 s, too little with coverage on a CI runner. [#1338](https://github.com/djshellshoxxx/GhostPay/pull/1338) fixes both.
 
 ## What PR #1293 carries
 
@@ -88,6 +88,7 @@ The change went through AI-assisted adversarial review by separate agents. The f
 15. No real-device testing and no independent audit.
 16. Dropdowns elsewhere in the app may trigger the same WebKit style warning under our CSP that the relayer dropdown did here. Not checked.
 17. The SDK's Node build bundles `ws` 8.17.1, which has several high-rated advisories and is out of reach of the override and `npm audit`. The web app does not contain it and GhostPay opens no WebSocket through the SDK. It goes only when an upstream build bundles `ws` 8.23.4 or later; no `ethers` release pinned that on 2026-12-31 (package DEVIATIONS 40).
+18. Restoring a backup into a browser with no vault derives the vault key six times. Three of them prove the file before anything is written, which only replacing an existing vault needs. How long this takes at the shipped scrypt cost was not measured.
 
 ## Reproducing
 
