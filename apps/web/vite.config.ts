@@ -86,6 +86,8 @@ export default defineConfig({
     '@ghostpay/ux-vault/portable': resolve(webRoot, '../../packages/ux-vault/src/portable.ts'),
     '@ghostpay/invoice-schema': resolve(webRoot, '../../packages/invoice-schema/src/index.ts'),
     '@ghostpay/qr-exchange': resolve(webRoot, '../../packages/qr-exchange/src/index.ts'),
+    // The pool SDK's Poseidon imports Node's `assert`; only the opt-in Privacy Pools build bundles it (D11).
+    assert: resolve(webRoot, 'src/features/privacypools/assert-shim.ts'),
   } },
   define: {
     __GHOSTPAY_RELEASE_KEYS__: JSON.stringify(releaseKeys),

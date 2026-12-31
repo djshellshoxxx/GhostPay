@@ -197,3 +197,23 @@ printf 'native tests invoked\n' >> "$TEST_SOLC_ROOT/calls"
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+// The web unit tests are split over `ts-test-web` shards, so CI does not call `npm test`. Every pass of that script must
+// still run in CI, and the merge job must expect one blob per shard.
+test('sharded web test jobs run every pass of the web test script', () => {
+  const passes = JSON.parse(read('apps/web/package.json')).scripts.test.split(' && ');
+  assert.deepEqual(passes, ['vitest run --coverage', 'vitest run --config vitest.nocov.config.ts']);
+
+  const ci = read('.github/workflows/ci.yml');
+  const shardJob = ci.slice(ci.indexOf('\n  ts-test-web:\n'), ci.indexOf('\n  ts-test-web-coverage:\n'));
+  const mergeJob = ci.slice(ci.indexOf('\n  ts-test-web-coverage:\n'), ci.indexOf('\n  ts-test-relayer:\n'));
+  const shards = /shard: \[([\d, ]+)\]/.exec(shardJob)?.[1].split(',').map(Number) ?? [];
+
+  assert.deepEqual(shards, shards.map((_, i) => i + 1));
+  assert.ok(shards.length > 1, 'expected a shard matrix');
+  assert.ok(shardJob.includes(`--shard="$SHARD/${shards.length}"`), 'shard count must match the matrix');
+  for (const pass of passes) assert.ok(shardJob.includes(pass), `CI does not run: ${pass}`);
+  for (const shard of shards) assert.ok(mergeJob.includes(`test -f .vitest/blob/blob-${shard}-${shards.length}.json`));
+  assert.ok(mergeJob.includes('vitest --merge-reports --coverage'));
+  assert.ok(/needs: \[[^\]]*ts-test-web, ts-test-web-coverage[^\]]*\]/.test(ci), 'the aggregate job must need both');
+});

@@ -334,3 +334,13 @@ test('installed licence evidence must match reviewed files for packages missing 
     assert.match(result.stdout, /MISMATCH node_modules\/memorystream\/LICENSE/);
   }
 });
+
+test('the Privacy Pools SDK row warns that its Apache-2.0 label does not cover the inlined GPL prover', () => {
+  const row = readFileSync(join(ROOT, 'THIRD_PARTY.md'), 'utf8')
+    .split('\n')
+    .find((line) => line.startsWith('| `@0xbow/privacy-pools-core-sdk` |'));
+  assert.ok(row, 'THIRD_PARTY.md has no row for the Privacy Pools SDK');
+  for (const required of [/GPL-3\.0/, /snarkjs/, /ffjavascript/, /inlines/]) {
+    assert.match(row, required, `the SDK row must record the inlined GPL code. ${REMEDY}`);
+  }
+});
