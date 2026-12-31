@@ -877,7 +877,8 @@ The tests that run in Firefox and WebKit were RT-W01 (4), RT-W02 (2) and RT-W08 
 
 Of the ten workflows that ran on `be2e9a639`, nine passed. "CLI operator qualification" (run 52891428727) counts as
 failed: its macOS job got no machine from GitHub and was cancelled after 25 minutes. Its Ubuntu and Windows jobs passed.
-That is not a test result, and this workflow does not test RAILGUN. On `c86102383` this workflow passed.
+That is not a test result, and this workflow does not test RAILGUN. On `c86102383` all ten workflows passed, this one
+included (read with `gh api` on 2026-12-31).
 
 **RT-E09, the contrast of waiting buttons. Cause known.** A button that stopped waiting changed its text colour at once
 and faded its background for 120 ms. So axe could measure two colours that the finished page does not show together. Two
@@ -890,8 +891,10 @@ the merge of `main` in `712d97643` gave `.btn[aria-disabled='true']` its own bac
   logs are not committed.
 
 **RT-W01 in Firefox. Cause not known.** Both failed runs ended with "Execution context was destroyed, most likely
-because of a navigation." before the test compared anything. Playwright 1.64.1 gives this text for every protocol error
-in Firefox, so the message does not name the cause.
+because of a navigation." before the test compared anything. Playwright 1.64.1 gives this text for almost every protocol
+error of an evaluate call in Firefox, so the message does not name the cause. The exceptions are a closed or crashed
+session and a result that is cyclic or cannot be serialised (`playwright-core` `lib/coreBundle.js`, the part from
+`server/firefox/ffExecutionContext.ts`).
 - `5c0945bb9` moved one step of the test and gave the end of the worker as the reason. The test failed again with that
   change (`dcc58121f`), so this reason is not proven.
 - `0b58ab817` asks the worker in another way: test code in front of the built worker makes the tries and sends the
@@ -1021,10 +1024,12 @@ the outcome.
   among them snarkjs (GPL-3.0) and web3-utils (LGPL-3.0). The exact list of a build is `LICENSES.txt` next to it.
 - **Same build twice.** A test builds the runtime two times and compares the output
   (`tools/railgun-runtime/test/build.test.mjs`, RT-B04).
-- **CI.** `.github/workflows/railgun-qualification.yml` runs on pull requests that touch the RAILGUN paths, every night
-  on the default branch, and by hand. It builds the packages, the runtime and the contract fixtures, then runs the
-  runtime tests, the harness, the browser run of the app, and RT-W01, RT-W02, RT-W08, RT-W09 and
-  W4-RUNTIME-01 in Firefox and WebKit.
+- **CI.** `.github/workflows/railgun-qualification.yml` runs on pull requests that touch the RAILGUN paths. Once the
+  file is on `main`, it also runs every night and can be started by hand. Until then neither happens, because GitHub
+  starts such runs only for a workflow file on the default branch. On 2026-12-31 the file was not on `main`, and the
+  four runs in section 10.2 were all started by the pull request (read with `gh api`). The workflow builds the
+  packages, the runtime and the contract fixtures, then runs the runtime tests, the harness, the browser run of the
+  app, and RT-W01, RT-W02, RT-W08, RT-W09 and W4-RUNTIME-01 in Firefox and WebKit.
   - A skipped test, a failing test marked todo, a reproduced defect in the harness evidence, a failed download, evidence
     of another commit and an engine result other than the expected one fail the job. The one allowed todo is the
     recorded residual R1-W1c-D1 (OD-07, not decided). The promises of the file have a test:
@@ -1036,8 +1041,9 @@ the outcome.
     adapter and the runtime.
   - The runs on GitHub are in section 10.2. The first two failed. The runs on `be2e9a639` and `c86102383` passed.
     `EXPECTED` in `scripts/railgun/engines.mjs` says `supported` for Firefox and WebKit. The runtime does start in both.
-  - It tests the head of a pull request and not the merge with `main`. A change of a file outside of its path filter,
-    for example in `packages/secret-box` or `apps/web/src/App.tsx`, is tested only by the nightly run.
+  - It tests the head of a pull request and not the merge with `main`. A pull request that changes only files outside of
+    its path filter, for example in `packages/secret-box` or `apps/web/src/App.tsx`, does not start it. Such a change is
+    left to the nightly run, which starts once the workflow is on `main`. Until then this workflow does not test it.
 
 ### 10.6 Test types of the mission: what changed since section 3.7
 
@@ -1105,8 +1111,11 @@ V5-FIX-1 and W6-APPROVAL-1. The evidence file of that run is not committed. On a
   `apps/web/src/features/railgun/flow/session.test.ts`), because the app keeps that switch off (OD-18).
 - The layout check measures the controls in the main part of the page and in an open dialog, not the frame of the app.
 - No targeted change of the app code was tried against RT-E02, RT-E04, RT-E06 and RT-R04. RT-E04 did fail with faults
-  that were put into a package, into the runtime and into the word list of the page. Every other spec with an ID was seen
-  to fail with app code that was changed on purpose or not yet repaired. These trial runs are not committed.
+  that were put into a package, into the runtime and into the word list of the page.
+- No failing run of the spec W6-APPROVAL-1 is recorded. Its unit test failed before the repair (`AUDIT.md` section 10).
+- For each ID that the two points above do not name, at least one spec was seen to fail with app code that was changed
+  on purpose or not yet repaired. RT-E01 has two specs. The one for the default build failed, and the one for the lean
+  build stayed green under the same change. These trial runs are not committed.
 
 ---
 

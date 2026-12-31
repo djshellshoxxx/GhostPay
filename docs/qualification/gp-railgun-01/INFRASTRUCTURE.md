@@ -181,8 +181,8 @@ supply one.
 - *Required?* With the unchanged SDK, for the first proof of each shape on each device. After that the cache is used
   (`wl artifact-downloader.js:41-42`). The runtime does not contact it from the browser: the machine that builds the
   runtime downloads three shapes, checks their pinned SHA-256 and puts them into the build (`rt:README.md:36-37`, tests
-  RT-B02). Each job of the RAILGUN workflow does the same and keeps no copy, so an outage of the gateway fails that
-  workflow.
+  RT-B02). Each job of the RAILGUN workflow downloads and checks them too and keeps no copy, so an outage of the
+  gateway fails that workflow.
 - *What it sees:* IP, timing just before proving, and the circuit shape in the URL. Evidence:
   `ev:local-e2e-run1-clean-cache.json` `egress.artifactDownloads` (6 files, 10,082,188 B). The adapter now declares
   the artifact host for spends (`rg:disclosures.ts:20`, `:61`).

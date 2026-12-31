@@ -1036,7 +1036,7 @@ when this was written, and its result is not in this file. All of these agents a
 |---|---|---|---|
 | #875 | `860cabd22` | merged; an ancestor of this branch | nothing |
 | #1003 | `6f82e97df` | merged; an ancestor of this branch | nothing |
-| #996 (closed) | `c87270bc` | the parts under `packages/external-pools` and `packages/external-pools-railgun`, as `452a32e16` | the hunks of pool-circuits, pool-prover and pool-sdk, which are frozen work of another lane, and its ACTIVE_WORK text |
+| #996 (closed, not merged) | `4c5d373ca`. The code is in its first commit `c87270bc` | the parts under `packages/external-pools` and `packages/external-pools-railgun`, as `452a32e16` | the hunks of pool-circuits, pool-prover and pool-sdk, which are frozen work of another lane, and its ACTIVE_WORK text. Also its second commit `4c5d373ca`, which only regenerates `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` |
 | #1138 | `0ebf45e1` | this one commit (`external-pools`), as `2912fd27` | the other commit of that pull request (`f22e18e6`, deploy script and rehearsal) is not part of this branch and has no RAILGUN code |
 | #1007 (closed, not merged) | `d0a741227` | its clean-up after a failed import is the same in `packages/external-pools/src/vault.ts` | its module `vaultRestore.ts`, its tests and its documents. `snapshot-restore.ts` from #1138 has the same purpose. The two modules were not compared line by line |
 | #1013 (closed, not merged) | `57f4ac19` | an ancestor of this branch through `ae86c69c0` | nothing up to this commit |
@@ -1059,7 +1059,7 @@ The runs and their numbers are in `EVIDENCE.md` section 10.2.
 | Test | Failed on | What is known about the cause | Repair | Passed on |
 |---|---|---|---|---|
 | RT-E09 (contrast) | `62c0025e1`, all five device settings | known: axe measured the fill of a button while it was still fading. The colours after the fade pass | `5c0945bb9` (test), then `39b3b76f2` and `3472996b6` from `main` (the fill does not fade any more) | `dcc58121f` with the test change only, `be2e9a639` and `c86102383` with both |
-| RT-W01 "inside the runtime worker every way out is gone", in Firefox 157.0 only | `62c0025e1` and `dcc58121f` | **not known.** Playwright 1.64.1 gives the same text, "Execution context was destroyed", for every protocol error in Firefox. `5c0945bb9` names the end of the worker as the cause. That is not proven: the test failed again with the change of that commit | `0b58ab817`: the test no longer uses `worker.evaluate`. Test code in front of the built worker makes the tries and answers over a BroadcastChannel | `be2e9a639`, `c86102383` |
+| RT-W01 "inside the runtime worker every way out is gone", in Firefox 157.0 only | `62c0025e1` and `dcc58121f` | **not known.** Playwright 1.64.1 gives the same text, "Execution context was destroyed", for almost every protocol error of an evaluate call in Firefox (exceptions: `EVIDENCE.md` section 10.2). `5c0945bb9` names the end of the worker as the cause. That is not proven: the test failed again with the change of that commit | `0b58ab817`: the test no longer uses `worker.evaluate`. Test code in front of the built worker makes the tries and answers over a BroadcastChannel | `be2e9a639`, `c86102383` |
 | RT-W08 and RT-W07/RT-W08, in Chromium | `dcc58121f` | known: the tests stopped a proof after a fixed 1500 ms, and the proof was already done by then | `0b58ab817`: one whole proof is measured, and the next one is stopped at half of that time | `be2e9a639`, `c86102383` |
 
 No code of the runtime was changed for the last two rows.
