@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/is-main.mjs';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SCAN_ROOT = 'apps/web/src';
@@ -246,8 +247,7 @@ export function checkRepo(base = REPO_ROOT) {
   return checkSendGuard(collectSources(join(base, SCAN_ROOT), base));
 }
 
-const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1];
-if (isMain) {
+if (isMain(import.meta.url)) {
   const { violations, known, allowed } = checkRepo();
   for (const k of known) console.log(`known unguarded (documented): ${k.path}: lines ${k.lines.join(', ')}`);
   console.log(`allowlisted: ${allowed.length} file(s)`);
