@@ -721,6 +721,8 @@ test('audit 8: a finished scan whose ledger shows fewer than both invoice cards 
   const o = sellerOracle(w);
   o.check(1, { op: 'scan', tab: 'S1' }, {}, { S1: { closed: false, ledgerText: '', ledgerLocked: false, cards: [] } }, { outcome: 'finished' });
   assert.equal(o.harnessIssues.length, 1);
+  // The reference travels with the issue: the runner reports every oracle issue through one message.
+  assert.match(o.harnessIssues[0], /\(audit finding 8\)$/);
 });
 
 test('SI8: a compareTabs that could not see both unlocked ledgers is a harness issue, not agreement', () => {

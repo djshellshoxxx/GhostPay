@@ -245,7 +245,7 @@ async function runScenario(launcher, origin, scenario) {
       trace.push(rec);
     }
     if (Object.values(world.payments).flat().length === 0) harnessError = 'harness: vacuous run (no payment reached the chain)';
-    if (harnessError === null && oracle.harnessIssues.length > 0) harnessError = `harness: ${oracle.harnessIssues[0]} (${oracle.harnessIssues.length} issue(s), audit finding 8)`;
+    if (harnessError === null && oracle.harnessIssues.length > 0) harnessError = `harness: ${oracle.harnessIssues[0]} (${oracle.harnessIssues.length} issue(s))`;
     const unknown = new Set([...rpc.unknownMethods, ...(rpc2?.unknownMethods ?? [])]);
     if (harnessError === null && unknown.size > 0) harnessError = `harness: mock RPC cannot answer ${[...unknown].join(', ')} (audit finding 13)`;
     const offOrigin = [...rpc.blockedOrigins, ...(rpc2?.blockedOrigins ?? [])];

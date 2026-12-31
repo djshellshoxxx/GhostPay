@@ -57,7 +57,7 @@ export class SellerOracle {
       if (o.closed || o.cards === undefined || o.ledgerLocked) continue;
       // A finished scan in an unlocked ledger must show both registered invoices (audit finding 8).
       if (freshScan && step.tab === tab && o.cards.map((c) => this.intentOfCard(c)).filter(Boolean).length < 2) {
-        this.harnessIssues.push(`step ${stepIndex}: ${tab} shows ${o.cards.length} parsable invoice card(s) after a finished scan`);
+        this.harnessIssues.push(`step ${stepIndex}: ${tab} shows ${o.cards.length} parsable invoice card(s) after a finished scan (audit finding 8)`);
       }
       const fresh = (freshScan && step.tab === tab) || chainUnchanged;
       const scanHead = ref?.head ?? this.w.scans[tab]?.head ?? this.w.chain.head;
