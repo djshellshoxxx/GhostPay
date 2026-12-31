@@ -226,7 +226,8 @@ batch branch (the source branches are untouched) and reviewed again by another a
     #1314 and narrows more blocks to the router lane. A contrived limit pattern can still spend the CLI request budget
     where the earlier code succeeded.
   - A receipt memo can carry hidden data in variation selectors after ordinary letters. The invoice schema accepts
-    several invisible characters in memos; the web review screen marks them. The check for merchant and file names
+    several invisible characters in memos; the web review screen flags those lines and marks most of them (no marker
+    for U+FFF9 to U+FFFB, among others). The check for merchant and file names
     (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
     high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.

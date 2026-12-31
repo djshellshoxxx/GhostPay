@@ -208,7 +208,7 @@ Owners: **core** = core product (apps/web, packages/chain-adapters); **relayer**
 |---|---|---|---|---|---|
 | 1 | Do not read the one-time address balance when Sweep merely opens; read on an explicit "Check balance" click with an on-screen note that the RPC will learn the address | ADV-RPC | `apps/web/src/views/Sweep.tsx:55-70` | core | Low |
 | 2 | Show a per-flow provider-exposure notice (scan: "your RPC sees which transactions paid you"; Solana/Tron: per-match balance read) and update stale audit wording (PRIVACY-E2E-02) | Informed consent | `apps/web/src/views/Scan.tsx`, `features/solana`, `features/tron`, `docs/audits/17-*.md` | core | Low |
-| 3 | Add `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, `cache: 'no-store'` to the default RPC transport | Defense in depth | `packages/chain-adapters/src/rpc.ts:99-105` | core | Low |
+| 3 | Done: the default RPC transport sets `credentials: 'omit'`, `referrerPolicy: 'no-referrer'` and `cache: 'no-store'` | Defense in depth | `packages/chain-adapters/src/rpc.ts:285-295` | core | Done |
 | 4 | Warn when an RPC URL contains a path or query secret and offer session-only storage; keep plaintext settings free of keys | ADV-DEV | `apps/web/src/lib/settings.ts`, `views/Settings.tsx` | core | Low |
 | 5 | Make a tight `GHOSTPAY_CONNECT_ORIGINS` the documented default for any hosted build, plus a tested production `_headers` | Exfiltration, ADV-HOST | `apps/web/scripts/csp.mjs`, `deploy/BUILD-WEB.md`, `deploy/README.md` | infra | Low |
 | 6 | Document the real Tor story: Tor Browser plus own-node or https RPC; the onion service covers the bundle only; keep "untested" until a smoke test runs | ADV-NET, ADV-HOST | `deploy/TOR.md`, `docs/user/privacy-limits.md` | infra | Low |
