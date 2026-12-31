@@ -83,16 +83,21 @@ for (const mode of HEADER_MODES) {
     const p = await open(t, mode);
     await p.boot('r', newKey());
     const before_ = env.trap.hits();
+    // The policy refuses import(), and that takes a moment. It comes first, because the first refusal of a guard ends the worker,
+    // and Firefox then gives no answer to a call that still waits (first run in CI, Firefox 157).
+    const open_ = await workerOf(p).evaluate(async (foreign) => ({
+      import: await import(`${foreign}/x.js`).then(() => 'reached', (e) => e.code ?? e.name),
+      gone: ['WebSocket', 'EventSource', 'WebTransport', 'BroadcastChannel', 'SharedWorker', 'RTCPeerConnection', 'caches', 'importScripts'].filter((n) => globalThis[n] !== undefined),
+    }), env.trap.url);
+    assert.deepEqual(open_, { import: 'TypeError', gone: [] });
+    assert.equal(await p.rg('fatal', 'r'), null, 'the runtime still runs before the tries below');
+    // Both tries are made before the first wait, so the answer is on its way before the worker can end.
     const seen = await workerOf(p).evaluate(async (foreign) => {
       const tell = async (f) => { try { await f(); return 'reached'; } catch (e) { return e.code ?? e.name; } };
-      return {
-        fetch: await tell(() => fetch(foreign)),
-        xhr: await tell(() => new XMLHttpRequest().open('GET', foreign)),
-        import: await tell(() => import(`${foreign}/x.js`)),
-        gone: ['WebSocket', 'EventSource', 'WebTransport', 'BroadcastChannel', 'SharedWorker', 'RTCPeerConnection', 'caches', 'importScripts'].filter((n) => globalThis[n] !== undefined),
-      };
+      const [byFetch, byXhr] = await Promise.all([tell(() => fetch(foreign)), tell(() => new XMLHttpRequest().open('GET', foreign))]);
+      return { fetch: byFetch, xhr: byXhr };
     }, env.trap.url);
-    assert.deepEqual(seen, { fetch: 'egress-refused', xhr: 'egress-refused', import: 'TypeError', gone: [] });
+    assert.deepEqual(seen, { fetch: 'egress-refused', xhr: 'egress-refused' });
     assert.equal(env.trap.hits(), before_);
     assert.equal(await fatalOf(p, 'r'), 'egress-refused');
     assert.deepEqual((await p.call('r', 'engine.status')).code, 'egress-refused');
