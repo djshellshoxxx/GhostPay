@@ -333,6 +333,25 @@ test('W5: proveTransfer / proveUnshield / sync reject promptly when the signal a
   await assert.rejects(() => quick(s), /aborted/);
 });
 
+test('W5-LEADS-1: a quote for a spend keeps an older estimate only while the new one is at most 10 percent higher', async () => {
+  const { quotedEstimate } = await import('../src/port.mjs');
+  const NOW = 1_000_000;
+  const fresh = (gasEstimate, source) => ({ gasEstimate, fee: 'new fee', at: NOW, ...(source === undefined ? {} : { source }) });
+  const cached = (over = {}) => ({ gasEstimate: 1000n, fee: 'old fee', at: NOW - 300_000, ...over });
+  for (const op of ['transfer', 'unshield']) {
+    for (const [now, quoted] of [[900n, 1000n], [1000n, 1000n], [1100n, 1000n], [1101n, 1101n], [2000n, 2000n]]) {
+      const e = quotedEstimate(op, fresh(now), cached());
+      assert.deepEqual([e.gasEstimate, e.fee], [quoted, 'new fee'], `${op} ${now}`);
+      assert.equal(e.at, quoted === 1000n ? NOW - 300_000 : NOW, 'an estimate that is kept does not get a new time');
+    }
+    assert.equal(quotedEstimate(op, fresh(900n), undefined).gasEstimate, 900n);
+    assert.equal(quotedEstimate(op, fresh(900n), cached({ at: NOW - 300_001 })).gasEstimate, 900n, 'too old');
+  }
+  // A shield keeps its own rule: the estimate of the same source.
+  assert.equal(quotedEstimate('shield', fresh(2000n, 'a'), cached({ source: 'a' })).gasEstimate, 1000n);
+  assert.equal(quotedEstimate('shield', fresh(2000n, 'b'), cached({ source: 'a' })).gasEstimate, 2000n);
+});
+
 test('W1c-D1: poiLists fails closed unless the engine enforces POI, and reports the engine keys only with a recorded refresh', async () => {
   const { createSdkEnginePort } = await import('../src/port.mjs');
   const off = createSdkEnginePort({ ...fakePortOptions(), sdk: fakeSdk(), artifactLoads: { latest: () => null, seq: () => 0 } });

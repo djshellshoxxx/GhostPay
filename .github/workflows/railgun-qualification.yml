@@ -231,9 +231,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # RT-W01, RT-W02 and RT-W08 in the other engines. "Unsupported browser" is a result only when the runtime itself stops
-  # with `csp-not-enforced`, and a result other than EXPECTED in engines.mjs fails the job. engines.mjs writes every
-  # result, also a failure, to the job summary.
+  # RT-W01, RT-W02, RT-W08, RT-W09 and W4-RUNTIME-01 in the other engines. "Unsupported browser" is a result only when the
+  # runtime itself stops with `csp-not-enforced`, and a result other than EXPECTED in engines.mjs fails the job. engines.mjs
+  # writes every result, also a failure, to the job summary.
   engines:
     name: Runtime in ${{ matrix.engine }}
     needs: build

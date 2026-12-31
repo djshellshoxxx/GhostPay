@@ -88,6 +88,8 @@ export class FakeChain implements ChainReader {
   public allowance = 0n;
   /** ERC-20 `balanceOf()` of every address. */
   public tokenBalance = 10n ** 30n;
+  /** Tokens on the RAILGUN `tokenBlocklist`. */
+  public blocked = new Set<string>();
   public vkey: ReturnType<typeof onChainVkeyResult> | null = onChainVkeyResult();
   public receipts = new Map<string, unknown>();
   public simulateOk = true;
@@ -163,6 +165,7 @@ export class FakeChain implements ChainReader {
       case 'rootHistory': return r(this.roots.has(`${String(args[0])}:${String(args[1]).toLowerCase()}`));
       case 'nullifiers': return r(this.spent.has(`${String(args[0])}:${String(args[1]).toLowerCase()}`));
       case 'treeNumber': return r(0n);
+      case 'tokenBlocklist': return r(this.blocked.has(String(args[0]).toLowerCase()));
       case 'shieldFee': return r(this.fees.shieldFee);
       case 'unshieldFee': return r(this.fees.unshieldFee);
       case 'allowance': return r(this.allowance);

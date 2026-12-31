@@ -30,6 +30,12 @@ const APPROVAL_REVERTED: SettlementErrorView = Object.freeze({
   code: 'CAPABILITY_BLOCKED', reason: null, detail: null, title: 'Token approval failed', summary: 'The token approval failed on the chain, so no deposit was sent. Only the network fee of the approval was spent.',
   nextAction: 'Check the status, then stop waiting for this deposit. After that you can start a new one.', tone: 'warning', retryable: false,
 });
+/** The wallet lets the user change the amount of an approval (W6-APPROVAL-1). */
+const APPROVAL_TOO_LOW: SettlementErrorView = Object.freeze({
+  code: 'CAPABILITY_BLOCKED', reason: null, detail: null, title: 'Token approval too low', summary: 'The token approval on the chain is for less than this deposit needs, so no deposit was sent. Only the network fee of the approval was spent.',
+  nextAction: 'Check the status, then stop waiting for this deposit. After that you can start a new one. Leave the approved amount in the wallet as it is.', tone: 'warning', retryable: true,
+});
+const APPROVAL_ERRORS = Object.freeze({ reverted: APPROVAL_REVERTED, 'too-low': APPROVAL_TOO_LOW });
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const fault = (code: ConstructorParameters<typeof SettlementError>[0], message: string): never => { throw new SettlementError(code, message); };
@@ -374,7 +380,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const known = o.bindings?.intents.find((i) => i.intentDigest === id);
     const doc = o.submissions.get(id) ?? null;
     if (known === undefined || doc === null) return fault('RECOVERY_SAFEGUARD_UNMET', 'the payment is not in the inventory');
-    const s = o.sendable ?? sendableOf(authorized.signed, { proxy: o.config.deployment.proxy, token: doc.asset, from: authorized.from, txKeccak: known.txKeccak ?? [] });
+    const s = o.sendable ?? sendableOf(authorized.signed, { proxy: o.config.deployment.proxy, token: doc.asset, from: authorized.from, amount: doc.amount, txKeccak: known.txKeccak ?? [] });
     if (doc.steps.length === 0) await saveSubmission(o, id, { ...doc, steps: s.steps.map((x) => x.kind), hashes: s.steps.map(() => null) });
     o.sendable = s;
     return s;
@@ -417,10 +423,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
         }
         await saveHash(o, s.intentDigest, index, outcome.hash);
         const approval = kind === 'approval' ? await approvalOf(o, s, index, outcome.hash) : 'confirmed';
+        if (!core.alive(o)) return;
         if (approval !== 'confirmed') {
           index += 1;
           core.send({ t: 'wallet-step', index, step: 'settlement', stage: 'ask' });
-          return notSent(o, s.intentDigest, index, false, approval === 'reverted' ? new ShownError(APPROVAL_REVERTED) : null);
+          return notSent(o, s.intentDigest, index, false, approval === 'unknown' ? null : new ShownError(APPROVAL_ERRORS[approval]));
         }
       }
       o.unsent = null;
@@ -440,10 +447,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
   async function approvalOf(o: Open, s: NonNullable<Open['sendable']>, index: number, hash: string, attempts?: number): ReturnType<typeof approvalState> {
     core.send({ t: 'wallet-step', index, step: 'approval', stage: 'confirming' });
     const sleep = (ms: number): Promise<void> => new Promise((done, stop) => {
+      if (o.life.aborted) { stop(new Error('locked')); return; } // it gives no event any more
       const cancel = core.after(ms, done);
       o.life.addEventListener('abort', () => { cancel(); stop(new Error('locked')); }, { once: true });
     });
-    const state = await approvalState(wallet.pollReceipt, deps.runtime.localRpc(o.config.rpcPath), hash, s.token, s.from as Hex, sleep, attempts);
+    const state = await approvalState(wallet.pollReceipt, deps.runtime.localRpc(o.config.rpcPath), hash, s, sleep, attempts);
     if (state === 'reverted') Object.assign(o, { authorized: null, sendable: null });
     return state;
   }
@@ -465,7 +473,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const s = await r.of(prepareSend(o));
     const earlier = o.submissions.get(id)?.hashes[unsent.index - 1] ?? null;
     const approval = unsent.index === 0 ? 'confirmed' : earlier === null ? 'unknown' : await r.of(approvalOf(o, s, unsent.index - 1, earlier, 1));
-    if (approval === 'reverted') throw new ShownError(APPROVAL_REVERTED);
+    if (approval === 'reverted' || approval === 'too-low') throw new ShownError(APPROVAL_ERRORS[approval]);
     if (approval !== 'confirmed') fault('RECONCILIATION_REQUIRED', 'the approval is not confirmed');
     // The attempt record keeps a second request away. It is cleared for the one step that the user refused in the wallet.
     if (unsent.refused) await r.of(wallet.clearAttempt(attemptKeyOf(wallet, id, unsent.index), true));
@@ -491,10 +499,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
     // The wallet can name the hash of another transaction. The provider then answers about that one and does not search. Without the
     // hash it searches the logs and the notes: the payment is found, or it is clear that it is not on the chain (ASMV-F1). Such a hash
     // is not kept here. The attempt record of the app still has it, so it is asked for again each time: a node can also be wrong once.
+    // W5-REQUEST-4: once the payment is on the chain, its own hash is kept, also when the wallet replaced the transaction that it named.
     const misnamed = hash !== null && result.evidence === 'receipt-not-bound' && result.matchingDeposit !== true;
     if (misnamed) result = await ask(null);
     if (!core.alive(o)) return result;
-    if (last >= 0) await saveHash(o, id, last, misnamed ? null : hash);
+    if (last >= 0) await saveHash(o, id, last, result.transactionHash ?? (misnamed ? null : hash));
     if (recordOf(o, id)?.state !== result.state && result.state !== 'submitted') o.stale = true;
     o.checks.set(id, result);
     await setup.follow(o);

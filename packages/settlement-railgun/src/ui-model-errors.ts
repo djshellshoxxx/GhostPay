@@ -105,6 +105,7 @@ const RAILGUN_TEXT: Readonly<Record<RailgunErrorReason, ErrorText>> = freeze({
   GAS_BELOW_ESTIMATE: ['Gas limit too low', 'The gas limit of the transaction is below the estimate, so it could fail on the chain.', 'Get a new quote.', 'warning', true],
   TOKEN_DECIMALS_MISMATCH: ['Token details differ', 'The token decimals on the chain differ from the listed token, so amounts could be wrong.', 'Do not use this token until the listing is fixed.', 'danger', false],
   CONTRACT_PAUSED: ['Contract paused', 'The RAILGUN contract is paused, so nothing can be sent now.', 'Try again later.', 'warning', true],
+  TOKEN_BLOCKED: ['Token blocked', 'The RAILGUN contract takes no new deposits of this token. Nothing was sent.', 'Choose another token.', 'warning', false],
   ABORTED: ['Stopped', 'This step was stopped before it finished.', 'Check the transaction status, then try again if needed.', 'neutral', true],
   INSUFFICIENT_BALANCE: ['Balance too low', 'Your balance is too low for this amount and its fees. A deposit uses the tokens in your public wallet, every other payment your spendable shielded balance.', 'Enter a smaller amount, or wait until more funds are available.', 'warning', false],
   BROADCASTER_FEE_TOO_HIGH: ['Broadcaster fee too high', 'The broadcaster fee is above the allowed limit.', 'Try another broadcaster later, or send it yourself.', 'warning', true],

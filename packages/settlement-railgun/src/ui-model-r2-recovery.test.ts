@@ -632,6 +632,15 @@ describe('FV-01 / REG-3: the backup confirmation has an age', () => {
     }
     clean([at(NOW), at(null)]);
   });
+
+  it('W5-INTEGRATION-2: every state that blocks names what is blocked, because deposits go on', () => {
+    for (const v of [at(NOW - MAX - 1), at(null), at(NOW + 1), at(NOW, 0)]) {
+      expect(v.blocksSpending).toBe(true);
+      expect(v.explanation.summary).toMatch(/[Ss]hielded transfers and unshielding are blocked/);
+      expect(v.explanation.summary).not.toMatch(/payments|deposit/);
+    }
+    expect(settlementErrorView(new R.RailgunRecoveryError('BACKUP_UNCONFIRMED', 'fixed', 'backup-too-old')).summary).toMatch(/Shielded transfers and unshielding are blocked/);
+  });
 });
 
 describe('AB2-R3-02: a restore entry the user gave up as possibly paid', () => {

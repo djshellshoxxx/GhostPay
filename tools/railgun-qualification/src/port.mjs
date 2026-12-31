@@ -69,6 +69,16 @@ export const APPROVAL_GAS = 100_000n;
 export const SHIELD_GAS_FALLBACK_ESTIMATE = 1_000_000n;
 /** Reuse window of an operation's gas estimate (prepare -> authorize, see estimateGas). */
 export const ESTIMATE_REUSE_MS = 300_000;
+/**
+ * The estimate that a quote uses: `cached` while it is young enough, else `fresh`. The fee is always the fresh one.
+ * W5-LEADS-1: a spend keeps the older estimate only while the fresh one is at most 10 percent higher. Notes of other people
+ * can make a payment more expensive, and calculateGasLimit adds only 20 percent. A shield keeps the estimate of the same source.
+ */
+export function quotedEstimate(op, fresh, cached) {
+  if (cached === undefined || fresh.at - cached.at > ESTIMATE_REUSE_MS) return fresh;
+  const keep = op === 'shield' ? cached.source === fresh.source : fresh.gasEstimate * 100n <= cached.gasEstimate * 110n;
+  return keep ? { ...fresh, gasEstimate: cached.gasEstimate, at: cached.at } : fresh;
+}
 /** Pause between scan attempts (> ethers' 250 ms request cache, which also caches failures). */
 export const SCAN_RETRY_BACKOFF_MS = 300;
 export const RELAYED_SUBMISSION = Object.freeze({
@@ -436,8 +446,8 @@ export function createSdkEnginePort(o) {
     /**
      * The SDK estimate varies by a few gas between calls (random dummy-proof notes and ciphertexts). Within
      * ESTIMATE_REUSE_MS the same operation reuses its gas estimate so the authorize-time quote equals the reviewed one
-     * (R1, W6-08 refuses any increase); the fee is always fresh. A stale low estimate is caught by the adapter's gas
-     * floor (eth_estimateGas of the populated transaction).
+     * (R1, W6-08 refuses any increase); the fee is always fresh. A clearly higher estimate replaces the old one, see
+     * quotedEstimate. The adapter's gas floor (eth_estimateGas of the populated transaction) catches a limit that is too low.
      */
     async estimateGas(req) {
       chainOnly(req.chainId);
@@ -450,10 +460,8 @@ export function createSdkEnginePort(o) {
         await scanToHead(); // the SDK's unproven estimate selects UTXOs: the wallet must be scanned first
         e = await estimateSpend(op, req.token, req.amount, req.recipient);
       }
-      if (cached !== undefined && Date.now() - cached.at <= ESTIMATE_REUSE_MS && (op !== 'shield' || cached.source === e.source)) {
-        e = { ...e, gasEstimate: cached.gasEstimate, at: cached.at };
-        estimates.set(keyOf(op, req.token, req.amount, req.recipient), e);
-      }
+      e = quotedEstimate(op, e, cached);
+      estimates.set(keyOf(op, req.token, req.amount, req.recipient), e);
       return { gasLimit: calculateGasLimit(e.gasEstimate), maxFeePerGas: e.fee.maxFeePerGas, maxPriorityFeePerGas: e.fee.maxPriorityFeePerGas };
     },
     async populateShield(req) {

@@ -136,6 +136,14 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
   chance is asked again (R3SR-V2-02).
 - The sealed payload has the optional fields `landedHash` (only after a repair) and `possiblyPaid`. Older payloads still open.
 
+### Changes of the wave 5 review
+
+- `ReconcileResult.transactionHash?: string` (W5-REQUEST-4): the hash of the transaction that made the payment, once it is on chain. It
+  can differ from the hash that the wallet named, for example after a speed-up in the wallet. Show this one.
+- A deposit quote reads `tokenBlocklist` of the contract and refuses with the reason `TOKEN_BLOCKED` (W5-LEADS-2). Transfers and
+  withdrawals do not read it: in the contract source used here only `shield` checks the list. A deployment without this view gives no
+  deposit quote (`RPC_UNAVAILABLE`).
+
 ### Exporting the inventory
 
 After every journal write, build the next inventory with the recovery module's `nextInventoryFrom`
@@ -404,7 +412,7 @@ Every refusal is a `SettlementError`. `RailgunSettlementError.reason` gives the 
 | DEPLOYMENT_NOT_PINNED | PROVIDER_CHAIN_UNSUPPORTED | no single deployment for the chain |
 | CHAIN_MISMATCH | CHAIN_NOT_ALLOWED | the RPC or calldata is for another chain |
 | CODE_HASH_MISMATCH, IMPLEMENTATION_CHANGED, FEE_ABOVE_PIN, ENGINE_MISMATCH | ACTIVATION_REFUSED | what runs on chain or in the engine is not what was pinned (ENGINE_MISMATCH includes another wallet) |
-| CONTRACT_PAUSED, ABORTED | CAPABILITY_BLOCKED | the contract is paused, or the caller aborted |
+| CONTRACT_PAUSED, TOKEN_BLOCKED, ABORTED | CAPABILITY_BLOCKED | the contract is paused, the contract takes no new deposits of this token (`tokenBlocklist`), or the caller aborted |
 | RPC_UNAVAILABLE, WALLET_UNAVAILABLE, SYNC_FAILED, BROADCASTER_UNAVAILABLE, PROOF_GENERATION_FAILED, PORT_TIMEOUT | DEPENDENCY_UNAVAILABLE | a dependency is unavailable or a port call exceeded its watchdog |
 | NULLIFIER_SPENT, RETRY_NOT_EXCLUSIVE | RECONCILIATION_REQUIRED | an input is already spent, or a retry would not exclude the abandoned attempt |
 | INSUFFICIENT_BALANCE, BROADCASTER_FEE_TOO_HIGH | AMOUNT_OUT_OF_BOUNDS | `INSUFFICIENT_BALANCE`: the shielded balance for a spend, the tokens of the public wallet for a deposit |
@@ -555,6 +563,7 @@ stay (OD-03). `remediation-w4.test.ts` fails when another file of this package h
 - `calldata.test.ts`: decoding, every refusal, proofs, chain state.
 - `provider.test.ts`: conformance and negative cases.
 - `remediation-r1.test.ts`: one regression test per R1 finding id (W6, RG, W6S, W1c extras, W5).
+- `remediation-w5.test.ts`: the regression tests of W5-REQUEST-4 and W5-LEADS-2, and the control V5-FIX-2.
 - `remediation-w4.test.ts`: one regression test per finding of the wave 4 review.
 - `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
   count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),

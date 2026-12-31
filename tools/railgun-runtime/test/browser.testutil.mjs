@@ -2,13 +2,14 @@
 // Nothing here skips. A missing browser, anvil, fixture or circuit file makes the tests fail.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { chromium, firefox, webkit } from 'playwright';
 import { Wallet } from 'ethers';
 import { build } from '../build.mjs';
+import { parseManifest, serializeManifest } from '../src/manifest.mjs';
 import { startLocalStack } from '../serve/local-stack.mjs';
 import { startServer } from '../serve/server.mjs';
 
@@ -87,10 +88,36 @@ export async function startAll() {
   }
 }
 
+const PROBES = 'rg-probe';
 export const newKey = () => randomBytes(32).toString('hex');
 
-/** One browser profile with the test page open. */
-export async function openPage(env, mode = 'none', { beforeOpen = async () => {} } = {}) {
+/**
+ * Puts test functions in front of the built worker, so that they run in its realm as code of the bundle would. The rest of the
+ * file keeps its bytes, and the manifest names the new hash. `worker.evaluate` of Playwright is not used for this: it fails in
+ * the runtime worker of Firefox 157, and its text ("Execution context was destroyed") stands for every protocol error, so the
+ * reason is not known. The channel is opened before the guards take `BroadcastChannel` away.
+ */
+async function serveProbes(context, runtime, probes) {
+  const code = `{
+const probes = { ${Object.entries(probes).map(([name, f]) => `${JSON.stringify(name)}: ${f}`).join(',\n')} };
+const channel = new BroadcastChannel(${JSON.stringify(PROBES)});
+channel.onmessage = async ({ data: { ask, name, arg } }) => {
+  if (ask === undefined) return;
+  const answer = await probes[name](arg).then((value) => ({ value }), (e) => ({ error: String(e) }));
+  channel.postMessage({ answer: ask, ...answer });
+};
+}
+`;
+  const manifest = parseManifest(readFileSync(join(runtime, 'manifest.json'), 'utf8'));
+  const body = code + readFileSync(join(runtime, manifest.worker.file), 'utf8');
+  const sha256 = createHash('sha256').update(body).digest('hex');
+  const worker = { file: `worker.${sha256}.js`, sha256 };
+  await context.route('**/railgun-runtime/manifest.json', (route) => route.fulfill({ contentType: 'application/json', body: serializeManifest({ ...manifest, worker }) }));
+  await context.route(`**/railgun-runtime/${worker.file}`, (route) => route.fulfill({ contentType: 'text/javascript', body }));
+}
+
+/** One browser profile with the test page open. `probes`: functions that `probe(name, arg)` runs inside the worker. */
+export async function openPage(env, mode = 'none', { beforeOpen = async () => {}, probes } = {}) {
   const context = await env.browser.newContext();
   const page = await context.newPage();
   const requests = [];
@@ -100,6 +127,7 @@ export async function openPage(env, mode = 'none', { beforeOpen = async () => {}
   page.on('console', (m) => consoleText.push(m.text()));
   page.on('worker', () => { workers += 1; });
   const { url } = env.servers[mode];
+  if (probes !== undefined) await serveProbes(context, env.runtime, probes);
   await beforeOpen({ page, context, url });
   await page.goto(`${url}/`);
   await page.waitForSelector('html[data-ready]', { state: 'attached' });
@@ -116,7 +144,23 @@ export async function openPage(env, mode = 'none', { beforeOpen = async () => {}
     assert.equal(await rg('start', name), 'started');
     return ok(name, 'boot', bootArgs(storeKey));
   };
-  return { page, context, url, requests, consoleText, workers: () => workers, rg, call, ok, boot, bootArgs, close: () => context.close() };
+  /** Runs one of `probes` in the newest runtime of this page. */
+  const probe = async (name, arg) => {
+    const r = await page.evaluate(([channelName, question]) => new Promise((resolve, reject) => {
+      const channel = new BroadcastChannel(channelName);
+      const timer = setTimeout(() => reject(new Error(`no answer of the worker: ${question.name}`)), 20_000);
+      channel.onmessage = ({ data }) => {
+        if (data.answer !== question.ask) return;
+        clearTimeout(timer);
+        channel.close();
+        resolve(data);
+      };
+      channel.postMessage(question);
+    }), [PROBES, { ask: randomBytes(8).toString('hex'), name, arg }]);
+    assert.equal(r.error, undefined, name);
+    return r.value;
+  };
+  return { page, context, url, requests, consoleText, workers: () => workers, rg, call, ok, boot, bootArgs, probe, close: () => context.close() };
 }
 
 /** A funded throwaway account that signs in this process, as an external wallet would. */

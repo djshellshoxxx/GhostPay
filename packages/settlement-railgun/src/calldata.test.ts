@@ -42,7 +42,7 @@ describe('upstream ABI pins (Railgun-Privacy/contract @36bcf5ed, anvil receipts)
     expect(toFunctionSelector(railgunAbi[1])).toBe('0xd8ae136a');
     expect(toFunctionSelector(railgunAbi[0])).toBe('0x044a40c3');
     const sel = Object.fromEntries(railgunViewAbi.filter((x) => x.type === 'function').map((x) => [x.name, toFunctionSelector(x)]));
-    expect(sel).toEqual({ rootHistory: '0xc718dbda', nullifiers: '0xf19ea903', treeNumber: '0x66503315', shieldFee: '0x01c37790', unshieldFee: '0x053ed12a', getVerificationKey: '0x7b12ae83' });
+    expect(sel).toEqual({ rootHistory: '0xc718dbda', nullifiers: '0xf19ea903', treeNumber: '0x66503315', tokenBlocklist: '0x815b534f', shieldFee: '0x01c37790', unshieldFee: '0x053ed12a', getVerificationKey: '0x7b12ae83' });
     const topics = Object.fromEntries(railgunViewAbi.filter((x) => x.type === 'event').map((x) => [x.name, toEventSelector(x)]));
     expect(topics).toEqual({
       Nullified: CAPTURE.transfer.receipt.logs[0]?.topics[0], Transact: CAPTURE.transfer.receipt.logs[2]?.topics[0], Unshield: CAPTURE.unshield.receipt.logs[4]?.topics[0],

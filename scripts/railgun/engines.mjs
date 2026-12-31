@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the browser tests RT-W01, RT-W02 and RT-W08 of tools/railgun-runtime in one engine of Playwright:
+// Runs the browser tests RT-W01, RT-W02, RT-W08, RT-W09 and W4-RUNTIME-01 of tools/railgun-runtime in one engine of Playwright:
 //
 //   node scripts/railgun/engines.mjs firefox --out <file.json>
 //
@@ -18,13 +18,13 @@ const REPO = resolve(import.meta.dirname, '../..');
 const TESTS = join(REPO, 'tools/railgun-runtime/test');
 /**
  * The engines with the result that each must have. A fault of ours in the self-check looks the same as a browser that does
- * not enforce the policy, so a change from one to the other needs a reviewed edit here. Firefox and WebKit had no run yet:
- * when the first one ends with "unsupported browser", look for the reason before you change the line.
+ * not enforce the policy, so a change from one to the other needs a reviewed edit here. The runtime starts in Firefox 157.0
+ * and WebKit 27.2. When one of them ends with "unsupported browser", look for the reason before you change the line.
  * Chromium has the whole suite in its own job. It is here to try this script.
  */
 export const EXPECTED = Object.freeze({ firefox: 'supported', webkit: 'supported', chromium: 'supported' });
 /** Each ID with the number of its tests in runtime.browser.test.mjs. */
-export const WANTED = Object.freeze({ 'RT-W01': 4, 'RT-W02': 2, 'RT-W08': 2 });
+export const WANTED = Object.freeze({ 'RT-W01': 4, 'RT-W02': 2, 'RT-W08': 2, 'RT-W09': 1, 'W4-RUNTIME-01': 2 });
 /** Limits in ms. A page that never answers must not keep the job until its own limit, which leaves no reason behind. */
 const SETUP_LIMIT = 180_000;
 const STEP_LIMIT = 60_000;
@@ -120,8 +120,8 @@ async function qualify(engine, out) {
   report([
     `### RAILGUN runtime in ${engine} ${version}${problems.length > 0 ? ': failed' : ''}`, '',
     result === 'supported'
-      ? `Supported: ${tests.filter((t) => t.ok && !t.skipped && !t.todo).length} passed, ${problems.length} problems (RT-W01, RT-W02, RT-W08).`
-      : 'Unsupported browser: the runtime stopped with `csp-not-enforced` before it asked the chain or stored anything. RT-W01, RT-W02 and RT-W08 did not run.',
+      ? `Supported: ${tests.filter((t) => t.ok && !t.skipped && !t.todo).length} passed, ${problems.length} problems (${Object.keys(WANTED).join(', ')}).`
+      : `Unsupported browser: the runtime stopped with \`csp-not-enforced\` before it asked the chain or stored anything. These did not run: ${Object.keys(WANTED).join(', ')}.`,
     ...problems.map((p) => `- ${p}`),
   ]);
   if (result !== 'supported') console.log(`::warning::RAILGUN runtime: ${engine} ${version} is an unsupported browser (csp-not-enforced)`);

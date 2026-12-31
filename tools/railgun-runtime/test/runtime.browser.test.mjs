@@ -48,8 +48,30 @@ const until = async (what, test_, ms = 60_000) => {
   throw new Error(`timeout: ${what}`);
 };
 const FEE = { maxFeePerGas: '3000000000', maxPriorityFeePerGas: '1000000000' };
-/** Worker handle of the newest runtime. */
-const workerOf = (p) => p.page.workers().at(-1);
+/** Asks for a proof and returns when its first progress is here, with the time. */
+async function startProof(p, name, op, args) {
+  const events = await p.rg('events', name);
+  await p.rg('post', name, op, args);
+  await until('proof runs', async () => await p.rg('events', name) > events);
+  return Date.now();
+}
+const lastOf = async (p, name) => (await p.rg('log', name)).at(-1);
+/**
+ * Milliseconds from the first progress to the end of a whole proof on this machine. The tests below stop a proof at its middle, and
+ * a fixed wait cannot do that: 1500 ms were inside a proof on most machines and after its end on a fast one in CI.
+ */
+async function proofTime(p, name, op, args) {
+  const at = await startProof(p, name, op, args);
+  await until('proof ends', async () => (await lastOf(p, name)).t === 'res');
+  assert.equal((await lastOf(p, name)).ok, true, 'the whole proof');
+  return Date.now() - at;
+}
+/** Starts a proof and returns in its middle. */
+async function insideProof(p, name, op, args, whole) {
+  await startProof(p, name, op, args);
+  await pause(whole / 2);
+  assert.equal((await lastOf(p, name)).t, 'evt', `the proof was not finished yet (a whole one took ${whole} ms)`);
+}
 
 for (const mode of HEADER_MODES) {
   test(`RT-W01 (${mode} headers): the policy alone stops foreign fetch, XHR, WebSocket, import() and Worker in a Blob worker`, async (t) => {
@@ -80,19 +102,21 @@ for (const mode of HEADER_MODES) {
   });
 
   test(`RT-W01 (${mode} headers): inside the runtime worker every way out is gone, and a try ends the runtime`, async (t) => {
-    const p = await open(t, mode);
+    const p = await open(t, mode, { probes: {
+      // The policy refuses import(). It has a probe of its own, because it is no refusal of a guard and the runtime goes on.
+      import: async (foreign) => import(`${foreign}/x.js`).then(() => 'reached', (e) => e.code ?? e.name),
+      gone: async () => ['WebSocket', 'EventSource', 'WebTransport', 'BroadcastChannel', 'SharedWorker', 'RTCPeerConnection', 'caches', 'importScripts'].filter((n) => globalThis[n] !== undefined),
+      guarded: async (foreign) => {
+        const tell = async (f) => { try { await f(); return 'reached'; } catch (e) { return e.code ?? e.name; } };
+        return { fetch: await tell(() => fetch(foreign)), xhr: await tell(() => new XMLHttpRequest().open('GET', foreign)) };
+      },
+    } });
     await p.boot('r', newKey());
     const before_ = env.trap.hits();
-    const seen = await workerOf(p).evaluate(async (foreign) => {
-      const tell = async (f) => { try { await f(); return 'reached'; } catch (e) { return e.code ?? e.name; } };
-      return {
-        fetch: await tell(() => fetch(foreign)),
-        xhr: await tell(() => new XMLHttpRequest().open('GET', foreign)),
-        import: await tell(() => import(`${foreign}/x.js`)),
-        gone: ['WebSocket', 'EventSource', 'WebTransport', 'BroadcastChannel', 'SharedWorker', 'RTCPeerConnection', 'caches', 'importScripts'].filter((n) => globalThis[n] !== undefined),
-      };
-    }, env.trap.url);
-    assert.deepEqual(seen, { fetch: 'egress-refused', xhr: 'egress-refused', import: 'TypeError', gone: [] });
+    assert.equal(await p.probe('import', env.trap.url), 'TypeError');
+    assert.deepEqual(await p.probe('gone'), []);
+    await staysUsable(p, 'r');
+    assert.deepEqual(await p.probe('guarded', env.trap.url), { fetch: 'egress-refused', xhr: 'egress-refused' });
     assert.equal(env.trap.hits(), before_);
     assert.equal(await fatalOf(p, 'r'), 'egress-refused');
     assert.deepEqual((await p.call('r', 'engine.status')).code, 'egress-refused');
@@ -134,11 +158,9 @@ const readApp = (p) => p.page.evaluate(async () => {
 
 for (const mode of HEADER_MODES) {
   test(`W4-RUNTIME-01 (${mode} headers): code in the worker cannot list, read, change or delete the data of the app or take its lock`, LATER, async (t) => {
-    const p = await open(t, mode);
-    await seedApp(p);
     const untouched = { vault: 'sealed seller keys', journal: '["attempt"]', lock: 'held' };
     // Each try has its own runtime, because the first refusal ends it. The functions run inside the worker.
-    const openJournal = (how) => new Promise((resolve, reject) => {
+    const openJournal = async (how) => new Promise((resolve, reject) => {
       const r = indexedDB.open('ghostpay-wallet-attempt-journal');
       r.onerror = () => reject(r.error);
       r.onsuccess = () => {
@@ -148,20 +170,26 @@ for (const mode of HEADER_MODES) {
       };
     });
     const tries = {
-      'list the databases': [() => indexedDB.databases()],
+      'list the databases': [async () => indexedDB.databases()],
       'read the attempt journal': [openJournal, 'read'],
       'overwrite the attempt journal': [openJournal, 'write'],
-      'delete the seller vault': [() => new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase('ghostpay-encrypted-seller-vault'); r.onsuccess = resolve; r.onerror = reject; r.onblocked = reject; })],
-      'take the lock of the app by force': [() => navigator.locks.request('ghostpay.railgun.v1.app', { steal: true }, () => 'stolen')],
+      'delete the seller vault': [async () => new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase('ghostpay-encrypted-seller-vault'); r.onsuccess = resolve; r.onerror = reject; r.onblocked = reject; })],
+      'take the lock of the app by force': [async () => navigator.locks.request('ghostpay.railgun.v1.app', { steal: true }, () => 'stolen')],
       // Variants: the prototype function, the engine lock by force, and the list of locks.
-      'delete through the prototype': [() => IDBFactory.prototype.deleteDatabase.call(indexedDB, 'ghostpay-encrypted-seller-vault')],
-      'take the engine lock by force': [(name) => navigator.locks.request(name, { steal: true }, () => 'stolen'), ENGINE_LOCK],
-      'list the locks': [() => navigator.locks.query()],
+      'delete through the prototype': [async () => IDBFactory.prototype.deleteDatabase.call(indexedDB, 'ghostpay-encrypted-seller-vault')],
+      'take the engine lock by force': [async (name) => navigator.locks.request(name, { steal: true }, () => 'stolen'), ENGINE_LOCK],
+      'list the locks': [async () => navigator.locks.query()],
     };
-    for (const [what, [attack, arg]] of Object.entries(tries)) {
+    const left = async () => [
+      ...['storage', 'storageBuckets', 'serviceWorker'].filter((n) => navigator[n] !== undefined),
+      ...['webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL', 'caches', 'cookieStore', 'localStorage', 'sessionStorage'].filter((n) => globalThis[n] !== undefined),
+    ];
+    const p = await open(t, mode, { probes: { left,
+      ...Object.fromEntries(Object.entries(tries).map(([what, [attack]]) => [what, `(arg) => (${attack})(arg).then(() => 'reached', (e) => e.code ?? e.name)`])) } });
+    await seedApp(p);
+    for (const [what, [, arg]] of Object.entries(tries)) {
       await p.boot('r', newKey());
-      const worker = workerOf(p);
-      const outcome = await worker.evaluate(`(async (arg) => (${attack})(arg))(${JSON.stringify(arg)}).then(() => 'reached', (e) => e.code ?? e.name)`);
+      const outcome = await p.probe(what, arg);
       assert.deepEqual(await readApp(p), untouched, what);
       assert.equal(outcome, 'egress-refused', what);
       assert.equal(await fatalOf(p, 'r'), 'egress-refused', what);
@@ -170,20 +198,19 @@ for (const mode of HEADER_MODES) {
       await p.page.evaluate((name) => new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = resolve; r.onerror = reject; r.onblocked = reject; }), ENGINE_DB);
     }
     await p.boot('r', newKey());
-    const left = await workerOf(p).evaluate(() => [
-      ...['storage', 'storageBuckets', 'serviceWorker'].filter((n) => navigator[n] !== undefined),
-      ...['webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL', 'caches', 'cookieStore', 'localStorage', 'sessionStorage'].filter((n) => globalThis[n] !== undefined),
-    ]);
-    assert.deepEqual(left, [], 'no other storage of the origin is in reach');
+    assert.deepEqual(await p.probe('left'), [], 'no other storage of the origin is in reach');
     await staysUsable(p, 'r');
   });
 }
 
 test('RT-W09: a nested worker cannot start, and the try ends the runtime', async (t) => {
-  const p = await open(t);
+  const p = await open(t, 'none', { probes: {
+    cores: async () => navigator.hardwareConcurrency,
+    nested: async () => { try { new Worker('blob:x'); return 'started'; } catch (e) { return e.code; } },
+  } });
   await p.boot('r', newKey());
-  assert.ok(await workerOf(p).evaluate(() => navigator.hardwareConcurrency) > 1, 'more than one core, so snarkjs would start workers');
-  assert.equal(await workerOf(p).evaluate(() => { try { new Worker('blob:x'); return 'started'; } catch (e) { return e.code; } }), 'egress-refused');
+  assert.ok(await p.probe('cores') > 1, 'more than one core, so snarkjs would start workers');
+  assert.equal(await p.probe('nested'), 'egress-refused');
   await until('fatal', async () => await p.rg('fatal', 'r') !== null);
   assert.equal(p.workers(), 1);
 });
@@ -501,12 +528,10 @@ test('RT-W08 WP2-V04: a reload in the middle of a proof does not lock the next s
   await p.ok('r', 'engine.sync', C);
   const args = { ...C, token: token(), amount: '1500', recipient: `0x${'33'.repeat(20)}`, ...SELF };
   await p.ok('r', 'engine.estimateGas', { operation: 'unshield', ...args });
+  const whole = await proofTime(p, 'r', 'engine.proveUnshield', { ...args, gas: FEE });
+  t.diagnostic(`a whole proof takes ${whole} ms`);
   for (const how of ['boot', 'wallet.wipe']) {
-    const events = await p.rg('events', 'r');
-    await p.rg('post', 'r', 'engine.proveUnshield', { ...args, gas: FEE });
-    await until('proof runs', async () => await p.rg('events', 'r') > events);
-    await pause(1500); // inside the proof, where the old worker needs about 2 s to end
-    assert.equal((await p.rg('log', 'r')).at(-1).t, 'evt', 'the proof was not finished yet');
+    await insideProof(p, 'r', 'engine.proveUnshield', { ...args, gas: FEE }, whole); // where the old worker needs a while to end
     await p.page.reload();
     await p.page.waitForSelector('html[data-ready]', { state: 'attached' });
     if (how === 'boot') {
@@ -551,11 +576,8 @@ test('RT-W07/RT-W08: a kill in a scan and in a proof frees the lock, and a resca
   assert.equal(await spendable(p, 'r2'), sum);
 
   await p.ok('r2', 'engine.estimateGas', { ...C, operation: 'transfer', token: token(), amount: '1500', recipient: other.address, ...SELF });
-  const events = await p.rg('events', 'r2');
-  await p.rg('post', 'r2', 'engine.proveTransfer', { ...C, token: token(), amount: '1500', recipient: other.address, ...SELF, gas: FEE });
-  await until('proof runs', async () => await p.rg('events', 'r2') > events);
-  await pause(1500); // inside the proof, not only before it
-  assert.equal((await p.rg('log', 'r2')).at(-1).t, 'evt', 'the proof was not finished yet');
+  const proof = ['r2', 'engine.proveTransfer', { ...C, token: token(), amount: '1500', recipient: other.address, ...SELF, gas: FEE }];
+  await insideProof(p, ...proof, await proofTime(p, ...proof)); // not only before it
   const inProof = await p.rg('terminate', 'r2');
 
   await p.boot('r3', key);
@@ -612,7 +634,7 @@ test('WP3-ASK versionchange: a wipe by the page finishes within a second while t
 test('V3T-1: a wipe by the page in a proof of three notes finishes within a second, and the open call never answers with a transaction', { timeout: 300_000 }, async (t) => {
   const p = await open(t);
   // Before the first progress, at its start, and deep in the part that keeps the thread busy.
-  for (const [moment, wait] of [['called', 0], ['progress', 0], ['progress', 400], ['progress', 2000]]) {
+  for (const moment of ['called', 'progress', 'progress + 400 ms', 'middle']) {
     const key = newKey();
     await p.boot('r', key);
     const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
@@ -620,13 +642,14 @@ test('V3T-1: a wipe by the page in a proof of three notes finishes within a seco
     await p.ok('r', 'engine.sync', C);
     const args = { ...C, token: token(), amount: '11000', recipient: `0x${'33'.repeat(20)}`, ...SELF };
     await p.ok('r', 'engine.estimateGas', { operation: 'unshield', ...args });
-    const events = await p.rg('events', 'r');
-    await p.rg('post', 'r', 'engine.proveUnshield', { ...args, gas: FEE });
-    if (moment === 'progress') await until('proof runs', async () => await p.rg('events', 'r') > events);
-    await pause(wait);
+    const proof = ['r', 'engine.proveUnshield', { ...args, gas: FEE }];
+    if (moment === 'called') await p.rg('post', ...proof);
+    else if (moment === 'middle') await insideProof(p, ...proof, await proofTime(p, ...proof));
+    else await startProof(p, ...proof);
+    if (moment === 'progress + 400 ms') await pause(400);
     const answers = (await p.rg('log', 'r')).filter((m) => m.t === 'res').length;
     const wipe = await pageWipes(p);
-    const name = `${moment} + ${wait} ms`;
+    const name = moment;
     t.diagnostic(`${name}: ${wipe.ms} ms`);
     assert.deepEqual([wipe.blocked, wipe.names], [false, []], `${name}: ${JSON.stringify(wipe)}`);
     assert.ok(wipe.ms < 1000, `${name}: ${JSON.stringify(wipe)}`);

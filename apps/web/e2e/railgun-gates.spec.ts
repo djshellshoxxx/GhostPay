@@ -137,7 +137,15 @@ test('control: evidence is refused for a wrong commit, a changed tree and every 
   const all = required;
   const problems = (specs: readonly unknown[], run = {}, changed: readonly string[] = [], allowDirty = false): string[] =>
     makeEvidence({ config: { metadata: { railgun: { commit: head, dirty: false, runtimeManifestSha256: 'b'.repeat(64), ...run } } }, suites: [{ specs }] }, { head, changed, allowDirty }).problems;
-  expect(all.length).toBeGreaterThan(20);
+  // W5-INTEGRATION-2: the list is written out here, so a spec cannot vanish from both sides at once.
+  const once = [
+    'RT-E02', 'RT-E03', 'RT-E04', 'RT-E05', 'RT-E06', 'RT-E07', 'RT-E08', 'RT-R02', 'RT-R03', 'RT-R04', 'RT-R05', 'RT-S07', 'RT-S08', 'RT-S09', 'RT-S13', 'RT-S14',
+    'ASMV-F1', 'ASMV-F2', 'ASMV-F3', 'V5-FIX-1', 'W6-APPROVAL-1', 'V3-ASM-F2', 'E2E-RG-01',
+  ];
+  expect(REQUIRED.map(({ id, tests, projects }) => [id, tests, projects])).toEqual([
+    ['RT-E01', 2, ['railgun-desktop']], ...once.map((id) => [id, 1, ['railgun-desktop']]),
+    ['RT-E09', 1, ['railgun-desktop', 'railgun-pixel-7', 'railgun-iphone-se', 'railgun-ipad-mini', 'railgun-pixel-7-arabic']],
+  ]);
   expect(problems(all)).toEqual([]);
   expect(problems(all, { commit: 'c'.repeat(40) })).toEqual([expect.stringContaining('the report is from commit')]);
   expect(problems(all, { dirty: true })).toEqual([expect.stringContaining('the tree has changes in the run')]);

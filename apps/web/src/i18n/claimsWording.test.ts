@@ -130,6 +130,7 @@ const REVIEWED: Readonly<Record<string, Reviewed>> = {
   'disclosure.limit.6': { topics: ['audit'], fp: '01dcfb3158695ae4', why: 'states trusted components and no external audit' },
   'app.shell.tagline': { topics: ['audit'], fp: 'b49229c72393afd5', why: 'says unaudited software' },
   'policy.warning.title': { topics: ['audit'], fp: '90961c7cd6cd862b', why: 'says experimental and unaudited' },
+  'privacyPools.warning': { topics: ['audit'], fp: '68c88d7483b3266c', why: 'says experimental, unaudited and testnet only' },
   'btc.warning.body': { topics: ['audit', 'release-status'], fp: '45c4776f0ff020fd', why: 'unaudited, mainnet disabled, valueless coins only' },
   'sol.warning.body': { topics: ['audit', 'release-status'], fp: 'b14942b712e6f02b', why: 'unaudited, mainnet disabled, valueless coins only' },
   'tron.warning.body': { topics: ['audit', 'release-status'], fp: 'fbc637264184707a', why: 'unaudited, mainnet disabled, valueless coins only' },

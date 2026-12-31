@@ -57,7 +57,7 @@ SDK and unmodified upstream contracts on a local anvil chain (31337) with test t
 | `runtime` | Node tests, two equal builds, isolation and the full flow in Chromium | `npm run check`, `npm test`, `npm run test:browser` and `npm run test:e2e` in `tools/railgun-runtime` |
 | `harness` | SDK, adapter and recovery runs with real proofs | `npm test`, `npm run e2e` and the two `REQUIRE_ANVIL=1` tests in `tools/railgun-qualification` |
 | `app` | The RAILGUN view in the built app | `npm run test:e2e:railgun -w @ghostpay/web` |
-| `engines` | RT-W01, RT-W02 and RT-W08 in Firefox and WebKit | `node scripts/railgun/engines.mjs firefox` |
+| `engines` | RT-W01, RT-W02, RT-W08, RT-W09 and W4-RUNTIME-01 in Firefox and WebKit | `node scripts/railgun/engines.mjs firefox` |
 
 A failed download and a skipped test fail the job. The runtime build holds GPL-3.0 code, and no licence is known for the circuit
 files, so no artifact and no cache holds them, and each job makes its own build. The artifacts are evidence JSON files of the

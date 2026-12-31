@@ -1,4 +1,4 @@
-import type { Hash } from 'viem';
+import { decodeFunctionData, encodeFunctionData, erc20Abi, type Hash, type Hex } from 'viem';
 import { ANSWERS, CONFIRMED, expect, test, type App, type Site } from './railgun/app';
 import { loadKeysAndInvoice, makeRequest, openRequest } from './railgun/seller';
 
@@ -143,9 +143,12 @@ test('ASMV-F1: a wallet that names the hash of another transaction does not clos
   await app.compose('deposit', '10');
   await app.authorize();
   await app.handOff();
-  wallet.answer = async (tx, send) => { await send(tx); return unrelated(); };
+  let landed = '';
+  wallet.answer = async (tx, send) => { landed = await send(tx); return unrelated(); };
   await app.handOff();
   await app.expectResult(CONFIRMED);
+  expect(landed).not.toBe('');
+  await expect(app.view, 'W5-REQUEST-4: the page names the transaction of the deposit').toContainText(landed);
   await app.toWallet();
   await app.expectBalance('9.975');
 
@@ -165,6 +168,56 @@ test('ASMV-F1: a wallet that names the hash of another transaction does not clos
   expect(await chain.tokensOf(exit)).toBe(0n);
   await expect(app.start('withdrawal')).toBeEnabled();
   expect(wallet.asked).toHaveLength(3);
+});
+
+test('V5-FIX-1: an approval that the wallet replaced with a higher fee does not stop the deposit', async ({ site }) => {
+  const { chain } = site;
+  const app = await (await site.person('payer')).open();
+  const { wallet } = app.person;
+  await app.create();
+  await app.connect();
+  let approval: Awaited<ReturnType<typeof wallet.account.speedUp>> | undefined;
+  wallet.answer = async (tx) => {
+    wallet.answer = ANSWERS.sign;
+    approval = await wallet.account.speedUp(tx);
+    return approval.named;
+  };
+  await app.compose('deposit', '10');
+  await app.authorize();
+  await app.handOff();
+  if (approval === undefined) throw new Error('the wallet has no approval');
+  expect([await chain.landed(approval.named), await chain.landed(approval.mined)], 'the wallet named the approval that never lands').toEqual([false, true]);
+  // The app first waits for the receipt of the named hash. Then it reads the allowance and asks for the deposit by itself.
+  await app.handOff();
+  await app.expectResult(CONFIRMED);
+  await app.toWallet();
+  await app.expectBalance('9.975');
+  expect(wallet.asked, 'one approval and one deposit').toHaveLength(2);
+});
+
+test('W6-APPROVAL-1: an approval that the user lowered in the wallet sends no deposit, and says why', async ({ site }) => {
+  const { chain } = site;
+  const app = await (await site.person('payer')).open();
+  const { wallet } = app.person;
+  await app.create();
+  await app.connect();
+  wallet.answer = (tx, send) => {
+    wallet.answer = ANSWERS.sign;
+    const { args } = decodeFunctionData({ abi: erc20Abi, data: tx.data as Hex });
+    return send({ ...tx, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [args[0] as Hex, chain.units('4')] }) });
+  };
+  await app.compose('deposit', '10');
+  await app.authorize();
+  await app.handOff();
+  await app.at('notSent');
+  await expect(app.view.getByRole('alert')).toContainText('Token approval too low');
+  // The button asks the chain first. The approval is still too low, so the wallet gets no question.
+  await app.view.getByLabel(app.x('activity.maybeOpen')).check();
+  await app.button(app.x('activity.retry')).click();
+  await expect(app.view.getByRole('alert')).toContainText('no deposit was sent');
+  await app.at('notSent');
+  expect(wallet.asked, 'the approval only').toHaveLength(1);
+  expect(await chain.tokensOf(wallet.account.address), 'no token left the account').toBe(chain.units('100'));
 });
 
 test('ASMV-F2: a second refusal in the wallet is never shown as sent', async ({ site }) => {

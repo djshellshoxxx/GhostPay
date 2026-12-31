@@ -45,7 +45,7 @@ const PROXY = '0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea';
 const RELAY = '0x7e3d929EbD5bDC84d02Bd3205c777578f33A214D';
 const USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
 const WETH = '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-const ACCEPTED_PROVENANCE = ['EXACT', 'MATCH MODULO LINKS+METADATA'];
+const ACCEPTED_PROVENANCE = ['EXACT MATCH', 'MATCH MODULO LINKS+METADATA'];
 
 /** Default input locations (W6S-05): harness-relative, env overrides only. */
 export function defaultPaths(env = process.env) {

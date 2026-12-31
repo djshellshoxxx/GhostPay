@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, erc20Abi, http, parseAbi, parseUnits, type Address, type Hash, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, erc20Abi, http, parseAbi, parseGwei, parseUnits, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { loadTool } from './setup';
@@ -19,7 +19,12 @@ interface Stack {
 export interface TxRequest { readonly to: Address; readonly data?: Hex; readonly value?: Hex; readonly gas?: Hex }
 
 /** A key of one test. It exists only in the memory of the test process and only on the local chain. */
-export interface PublicAccount { readonly address: Address; readonly send: (tx: TxRequest) => Promise<Hash> }
+export interface PublicAccount {
+  readonly address: Address;
+  readonly send: (tx: TxRequest) => Promise<Hash>;
+  /** A speed-up: sends `tx`, and before a block is made the same again with twice the fee. Only `mined` gets on the chain. */
+  readonly speedUp: (tx: TxRequest) => Promise<{ readonly named: Hash; readonly mined: Hash }>;
+}
 
 /** One anvil chain (31337) with the unchanged upstream RAILGUN contracts and a test token. */
 export interface Chain {
@@ -31,6 +36,8 @@ export interface Chain {
   /** Amount in base units of a text such as `9.975`. */
   readonly units: (amount: string) => bigint;
   readonly tokensOf: (address: Address) => Promise<bigint>;
+  /** Whether the transaction is on the chain and did not fail. */
+  readonly landed: (hash: Hash) => Promise<boolean>;
   /** A new account with 10 ETH and `tokens` test tokens. */
   readonly account: (tokens?: string) => Promise<PublicAccount>;
   readonly close: () => Promise<void>;
@@ -52,14 +59,29 @@ export async function startChain(): Promise<Chain> {
     mine: async (blocks) => { await anvil.rpc('anvil_mine', [`0x${blocks.toString(16)}`]); },
     head: async () => Number(await reader.getBlockNumber({ cacheTime: 0 })),
     tokensOf: (address) => reader.readContract({ address: asset.address, abi: erc20Abi, functionName: 'balanceOf', args: [address] }),
+    landed: async (hash) => (await anvil.rpc('eth_getTransactionReceipt', [hash]) as { readonly status?: string } | null)?.status === '0x1',
     account: async (tokens = '0') => {
       const account = privateKeyToAccount(generatePrivateKey());
       const wallet = createWalletClient({ account, chain: foundry, transport });
       await anvil.rpc('anvil_setBalance', [account.address, TEN_ETH]);
       if (tokens !== '0') await reader.waitForTransactionReceipt({ hash: await wallet.writeContract({ address: asset.address, abi: MINT, functionName: 'mint', args: [account.address, units(tokens)] }) });
+      const request = ({ to, data, value, gas }: TxRequest) => ({ to, value: BigInt(value ?? 0), gas: BigInt(gas ?? 3_000_000), ...(data === undefined ? {} : { data }) });
       return {
         address: account.address,
-        send: ({ to, data, value, gas }) => wallet.sendTransaction({ to, value: BigInt(value ?? 0), gas: BigInt(gas ?? 3_000_000), ...(data === undefined ? {} : { data }) }),
+        send: (tx) => wallet.sendTransaction(request(tx)),
+        speedUp: async (tx) => {
+          const nonce = await reader.getTransactionCount({ address: account.address });
+          const pay = (gwei: number): Promise<Hash> => wallet.sendTransaction({ ...request(tx), nonce, maxFeePerGas: parseGwei(String(10 * gwei)), maxPriorityFeePerGas: parseGwei(String(gwei)) });
+          await anvil.rpc('evm_setAutomine', [false]);
+          try {
+            const named = await pay(1);
+            const mined = await pay(2);
+            await anvil.rpc('anvil_mine', ['0x1']);
+            return { named, mined };
+          } finally {
+            await anvil.rpc('evm_setAutomine', [true]);
+          }
+        },
       };
     },
   };

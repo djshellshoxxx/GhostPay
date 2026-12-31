@@ -249,6 +249,19 @@ describe('W4-COMPLETE-01, W4-COMPLETE-02: an invoice that cannot be used here', 
   });
 });
 
+describe('W5-INTEGRATION-2: a withdrawal to a token contract', () => {
+  it('the form names the token contract as the reason, not the form of the address', async () => {
+    const m = await mount('compose-withdrawal');
+    const asset = m.controller.getSnapshot().assets[0]?.address ?? '';
+    const to = screen.getByLabelText(tx('compose.to0x'));
+    fireEvent.change(to, { target: { value: asset } });
+    fireEvent.blur(to);
+    expect(screen.getByRole('alert').textContent).toBe('The destination is a token contract. Funds sent there would be stuck.');
+    fireEvent.change(to, { target: { value: '0x12' } });
+    expect(screen.getByRole('alert').textContent).toBe(tx('recipient.not0x'));
+  });
+});
+
 describe('W4-COMPLETE-03: the browser can delete the data by itself', () => {
   afterEach(() => { Reflect.deleteProperty(navigator, 'storage'); });
   const browser = (persisted: boolean, persist: () => Promise<boolean>): void => {

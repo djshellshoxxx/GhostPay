@@ -19,6 +19,18 @@ import { parseAddress, parseObject, type JsonObject } from './codec.js';
 import { parseUsdMicro, type AllowedToken } from './pricing.js';
 import { ConfigError, type Env } from './secrets.js';
 
+/**
+ * True for a `.onion` host. The relayer has no Tor transport, and the network stack of Node would look the name up in the
+ * local DNS (RFC 7686), so every outgoing URL that an operator sets is checked with this.
+ */
+export function isOnionUrl(raw: string | URL): boolean {
+  try {
+    return new URL(raw).hostname.replace(/\.+$/, '').endsWith('.onion');
+  } catch {
+    return false;
+  }
+}
+
 /** Chain id of a local development node (anvil/hardhat); accepted only with `allowDevChain`. */
 export const DEV_CHAIN_ID = 31337;
 /** Spec ceiling for the sweep deadline window. */
@@ -287,6 +299,7 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
   const rpcRaw = typeof envName === 'string' ? ctx.env[envName] : c['rpcUrl'];
   if (typeof rpcRaw !== 'string' || rpcRaw === '') return bad(`${path}.rpcUrl`, 'missing');
   let rpcUrl: string;
+  if (isOnionUrl(rpcRaw)) return bad(`${path}.rpcUrl`, 'onion endpoints are not supported');
   try {
     rpcUrl = validateRpcUrl(rpcRaw, { allowInsecureLocalhost: top.insecureRpc });
   } catch {
@@ -300,7 +313,7 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
     if (secondaryEnv !== undefined && (typeof secondaryEnv !== 'string' || !/^[A-Z_][A-Z0-9_]{0,63}$/.test(secondaryEnv))) return bad(`${path}.secondaryRpcUrlEnv`, 'must be an env var name');
     const rawSecondary = typeof secondaryEnv === 'string' ? ctx.env[secondaryEnv] : c['secondaryRpcUrl'];
     try {
-      if (typeof rawSecondary !== 'string') throw new Error('missing');
+      if (typeof rawSecondary !== 'string' || isOnionUrl(rawSecondary)) throw new Error('missing or onion');
       secondaryRpcUrl = validateRpcUrl(rawSecondary, { allowInsecureLocalhost: top.insecureRpc });
       if (secondaryRpcUrl === rpcUrl) throw new Error('same endpoint');
     } catch { return bad(`${path}.secondaryRpcUrl`, 'must be a distinct valid endpoint'); }

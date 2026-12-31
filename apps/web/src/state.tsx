@@ -9,7 +9,7 @@ import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
 
-export type ViewId = 'home' | 'seller' | 'create' | 'pay' | 'scan' | 'sweep' | 'btc' | 'solana' | 'tron' | 'registry' | 'policy' | 'railgun' | 'settings' | 'about';
+export type ViewId = 'home' | 'seller' | 'create' | 'pay' | 'scan' | 'sweep' | 'btc' | 'solana' | 'tron' | 'registry' | 'policy' | 'railgun' | 'privacypools' | 'settings' | 'about';
 
 export const VIEW_LABELS: Readonly<Record<ViewId, MessageKey>> = {
   home: 'app.nav.home',
@@ -24,6 +24,7 @@ export const VIEW_LABELS: Readonly<Record<ViewId, MessageKey>> = {
   registry: 'app.nav.registry',
   policy: 'app.nav.policy',
   railgun: 'railgun.nav',
+  privacypools: 'app.nav.privacypools',
   settings: 'app.nav.settings',
   about: 'app.nav.about',
 };
@@ -214,4 +215,4 @@ export function resetSweepAttemptsForTests(opts: { readonly keepStorage?: boolea
   sweepStore.reset(opts);
 }
 
-// i18n-use: app.nav.home app.nav.seller app.nav.create app.nav.pay app.nav.scan app.nav.sweep app.nav.btc app.nav.solana app.nav.tron app.nav.registry app.nav.policy railgun.nav app.nav.settings app.nav.about
+// i18n-use: app.nav.home app.nav.seller app.nav.create app.nav.pay app.nav.scan app.nav.sweep app.nav.btc app.nav.solana app.nav.tron app.nav.registry app.nav.policy railgun.nav app.nav.privacypools app.nav.settings app.nav.about

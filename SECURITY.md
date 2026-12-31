@@ -9,7 +9,7 @@ Do not open a public issue, discussion or pull request for a vulnerability. Use 
 
 | Item | Value |
 |---|---|
-| Private vulnerability reporting enabled on the published repository | **[OWNER: enable and confirm]** |
+| Private vulnerability reporting enabled on the published repository | Enabled on GitHub (API `private-vulnerability-reporting`: `{"enabled":true}`, verified 2026-12-30). **[OWNER: confirm monitoring]** |
 | Fallback contact (security mailbox) and PGP key fingerprint | **[OWNER: address, fingerprint]** |
 | Acknowledgement target | **[OWNER: e.g. 5 business days; draft value, not committed]** |
 | Triage and severity assessment target | **[OWNER: e.g. 10 business days]** |

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = new URL('..', import.meta.url).pathname;
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string>; scripts: Record<string, string>; license: string; private: boolean };
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string>; scripts: Record<string, string>; license: string; private: boolean; exports: Record<string, { types: string; default: string }> };
 
 describe('supply chain (EP-SUP-2, EP-SUP-4)', () => {
   it('pins every dependency to an exact version', () => {
@@ -24,6 +24,10 @@ describe('supply chain (EP-SUP-2, EP-SUP-4)', () => {
       expect(staticImport, `${f} imports the SDK statically`).toBe(false);
     }
     expect(readFileSync(join(dir, 'sdk-crypto.ts'), 'utf8')).toContain("await import('@0xbow/privacy-pools-core-sdk')");
+  });
+  it('offers the SDK-backed crypto as its own entry point, outside the main one', () => {
+    expect(pkg.exports['./sdk-crypto']).toEqual({ types: './dist/sdk-crypto.d.ts', default: './dist/sdk-crypto.js' });
+    expect(readFileSync(join(root, 'src/index.ts'), 'utf8')).not.toContain('sdk-crypto');
   });
   it('the build script never runs third-party install scripts', () => {
     expect(Object.keys(pkg.scripts)).not.toContain('postinstall');

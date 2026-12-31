@@ -4,6 +4,7 @@ import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { nullLogger, type Logger } from './log.js';
 import { normalizeIp } from './clientip.js';
+import { isOnionUrl } from './config.js';
 import { ConfigError } from './secrets.js';
 
 /** Fixed alert kinds; the payload never carries request data. */
@@ -66,6 +67,7 @@ export function validateWebhookUrl(raw: string, allowedHosts?: readonly string[]
   if (url.username !== '' || url.password !== '') return bad('credentials are not allowed');
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (allowedHosts !== undefined && !allowedHosts.map((item) => item.toLowerCase().replace(/\.$/, '')).includes(host)) return bad('host is not allowlisted');
+  if (isOnionUrl(url)) return bad('onion hosts are not supported');
   const literal = host.startsWith('[') ? host.slice(1, -1) : host;
   if (isIP(literal) !== 0 || /^[0-9.]+$/.test(literal) || /^0x/i.test(literal)) {
     if (isIP(literal) === 0 || !isPublicIp(literal)) return bad('host must not be private, loopback, or malformed');

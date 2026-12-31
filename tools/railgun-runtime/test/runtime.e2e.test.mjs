@@ -162,6 +162,56 @@ test('e2e: each shipped circuit makes a proof that the contract accepts', async 
   }
 });
 
+/**
+ * Fills the note tree up to `leaves` with notes that nobody here can open. The contract hashes once more for each level of
+ * the tree that two new notes complete, so the gas of a payment depends on the notes of other people.
+ */
+async function fillTree(payer, template, leaves) {
+  const { railgun, token } = env.stack;
+  const [request] = railgun.interface.decodeFunctionData('shield', template.shield.data)[0];
+  const { npk: _npk, ...preimage } = request.preimage.toObject(true);
+  await (await token.connect(payer).approve(railgun.target, 1n << 200n)).wait();
+  for (let left = leaves - Number(await railgun.nextLeafIndex()); left > 0;) {
+    const count = Math.min(left, 25);
+    const strangers = Array.from({ length: count }, () => ({ preimage: { ...preimage, npk: `0x00${newKey().slice(2)}` }, ciphertext: request.ciphertext.toObject(true) }));
+    assert.equal((await (await railgun.connect(payer).shield(strangers)).wait()).status, 1);
+    left -= count;
+  }
+  assert.equal(Number(await railgun.nextLeafIndex()), leaves);
+}
+
+test('W5-LEADS-1: a quote is a new one when the notes of other people make the payment clearly more expensive', async (t) => {
+  const p = await openPage(env);
+  t.after(() => p.close());
+  const token = env.stack.config.assets[0].address;
+  const payer = await newPayer(env, 1_000_000n);
+  await p.boot('r', newKey());
+  const other = await p.ok('r', 'wallet.derive', { mnemonic: { $text: 'test test test test test test test test test test test junk' } });
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await env.stack.provider.getBlockNumber() });
+  const deposit = await p.ok('r', 'engine.populateShield', { ...C, token, amount: '1000', recipient: address, from: payer.address.toLowerCase() });
+  await sendTx(payer, deposit.approval);
+  await sendTx(payer, deposit.shield);
+  const payment = { ...C, token, amount: '500', recipient: other.address, sendWithPublicWallet: true };
+  const quoteAt = async (leaves) => {
+    await fillTree(payer, deposit, leaves);
+    await p.ok('r', 'engine.sync', C);
+    return p.ok('r', 'engine.estimateGas', { ...payment, operation: 'transfer' });
+  };
+  // 248 is 11111000 in binary: two new notes complete one level. After 255 (11111111) they complete eight.
+  const reviewed = await quoteAt(248);
+  const oneNoteLater = await quoteAt(249);
+  assert.equal(oneNoteLater.gasLimit, reviewed.gasLimit, 'a small change keeps the limit that was reviewed');
+  const { gasLimit, ...gas } = await quoteAt(255);
+  const proved = await p.ok('r', 'engine.proveTransfer', { ...payment, gas });
+  const { to, data } = proved.transaction;
+  const needed = await env.stack.provider.estimateGas({ from: payer.address, to, data });
+  t.diagnostic(`limit at 248 notes ${reviewed.gasLimit}, at 255 notes ${gasLimit}, needed ${needed}`);
+  assert.ok(BigInt(reviewed.gasLimit) < needed, 'the first limit is too low by now');
+  assert.ok(BigInt(gasLimit) >= needed, 'the new quote covers what the chain needs');
+  assert.equal(proved.transaction.gasLimit, gasLimit);
+  await sendTx(payer, proved.transaction);
+});
+
 test('local-stack: the config has the agreed form, a valid deployment and an approval that is bound to it', async () => {
   const { config } = env.stack;
   assert.deepEqual(Object.keys(config).sort(), ['approval', 'assets', 'chainId', 'deployment', 'deploymentBlock', 'format', 'rpcPath']);

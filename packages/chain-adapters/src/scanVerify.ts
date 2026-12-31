@@ -62,13 +62,23 @@ function rawSkippedSignature(log: RpcLog): string {
   return `${log.address.toLowerCase()}|${log.blockNumber}|${topics}|${data}|${txHash}`;
 }
 
+const MAX_EXPLICIT_COMPARE_REQUESTS = 10_000;
+/**
+ * Windows compared at a kept size before a larger one is tried: this many at first, twice as many after each refused try
+ * (at most the second number), and this many again after a try is served.
+ */
+const FIRST_TRIAL_AFTER = 4;
+const MAX_TRIAL_AFTER = 32;
+
 /**
  * Re-fetches `[fromBlock, toBlock]` from a second, independent provider and compares it with what the primary
  * returned (G-21). Call at each checkpoint. Never throws on RPC/provider errors: failures become discrepancies,
  * except `INVALID_INPUT` (bad block range) and caller-requested `ABORTED`.
  *
- * @remarks Like `fetchAnnouncements`, a range limit or an oversized response halves the request (growing back after
- * each success). Blocks the primary could fetch for the router lane only (`primaryRouterOnlyBlocks`) are asked the
+ * @remarks Like `fetchAnnouncements`, a range limit or an oversized response halves the request, and the window grows
+ * back or keeps its size by the same rules. Unlike a fetch, which a later fetch restarts at the full window, a kept size
+ * is also tried larger again here: after 4 windows, then after twice as many each time the larger size is refused (at
+ * most 32). A served larger size lets the window grow as after any success. Blocks the primary could fetch for the router lane only (`primaryRouterOnlyBlocks`) are asked the
  * same way, and a single block the secondary cannot return in one response is compared on its router lane when
  * `router` is given; announcements of other callers in such blocks are not compared, nor is the skipped count when
  * only the secondary had to narrow a block. A -32005 refusal, which can also be a rate limit, narrows a block only when
@@ -96,6 +106,12 @@ export async function compareProviders(o: {
   readonly primaryRouterOnlyBlocks?: readonly bigint[];
   /** Optional cancellation signal for secondary RPC reads. */
   readonly signal?: AbortSignal;
+  /**
+   * Optional cap on `eth_getLogs` calls to the secondary provider, clamped to `[1, 10000]`; reaching it is a
+   * `secondary_error`. No cap by default: a provider with a small range or result limit can need many calls for one
+   * page, and the loop ends without one (every step moves forward or asks for a smaller range).
+   */
+  readonly maxRequests?: number;
 }): Promise<ProviderComparison> {
   if (
     typeof o.fromBlock !== 'bigint' ||
@@ -125,6 +141,14 @@ export async function compareProviders(o: {
     // Blocks compared on their router lane only; an unfiltered request never spans one of them.
     const routerOnly = new Set((o.primaryRouterOnlyBlocks ?? []).filter((b) => b >= o.fromBlock && b <= o.toBlock));
     if (routerOnly.size > 0 && router === undefined) throw new ChainAdapterError('INVALID_INPUT', 'router lane needs the router');
+    const maxRequests =
+      o.maxRequests !== undefined && Number.isSafeInteger(o.maxRequests)
+        ? Math.max(1, Math.min(MAX_EXPLICIT_COMPARE_REQUESTS, o.maxRequests))
+        : Number.POSITIVE_INFINITY;
+    let requests = 0;
+    const takeRequest = (): void => {
+      if (++requests > maxRequests) throw new ChainAdapterError('RPC_FAILURE', 'secondary comparison request budget exhausted');
+    };
     let narrowedHere = false;
     const theirs = new Map<string, ScannedAnnouncement>();
     const theirsSkipped = new Map<string, string>();
@@ -155,12 +179,24 @@ export async function compareProviders(o: {
     // The router lane of one block; the provider must honour the caller filter.
     const laneOf = async (b: bigint): Promise<readonly RpcLog[]> => {
       checkAborted();
+      takeRequest();
       const logs = await secondary.getLogs({ address: o.announcer, topics: routerAnnouncementTopics(schemeId, router as Address), fromBlock: b, toBlock: b });
       checkAborted();
       if (logs.some((l) => rawCallerTopic(l) !== routerTopic)) throw new ChainAdapterError('INVALID_LOG', 'log outside the requested caller filter');
       return logs;
     };
     let window = cap;
+    let regrow = true;
+    let regrowAfter: bigint | undefined;
+    let served = 0n;
+    let kept = 0;
+    let trialAfter = FIRST_TRIAL_AFTER;
+    // The kept size while a larger one is being tried.
+    let trialOver: bigint | undefined;
+    const grow = (): void => {
+      if (window < cap) served = 0n;
+      window = window * 2n > cap ? cap : window * 2n;
+    };
     for (let from = o.fromBlock; from <= o.toBlock;) {
       checkAborted();
       if (routerOnly.has(from)) {
@@ -172,13 +208,24 @@ export async function compareProviders(o: {
       for (const b of routerOnly) if (b > from && b <= to) to = b - 1n;
       let logs: readonly RpcLog[];
       try {
+        takeRequest();
         logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
         checkAborted();
+        if (to - from + 1n > served) served = to - from + 1n;
       } catch (e) {
         checkAborted();
         if (!isLogLimitError(e)) throw e;
         if (to > from) {
-          window = (to - from + 1n) / 2n;
+          // A refused try goes back to the kept size and waits longer for the next one; any other refusal halves.
+          const backTo = trialOver !== undefined && to - from + 1n > trialOver ? trialOver : undefined;
+          window = backTo ?? (to - from + 1n) / 2n;
+          if (backTo !== undefined) trialAfter = Math.min(trialAfter * 2, MAX_TRIAL_AFTER);
+          trialOver = undefined;
+          regrow = false;
+          kept = 0;
+          // Mirror fetchAnnouncements: keep the halved window after a fixed provider range limit instead of failing on every
+          // window. A refused try needs no such guess: the kept size was served before it.
+          regrowAfter = (e instanceof ChainAdapterError && e.code === 'RESPONSE_TOO_LARGE') || (backTo === undefined && (to - from + 1n <= served || window === 1n)) ? to : undefined;
           continue;
         }
         // One block over this provider's limit: compare its router lane only, as the scanner does.
@@ -186,27 +233,53 @@ export async function compareProviders(o: {
         if (!mayBeRateLimit(e)) {
           routerOnly.add(from);
           narrowedHere = true;
+          regrow = true;
+          regrowAfter = undefined;
+          trialOver = undefined;
           continue;
         }
         // -32005 may be a rate limit: as the scanner does, read the router lane, then ask for the whole block once more and
         // narrow it only if that is refused as too large again. Any other failure is a secondary_error (page withheld).
         const routerLogs = await laneOf(from);
         try {
+          takeRequest();
           logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
           checkAborted();
+          if (to - from + 1n > served) served = to - from + 1n;
         } catch (again) {
           checkAborted();
           if (!isLogSizeError(again)) throw again;
           routerOnly.add(from);
           narrowedHere = true;
+          regrow = true;
+          regrowAfter = undefined;
+          trialOver = undefined;
           accept(routerLogs, from, from);
           from += 1n;
           continue;
         }
       }
       accept(logs, from, to);
+      // A served try shows that no fixed range limit holds the window at the kept size: grow as after any success.
+      if (trialOver !== undefined && to - from + 1n > trialOver) {
+        regrow = true;
+        trialAfter = FIRST_TRIAL_AFTER;
+      }
       from = to + 1n;
-      window = window * 2n > cap ? cap : window * 2n;
+      if (regrowAfter !== undefined && from > regrowAfter) {
+        regrow = true;
+        regrowAfter = undefined;
+      }
+      if (regrow) {
+        kept = 0;
+        trialOver = undefined;
+        grow();
+      } else if (trialOver === undefined && ++kept >= trialAfter) {
+        // The dense stretch that shrank the window may be long past: without a try a page can take thousands of calls.
+        trialOver = window;
+        kept = 0;
+        grow();
+      }
     }
     const lane = (a: ScannedAnnouncement): boolean => !routerOnly.has(a.blockNumber) || a.caller.toLowerCase() === router?.toLowerCase();
     // Ids are keyed by block hash, so a fork on either side shows up as missing on both.

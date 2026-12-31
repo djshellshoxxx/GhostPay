@@ -145,10 +145,10 @@ const PAY_REQUEST: NonNullable<ViewSnapshot['payRequest']> = {
 };
 const inputFor = (op: ComposeOperation): ComposeInput => ({ asset: ASSET.address, amountText: '1.5', recipient: op === 'deposit' ? null : recipientOf(op) });
 
-/** The real asset and amount check. The recipient check looks only at the prefix; the real one is the flow's. */
+/** The real asset and amount check. The recipient check looks at the prefix and at the token of the fixtures; the real one is the flow's. */
 export function fakeCheck(op: ComposeOperation, i: ComposeInput): ComposeCheck {
   const r = i.recipient ?? '';
-  const recipient = op === 'deposit' ? 'ok' : r === '' ? 'missing' : op === 'private-transfer' && !r.startsWith('0zk1') ? 'not-0zk' : op === 'withdrawal' && !/^0x[0-9a-f]{40}$/i.test(r) ? 'not-0x' : 'ok';
+  const recipient = op === 'deposit' ? 'ok' : r === '' ? 'missing' : op === 'private-transfer' && !r.startsWith('0zk1') ? 'not-0zk' : op === 'withdrawal' && !/^0x[0-9a-f]{40}$/i.test(r) ? 'not-0x' : r.toLowerCase() === ASSET.address.toLowerCase() ? 'token-contract' : 'ok';
   return { selection: validateSelection({ policy: POLICY, descriptor: DESCRIPTOR, chainId: 31337, asset: i.asset, amountText: i.amountText }), recipient };
 }
 

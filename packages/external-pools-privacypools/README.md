@@ -1,51 +1,131 @@
 # @ghostpay/external-pools-privacypools
 
-> **Owner scope 2026-12-15:** Privacy Pools v2 is the selected future protocol, and its integration is paused until official SDK access exists. This adapter predates that decision. It is not the v2 integration and must not stand in for it. No new development; it stays dormant. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+`EP-1`: 0xbow Privacy Pools **V1** adapter for [`@ghostpay/external-pools`](../external-pools/README.md). `private`, `UNLICENSED`, ESM, **testnet only, experimental and unaudited**. It is not the Privacy Pools v2 integration.
 
-`EP-1`: Privacy Pools (0xbow) adapter for [`@ghostpay/external-pools`](../external-pools/README.md). Entry is a plain `Entrypoint.deposit` from the stealth address `S1`; exit is a relayed withdrawal with a **locally verified Groth16 proof**; the operator-free exit is `ragequit` from `S1`. `private`, `UNLICENSED`, ESM, testnet only.
+Scope: the [owner instruction of 2026-12-30](../../docs/ai/OWNER_SCOPE_20261230_PPV1.md) asks for this V1 integration, disabled by default and outside the lean beta release. Decisions: [design](../../docs/qualification/privacy-pools-v1/DESIGN.md). The only app wiring is the web app's opt-in local Privacy Pools build (`npm run build:privacy-pools -w @ghostpay/web`); the default and lean builds do not include it.
 
-Status: **proof of concept, not wired into any app.** Verified against the upstream contracts and circuits on a **local anvil** only (below). **No public Sepolia or Base Sepolia deployment address was found**, so the shipped manifest entry is `unverified` and the adapter reports lifecycle `unknown` there.
+## What it does
 
-## What was verified against primary sources (2026-10-21)
+- Entry is a plain `Entrypoint.deposit` from the stealth address `S1`.
+- Exit is a relayed withdrawal (or a self-relay) with a **locally verified Groth16 proof**.
+- The operator-free exit is `ragequit` from `S1`. It needs no ASP, relayer or withdraw circuit.
+- ETH and Circle USDC on Ethereum Sepolia. No Base Sepolia deployment was found; the USDT pool is not offered.
 
-| Fact | Source | How |
-|---|---|---|
-| SDK `@0xbow/privacy-pools-core-sdk` 1.5.0, Apache-2.0 | npm registry; tarball unpacked without scripts | [P] |
-| ABI subset (functions, events, `RelayData`) | `0xbow-io/privacy-pools-core` `packages/contracts/src/interfaces/*.sol` at `main` | [P] compiled with solc 0.8.28; `reference/abi-reference.json` holds the selectors; `abi.test.ts` compares |
-| Full contracts build and behave | commit `d494b63e79f33bb2b0c8ece6cdacdca465c3b884` (2026-09-23), built outside the repo with `forge` | [RAN] `anvil.integration.test.ts` |
-| Circuit artifact SHA-256 digests | SDK README table; the six files downloaded from `main` and hashed with `sha256sum` | [RAN] all six equal the README values; pinned in the manifest |
-| Relayer API (`/relayer/details`, `/quote`, `/request`) shapes | `packages/relayer/src/{types.ts,schemes,interfaces,handlers}` at `main` | [P] read; strict parsers follow them |
-| `Withdrawal.data = abi.encode(RelayData{recipient, feeRecipient, relayFeeBPS})` | `Entrypoint.relay` | [P] |
-| Audit reports exist in the upstream repo (Oxorio circuits 2025-02-21, contracts 2025-03-18, entrypoint upgrade 2025-05-20; Auditware contracts) | `audit/` directory of the cloned repo | [P] listing and headers only; findings not reviewed, scope commits are older than `d494b63` |
+The Sepolia contracts, the ASP and the relayers are **third parties**. The manifest pins the contract addresses, code hashes and Entrypoint implementation.
 
-Corrections to the spec found while building (each also in code comments):
+## Entry points
 
-- `LeafInserted._index` is the tree size **after** insertion (first leaf = 1), not a zero-based index (found by the anvil test).
-- The SDK's `Commitment.nullifierHash` field is the **precommitment**, not the circuit's nullifier hash `Poseidon(nullifier)`. `Withdrawn._spentNullifier` is the latter; the adapter computes it with `poseidon1` (checked against a real proof's public signal) so recovery marks spent notes correctly.
-- The relayer's quote is valid for 60 s in code (README says 20 s); the quote body needs `extraGas`; the fee commitment also carries `asset`, `amount`, `extraGas`.
-- Solidity proof encoding swaps the G2 coordinates of `pB` (`formatProof`, mirrors the SDK).
-- `Entrypoint` is an upgradeable UUPS proxy with an `OWNER_ROLE` that can remove pools, change fees and wind a pool down; ragequit needs neither the owner nor the ASP.
+| Import | Contents |
+|---|---|
+| `@ghostpay/external-pools-privacypools` | `PrivacyPoolsSession` (what a UI calls), `restoreBackup`, `TxNotSentError`, `PrivacyPoolsAdapter`, `OxbowAsp`, `createViemPpChainReader`, `RelayerClient`, errors, ABI, Merkle and state helpers, types |
+| `@ghostpay/external-pools-privacypools/sdk-crypto` | `createSdkCrypto(artifacts)`: the SDK-backed `PrivacyPoolsCrypto`. The SDK is loaded by dynamic `import()` and its bundle contains GPL-3.0 code |
 
-## Design
+Everything external is injected: `PpChainReader`, `ExitTransport` (the only `fetch`), `PrivacyPoolsCrypto`, `AspSource` and optionally `PpStateSource` and `PpDepositHistory` (`OxbowAsp` implements the last three).
 
-- Everything external is injected: `ChainReader`, `ExitTransport` (the only `fetch`), `PrivacyPoolsCrypto`, `AspSource`.
-- `createSdkCrypto(artifacts)` implements `PrivacyPoolsCrypto` with the real SDK, loaded by dynamic `import()` only; it hashes every artifact it hands to the SDK and the adapter compares those digests with the manifest before any proof.
-- Keys: 16 bytes of HKDF-SHA256(rootSeed, info `ghostpay/ext-pools/privacy-pools/v1`) become a BIP-39 mnemonic (`@scure/bip39`) inside the SDK glue; never the seed itself.
-- The adapter re-derives and checks the on-chain commitment at `recordEntry`, takes the credited value from the pool log, and rejects a relayer that substitutes recipient, fee receiver, fee, amount or asset (the `withdrawalData` is decoded and re-encoded locally).
+```ts
+const chain = createViemPpChainReader(() => publicClient);
+const asp = new OxbowAsp({ manifest: TESTNET_MANIFEST, chain, transport });
+const adapter = new PrivacyPoolsAdapter({ manifest: TESTNET_MANIFEST, chain, transport, crypto, asp, stateSource: asp, history: asp });
+```
+
+## Session facade (what a UI calls)
+
+`PrivacyPoolsSession` puts an unlocked `Vault` from `@ghostpay/external-pools` around the adapter. It never holds a signing key.
+
+```ts
+const session = new PrivacyPoolsSession({ manifest: TESTNET_MANIFEST, chain, transport, crypto, asp, stateSource: asp, history: asp, vault });
+await session.reconcile();                                   // on every load; sends nothing
+
+const file = await session.exportBackup(passphrase);         // save it, read it back, then:
+await session.verifyBackup(savedFile, passphrase);           // deposits stay disabled until this passes
+
+const plan = await session.prepareDeposit({ chainId, asset: 'native', amount, depositor: s1 });
+// show plan.txs (exactly what will be signed) and plan.warnings
+const note = await session.deposit(plan, send, { signerRef, acknowledged: true });
+
+const quote = await session.quoteExit(note.noteId, { destination });
+await session.exit(note.noteId, quote);                      // or, without ASP or relayer:
+const tx = await session.prepareRagequit(note.noteId);
+await session.ragequit(note.noteId, tx, send);
+```
+
+`send: TxSender = (tx, onBroadcast) => Promise<receipt>` signs and sends `tx` unchanged. It calls `onBroadcast(hash)` as soon as the hash is known; a sender that calls it before broadcasting must not broadcast when it rejects, as it does once the vault is locked. It throws `TxNotSentError` only when nothing was broadcast; any other error is treated as an unknown outcome.
+
+| Method | Result |
+|---|---|
+| `backupVerified`, `exportBackup`, `verifyBackup` | Backup gate. `restoreBackup(storage, file, passphrase)` fills an **empty** store or nothing |
+| `notes`, `pendingDeposits`, `depositReview` | Notes with their unresolved attempts; deposits that have no note yet |
+| `prepareDeposit`, `deposit` | Plans are frozen, single use and tied to the session |
+| `quoteExit`, `exit` | Relayed exit. `exit(noteId, quote, assertCurrent?)` calls `assertCurrent` right before the request leaves; if it throws, nothing is posted. Self-relay is on the adapter only |
+| `prepareRagequit`, `ragequit` | Only the transaction this session prepared is sent |
+| `reconcile` | `{ updated, unresolved, errors }` from chain evidence |
+| `abandon(id)` | Gives up on an unresolved attempt. It does not cancel a broadcast transaction |
+| `recover(chainId, { stealthAddresses? })` | `{ notes, unverified, failures, complete }` |
+
+Rules it keeps:
+
+- The root seed is 32 bytes from `crypto.getRandomValues`, stored only encrypted in the vault.
+- Every deposit, exit and ragequit is written to the encrypted vault **before** anything is sent. An unresolved attempt blocks a second one (ragequit stays possible while a relayed exit is unanswered). Nothing is resent automatically.
+- Once the vault is locked, the session asks for no further signature, lets nothing be broadcast by a sender that waits for `onBroadcast`, and posts no withdrawal, also when the lock came while the proof was being made. A relayed exit is marked as not yet sent until its request leaves, and `reconcile` closes one that never left.
+- A deposit value that one address may already have published (abandoned or reverted after it was handed to the sender) is never signed by another address. The same address can use it again. If recovery could no longer reach the next free index, the deposit is refused (`PRECOMMITMENT_EXHAUSTED`).
+- A note moves forward only, and only on chain evidence: `confirmed` when its commitment is in the pool's tree; `exited` or `ragequit` when the chain shows which. `exiting` is not written to the vault: it is a note with an open attempt.
+- The backup file is one encrypted bundle of the vault's encrypted records (several pieces for a very large vault): without the password it shows its size and scrypt cost, not the record names, which are hashes of depositing addresses and note ids. It counts after it was restored into memory and compared.
+- An incomplete `recover` marks the chain's scope `incomplete`, which blocks new deposits until a later one succeeds.
+
+## Fail-closed rules
+
+| Situation | Behaviour |
+|---|---|
+| Unverified manifest, code hash or EIP-1967 implementation differs | No deposit and no relayed or self-relayed exit (`MANIFEST_MISMATCH`, `CODE_HASH_MISMATCH`). Ragequit is not affected |
+| ASP set whose root is not `Entrypoint.latestRoot()` | `ASP_UNAVAILABLE` |
+| State leaves whose root is not one of the pool's last 64 | Indexer list ignored, logs scanned; still unknown is `STATE_UNAVAILABLE` |
+| Relay fee above 100 bps | `RelayFeeAboveCapError`, unless the caller passes a higher `maxFeeBps` |
+| Quote expired while proving | A new quote; the proof is reused only if the withdrawal data is byte-identical |
+| `/relayer/request` sent and no clear refusal | `RelayOutcomeUnknownError`. **Never retried**; `reconcile` reads the chain |
+| Relayer HTTP refusal | `RelayerHttpError` with `relayerCode` and `suggestedMinAmount` |
+| Relayer claims success | `exited` only if the nullifier is spent on chain, else `exiting` |
+| Artifact digest differs | No proof (`ARTIFACT_HASH_MISMATCH`) |
+
+`noteState(note)` returns `pending`, `confirmed`, `exited` or `ragequit` from the chain; `noteEvidence(note)` returns `{ spent, inStateTree }`. `depositReview(note)` returns `approved`, `pending`, `declined`, `poi_required` or `not-listed`, filtered locally from the whole deposit list. It is the ASP's word, for display only.
+
+## Recovery
+
+`PrivacyPoolsSession.recover` first reads **no log or receipt**: it derives each deposit index from the seed, looks its precommitment up in the ASP's whole deposit list, finds the note's label as `keccak256(scope, nonce)` against the verified state leaves and reads depositor and spent state from the contracts. Anything it cannot verify is counted, never guessed. With `stealthAddresses` it then falls back to the adapter's `recover` for what is missing. A deposit index the chain says is used, but whose deposit neither path can turn into a note (for example one paid by an address that was not passed in), is counted as `unverified` and the result is not `complete`.
+
+The adapter's `recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block. Pass a third argument to be told of each used precommitment it could not rebuild; without it the generator only yields what it found.
+
+The adapter's `recover` needs an RPC that serves old transaction receipts. `ethereum-sepolia-rpc.publicnode.com` pruned them when checked on 2026-12-30; `sepolia.drpc.org` returned one, but rate limits.
+
+## Who learns what
+
+- The ASP and relayer see the caller's network address. The ASP is asked only for whole lists and the pool scope, never for one deposit.
+- The RPC provider sees every read. `noteEvidence`, `reconcile`, recovery and the exit confirmation ask about a note's nullifier hash, so the provider **can link that deposit to its exit**. Use your own node to avoid this.
+- The ragequit and every deposit are public and tied to `S1`.
 
 ## Tests
 
-2026-10-21, Node 22, `npm test`: 73 tests pass and 4 skip (real circuits/contracts) with thresholds 95/90/95/95 met (98.11 / 91.46 / 98.85 / 99.77). With the environment below, all 77 pass:
-
 ```bash
-export PATH=/home/user/tools:$PATH
-PP_ARTIFACT_DIR=<dir with the 6 official artifacts> \
-PP_CONTRACTS_OUT=<forge out dir of privacy-pools-core d494b63, solc 0.8.28, GPL verifiers stay outside this repo> \
-REQUIRE_ANVIL=1 npm test
+npm test                      # unit and fuzz tests; thresholds 95/90/95/95
 ```
 
-Real-run coverage (all tests, 77 passing) is the same table: the glue that needs artifacts is also covered by a mocked-SDK test, so no file is excluded. The anvil test deploys the upstream contracts, deposits from S1, relays a real proof through an in-test relayer stand-in, ragequits an unapproved deposit (and shows a non-depositor cannot), self-relays from a fresh address, and recovers the states from chain data.
+Real circuits and contracts (skipped without these):
 
-## Unverified
+```bash
+node ../../scripts/integration/prepare-external-fixtures.mjs   # prints PP_CONTRACTS_OUT and PP_ARTIFACT_DIR
+PP_CONTRACTS_OUT=... PP_ARTIFACT_DIR=... ANVIL_BIN=... REQUIRE_ANVIL=1 npm test
+```
 
-See [DEVIATIONS.md](DEVIATIONS.md): live relayer, ASP endpoint, any public deployment, Base Sepolia, audit coverage of the pinned commit, `Entrypoint` ERC-20 flows on a real token (unit-tested with fakes only).
+The anvil test deploys the upstream contracts, deposits, relays a real proof through an in-test relayer stand-in, ragequits an unapproved deposit, self-relays, recovers the states from logs and again without any log, and drives a session through an interrupted deposit, `reconcile` and ragequit.
+
+On 2026-12-30 the adapter and `OxbowAsp` were also run **read-only** against Sepolia (code hashes, implementation pin, ASP and state roots, deposit lists, relayer details). No public transaction was sent and nothing was posted to `/relayer/request`.
+
+## Sources
+
+| Fact | Source |
+|---|---|
+| Contract ABI subset and `RelayData` | `0xbow-io/privacy-pools-core` `packages/contracts/src`; `reference/abi-reference.json`, `abi.test.ts` |
+| Sepolia bytecode equals a build of `6f82c0b` | Research for the design, 2026-12-30 |
+| Circuit SHA-256 digests | SDK README table, compared with the six upstream files |
+| `merkle.test.ts` root vectors | `leaves_and_roots.csv` upstream (Apache-2.0) |
+
+Open points: [DEVIATIONS.md](DEVIATIONS.md).

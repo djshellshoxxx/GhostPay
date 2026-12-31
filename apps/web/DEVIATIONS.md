@@ -295,6 +295,7 @@ Keep original files and browser data until the restored identity and history hav
 
 - The app keeps its RAILGUN data in the IndexedDB database `ghostpay-railgun`. Records are encrypted with AES-GCM. The key is wrapped with a key derived from the passphrase (PBKDF2-SHA256, 600000 iterations). Someone who copies the database or a backup file can guess a weak passphrase offline.
 - An older copy of the database is noticed with a counter in localStorage. A copy of the whole browser profile holds the older counter too. The app cannot notice that.
+- The browser can write that counter to disk up to a minute after the database. If the whole browser stops in between, the counter on disk is an older one. A vault with an import that was not accepted is still noticed, because the database shows it. An older copy of the database is not noticed when the app wrote to it, up to the counter on disk, right before such a stop. This was not tried in a browser.
 - After a rollback, a lost counter or an import, the journal takes no new payment. The user first runs a restore without the old journal and accepts that payments may be missing. The vault stores that acceptance and the new inventory in one transaction. Spends stay refused after that unless `allowAcceptedJournalLoss` is set (open owner decision OD-18).
 - Accepting a loss skips generations, so no lost copy can look newer than the accepted state. A missing counter is reported for a new vault too.
 - The backup file does not contain the recovery words or the keys that open the vault. It does contain the key of the payment tags. This departs from the design, which kept every store key out. Without it, a payment that is confirmed in the file could not be recognized when it is made again. The key opens no data. Whoever opens the file can use it to link tags to payment contents.
@@ -302,7 +303,7 @@ Keep original files and browser data until the restored identity and history hav
 - If the counter cannot be written, for example because localStorage is full, the vault opens for reading and for a backup only.
 - "Delete all RAILGUN data" removes the app database, the worker database and the counter. If another tab or a running worker holds a database open, it reports a failure after five seconds. The data is then not fully removed. Close the other tabs and try again.
 - The browser can delete this data by itself when space is low, unless it agreed to keep it. The recovery section shows what the browser says and has a button that asks for it. The app does not ask by itself. The answer changes nothing in the app: a refusal stops no action.
-- The storage was checked in Chromium (`e2e/railgun-storage.spec.ts`). Firefox and Safari were not checked. A crash of the page in the middle of a write was not checked.
+- The storage was checked in Chromium (`e2e/railgun-storage.spec.ts`). Firefox and Safari were not checked. The specs also kill the page in the middle of a write of a payment and of an import. A stop of the whole browser was tried once in a review, for the import of a backup file, and is not part of the specs.
 
 ## RAILGUN view (experimental, local test chain only)
 
@@ -316,7 +317,9 @@ Keep original files and browser data until the restored identity and history hav
 - A wallet with payment records that cannot be read still opens. Every operation stays closed until the records are repaired.
 - The invoice form of the app does not offer the local test chain (31337), and only an invoice for that chain works with a request. Such an invoice is made with the CLI of this repository and the same invoice-signing key that is loaded as the seller keys: `ghostpay invoice create --in spec.json --key-file sign.hex --out inv.json` with `"chainId": 31337`, then `ghostpay invoice link --in inv.json --base https://pay.example/ --out link.txt`, and `ghostpay invoice verify --in link.txt --expected-chain 31337`. The app reads only the part of the link after `#`, so the address before it does not matter. An `http` address of this computer needs `--allow-insecure-localhost`.
 - An invoice is paid only once per browser vault. After a deletion or on another device the links between invoices and payments are gone, and only the checks of the provider and of the restore remain.
-- If a wallet names a wrong transaction hash, the chain check still finds the payment. The page can keep showing the hash that the wallet named.
+- If a wallet names a wrong transaction hash, or replaces the transaction that it named (a speed-up), the chain check still finds the payment, and the page then shows the hash of the transaction on the chain. Before that it shows the hash that the wallet named. This was tested with a scripted wallet, not with a real speed-up.
+- The same for the token approval of a deposit: when the hash that the wallet named gets no receipt of this approval, the app reads the allowance of the token for the RAILGUN contract. It goes on only when the allowance covers the amount. The app first waits about 40 seconds for a receipt. If the new approval gets on the chain later than that, the user presses "Ask the wallet again". The page keeps the hash that the wallet named for the approval, although that transaction is not on the chain. This was tested in Chromium with a scripted wallet that replaced its approval on the local chain, not with a real wallet.
+- The app also reads that allowance after the approval has a successful receipt, because a wallet lets the user lower the amount. When it covers less than the deposit, the app sends no deposit and says so. The user stops waiting and starts a new deposit, or raises the allowance and presses "Ask the wallet again". This was tested in Chromium with a scripted wallet, not with a real wallet.
 - Where the wallet can only be viewed, the view does not speak of accepting the loss. It shows its own text instead of the block "The loss cannot be accepted now" of the package. After the restore and in the open wallet it offers no other restore.
 - A wallet that was restored with a backup file does not open for viewing at once after a reload. At each unlock the view says that the stored data is older than before and asks for the 12 words, because the vault counts imported records as possibly incomplete until the loss is accepted. After that the wallet opens for viewing. A wallet from the words alone opens directly.
 - The view shows when a review ends, but no countdown. The time left stood still on the page, so it was wrong after a moment.
@@ -328,6 +331,41 @@ Keep original files and browser data until the restored identity and history hav
 - The guard for the wallet disclosure (`src/lib/walletDisclosure.callsites.test.ts`) skips one call by exact file and name: `controller.connectWallet(` in `panels/WalletPanel.tsx`. It is an action of the flow. The wallet connection behind it is tested in `flow/payments.test.ts`.
 - Safety texts in Spanish, Arabic and Japanese are shown in English until a native speaker has reviewed the translation, and the view says so in the chosen language. Texts of the settlement packages are English only.
 - Checked in Chromium only, with a local chain, a scripted wallet and synthetic invoices. Not checked: Firefox, Safari, real phones, a real wallet extension and any public test network.
+
+## Privacy Pools V1: opt-in local build only
+The view in `src/features/privacypools/` follows `docs/qualification/privacy-pools-v1/DESIGN.md` (testnet, default off).
+- Only `npm run build:privacy-pools -w @ghostpay/web` mounts it (`VITE_GHOSTPAY_PRIVACY_POOLS_V1=1`, output
+  `dist-privacypools/`). That output is never deployed, uploaded or released: its circuit files and prover are GPL-3.0.
+  Lean and full builds do not contain the view, the SDK or the circuit files. Lean also strips its `privacyPools.`
+  catalog keys; the full build keeps those strings.
+- The local build runs no `postbuild` bundle scan, which rejects pool markers by design.
+- `assert` is aliased to `assert-shim.ts` for the SDK's browser build.
+- The tracked CSP (`index.html`, `public/_headers`) is not changed. Proving runs in a same-origin module worker, which
+  takes its policy from its own script's response headers, so this build's copy `dist-privacypools/_headers` alone gets
+  `script-src 'self' 'wasm-unsafe-eval'` (`scripts/privacy-pools/hosting-headers.mjs`). The page also enforces the
+  unchanged meta policy, so WebAssembly stays refused there. A server that sends `public/_headers` itself cannot prove.
+- An SDK dependency compiles an unused WebAssembly module when imported. The page policy refuses it and the console
+  shows one unhandled rejection per load.
+- `npm run test:e2e:privacy-pools -w @ghostpay/web` (`e2e-privacypools/`) checks the built output under those headers
+  against a local chain. Its phone projects are emulation on desktop engines; no real device, public relayer or public
+  approval list is used.
+- A note rebuilt from the seed has no stored signer reference. Returning it needs the seller keys that received the
+  payment and a Sepolia scan in the same session; the view says so.
+- A review shows the highest fee per gas a signature may offer (half as much again as the fee at that moment). Signing
+  refuses above it. Before a token approval the sender also asks for ETH for the deposit that follows, at a set
+  1,200,000 gas, because that call cannot be estimated before the approval is mined.
+- Unlocking the pool vault reconciles unfinished notes and deposits, which reads the approval list without a further
+  click. The private-path consent text and the egress inventory say so.
+- Restoring a backup over an existing vault copies the old records to a separate IndexedDB database
+  (`ghostpay-privacy-pools-v1-aside-<time>`) before removing them from the working one. No screen opens or deletes
+  that database; clearing the site's data removes it.
+- A relayed withdrawal quote shows the EP-LINT-1 warnings (`lintExit`, EP-UX-4) before the Withdraw button. They never
+  block it. `linkedAddresses` is not passed: no history of which addresses dealt with the depositing address or the
+  seller wallet is kept. `usedDestinations` is not passed either: neither the vault nor a note records where it was
+  withdrawn to, so two notes sent to one address get no reuse warning and the view says reuse is not checked. GhostPay
+  addresses come from a signed Sepolia manifest in the bundle, so there are none without one. The deposit time is
+  counted back from the head block at 12 s a block, so that no read names the deposit's block; without the head block,
+  read with a 3 s limit so that a silent node cannot hold the quote while it expires, timing is shown as not checked. The minimum delay is one hour.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of

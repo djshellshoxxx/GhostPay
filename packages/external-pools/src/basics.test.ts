@@ -47,8 +47,18 @@ describe('chain guard (EP-GEN-1)', () => {
 });
 
 describe('manifest (EP-GEN-3)', () => {
-  it('parses the shipped testnet manifest and keeps entries unverified', () => {
-    expect(TESTNET_MANIFEST.entries.every((e) => e.status === 'unverified')).toBe(true);
+  it('parses the shipped testnet manifest; only the Sepolia Privacy Pools entry is verified', () => {
+    expect(TESTNET_MANIFEST.entries.map((e) => `${e.route}:${String(e.chainId)}:${e.status}`)).toEqual([
+      'privacy-pools:11155111:verified', 'railgun:11155111:unverified',
+    ]);
+    const pp = findEntry(TESTNET_MANIFEST, 'privacy-pools', 11155111)!;
+    // Every contract the adapter relies on is pinned; the USDT pool is deliberately not offered.
+    expect(Object.keys(pp.contracts).sort()).toEqual([
+      'entrypoint', 'entrypointImpl', 'pool:0x1c7d4b196cb0c7b01d743fbc6116a902379c7238', 'pool:native', 'ragequitVerifier', 'withdrawalVerifier',
+    ]);
+    expect(Object.keys(pp.codeHashes).sort()).toEqual(Object.keys(pp.contracts).sort());
+    expect(pp.deploymentBlock).toBe(8461453);
+    expect(pp.relayers).toEqual(['https://testnet-relayer.privacypools.com', 'https://fastrelay.xyz']);
     expect(findEntry(TESTNET_MANIFEST, 'railgun', 11155111)?.contracts['proxy']).toBe('0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea');
     expect(findEntry(TESTNET_MANIFEST, 'railgun', 84532)).toBeUndefined();
     expect(findEntry(TESTNET_MANIFEST, 'privacy-pools', 11155111)?.artifactSha256?.['withdraw.zkey']).toHaveLength(64);

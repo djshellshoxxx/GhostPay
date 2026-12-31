@@ -34,6 +34,8 @@ export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-untrusted-legacy-ledger.txt',
   'ghostpay-policy-record.json',
   'ghostpay-tags.gpa',
+  // Privacy Pools V1 vault backup (opt-in local build). Named without the route so lean bundle markers stay absent.
+  'ghostpay-pool-backup.json',
   'ghostpay-invoice-qr.svg',
   // QrFrame: `ghostpay-${kind}-qr.svg` for each QrKind.
   'ghostpay-secret-qr.svg',

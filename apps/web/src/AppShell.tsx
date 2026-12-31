@@ -173,6 +173,8 @@ export function AppShell(props: AppShellProps): ReactNode {
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const locale = i18n?.locale ?? 'en';
+  const guideLanguage = locale === 'en' ? '' : ` (${t('pagesMirror.english')})`;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   // Framed by another site outside the explicit embed mode: key, sweep and settings views are refused (SEC-18).
@@ -680,12 +682,12 @@ export function AppShell(props: AppShellProps): ReactNode {
         <BrowserChecks />
         <p>{t('app.shell.footer')}</p>
         <ul className="footer-links">
-          <li><a href="./help.html" target="_blank" rel="noopener noreferrer">{t('app.shell.help')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
-          <li><a href="./privacy.html" target="_blank" rel="noopener noreferrer">{t('app.shell.privacy')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
-          <li><a href="./help.html#technology" target="_blank" rel="noopener noreferrer">{t('footer.sources')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
+          <li><a href="./help.html" hrefLang="en" target="_blank" rel="noopener noreferrer">{t('app.shell.help')}{guideLanguage} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
+          <li><a href="./privacy.html" hrefLang="en" target="_blank" rel="noopener noreferrer">{t('app.shell.privacy')}{guideLanguage} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
+          <li><a href="./help.html#technology" hrefLang="en" target="_blank" rel="noopener noreferrer">{t('footer.sources')}{guideLanguage} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
         </ul>
         {/* Local guide section only: the guide, not this executable page, offers the outbound CDL link. */}
-        <p><a className="cdl-home" href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer"><img src="./cdl-mark.svg" alt="" width={32} height={32} /><span>Circuit Drift Labs <span className="sr-only">{t('app.shell.newTab')}</span></span></a></p>
+        <p><a className="cdl-home" href="./help.html#circuit-drift-labs" hrefLang="en" target="_blank" rel="noopener noreferrer"><img src="./cdl-mark.svg" alt="" width={32} height={32} /><span>Circuit Drift Labs <span className="sr-only">{t('app.shell.newTab')}</span></span></a></p>
       </footer>
       </WalletDisclosureProvider>
       </PrivacyProvider>

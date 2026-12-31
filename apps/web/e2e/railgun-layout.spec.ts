@@ -13,6 +13,9 @@ const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core
  */
 async function expectAccessible(page: Page, state: string): Promise<void> {
   await page.evaluate(AXE_SOURCE);
+  // A button that stops to wait fades to its colour in 120 ms. Its text has the new colour at once, so axe would measure a pair that
+  // the finished page does not have.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
   const found = await page.evaluate(async () => {
     const { passes, violations } = await (window as unknown as { axe: { run: (context: Document) => Promise<AxeResults> } }).axe.run(document);
     return { passes: passes.length, violations: violations.map((v) => `${v.id} (${v.impact ?? 'no impact'}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`) };

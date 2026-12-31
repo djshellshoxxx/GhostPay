@@ -224,36 +224,62 @@ function encodeWitness(items: readonly unknown[]): string {
   }).join('');
 }
 
+/** Best-effort cancellation that never awaits an unresponsive stream. */
+function cancelQuietly(target: { cancel(): Promise<unknown> } | null | undefined): void {
+  if (target == null) return;
+  try {
+    void target.cancel().catch(() => undefined);
+  } catch {
+    /* Already locked, closed, or non-standard stream. */
+  }
+}
+
 /**
  * Reads the body as UTF-8 text through a byte cap, so a hostile server cannot make the tab buffer an unbounded body:
  * a declared `Content-Length` above it is refused unread, and the download is cancelled as soon as the streamed bytes
- * pass it. An abort of `signal` cancels the download too, even when the fetch implementation does not.
+ * pass it. An abort of `signal` cancels the download too, even when the fetch implementation or stream ignores it.
  * @returns The text and the number of bytes read.
  * @throws {SilentPaymentError} `INVALID_RESPONSE` past the cap; stream errors and the abort reason propagate as thrown.
  */
 async function readCapped(res: Response, max: number, signal: AbortSignal): Promise<{ readonly text: string; readonly bytes: number }> {
   if (Number(res.headers.get('content-length')) > max) {
-    await res.body?.cancel().catch(() => undefined);
+    cancelQuietly(res.body);
     return bad();
   }
   if (res.body === null) return { text: '', bytes: 0 };
   const reader = res.body.getReader();
+  let rejectAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAbort = () => {
+      const reason: unknown = signal.reason;
+      reject(reason instanceof Error ? reason : new Error('aborted'));
+    };
+  });
+  void aborted.catch(() => undefined);
   const stop = (): void => {
-    reader.cancel().catch(() => undefined);
+    cancelQuietly(reader);
+    rejectAbort?.();
   };
   signal.addEventListener('abort', stop, { once: true });
   // Already aborted (a fetch implementation that ignored the signal): no event will come, so stop now.
   if (signal.aborted) stop();
+  let completed = false;
   try {
     const chunks: Uint8Array[] = [];
     let total = 0;
     for (;;) {
-      const { done, value } = await reader.read();
       signal.throwIfAborted();
-      if (done) break;
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      signal.throwIfAborted();
+      if (done) {
+        completed = true;
+        break;
+      }
+      if (!ArrayBuffer.isView(value) || Object.prototype.toString.call(value) !== '[object Uint8Array]') {
+        return bad();
+      }
       total += value.byteLength;
       if (total > max) {
-        await reader.cancel().catch(() => undefined);
         return bad();
       }
       chunks.push(value);
@@ -267,6 +293,12 @@ async function readCapped(res: Response, max: number, signal: AbortSignal): Prom
     return { text: new TextDecoder().decode(all), bytes: total };
   } finally {
     signal.removeEventListener('abort', stop);
+    if (!completed) cancelQuietly(reader);
+    try {
+      reader.releaseLock();
+    } catch {
+      /* Stream may already be detached. */
+    }
   }
 }
 
@@ -314,25 +346,58 @@ export class EsploraClient {
     const timeout = AbortSignal.timeout(this.timeoutMs);
     const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
     const failure = (): SilentPaymentError => new SilentPaymentError(signal?.aborted === true ? 'ABORTED' : 'TRANSPORT_FAILURE');
+    let rejectAbort: (() => void) | undefined;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      rejectAbort = () => {
+        reject(failure());
+      };
+    });
+    void aborted.catch(() => undefined);
+    const onAbort = (): void => {
+      rejectAbort?.();
+    };
+    combined.addEventListener('abort', onAbort, { once: true });
     let res: Response;
     try {
-      res = await this.fetchFn(`${this.baseUrl}${path}`, {
+      const pending = this.fetchFn(`${this.baseUrl}${path}`, {
         ...init,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         redirect: 'error',
         cache: 'no-store',
         signal: combined,
+      }).then((reply) => {
+        if (combined.aborted) cancelQuietly(reply.body);
+        return reply;
       });
+      void pending.catch(() => undefined);
+      res = await Promise.race([pending, aborted]);
     } catch {
+      combined.removeEventListener('abort', onAbort);
       throw failure();
     }
-    if (!res.ok) throw new EsploraHttpError(res.status);
+    if (combined.aborted) {
+      combined.removeEventListener('abort', onAbort);
+      cancelQuietly(res.body);
+      throw failure();
+    }
+    if (res.redirected === true) {
+      combined.removeEventListener('abort', onAbort);
+      cancelQuietly(res.body);
+      throw new SilentPaymentError('TRANSPORT_FAILURE');
+    }
+    if (!res.ok) {
+      combined.removeEventListener('abort', onAbort);
+      cancelQuietly(res.body);
+      throw new EsploraHttpError(res.status);
+    }
     try {
       return await readCapped(res, max, combined);
     } catch (e) {
       if (e instanceof SilentPaymentError) throw e;
       throw failure();
+    } finally {
+      combined.removeEventListener('abort', onAbort);
     }
   }
 

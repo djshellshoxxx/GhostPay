@@ -191,8 +191,11 @@ export function parseStrictJson(text: string): JsonValue {
   return new Parser(text).parseDocument();
 }
 
-function canonicalizeNode(value: unknown, ancestors: Set<object>, depth: number): string {
-  if (depth > MAX_CANONICAL_DEPTH) throw new JsonParseError();
+/** Visited values, containers included. Bounds shared-reference blowups; a settlement registry of 8,192 entries is 73,732. */
+const MAX_CANONICAL_NODES = 100_000;
+
+function canonicalizeNode(value: unknown, ancestors: Set<object>, depth: number, budget: { nodes: number }): string {
+  if (depth > MAX_CANONICAL_DEPTH || ++budget.nodes > MAX_CANONICAL_NODES) throw new JsonParseError();
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value === 'number') {
     if (!Number.isSafeInteger(value) || value < 0) throw new JsonParseError();
@@ -241,7 +244,7 @@ function canonicalizeNode(value: unknown, ancestors: Set<object>, depth: number)
     }
     ancestors.add(value);
     try {
-      return `[${values.map((item) => canonicalizeNode(item, ancestors, depth + 1)).join(',')}]`;
+      return `[${values.map((item) => canonicalizeNode(item, ancestors, depth + 1, budget)).join(',')}]`;
     } finally {
       ancestors.delete(value);
     }
@@ -275,7 +278,7 @@ function canonicalizeNode(value: unknown, ancestors: Set<object>, depth: number)
   entries.sort(([a], [b]) => (a < b ? -1 : 1));
   ancestors.add(value);
   try {
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalizeNode(v, ancestors, depth + 1)}`).join(',')}}`;
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalizeNode(v, ancestors, depth + 1, budget)}`).join(',')}}`;
   } finally {
     ancestors.delete(value);
   }
@@ -292,10 +295,10 @@ function canonicalizeNode(value: unknown, ancestors: Set<object>, depth: number)
  *
  * @param value Value to serialize.
  * @returns Canonical JSON text.
- * @throws {JsonParseError} On unsupported values or nesting deeper than 64.
+ * @throws {JsonParseError} On unsupported values, nesting deeper than 64, or more than 100,000 visited nodes.
  * @security Output contains whatever the input contains.
  * @testVector json-canonical
  */
 export function canonicalize(value: unknown): string {
-  return canonicalizeNode(value, new Set<object>(), 0);
+  return canonicalizeNode(value, new Set<object>(), 0, { nodes: 0 });
 }

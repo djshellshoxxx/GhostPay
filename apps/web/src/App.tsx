@@ -25,12 +25,18 @@ function railgunView(): ComponentType | undefined {
   return undefined;
 }
 
+// Only the opt-in local build (`build:privacy-pools`) has this view; elsewhere the import is removed as dead code.
+const PrivacyPoolsView = (import.meta.env.VITE_GHOSTPAY_PRIVACY_POOLS_V1 as unknown) === '1'
+  ? lazy(() => import('./features/privacypools/PrivacyPoolsView'))
+  : undefined;
+
 export function App(): ReactNode {
   const [merchantSearch] = useState(() => window.location.search);
 
   const policyOn = isPolicyFeatureEnabled();
   const Railgun = railgunView();
-  const experimental: readonly ViewId[] = [...(policyOn ? ['policy' as const] : []), ...(Railgun === undefined ? [] : ['railgun' as const])];
+  const experimental: readonly ViewId[] = [...(policyOn ? ['policy' as const] : []), ...(Railgun === undefined ? [] : ['railgun' as const]),
+    ...(PrivacyPoolsView === undefined ? [] : ['privacypools' as const])];
   const order: readonly ViewId[] = [...ORDER.slice(0, -2), ...experimental, ...ORDER.slice(-2)];
   const extraViews = {
     btc: <BtcView />,
@@ -38,6 +44,7 @@ export function App(): ReactNode {
     tron: <TronView />,
     ...(policyOn ? { policy: <PolicyView /> } : {}),
     ...(Railgun === undefined ? {} : { railgun: <Suspense fallback={<p role="status"><RichText id="railgun.loading" /></p>}><Railgun /></Suspense> }),
+    ...(PrivacyPoolsView === undefined ? {} : { privacypools: <Suspense fallback={<p className="view-loading" role="status">…</p>}><PrivacyPoolsView /></Suspense> }),
   };
   return (
     <AppShell profile="full" order={order} extraViews={extraViews} sellerArchive={<BackupPanel />} mainPrelude={<MerchantProfilePanel search={merchantSearch} />} />
