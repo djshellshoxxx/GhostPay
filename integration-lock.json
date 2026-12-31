@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "held",
+  "status": "released",
   "owner": "GP-1230-S8-CONSOLIDATION",
   "token": "205751a6-446c-4ea4-a0b5-a3e35f08a795",
   "generation": 114,
@@ -10,5 +10,5 @@
   "acquired_at": "2026-12-31T04:14:09.024Z",
   "heartbeat_at": "2026-12-31T04:14:09.024Z",
   "expires_at": "2026-12-31T04:44:09.024Z",
-  "released_at": null
+  "released_at": "2026-12-31T04:14:13.850Z"
 }
