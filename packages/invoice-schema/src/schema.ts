@@ -195,14 +195,15 @@ function hasLoneSurrogate(s: string): boolean {
 
 /**
  * S3-12 forbidden code points: bidi controls (U+061C, U+200E/F, U+202A-202E, U+2066-2069), zero-width and invisible
- * (U+00AD, U+200B-200D, U+2060, U+FEFF, U+180E), line/paragraph separators (U+2028/9), Unicode tags (U+E0000-E007F)
- * and C0/C1 controls (U+007F-009F, and U+0000-001F).
+ * (U+00AD, U+200B-200D, U+2060, U+FEFF, U+180E, U+2800 blank Braille), format controls (`Cf`, including U+0600-0605,
+ * U+06DD, U+2061-2064, U+206A-206F, U+FFF9-FFFB, U+13430-1343F), private-use (`Co`), noncharacters, line/paragraph
+ * separators (U+2028/9), Unicode tags (U+E0000-E007F) and C0/C1 controls (U+007F-009F, and U+0000-001F).
  */
 // eslint-disable-next-line no-control-regex
-const FORBIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+const FORBIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Noncharacter_Code_Point}\u{e0000}-\u{e007f}]/u;
 /** Same, but a line feed is allowed (memo only). */
 // eslint-disable-next-line no-control-regex
-const FORBIDDEN_EXCEPT_LF_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+const FORBIDDEN_EXCEPT_LF_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\u2800\ufeff\p{Cf}\p{Co}\p{Noncharacter_Code_Point}\u{e0000}-\u{e007f}]/u;
 
 /** Text hygiene: well-formed UTF-16, NFC, no forbidden characters (S3-12), 1..max code points. */
 function text(v: unknown, path: string, max: number, allowLf = false): string {

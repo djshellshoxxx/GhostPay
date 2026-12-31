@@ -8996,3 +8996,14 @@ Acceptance: the sweep record file tests and the other listed key derivation test
 Session on `s8/relayer-redirect` from `50091ccbd` (#1322 head). Owns `apps/relayer/src/{runtime,ops}.ts`, `apps/relayer/src/ccipRead.test.ts`, `docs/operators/tor-compatibility.md` section 4 and the superseded note in `docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`.
 
 Acceptance: an RPC answering 307 gets no request through to the `Location` URL from either relayer viem transport (test red before, green after). The `.onion` gap list matches the source. `packages/pool-relayer` is not touched.
+
+## GP-1231-AG-MEMOHYGIENE · Receipt memo variation selectors and invoice-schema Cf/Co/noncharacter parity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation, Wave 2)
+- Branch: `fix/antigravity-memo-text-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `packages/ux-receipts/src/{validate.ts,hardening-20261230.test.ts}`
+  - `packages/invoice-schema/src/{schema.ts,merchantProfile.ts,text-hygiene.test.ts,merchantProfile.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PR #1346 and PRs #1342/#1343/#1344/#1345/#1294.
+- Acceptance: `ux-receipts` keeps VS15/VS16 after `\p{Emoji}` code points (including hearts, sun, white flag, keycaps) while rejecting VS15/VS16 after ordinary letters; `invoice-schema` (`schema.ts` and `merchantProfile.ts`) rejects `\p{Cf}`, `\p{Co}`, `\p{Noncharacter_Code_Point}`, and `U+2800`.
