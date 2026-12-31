@@ -35,6 +35,8 @@ test('W6S-01: implementation provenance comes from evidence/provenance-sepolia.j
     assert.equal(r.verdict, 'PROVENANCE_MISMATCH', JSON.stringify(bad));
     assert.equal(r.matchingCommit, null);
   }
+  // W5-REQUEST-6: src/provenance.mjs gives this verdict for a build that is the same byte for byte.
+  assert.equal(V.implementationProvenance(live, { ...PROVENANCE, verdict: 'EXACT MATCH' }).verdict, 'EXACT MATCH');
   assert.equal(V.implementationProvenance(live, { ...PROVENANCE, verdict: 'NO MATCH', matchingCommit: null }).verdict, 'PROVENANCE_MISMATCH');
   assert.equal(V.implementationProvenance(live, null).verdict, 'PROVENANCE_MISSING');
 });
