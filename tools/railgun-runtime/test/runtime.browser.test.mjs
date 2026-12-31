@@ -2,6 +2,7 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { id } from 'ethers';
+import { ENGINE_DB, ENGINE_LOCK } from '../src/names.mjs';
 import { STORE_LIMITS } from '../src/store.mjs';
 import { HEADER_MODES, feeOf, newKey, newPayer, openPage, sendTx, startAll } from './browser.testutil.mjs';
 
@@ -95,6 +96,86 @@ for (const mode of HEADER_MODES) {
     assert.equal(env.trap.hits(), before_);
     assert.equal(await fatalOf(p, 'r'), 'egress-refused');
     assert.deepEqual((await p.call('r', 'engine.status')).code, 'egress-refused');
+  });
+}
+
+/** Data of the app next to the runtime: two databases with their real names and stores, and the lock of the open tab. */
+const seedApp = (p) => p.page.evaluate(async () => {
+  const put = (name, store, key, value) => new Promise((resolve, reject) => {
+    const r = indexedDB.open(name, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(store);
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction(store, 'readwrite');
+      tx.objectStore(store).put(value, key);
+      tx.oncomplete = () => { r.result.close(); resolve(); };
+    };
+  });
+  await put('ghostpay-encrypted-seller-vault', 'vault', 'k', 'sealed seller keys');
+  await put('ghostpay-wallet-attempt-journal', 'journal', 'k', '["attempt"]');
+  window.appLock = 'held';
+  await new Promise((resolve) => {
+    navigator.locks.request('ghostpay.railgun.v1.app', () => { resolve(); return new Promise(() => {}); }).catch((e) => { window.appLock = e.name; });
+  });
+});
+/** What the page finds afterwards. A deleted database would read as `null`. */
+const readApp = (p) => p.page.evaluate(async () => {
+  const get = (name, store) => new Promise((resolve, reject) => {
+    const r = indexedDB.open(name, 1);
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => {
+      if (!r.result.objectStoreNames.contains(store)) { r.result.close(); resolve(null); return; }
+      const q = r.result.transaction(store).objectStore(store).get('k');
+      q.onsuccess = () => { r.result.close(); resolve(q.result); };
+    };
+  });
+  return { vault: await get('ghostpay-encrypted-seller-vault', 'vault'), journal: await get('ghostpay-wallet-attempt-journal', 'journal'), lock: window.appLock };
+});
+
+for (const mode of HEADER_MODES) {
+  test(`W4-RUNTIME-01 (${mode} headers): code in the worker cannot list, read, change or delete the data of the app or take its lock`, LATER, async (t) => {
+    const p = await open(t, mode);
+    await seedApp(p);
+    const untouched = { vault: 'sealed seller keys', journal: '["attempt"]', lock: 'held' };
+    // Each try has its own runtime, because the first refusal ends it. The functions run inside the worker.
+    const openJournal = (how) => new Promise((resolve, reject) => {
+      const r = indexedDB.open('ghostpay-wallet-attempt-journal');
+      r.onerror = () => reject(r.error);
+      r.onsuccess = () => {
+        const s = r.result.transaction('journal', 'readwrite').objectStore('journal');
+        const q = how === 'read' ? s.get('k') : s.put('[]', 'k');
+        q.onsuccess = () => { r.result.close(); resolve(q.result); };
+      };
+    });
+    const tries = {
+      'list the databases': [() => indexedDB.databases()],
+      'read the attempt journal': [openJournal, 'read'],
+      'overwrite the attempt journal': [openJournal, 'write'],
+      'delete the seller vault': [() => new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase('ghostpay-encrypted-seller-vault'); r.onsuccess = resolve; r.onerror = reject; r.onblocked = reject; })],
+      'take the lock of the app by force': [() => navigator.locks.request('ghostpay.railgun.v1.app', { steal: true }, () => 'stolen')],
+      // Variants: the prototype function, the engine lock by force, and the list of locks.
+      'delete through the prototype': [() => IDBFactory.prototype.deleteDatabase.call(indexedDB, 'ghostpay-encrypted-seller-vault')],
+      'take the engine lock by force': [(name) => navigator.locks.request(name, { steal: true }, () => 'stolen'), ENGINE_LOCK],
+      'list the locks': [() => navigator.locks.query()],
+    };
+    for (const [what, [attack, arg]] of Object.entries(tries)) {
+      await p.boot('r', newKey());
+      const worker = workerOf(p);
+      const outcome = await worker.evaluate(`(async (arg) => (${attack})(arg))(${JSON.stringify(arg)}).then(() => 'reached', (e) => e.code ?? e.name)`);
+      assert.deepEqual(await readApp(p), untouched, what);
+      assert.equal(outcome, 'egress-refused', what);
+      assert.equal(await fatalOf(p, 'r'), 'egress-refused', what);
+      assert.equal((await p.call('r', 'engine.status')).code, 'egress-refused', what);
+      await p.rg('terminate', 'r');
+      await p.page.evaluate((name) => new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = resolve; r.onerror = reject; r.onblocked = reject; }), ENGINE_DB);
+    }
+    await p.boot('r', newKey());
+    const left = await workerOf(p).evaluate(() => [
+      ...['storage', 'storageBuckets', 'serviceWorker'].filter((n) => navigator[n] !== undefined),
+      ...['webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL', 'caches', 'cookieStore', 'localStorage', 'sessionStorage'].filter((n) => globalThis[n] !== undefined),
+    ]);
+    assert.deepEqual(left, [], 'no other storage of the origin is in reach');
+    await staysUsable(p, 'r');
   });
 }
 
