@@ -332,13 +332,13 @@ describe('payments', () => {
     expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 0 }, payment: { txSteps: ['approval', 'settlement'], txHashes: [null, null] } });
   });
 
-  it('V3-FLOW-11: an approval that turns out to be reverted at the retry says the same', async () => {
+  it('V3-FLOW-11, W6-RECENT-2: an approval that turns out to be reverted at the retry says the same', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
     await go(c);
     await until(() => r.provider.asked.length === 1);
     await advanceUntil(r, () => phase(c).k !== 'wallet');
-    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, error: null });
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, error: { title: 'Token approval not confirmed yet' } });
     r.mine(APPROVAL_HASH, { status: 'reverted' });
     expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval failed' } });
     expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, payment: { canRetrySend: false } });
@@ -386,10 +386,19 @@ describe('payments', () => {
     expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
   });
 
+  /** A retry that waits for the receipt of the approval, while the clock goes on. */
+  const retry = async (r: Rig, c: RailgunController): Promise<unknown> => {
+    const over = vi.fn();
+    const answer = c.retrySend({ understood: true });
+    void answer.then(over);
+    await advanceUntil(r, () => over.mock.calls.length > 0);
+    return answer;
+  };
+
   it.each([
     ['is one unit short', (r: Rig) => { r.chain.allowance = DEPOSITED - 1n; }],
     ['cannot be read', (r: Rig) => { r.chain.allowance = DEPOSITED; r.chain.garbage.add('allowance'); }],
-  ])('V5-FIX-1: without a receipt, an allowance that %s sends nothing, and the retry works when it covers the amount', async (_name, spoil) => {
+  ])('V5-FIX-1, W6-RECENT-2: without a receipt, an allowance that %s sends nothing, and the retry works when it covers the amount', async (_name, spoil) => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
     await go(c);
@@ -397,19 +406,33 @@ describe('payments', () => {
     spoil(r);
     await advanceUntil(r, () => phase(c).k !== 'wallet' || r.provider.asked.length > 1);
     expect(phase(c)).toEqual({ k: 'not-sent', index: 1, total: 2, step: 'settlement' });
-    const retry = async (): Promise<unknown> => {
-      const over = vi.fn();
-      const answer = c.retrySend({ understood: true });
-      void answer.then(over);
-      await advanceUntil(r, () => over.mock.calls.length > 0);
-      return answer;
-    };
-    expect(await retry()).toMatchObject({ ok: false, why: 'error', view: { code: 'RECONCILIATION_REQUIRED' } });
+    expect(await retry(r, c)).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval not confirmed yet' } });
     expect(r.provider.asked).toHaveLength(1);
     r.chain.allowance = DEPOSITED;
     r.chain.garbage.clear();
-    expect(await retry()).toEqual(OK);
+    expect(await retry(r, c)).toEqual(OK);
     await at(c, 'submitted');
+    expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
+  });
+
+  it('W6-RECENT-2: a slow approval says that it is not confirmed yet, and never that the payment may be on the chain', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    await go(c);
+    await until(() => r.provider.asked.length === 1);
+    await advanceUntil(r, () => phase(c).k !== 'wallet');
+    const first = c.getSnapshot().error;
+    expect(first).toMatchObject({ title: 'Token approval not confirmed yet', tone: 'warning', retryable: true });
+    expect(await retry(r, c)).toEqual({ ok: false, why: 'error', view: first });
+    // The page sends the user back to the button that works. The payment cannot be on the chain: the wallet never got the deposit.
+    expect(first?.nextAction).toContain('ask the wallet again');
+    expect(JSON.stringify(first)).not.toMatch(/may already be on the chain|do not send it again/i);
+    // After a refusal in the wallet the retry can end here too, and then only the wallet says that nothing went out.
+    expect(first?.summary).not.toContain('no deposit was sent');
+    r.mine(APPROVAL_HASH);
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'submitted');
+    expect(c.getSnapshot().error).toBeNull();
     expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
   });
 
@@ -934,7 +957,7 @@ describe('T9: what the wallet did', () => {
     await at(c, 'submitted');
   });
 
-  it('V3-FLOW-12: a retry without a receipt for the approval is refused, and the wallet is not asked for the deposit', async () => {
+  it('V3-FLOW-12, W6-RECENT-2: a retry without a receipt for the approval is refused, and the wallet is not asked for the deposit', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
     await go(c);
@@ -945,7 +968,7 @@ describe('T9: what the wallet did', () => {
     const over = vi.fn();
     void retry.then(over);
     await advanceUntil(r, () => over.mock.calls.length > 0);
-    expect(await retry).toMatchObject({ ok: false, why: 'error', view: { code: 'RECONCILIATION_REQUIRED' } });
+    expect(await retry).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval not confirmed yet' } });
     expect(phase(c)).toMatchObject({ k: 'not-sent', index: 1 });
     expect(r.provider.asked).toHaveLength(1);
   });
