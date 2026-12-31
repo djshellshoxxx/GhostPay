@@ -3,7 +3,7 @@ import {
 } from '@ghostpay/external-pools';
 import { keccak256 } from 'viem';
 import { PrivacyPoolsAdapter, decodeNoteData, type PrivacyPoolsDeps } from './adapter.js';
-import { ENTRYPOINT, ENTRY_CODE, POOL, POOL_CODE, PoolEnv, TOKEN, TOKEN_POOL, TOKEN_POOL_CODE, relayerHandler, type RelayerOpts } from './fakes.testutil.js';
+import { ENTRYPOINT, ENTRYPOINT_IMPL, ENTRY_CODE, IMPL_CODE, POOL, POOL_CODE, PoolEnv, TOKEN, TOKEN_POOL, TOKEN_POOL_CODE, relayerHandler, type RelayerOpts } from './fakes.testutil.js';
 
 export const RELAYER = 'http://127.0.0.1:3000';
 export const DIGESTS = {
@@ -24,8 +24,11 @@ export function manifestFor(over: Record<string, unknown> = {}): PoolManifest {
         route: 'privacy-pools',
         chainId: 31337,
         status: 'verified',
-        contracts: { entrypoint: ENTRYPOINT, 'pool:native': POOL, [`pool:${TOKEN.toLowerCase()}`]: TOKEN_POOL },
-        codeHashes: { entrypoint: keccak256(ENTRY_CODE), 'pool:native': keccak256(POOL_CODE), [`pool:${TOKEN.toLowerCase()}`]: keccak256(TOKEN_POOL_CODE) },
+        contracts: { entrypoint: ENTRYPOINT, entrypointImpl: ENTRYPOINT_IMPL, 'pool:native': POOL, [`pool:${TOKEN.toLowerCase()}`]: TOKEN_POOL },
+        codeHashes: {
+          entrypoint: keccak256(ENTRY_CODE), entrypointImpl: keccak256(IMPL_CODE),
+          'pool:native': keccak256(POOL_CODE), [`pool:${TOKEN.toLowerCase()}`]: keccak256(TOKEN_POOL_CODE),
+        },
         artifactSha256: DIGESTS,
         relayers: [RELAYER],
         deploymentBlock: 0,
@@ -38,6 +41,7 @@ export function manifestFor(over: Record<string, unknown> = {}): PoolManifest {
 
 export interface Rig {
   env: PoolEnv;
+  deps: PrivacyPoolsDeps;
   adapter: PrivacyPoolsAdapter;
   req: RouteRequest;
   transport: ExitTransport;
@@ -54,7 +58,7 @@ export function rig(opts: { manifest?: PoolManifest; deps?: Partial<PrivacyPools
   const clock = { now: 1_700_000_000_000 };
   let ro = opts.relayer ?? {};
   const st = stubTransport((c) => relayerHandler(env, () => clock.now, ro)(c), clock);
-  const adapter = new PrivacyPoolsAdapter({
+  const deps: PrivacyPoolsDeps = {
     manifest: opts.manifest ?? manifestFor(),
     chain: env.reader(),
     transport: st.transport,
@@ -62,10 +66,11 @@ export function rig(opts: { manifest?: PoolManifest; deps?: Partial<PrivacyPools
     asp: env,
     clock: () => clock.now,
     ...opts.deps,
-  });
+  };
+  const adapter = new PrivacyPoolsAdapter(deps);
   const req = makeRequest({ amount: 1_000_000n, rootSeed: makeSeed(3), destination: D1 });
   const r: Rig = {
-    env, adapter, req, transport: st.transport, calls: st.calls, clock,
+    env, deps, adapter, req, transport: st.transport, calls: st.calls, clock,
     setRelayer: (o) => { ro = o; },
     async enter(over = {}, confirmations = 5) {
       const rq = { ...req, ...over };

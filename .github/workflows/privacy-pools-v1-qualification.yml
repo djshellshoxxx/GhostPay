@@ -1,0 +1,169 @@
+name: Privacy Pools V1 qualification
+
+# Testnet-only, opt-in route. Pull requests run it when the route or what builds it changes; main also runs it when shared
+# web code, English strings or libraries change. Everything runs against a local anvil chain with stand-ins
+# for the approval list and the relayer: no secrets, no public transaction, no RPC or relayer credential.
+# Nothing is uploaded: the circuit files, the upstream contracts and dist-privacypools/ must not be published.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/privacy-pools-v1-qualification.yml
+      - apps/web/e2e-privacypools/**
+      - apps/web/playwright.privacypools.config.ts
+      - apps/web/scripts/build-privacy-pools.mjs
+      - apps/web/src/features/privacypools/**
+      # The page and hosting policies and the bundler settings decide whether the built worker can prove.
+      - apps/web/index.html
+      - apps/web/public/_headers
+      - apps/web/vite.config.ts
+      - packages/external-pools/src/**
+      - packages/external-pools-privacypools/**
+      - packages/secret-box/src/**
+      - package-lock.json
+      - apps/web/package.json
+      - apps/web/tsconfig.json
+      - tsconfig.base.json
+      - scripts/build-workspaces.mjs
+      - .github/actions/setup-node-libs/**
+      - scripts/integration/external-fixtures.pins.json
+      - scripts/integration/prepare-external-fixtures.mjs
+      - scripts/privacy-pools/**
+      - scripts/tests/privacy-pools-*.test.mjs
+      # The deposit spec builds and deploys this repository's own checkout contracts, with a test manifest.
+      - packages/contracts/src/**
+      - packages/contracts/test/mocks/MockERC20.sol
+      - packages/contracts/test/utils/ERC5564Announcer.sol
+      - packages/contracts/foundry.toml
+      - packages/contracts/remappings.txt
+      - apps/web/scripts/validate-deployments.mjs
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/privacy-pools-v1-qualification.yml
+      - apps/web/e2e-privacypools/**
+      - apps/web/playwright.privacypools.config.ts
+      - apps/web/scripts/build-privacy-pools.mjs
+      - apps/web/src/**
+      # The browser specs assert the English strings, and the web build bundles these libraries.
+      - apps/web/locales/en.json
+      - packages/*/src/**
+      - packages/*/package.json
+      - apps/web/index.html
+      - apps/web/public/_headers
+      - apps/web/vite.config.ts
+      - packages/external-pools-privacypools/**
+      - package-lock.json
+      - apps/web/package.json
+      - apps/web/tsconfig.json
+      - tsconfig.base.json
+      - scripts/build-workspaces.mjs
+      - .github/actions/setup-node-libs/**
+      - scripts/integration/external-fixtures.pins.json
+      - scripts/integration/prepare-external-fixtures.mjs
+      - scripts/privacy-pools/**
+      - scripts/tests/privacy-pools-*.test.mjs
+      # The deposit spec builds and deploys this repository's own checkout contracts, with a test manifest.
+      - packages/contracts/src/**
+      - packages/contracts/test/mocks/MockERC20.sol
+      - packages/contracts/test/utils/ERC5564Announcer.sol
+      - packages/contracts/foundry.toml
+      - packages/contracts/remappings.txt
+      - apps/web/scripts/validate-deployments.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-proofs:
+    name: adapter tests with real circuits and contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - id: artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ppv1-artifacts
+          key: ppv1-artifacts-${{ hashFiles('packages/external-pools/src/manifest-data.ts', 'scripts/privacy-pools/sepolia-pins.mjs', 'scripts/privacy-pools/stage-artifacts.mjs') }}
+      - name: Download the pinned circuit files
+        if: steps.artifacts.outputs.cache-hit != 'true'
+        run: node scripts/privacy-pools/stage-artifacts.mjs .ppv1-artifacts
+      # A restored cache is not trusted: check every file against the manifest pins on each run.
+      - name: Check the circuit file digests
+        run: |
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            import { verifyCircuitArtifacts } from './scripts/integration/prepare-external-fixtures.mjs';
+            verifyCircuitArtifacts('.ppv1-artifacts/pp-artifacts', readFileSync('packages/external-pools/src/manifest-data.ts', 'utf8'));
+          "
+      - name: Build the upstream contracts at the deployed commit
+        run: node scripts/privacy-pools/build-upstream-contracts.mjs "$RUNNER_TEMP/ppv1-upstream"
+      - name: Fork stand-in rules
+        run: node --test scripts/privacy-pools/fork-e2e/*.test.mjs
+      - name: Adapter tests (anvil and real circuits must run)
+        env:
+          REQUIRE_ANVIL: "1"
+        run: |
+          set -euo pipefail
+          PP_ARTIFACT_DIR="$GITHUB_WORKSPACE/.ppv1-artifacts/pp-artifacts" \
+          PP_CONTRACTS_OUT="$RUNNER_TEMP/ppv1-upstream/build/out" \
+          ANVIL_BIN="$(command -v anvil)" \
+          npm test -w @ghostpay/external-pools-privacypools -- --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/ppv1-tests.json"
+          node -e '
+            const r = require(process.argv[1]);
+            if (!(r.numTotalTests > 0) || r.numPendingTests !== 0 || r.numTodoTests !== 0) {
+              console.error("Tests were skipped:", r.numPendingTests, "todo:", r.numTodoTests, "total:", r.numTotalTests);
+              process.exit(1);
+            }
+          ' "$RUNNER_TEMP/ppv1-tests.json"
+
+  browser:
+    name: built bundle in ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            projects: --project desktop-chromium --project pixel-7-chromium --project iphone-chromium
+          - browser: firefox
+            projects: --project desktop-firefox
+          - browser: webkit
+            projects: --project desktop-webkit --project iphone-webkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - name: Build the upstream contracts at the deployed commit
+        run: node scripts/privacy-pools/build-upstream-contracts.mjs "$RUNNER_TEMP/ppv1-upstream"
+      # The build checks each circuit file of that checkout against the manifest pins before staging it.
+      - name: Build the local Privacy Pools app
+        run: npm run build:privacy-pools -w @ghostpay/web -- --from "$RUNNER_TEMP/ppv1-upstream/privacy-pools-core"
+      - run: ./node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
+      - name: Proving, fail-closed states and backup in the built bundle
+        env:
+          PROJECTS: ${{ matrix.projects }}
+        run: |
+          set -euo pipefail
+          # $PROJECTS is split into separate --project arguments on purpose.
+          PP_CONTRACTS_OUT="$RUNNER_TEMP/ppv1-upstream/build/out" ANVIL_BIN="$(command -v anvil)" \
+            npm run test:e2e:privacy-pools -w @ghostpay/web -- --trace off $PROJECTS

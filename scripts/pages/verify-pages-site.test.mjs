@@ -138,7 +138,7 @@ test('secret-shaped strings and public anvil keys are refused; curve constants a
 test('lean report: wrong profile, missing workers and excluded modules fail', () => {
   assert.ok(checkLeanReport({ ...REPORT, profile: 'full' }).some((p) => p.includes('lean profile')));
   assert.ok(checkLeanReport({ ...REPORT, workers: [] }).some((p) => p.includes('worker evidence')));
-  for (const id of ['../../apps/relayer/src/server.ts', 'src/features/btc/BtcView.tsx', 'src/features/solana/x.ts', 'src/features/tron/x.ts', 'src/features/policy/PolicyView.tsx', 'src/features/future/p14-shielded/ShieldedPoolDisclosure.tsx', '../../packages/policy-scheme/dist/index.js', '../../node_modules/@ghostpay/chain-solana/dist/index.js', 'node:fs',
+  for (const id of ['../../apps/relayer/src/server.ts', 'src/features/btc/BtcView.tsx', 'src/features/solana/x.ts', 'src/features/tron/x.ts', 'src/features/policy/PolicyView.tsx', 'src/features/privacypools/PrivacyPoolsView.tsx', 'src/features/future/p14-shielded/ShieldedPoolDisclosure.tsx', '../../packages/policy-scheme/dist/index.js', '../../node_modules/@ghostpay/chain-solana/dist/index.js', 'node:fs',
     '../../node_modules/@ghostpay/pool-prover/dist/worker.js', '../../packages/pool-sdk/dist/index.js',
     '../../node_modules/snarkjs/build/browser.esm.js', '../../node_modules/ffjavascript/build/browser.esm.js',
     '../../node_modules/r1csfile/node_modules/ffjavascript/src/f1field.js', '../../node_modules/wasmcurves/index.js',

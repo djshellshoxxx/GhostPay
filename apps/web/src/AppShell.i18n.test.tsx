@@ -66,6 +66,20 @@ describe('navigation localization', () => {
     }
   });
 
+  it('marks English-only help, privacy, and source links with hreflang and a localized language note outside English', async () => {
+    renderWith(<I18nProvider initialPreference="es" onIssue={() => undefined}><App /></I18nProvider>);
+    const suffix = ` (${es.messages['pagesMirror.english']})`;
+    for (const [label, href] of [
+      [es.messages['app.shell.help'], './help.html'],
+      [es.messages['app.shell.privacy'], './privacy.html'],
+      [es.messages['footer.sources'], './help.html#technology'],
+    ] as const) {
+      const link = await screen.findByRole('link', { name: `${label}${suffix} ${es.messages['app.shell.newTab']}` });
+      expect(link.getAttribute('href')).toBe(href);
+      expect(link.getAttribute('hreflang')).toBe('en');
+    }
+  });
+
   it('does not reset the security idle deadline when only the language changes', async () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ lockTimeoutMin: 1 }));
     const services = makeServices();

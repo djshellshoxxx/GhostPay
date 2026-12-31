@@ -22,6 +22,8 @@ on:
       - "packages/chain-tron/**"
       - "packages/cli/**"
       - "packages/core-crypto/**"
+      - "packages/external-pools/**"
+      - "packages/external-pools-privacypools/**"
       - "packages/i18n/**"
       - "packages/invoice-schema/**"
       - "packages/merchant-billing/**"

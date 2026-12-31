@@ -101,6 +101,13 @@ describe('design token contrast (WCAG 2.2 AA)', () => {
     }
   });
 
+  it('does not fade the primary fill, so a button that stops waiting is readable at once', () => {
+    // The text colour changes immediately; a fill still fading from the waiting background measured 1.10:1.
+    const rule = /\n\.btn-primary\s*\{([^}]*)\}/.exec(read('./app.css').replace(/\/\*[\s\S]*?\*\//g, ''));
+    expect(/transition:\s*([^;]+)/.exec(rule?.[1] ?? '')?.[1]?.trim()).toBe('border-color var(--motion-fast) var(--ease-standard)');
+    expect(rule?.[1]).not.toMatch(/transition-/);
+  });
+
   it('keeps light-dark() out of bundled CSS', () => {
     // The production CSS minifier rewrites light-dark() into a polyfill keyed on a color-scheme declared in the same
     // bundle. The scheme is set by the unbundled public/appearance.css, so a rewritten value resolved to nothing and,

@@ -27,13 +27,13 @@ const NOTES = {
   jsqr: ['Offline image decoding for local invoice QR exchange.', 'Apache-2.0. The vendor provenance test checks the adapted distribution and browser notice in apps/web/public/licenses/jsqr-1.4.0.txt.'],
   '@scure/btc-signer': ['Bitcoin transaction and PSBT handling for btc-silent-payments and btc-payjoin.', 'MIT. These Bitcoin paths are excluded from the lean EVM site.'],
   '@solana/kit': ['Solana instruction construction and transaction encoding in solana-stealth.', 'MIT. Solana is outside the lean EVM profile.'],
-  '@0xbow/privacy-pools-core-sdk': ['Historical adapter dependency in external-pools-privacypools.', 'Apache-2.0. The installed version does not qualify Privacy Pools v2. Integration remains paused and excluded.'],
-  '@zk-kit/poseidon-cipher': ['Permutation import in the preserved external-pools-privacypools adapter.', 'MIT. Paused adapter only, excluded from the lean build.'],
+  '@0xbow/privacy-pools-core-sdk': ['Privacy Pools V1 hashing and proving, used by external-pools-privacypools. Testnet only and default off; not a Privacy Pools v2 integration.', 'Apache-2.0 per `package.json`; the tarball ships no LICENSE or NOTICE file. The 1.5.0 `dist` inlines GPL-3.0 `snarkjs` and `ffjavascript` (with wasmsnark, wasmcurves and wasmbuilder code) plus MIT `maci-crypto`, `ethers` and others, none of which this table can see. Do not publish a build that imports it: see section 7.'],
+  '@zk-kit/poseidon-cipher': ['Permutation import in the external-pools-privacypools adapter (Privacy Pools V1).', 'MIT. Excluded from the lean build.'],
   '@zk-kit/lean-imt': ['Tree container in pool-sdk and test dependency of pool-circuits.', 'MIT. Frozen P14 source only, excluded from the lean build.'],
   'poseidon-lite': ['Hash dependency of pool-sdk and pool-circuits.', 'MIT. Frozen P14 and paused dependency trees stay out of the lean build.'],
-  snarkjs: ['Runtime prover dependency of pool-prover and development dependency of pool-circuits.', 'GPL-3.0. Both copies are excluded from the lean profile. See section 7 before considering distribution.'],
-  circomlib: ['Circuit library used by pool-circuits.', 'GPL-3.0. Frozen development dependency, excluded from the lean profile.'],
-  ffjavascript: ['Field arithmetic dependency of the dormant proving toolchain.', 'GPL-3.0. Excluded from the lean profile, including nested copies.'],
+  snarkjs: ['Runtime prover dependency of pool-prover and development dependency of pool-circuits.', 'GPL-3.0. Both copies are excluded from the lean profile; the Privacy Pools SDK also inlines 0.7.5 into its own `dist`. See section 7 before considering distribution.'],
+  circomlib: ['Circuit library used by pool-circuits.', 'GPL-3.0. Frozen development dependency, excluded from the lean profile. The Privacy Pools V1 circuit files are compiled from it (section 4).'],
+  ffjavascript: ['Field arithmetic dependency of the dormant proving toolchain.', 'GPL-3.0. Excluded from the lean profile, including nested copies. Also inlined in the Privacy Pools SDK `dist`.'],
   ...Object.fromEntries([
     '@fhevm/hardhat-plugin', '@fhevm/host-contracts', '@fhevm/mock-utils', '@fhevm/solidity',
     '@nomicfoundation/hardhat-chai-matchers', '@nomicfoundation/hardhat-ethers', '@nomicfoundation/hardhat-network-helpers',
@@ -49,7 +49,7 @@ const NOTES = {
   '@bufbuild/protobuf': ['Protobuf runtime for the optional BlindBit gRPC-Web client in `btc-silent-payments` (`src/scan/blindbitGrpc.ts` and the generated `src/scan/proto/*_pb.ts`).', 'Runtime dependency of `btc-silent-payments`, pinned exactly. Compound licence `(Apache-2.0 AND BSD-3-Clause)` from the lockfile: both sets of terms apply; the schema licence notices are kept under `packages/btc-silent-payments/proto/blindbit/`. `apps/web` imports the client in `src/features/btc/oracleBridge.ts`; whether tree-shaking keeps this package in the browser bundle has not been measured. Review so far is the licence field only: no code review and no `npm audit` result are recorded for this version.'],
   '@scure/base': ['Bech32m encoding for BIP-352 `sp1` addresses.', 'Same author as noble. Direct runtime dependency of several workspaces (see the direct list in the Used by column). `btc-silent-payments`, which uses it for BIP-352 addresses, is imported by `apps/web` and `packages/cli`.'],
   '@scure/bip32': ['BIP-32 derivation: dev dependency of `btc-silent-payments` (tests); also a runtime dependency of viem.', 'viem pins its own 1.7.0 -> noble 1.9.x chain.'],
-  '@scure/bip39': ['Mnemonic support inside viem (`viem/accounts`).', 'Pulled in by viem; GhostPay does not call it. Bundled only if tree-shaking keeps it (not measured).'],
+  '@scure/bip39': ['Mnemonic support inside viem (`viem/accounts`) and in the Privacy Pools V1 adapter.', 'Runtime dependency of `external-pools-privacypools` (`entropyToMnemonic` for the pool vault seed), also pulled in by viem. Whether other bundles keep it is not measured.'],
   abitype: ['Type-level ABI helpers used by viem.', 'Transitive of viem.'],
   ox: ['Low-level Ethereum utilities used by viem.', 'Transitive of viem. Carries its own `@noble/curves` 1.9.1, `@noble/hashes` 1.8.0 and `@noble/ciphers` 1.3.0.'],
   isows: ['Isomorphic WebSocket shim used by viem.', 'Transitive of viem.'],
@@ -198,7 +198,7 @@ for (const [path, entry] of Object.entries(packages)) {
   const file = licenceFiles.get(`${name}@${entry.version}`);
   if (lic.source === 'none' && file) flags.push(`Installed ${file[0]} reviewed as ${file[1]} (section 6).`);
   else if (lic.source !== 'lock') flags.push(lic.source === 'installed' ? 'licence read from installed package.json' : 'no licence declared: check manually');
-  if (/MPL|GPL|AGPL|LGPL|SSPL|BUSL/i.test(lic.value)) flags.push(`${lic.value} copyleft: confirm it stays build-time only`);
+  if (/MPL|GPL|AGPL|LGPL|SSPL|BUSL/i.test(lic.value)) flags.push(`${lic.value} copyleft: confirm it stays build-time only (the opt-in local Privacy Pools build inlines the pool SDK's copies, see docs/qualification/privacy-pools-v1/LICENCES.md)`);
   rows.push({
     path, name, label: nested ? `\`${name}\` (nested in \`${owner}\`)` : `\`${name}\``, version: entry.version, licence: lic.value, runtime, nested,
     used: users || '-',
