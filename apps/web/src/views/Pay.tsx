@@ -308,7 +308,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   /** A broadcast that ends checkout, including a confirmed approval whose allowance is gone. */
   const [broadcast, setBroadcast] = useState<string | undefined>(undefined);
   // The warning shown with the sent approval, before a failed check of it put its own error there.
-  const approvalWarning = useRef<{ readonly message: CheckoutError | undefined } | undefined>(undefined);
+  const approvalWarning = useRef<{ readonly message: CheckoutError | undefined; readonly differs?: true } | undefined>(undefined);
   useEffect(() => { approvalWarning.current = undefined; }, [broadcast]);
   const [broadcastKind, setBroadcastKind] = useState<'approval' | 'payment'>('payment');
   // A public reconnect reason can outlive a cleared private invoice without retaining its contents or an outcome claim.
@@ -1881,7 +1881,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const failure = captureUserMessage(e);
         // A transaction that differs from the preview is about the approval, not about this check: the warning stays.
         if (e instanceof PostBroadcastError && e.cause instanceof UserFacingError && e.cause.translation?.key === 'transaction.submissionMismatch') {
-          approvalWarning.current = { message: failure };
+          approvalWarning.current = { message: failure, differs: true };
+        } else if (approvalWarning.current?.differs === true) {
+          // Like a pending result: the status line says how this check ended, beside that warning.
+          setStatus(failure);
+          return;
         }
         setError(failure);
       } finally {
