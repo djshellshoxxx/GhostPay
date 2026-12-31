@@ -63,6 +63,7 @@ export const INPUT_TEXT: Readonly<Record<InputProblem, MessageKey>> = {
   'invoice-invalid': 'railgun.input.invoiceInvalid',
   'invoice-passphrase-needed': 'railgun.input.invoicePassphraseNeeded',
   'invoice-passphrase-wrong': 'railgun.input.invoicePassphraseWrong',
+  'invoice-unavailable': 'error.invoice.verificationUnavailable',
   'invoice-wrong-chain': 'railgun.input.invoiceWrongChain',
   'invoice-wrong-token': 'railgun.input.invoiceWrongToken',
   'invoice-already-used': 'railgun.input.invoiceAlreadyUsed',

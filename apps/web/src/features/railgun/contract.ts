@@ -81,7 +81,7 @@ export type OperationBlock = (typeof OPERATION_BLOCKS)[number];
 
 /** Problems with what the user gave to one action. Storage problems use {@link VaultError}, payment and request problems a ui-model view. */
 export const INPUT_PROBLEMS = Object.freeze([
-  'words-malformed', 'words-wrong', 'fields-invalid', 'invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong',
+  'words-malformed', 'words-wrong', 'fields-invalid', 'invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong', 'invoice-unavailable',
   'invoice-wrong-chain', 'invoice-wrong-token', 'invoice-already-used', 'session-missing', 'signer-mismatch', 'wallet-not-connected', 'wallet-refused', 'wallet-wrong-chain', 'operation-blocked', 'no-sepolia-rpc',
 ] as const);
 export type InputProblem = (typeof INPUT_PROBLEMS)[number];
@@ -621,7 +621,8 @@ export interface WalletDeps {
 
 export type OpenedInvoice =
   | { readonly status: 'ok'; readonly facts: InvoiceFacts; readonly trust: 'pinned' | 'valid-not-pinned' | 'invalid' }
-  | { readonly status: 'missing' | 'invalid' | 'needs-passphrase' | 'wrong-passphrase' };
+  /** `unavailable`: the crypto of the browser could not finish, so nothing is known about the invoice or the passphrase. */
+  | { readonly status: 'missing' | 'invalid' | 'needs-passphrase' | 'wrong-passphrase' | 'unavailable' };
 export interface InvoiceDeps {
   /** `text` null: `useApp().fragment`. Uses `extractFragment`, `openFragment`, `invoiceDigest` and `trustView` with the current pins. */
   readonly open: (text: string | null, passphrase: string | null) => Promise<OpenedInvoice>;

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECOVERY_REASONS, type ActionResult, type ComposeOperation, type MadeRequest, type Phase, type ShieldedWalletSnapshot, type ViewSnapshot } from '../contract';
 import { FAKE_0ZK, FAKE_ACCOUNT, FAKE_NOW, FAKE_PAYEE_0ZK, FAKE_WORDS, OTHER_PAYMENT, allBlocked } from '../controller.testutil';
 import { RAILGUN_BACKUP_FILE_NAME } from '../storage';
+import { SOURCE_TRANSLATOR } from '../../../i18n/context';
 import { button, mainHeading, mount, tx, type Mounted } from './panels.testutil';
 
 const saved = vi.hoisted(() => vi.fn());
@@ -180,6 +181,14 @@ describe('RequestPanel', () => {
     await act(async () => { answer?.({ ok: false, why: 'input', code: 'invoice-passphrase-wrong' }); await Promise.resolve(); });
     expect(within(panel()).getByRole('alert').textContent).toBe(tx('input.invoicePassphraseWrong'));
     expect(valueOf(tx('invoice.label'), panel())).toBe(' https://example.invalid/#x ');
+    // MRG-1: the browser could not finish. The user can try the same link again, and the note goes away with the link.
+    m.answer('makeRequest', { ok: false, why: 'input', code: 'invoice-unavailable' });
+    fireEvent.change(pass, { target: { value: 'invoice pass' } });
+    await m.user.click(button(tx('request.make')));
+    expect((await within(panel()).findByRole('alert')).textContent).toBe(SOURCE_TRANSLATOR.t('error.invoice.verificationUnavailable'));
+    expect(within(panel()).getByLabelText(tx('invoice.pass'))).toBeTruthy();
+    type(tx('invoice.label'), 'https://example.invalid/#y', panel());
+    expect(within(panel()).queryByRole('alert')).toBeNull();
   });
 
   it('explains missing keys, a failed download, and a wallet that cannot make requests', async () => {

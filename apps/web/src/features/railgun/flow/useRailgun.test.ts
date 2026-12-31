@@ -96,6 +96,15 @@ describe('T10: what the RAILGUN flow learns about an invoice', () => {
     expect(await open(await link(), 'correct horse battery')).toMatchObject({ status: 'ok' });
   });
 
+  it('MRG-1: does not call an invoice bad when this browser could not finish the check', async () => {
+    const locked = await link({ passphrase: 'correct horse battery', scryptN: 32_768 });
+    const { open } = depsOf(side()).invoice;
+    const decrypt = vi.spyOn(crypto.subtle, 'decrypt').mockRejectedValueOnce(new DOMException('stopped', 'AbortError'));
+    expect(await open(locked, 'correct horse battery')).toEqual({ status: 'unavailable' });
+    expect(decrypt).toHaveBeenCalledOnce();
+    expect(await open(locked, 'correct horse battery')).toMatchObject({ status: 'ok' });
+  });
+
   it('signs a request that matches the own invoice, only while the session is open', async () => {
     const fragment = await link();
     const { invoice, seller } = depsOf(side({ fragment }));

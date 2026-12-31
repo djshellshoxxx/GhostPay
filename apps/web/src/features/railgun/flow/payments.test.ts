@@ -1295,7 +1295,7 @@ const NONE = { text: null, passphrase: null };
 describe('T10: a request to pay an invoice', () => {
   it('payee: signs a request for an own invoice, to the own address', async () => {
     const { r, c } = await ready({ wallet: 'payee' });
-    for (const [status, code] of [['missing', 'invoice-missing'], ['invalid', 'invoice-invalid'], ['needs-passphrase', 'invoice-passphrase-needed'], ['wrong-passphrase', 'invoice-passphrase-wrong']] as const) {
+    for (const [status, code] of [['missing', 'invoice-missing'], ['invalid', 'invoice-invalid'], ['needs-passphrase', 'invoice-passphrase-needed'], ['wrong-passphrase', 'invoice-passphrase-wrong'], ['unavailable', 'invoice-unavailable']] as const) {
       r.invoice = { status };
       expect(await c.makeRequest(NONE)).toEqual(refused(code));
     }

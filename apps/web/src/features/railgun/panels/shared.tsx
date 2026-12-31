@@ -290,7 +290,7 @@ export function useInvoice({ refusal }: Action): InvoiceFields {
     ),
   };
 }
-const ABOUT_LINK: ReadonlySet<InputProblem> = new Set(['invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong', 'invoice-wrong-chain', 'invoice-wrong-token', 'invoice-already-used']);
+const ABOUT_LINK: ReadonlySet<InputProblem> = new Set(['invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong', 'invoice-unavailable', 'invoice-wrong-chain', 'invoice-wrong-token', 'invoice-already-used']);
 
 /** One tick. The button next to it stays disabled without it. */
 export function Tick({ checked, onChange, children }: { readonly checked: boolean; readonly onChange: (v: boolean) => void; readonly children: ReactNode }): ReactNode {

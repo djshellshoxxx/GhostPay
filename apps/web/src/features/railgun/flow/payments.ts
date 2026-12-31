@@ -204,6 +204,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
 
   const INVOICE_PROBLEM: Readonly<Record<Exclude<OpenedInvoice['status'], 'ok'>, InputProblem>> = {
     missing: 'invoice-missing', invalid: 'invoice-invalid', 'needs-passphrase': 'invoice-passphrase-needed', 'wrong-passphrase': 'invoice-passphrase-wrong',
+    unavailable: 'invoice-unavailable',
   };
   async function openInvoice(r: Run, i: InvoiceInput): Promise<{ readonly facts: InvoiceFacts; readonly trust: 'pinned' | 'valid-not-pinned' }> {
     const x = await r.of(deps.invoice.open(i.text, i.passphrase));
