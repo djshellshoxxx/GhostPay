@@ -2,7 +2,8 @@
 
 Checked again at about 06:30 UTC on 2026-12-31, after batch 9 merged as #1340: 49 pull requests open. The table holds the
 census rows plus #1319, #1330 and #1339. Pull requests opened and merged in between (the batch pull requests, #1338 and
-others) are not listed.
+others) are not listed. Batch 11, the change that carries this edit, takes in #1342, #1343 and #1344, which are not census
+rows and have no row here.
 
 For the 16 pull requests taken up in batch 10, the disposition comes from [DISPOSITIONS.md](DISPOSITIONS.md). The `Q`
 numbers are the exact owner questions there. An open row ends as merged, superseded or `blocked:` with what it waits

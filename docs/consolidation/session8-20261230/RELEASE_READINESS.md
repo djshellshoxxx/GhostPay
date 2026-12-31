@@ -3,7 +3,9 @@
 Assessed 2026-12-31 (UTC) and re-read after batch 10 merged. Basis: `main` `bad4b682d` (batch 10, #1341). This is an
 AI-assisted review of gates, records, workflows, pull requests and branches. It
 authorizes nothing. Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has the history of
-batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests and owner questions.
+batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests and owner questions. Batch 11, the change
+that carries this edit, came after this reading: it takes in #1342, #1343 and #1344 with review fixes, which closes the
+open item below about the CLI and `#gpi=v2.` links ([ledger](LEDGER.md#batch-11)).
 
 ## Verdict
 

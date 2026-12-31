@@ -266,6 +266,30 @@ Follow-ups seen while porting, not done:
   Core. `scripts/regtest/README.md` records a successful regtest run.
 - `docs/chains/bitcoin.md` still points to unmerged #74 and #113.
 
+## Batch 11
+
+Branch `s8/b11`, base `e9c8f7034`. It takes in three pull requests opened by another session, with their commits:
+
+- #1342 (head `7a1667cdd`): a revoke keeps the unknown payment warning, and the preview mismatch warning stays when a
+  later approval check fails.
+- #1343 (head `e1717b550`): the web app, SDK and CLI name an invoice link from a newer version.
+- #1344 (head `38f098c0c`): the private scan transport says why a request failed.
+
+Fixes from an independent review, each code fix with a test that failed first:
+
+- The warning that a revoke shows after an approval still says that the payment may already have been submitted and not
+  to send again.
+- A preview mismatch found by Approve-and-send itself stays when a later approval check fails.
+- An invalid status from an injected fetch reads as an unusable answer, not a lost connection. Message and retry are
+  unchanged.
+- Pasting a rejected link that is already open reads it again instead of staying on "Reading invoice…".
+- Documentation: security findings row C5-NET-3 names more cases that do not stop a retry, and `RpcFailureError` says
+  which failures are retried.
+
+This closes two items of the backlog below: the wording on the private scan transport and the `#gpi=v2.` link.
+
+Follow-up, not done: the QR and file importer and the receipt input do not name a newer invoice link.
+
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
