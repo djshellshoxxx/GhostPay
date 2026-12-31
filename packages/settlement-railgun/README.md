@@ -136,7 +136,7 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
   chance is asked again (R3SR-V2-02).
 - The sealed payload has the optional fields `landedHash` (only after a repair) and `possiblyPaid`. Older payloads still open.
 
-### Changes after review pass 5
+### Changes of the wave 5 review
 
 - `ReconcileResult.transactionHash?: string` (W5-REQUEST-4): the hash of the transaction that made the payment, once it is on chain. It
   can differ from the hash that the wallet named, for example after a speed-up in the wallet. Show this one.
@@ -563,6 +563,7 @@ stay (OD-03). `remediation-w4.test.ts` fails when another file of this package h
 - `calldata.test.ts`: decoding, every refusal, proofs, chain state.
 - `provider.test.ts`: conformance and negative cases.
 - `remediation-r1.test.ts`: one regression test per R1 finding id (W6, RG, W6S, W1c extras, W5).
+- `remediation-w5.test.ts`: the regression tests of W5-REQUEST-4 and W5-LEADS-2.
 - `remediation-w4.test.ts`: one regression test per finding of the wave 4 review.
 - `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
   count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),
