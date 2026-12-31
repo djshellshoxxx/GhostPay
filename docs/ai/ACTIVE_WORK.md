@@ -9046,3 +9046,14 @@ Acceptance: a timeout and a lost connection on this transport read like the same
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately disjoint from PR #1346 and PRs #1342/#1343/#1344/#1345/#1294.
 - Acceptance: `ux-receipts` keeps VS15/VS16 after `\p{Emoji}` code points (including hearts, sun, white flag, keycaps) while rejecting VS15/VS16 after ordinary letters; `invoice-schema` (`schema.ts` and `merchantProfile.ts`) rejects `\p{Cf}`, `\p{Co}`, `\p{Noncharacter_Code_Point}`, and `U+2800`.
+
+## GP-1231-AG-WALLETQR · Wallet metadata and QR classifier Unicode spoofing parity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation, Wave 3)
+- Branch: `fix/antigravity-wallet-qr-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `apps/web/src/lib/{wallet.ts,wallet.torqa.test.ts,hardening.test.ts}`
+  - `apps/web/src/lib/{qrClassify.ts,qrClassify.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PRs #1346, #1347, and #1342/#1343/#1344/#1345/#1294.
+- Acceptance: `wallet.ts` strips `Default_Ignorable_Code_Point`, `U+2800`, `U+2028/2029`, `Cs`, and noncharacters from untrusted EIP-6963 metadata so duplicate-name warnings catch spoofed names, and checks all 7 lookalike scripts matching `@ghostpay/address-safety`; `qrClassify.ts` rejects `Cf`, `Co`, noncharacters, and `U+2800`.
