@@ -9020,3 +9020,18 @@ Acceptance: an opened or pasted `#gpi=v2.` link shows the newer-version message 
 Session 2 on `claude/s2-scan-transport-failure`. Owns the failure kinds in `packages/net-transport/src/fetchTransport.ts`, the export of `RpcFailureError` in `packages/chain-adapters/src/rpc.ts` and the tests in `fetchIsolation.test.ts` and `apps/web/src/lib/errors.test.ts`. Finishes the "private scan transport" item that `93a093152` left open.
 
 Acceptance: a timeout and a lost connection on this transport read like the same failures on the default RPC transport. Codes, messages, retries and redaction are unchanged.
+
+## GP-1231-AG-HYGIENE · Tor `.onion` null-fetch guards, display sanitization parity, symlink-safe entrypoints, stale records · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/antigravity-security-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `packages/solana-stealth/src/{rpc.ts,onionFetch.test.ts}`
+  - `packages/light-indexer/src/{rpc.ts,onionFetch.test.ts}`
+  - `packages/btc-payjoin/src/transport/{v1-http.ts,onionFetch.test.ts}`
+  - `apps/web/src/lib/{sanitize.ts,sanitize.marker-script.test.ts,displayText.ts,displayText.test.ts}`
+  - `scripts/pages/serve-pages.mjs`, `verification/independent-beta/harness/build.mjs`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `scripts/tests/symlinked-entry.test.mjs`
+  - `docs/ai/HANDOFF.md`, `docs/developer/api/btc-silent-payments.md`, `packages/btc-silent-payments/README.md`, `docs/chains/bitcoin.md`, `docs/engineering/RELEASE_READINESS_20261126.md`, `docs/audits/{03-security-review-client-relayer,17-final-security-snapshot,24-ai-assisted-security-audit-2026-10-28}.md`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: PRs #1342/#1343/#1344/#1345 (`Pay.tsx`, `net-transport/fetchTransport.ts`, `fragment.ts`, `SECURITY_FINDINGS.md`, `docs/consolidation/session8-20261230/*`), #1294 (RAILGUN), held PRs (#1134/#1135/#1137/#1138/#1139/#1121/#1124/#1125/#1127), `S-DOCS-ACCURACY` paths, and stopped/paused/frozen/canceled scopes.
+- Acceptance: explicit `fetch: null` / `fetchImpl: null` refused before `globalThis.fetch` on `.onion` in all three packages; `sanitize.ts` matches all 7 lookalike scripts via `@ghostpay/address-safety` and `displayText.ts` visibly marks `\p{Cf}` format controls; symlinked execution tests pass for all three entrypoint scripts; stale record notes match source truth while preserving historical text.

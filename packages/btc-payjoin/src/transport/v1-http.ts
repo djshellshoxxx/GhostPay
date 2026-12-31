@@ -176,11 +176,12 @@ export class V1HttpTransport implements PayjoinTransport {
 
   public sendOriginal(uri: PayjoinUri, originalPsbt: string, params: PayjoinParams): Promise<SenderTransportSession> {
     assertNetwork(uri.network);
-    const f = this.opts.fetch ?? (globalThis as { fetch?: typeof fetch }).fetch;
-    if (f === undefined) fail('transport_failed', 'no fetch');
     if (uri.pj.includes('#') || validatePjUrl(uri.pj) !== 1) fail('uri_invalid', 'v1 transport needs a v1 pj url');
+    const injectedFetch: typeof fetch | null | undefined = this.opts.fetch;
     // The payee chooses this host, so it must not be able to put a `.onion` name into the payer's DNS.
-    if (this.opts.fetch === undefined && leaksOnionName(new URL(uri.pj))) fail('transport_failed', 'onion endpoint needs an injected fetch');
+    if ((injectedFetch === undefined || injectedFetch === null) && leaksOnionName(new URL(uri.pj))) fail('transport_failed', 'onion endpoint needs an injected fetch');
+    const f = injectedFetch ?? (globalThis as { fetch?: typeof fetch }).fetch;
+    if (f === undefined) fail('transport_failed', 'no fetch');
     const url = `${uri.pj}${uri.pj.includes('?') ? '&' : '?'}${serializeParams(params)}`;
     const timeout = this.opts.requestTimeoutMs ?? 30_000;
     const result: Promise<{ proposalPsbt: string } | { error: PayjoinErrorCode }> = (async () => {

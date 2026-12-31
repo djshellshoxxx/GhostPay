@@ -1,3 +1,5 @@
+import { isMixedScriptToken } from '@ghostpay/address-safety';
+
 /**
  * Display sanitiser for text that comes from an invoice (S3-12). The invoice schema accepts bidirectional controls,
  * zero-width and tag characters, which can reorder or hide text in the review screen. This replaces every such code
@@ -11,7 +13,7 @@ export interface SafeText {
   readonly text: string;
   /** Number of replaced code points. */
   readonly replaced: number;
-  /** A word mixes Latin with Cyrillic or Greek letters. */
+  /** A word mixes Latin with letters of a look-alike script (Cyrillic, Greek, Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics). */
   readonly mixedScript: boolean;
 }
 
@@ -25,6 +27,7 @@ export function sanitizeDisplayText(input: string): SafeText {
   });
   const text = marked.normalize('NFC');
   // Inspect the original normalized words, not the Latin letters introduced by visible markers.
-  const mixedScript = input.normalize('NFC').split(/[\s.,;:!?()[\]{}"'/\\|+-]+/u).some((w) => /\p{Script=Latin}/u.test(w) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(w));
+  // Split only on ASCII whitespace so hidden characters (such as U+FEFF) and non-ASCII spaces cannot split a spoofed word.
+  const mixedScript = input.normalize('NFC').split(/[ \t\n\r\f\v.,;:!?()[\]{}"'/\\|+-]+/u).some(isMixedScriptToken);
   return { text, replaced, mixedScript };
 }

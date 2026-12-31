@@ -20,6 +20,14 @@ describe('generated Unicode markers and mixed-script notices', () => {
       mixedScript: true,
     });
     expect(sanitizeDisplayText('pаypal').mixedScript).toBe(true);
+    expect(sanitizeDisplayText('pay\uFEFFра')).toEqual({
+      text: 'pay⟨U+FEFF⟩ра',
+      replaced: 1,
+      mixedScript: true,
+    });
+    expect(sanitizeDisplayText('p\u00A0аypal').mixedScript).toBe(true);
+    expect(sanitizeDisplayText('p\u200Aаypal').mixedScript).toBe(true);
+    expect(sanitizeDisplayText('p\u2028аypal').mixedScript).toBe(true);
   });
 
   it('preserves ordinary and separate-script words', () => {
@@ -31,6 +39,48 @@ describe('generated Unicode markers and mixed-script notices', () => {
     expect(sanitizeDisplayText('Café 日本語 😀')).toEqual({
       text: 'Café 日本語 😀',
       replaced: 0,
+      mixedScript: false,
+    });
+  });
+
+  it.each([
+    ['Armenian', 'pay \u0585al now'],
+    ['Cherokee', '\u13AAlice'],
+    ['Coptic', '\u2C82ob'],
+    ['Lisu', '\uA4EEmazon'],
+    ['Canadian Syllabics', '\u1455ash'],
+  ])('flags Latin mixed with %s via address-safety isMixedScriptToken', (_script, input) => {
+    expect(sanitizeDisplayText(input)).toEqual({
+      text: input,
+      replaced: 0,
+      mixedScript: true,
+    });
+  });
+
+  it('keeps pure lookalike scripts and Latin beside CJK unmarked', () => {
+    for (const input of ['Привет', 'αβγ', '\u0562\u0561\u0580\u0565\u0582', '\u0562\u0561\u0580\u0565\u0582 Pay \u5317\u4EAC', 'Pay\u5317\u4EAC']) {
+      expect(sanitizeDisplayText(input)).toEqual({
+        text: input,
+        replaced: 0,
+        mixedScript: false,
+      });
+    }
+  });
+
+  it.each([
+    ['\uFFF9', 'U+FFF9'],
+    ['\uFFFA', 'U+FFFA'],
+    ['\uFFFB', 'U+FFFB'],
+    ['\u0600', 'U+0600'],
+    ['\u06DD', 'U+06DD'],
+    ['\u{13430}', 'U+13430'],
+    ['\uFE00', 'U+FE00'],
+    ['\uFE0F', 'U+FE0F'],
+    ['\u{E0100}', 'U+E0100'],
+  ])('replaces format and variation-selector character %s with a visible marker', (ch, code) => {
+    expect(sanitizeDisplayText(`a${ch}b`)).toEqual({
+      text: `a⟨${code}⟩b`,
+      replaced: 1,
       mixedScript: false,
     });
   });

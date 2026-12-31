@@ -16,8 +16,11 @@ unverified item.
   `priv_key_tweak` and exact BIP-340 signatures (`src/vectors.test.ts`; provenance in `test-vectors/README.md`).
 - BIP-350 Bech32m vectors and BIP-32 vectors 1-4 are parsed from the saved BIP texts and pass.
 - Spending: every official receiving vector with outputs is swept and the signatures verify (noble schnorr); not
-  verified against Bitcoin Core or a network.
-- Not verified: BlindBit against a live oracle; behaviour in any wallet or on a real network.
+  verified against Bitcoin Core or a network. (Update 2026-12-31: on November 9, 2026, `scripts/regtest/e2e.mjs` and
+  `apps/web/src/features/btc/regtest.e2e.test.ts` ran successfully against local Bitcoin Core 31.1 in regtest mode:
+  scan, header verification, review, signing, broadcast, spentness rescan, mined confirmation and exact destination
+  amount; see `scripts/regtest/README.md`.)
+- Not verified: BlindBit against a live oracle; behaviour in real wallets, the Docker compose stack, or public networks.
 - `npm run typecheck`, `npm run lint`, `npm test` (coverage thresholds 95/90/95/95). Results are in the hand-off
   report, not hard-coded here.
 
