@@ -179,7 +179,7 @@ export class V1HttpTransport implements PayjoinTransport {
     const f = this.opts.fetch ?? (globalThis as { fetch?: typeof fetch }).fetch;
     if (f === undefined) fail('transport_failed', 'no fetch');
     if (uri.pj.includes('#') || validatePjUrl(uri.pj) !== 1) fail('uri_invalid', 'v1 transport needs a v1 pj url');
-    // The payee chooses this host, so it must not be able to put a name of its choice into the payer's DNS.
+    // The payee chooses this host, so it must not be able to put a `.onion` name into the payer's DNS.
     if (this.opts.fetch === undefined && leaksOnionName(new URL(uri.pj))) fail('transport_failed', 'onion endpoint needs an injected fetch');
     const url = `${uri.pj}${uri.pj.includes('?') ? '&' : '?'}${serializeParams(params)}`;
     const timeout = this.opts.requestTimeoutMs ?? 30_000;

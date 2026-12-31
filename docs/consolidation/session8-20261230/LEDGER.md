@@ -142,8 +142,12 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 - `js-yaml` 4.3.2 to 4.3.3 (dev only, through hardhat) clears GHSA-2xrw-5p2q-h55j.
 - Still reported by the dev audit, none high: `elliptic`, `glob`, `minimatch`.
 - The 2026-12-30 nightly on `43937dc76` also failed `npm audit signatures` (`semver@5.7.3`, missing public key). The
-  same lockfile entry passed the nightly before, and the check passes locally; the job was re-run once.
+  same lockfile entry passed the nightly before, and the check passes locally; the job was re-run once. The re-run stopped
+  at the production audit on the new advisory, so the signature step was not re-checked in CI.
+- The same bump fixes GHSA-w7p6-25gg-jppr (same range, remote crash), published the same day.
 - #1334 (reconciliation session, `df707816b`): one test that the route guard keeps the scan cache clearer.
+- Merged 2026-12-31 00:12 UTC as `330568a85` (#1336, head `75c3a4fe3`): 41 checks passed, 3 deploy or release jobs
+  skipped, 1 neutral; the Codex review reported no findings. #1334 was closed as merged with it.
 - #1314, #1315, #1331 and #1332 follow in the next batch with fixes.
 
 ## Ownership of work outside the batches

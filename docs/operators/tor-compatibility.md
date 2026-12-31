@@ -133,7 +133,7 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
   transports, the default OHTTP relay request, `ops-monitor` (mirrors, metrics, webhooks), the relayer (RPC URLs, alert
   webhook, `ops health`), the `chain-evm-extra` CLI, the RPC clients of `light-indexer`, `solana-stealth` and
   `tron-adapter`, and the `btc-payjoin` v1 sender, whose `pj=` URL comes from the payee. The libraries accept `.onion`
-  when you inject a `fetch` that goes through Tor.
+  when you inject a `fetch` that goes through Tor (`solana-stealth` and `tron-adapter` take only `https://` onion URLs).
 - The paths below have no such check and can send an `.onion` name to your local DNS resolver. Do not give them
   `.onion` URLs:
   - The `pool-sdk` relayer client, the `sdk` merchant client (`client.merchant`) and the `pool-prover` default artifact
