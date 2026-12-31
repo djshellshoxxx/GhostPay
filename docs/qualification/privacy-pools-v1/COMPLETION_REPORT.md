@@ -1,6 +1,6 @@
 # Privacy Pools V1: completion report
 
-2026-12-30. Ethereum Sepolia only, experimental and unaudited. The route is off by default, exists only in an opt-in local build, and is not part of the lean beta release.
+2026-12-30, with the merge record added 2026-12-31. Ethereum Sepolia only, experimental and unaudited. The route is off by default, exists only in an opt-in local build, and is not part of the lean beta release.
 
 ## Short version
 
@@ -19,12 +19,14 @@ One limit matters before anyone tries it. The local build as shipped carries no 
 | Upstream contracts and circuit files | `0xbow-io/privacy-pools-core` at `6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a` |
 | SDK | `@0xbow/privacy-pools-core-sdk` 1.5.0 |
 | Pull request | [#1293](https://github.com/djshellshoxxx/GhostPay/pull/1293) |
+| Head of the pull request at the merge | `63baacfba4d2f230445589fdca31459d7985f9fa` |
+| Merge commit on `main` | `e751d7f61a019ad056b3d5e659b6c87a456a05a7` |
 
-The fork run and the local counts on the pull request are at `987270c4`. The pool code change after it is in the web view's quote warnings and their tests, which the fork run does not use. The merge commit and the CI run results are recorded on the pull request.
+The fork run and the local counts on the pull request are at `987270c4`. The pool code change after it is in the web view's quote warnings and their tests, which the fork run does not use. On `63baacfb` all 10 CI workflows passed. `e2e (lean)` failed once on a colour contrast flake that comes from `main`, explained on the pull request, and passed on its one re-run.
 
 ## What PR #1293 carries
 
-It was not merged when this was written.
+Merged into `main` on 2026-12-31.
 
 - PR #1293: the finished adapter, the web view, the local build, browser tests, the deployment checker, the fork harness and CI.
 - The Session 6 port of closed #926 (`1eb62c0e`): its source hardening and example tests. The seeded fuzz suite from the same old branch is ported as well (`32c909c0`).
@@ -44,7 +46,7 @@ It was not merged when this was written.
 | Encrypted recovery | Backup must be saved and read back before a deposit. Restore is tested in package tests and in a second browser context. Notes can be rebuilt from the seed, with the conditions below. |
 | Interrupted transactions | Tests stop the page at every vault write, lose the relayer's request or answer, and restart. Nothing is resent on its own. |
 | Fail-closed behaviour | A wrong chain is refused. A changed Entrypoint implementation stops deposits and relayed exits, not the return. A circuit file that does not match its pin stops any proof that uses it; a deposit makes no proof and does not check the files. An approval-list root mismatch, unknown state root, fee above the cap, expired quote or swapped recipient stops a relayed exit before it is sent. |
-| Browsers | CI runs Chromium, Firefox and WebKit, including Pixel 7 and iPhone 14 emulation (no real devices). The result for the final commit is on the pull request. |
+| Browsers | CI runs Chromium, Firefox and WebKit, including Pixel 7 and iPhone 14 emulation (no real devices). All of them passed on `63baacfb`. |
 | Emergency exit | Return to the depositing address needs no approval list and no relayer, and still works after an Entrypoint upgrade. It does need a working RPC, circuit files that match their pins, the key of the depositing address and ETH there for gas. |
 
 V2 is not touched and nothing substitutes V2 contracts for V1. There is no new contract, custom cryptography, backend, database or GhostPay relayer.
@@ -57,7 +59,7 @@ V2 is not touched and nothing substitutes V2 contracts for V1. There is no new c
 
 ## Review
 
-The change went through AI-assisted adversarial review by separate agents. The first round reported 34 findings (4 high, 5 medium, 25 low, one of them uncertain). Later rounds, after `main` was merged in and before this report, led to further fixes: sends after a vault lock, saves from another tab, a download with no time limit, missing exit warnings, no test of the UI deposit, a quote that a silent node could hold back, warning tests that could not fail in three ways and mistakes in this report. From the first round, two points remain: the storage names under known limits (item 9), and the shared-code coverage that sits in #1294 until that merges. This is not an independent audit.
+The change went through AI-assisted adversarial review by separate agents. The first round reported 34 findings (4 high, 5 medium, 25 low, one of them uncertain). Later rounds, after `main` was merged in and before this report, led to further fixes: sends after a vault lock, saves from another tab, a download with no time limit, missing exit warnings, no test of the UI deposit, a quote that a silent node could hold back, warning tests that could not fail in three ways and mistakes in this report. A last pass over those fixes found one missing test, for a node that answers within the time limit; it was added after the merge. From the first round, two points remain: the storage names under known limits (item 9), and the shared-code coverage that sits in #1294 until that merges. This is not an independent audit.
 
 ## Open items
 
