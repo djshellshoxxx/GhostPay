@@ -71,7 +71,10 @@ The completion gate files the professional audit under "mainnet or public launch
 - Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; a few paths have
   no `.onion` guard (listed in `docs/operators/tor-compatibility.md`); receipt memos can still carry hidden data in
   variation selectors, and the invoice schema accepts several invisible characters, which the web flags;
-  `@0xbow/privacy-pools-core-sdk` bundles an older `ws` that no override reaches (paused module).
+  `@0xbow/privacy-pools-core-sdk` bundles an older `ws` that no override reaches (Privacy Pools module, disabled by
+  default).
+- #1293 (Privacy Pools V1: opt-in, disabled by default, outside the lean beta) merged on 2026-12-31. This record did
+  not assess it.
 - Cleared 2026-12-31: a high `ws` advisory published on 2026-12-30 failed the audit gate on every branch. #1336 moved to
   8.23.4, and the next `main` run passed all 27 jobs.
 - The scheduled Nightly on `43937dc76` (run 52734205698) failed its dependency signature check

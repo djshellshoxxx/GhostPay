@@ -153,7 +153,8 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 ## Batch 8
 
 Each source was reviewed by an agent that did not write it. Where a review found a blocker, the fix was made on the
-batch branch (the source branches are untouched) and reviewed again by another agent.
+batch branch (the source branches are untouched) and reviewed again by another agent. The batch was then brought up to
+`e751d7f61` (#1293); the one conflict, in the security key list, keeps both sides.
 
 - #1331 (Antigravity, `3e8272ce4`): stale security records. Fixed first: the Mythril row and the five C5 rows now carry
   what the workflow does and the closure evidence. Run 52506828377 reported 11 of the 13 recorded findings.
@@ -177,7 +178,7 @@ batch branch (the source branches are untouched) and reviewed again by another a
 |---|---|---|
 | #1292 reconciliation and vault fixes | reconciliation session | closed as superseded, proof table on the pull request |
 | #1294 RAILGUN | its own session | deferred scope, not merged |
-| #1293 Privacy Pools V1 | its own session | merges itself under the lock |
+| #1293 Privacy Pools V1 | its own session | merged 2026-12-31 as `e751d7f61`; the integration lock was free and was not taken |
 | Pay resume | Session 6 | claimed |
 
 ## Owner decisions
