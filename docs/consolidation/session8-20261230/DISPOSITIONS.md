@@ -4,6 +4,9 @@ Basis: `main` `c0877c475` (batch 9, #1340). Pull request heads were read on 2026
 [ledger](LEDGER.md), the [open pull request table](open-prs.md) and [release readiness](RELEASE_READINESS.md).
 AI-assisted review, not an audit. It authorizes nothing, and no pull request or branch was closed or changed.
 
+Corrected after batch 12 against `main` `31e91cf65`: the #1105 row, Q7, Q8, Q10, Q12, Q28, Q36, two branch rows and
+[not taken](#not-taken). The other rows were not all read again.
+
 - **superseded**: what the head would add is on `main`, ported in batch 10, or the same change in another open pull
   request. Closing it loses nothing. For a branch it can also mean that what differs is not worth taking.
 - **blocked: owner decision**: something it carries waits for the owner. Do not merge the head.
@@ -31,7 +34,7 @@ Question numbers point to [Owner questions](#owner-questions).
 | #835 | `1b091ad86` | blocked: owner decision | nothing. Its Foundry test gate is not needed: local CI already skips those script tests without `cast`, and CI installs Foundry | the static Tor onion hosting kit and Dependabot scanning of composite actions | **Q26:** should GhostPay ship the static-only Tor onion hosting recipe (`deploy/tor-static`, `scripts/tor`, a pinned Tor 0.4.9.17 source build and a `tor-static.yml` workflow)? Also Q12 |
 | #906 | `d57edadaf` | blocked: owner decision | device lab server: Host allowlist, duplicate Host refusal and request timeout, with the deferred TLS handshake they need. Its LAN mode stays out | the fee-token freeze check (#217), the Tor kit and held workflow changes. Not taken: the [BTC unfinished amount and freeze-risk test](#not-taken) | **Q20:** merge #217, so `DeployPolicy` refuses a non-zero `FLAT_FEE` unless `FEE_TOKEN_FREEZE_ACK` names the fee token? Also Q12, Q26 |
 | #1082 | `35ab7c0f8` | blocked: owner decision | two doc fixes: the Pages owner checklist, and setting the release public keys before a rebuild | the offline manifest signer, recovery reader publishing and release keys in workflows | **Q16:** should the repository ship `scripts/testnet/sign-manifest.mjs`, which signs deployment manifests with your release key, as the approved signing ceremony? Also Q17, Q18 |
-| #1105 | `b25aaaaf9` | superseded | the REC-P1-03 sentence in the recovery register | code is on `main`. The `codex-action` bump is the same change as open #1071 | One owner question is still open, asked on #1071 rather than here: **Q11** |
+| #1105 | `b25aaaaf9` | superseded | the REC-P1-03 sentence in the recovery register | code is on `main`. The `codex-action` bump is the same change as open #1071 | One owner question about #1071 is still open: **Q11** |
 | #1133 | `1070d76a2` | blocked: owner decision | the owner's 2026-12-24 answer on 15 parked pull requests. The REC-P1-03 sentence is counted under #1105 | its source heads are on `main`. What is left is carried from #1082, #1103, #1105, #1121, #1124 and #1127 | **Q14:** approve the #1127 finality depths? Also Q10, Q11, Q15, Q16, Q17, Q18, Q28 |
 
 ## Owner questions
@@ -53,19 +56,22 @@ Held drafts
    the store on failure, and Privacy Pools V1 uses this vault).
 7. #1139: approve or reject? It covers the same-URL second RPC helpers (C5-NET-1; refusing a duplicate still needs
    wiring), a lazy ENS chunk (smaller entry bundle, but the request for the chunk could show the site host that an ENS
-   lookup happened) and WebKit test harness changes.
+   lookup happened) and WebKit test harness changes. It also adds a helper that tags English fallback text. Nothing in
+   the app calls it, and `main` already tags fallback copy another way (#1275), though not English left verbatim in a
+   draft catalog.
 
 Workflows and `.github/`
 
-8. Approve #1156's `release.yml` change (test step and release public keys), plus a longer `verify` time limit for
-   RR-17?
+8. Approve the `release.yml` in #1156's head (test step and release public keys), plus a longer `verify` time limit for
+   RR-17? #1156's own diff changes only the test step. The key line comes from its base branch and is also in #1091. The
+   release run would still stop at the chain matrix gate until RR-06 is cleared.
 9. May `apps/web/src/views/Settings.tsx` be added to the paths filter of `tor-browser-compatibility.yml`? The job saves
    the Settings page, but a change to that file does not start it.
-10. Approve the CI workflow changes of #1103 and #1104, and the Dependabot directory scope of #212?
+10. Approve the CI workflow changes of #1103 and #1104?
 11. Approve moving `openai/codex-action` to `72a8252ca7bc8723ad872daa57b92783c378dc11` in the two workflows (#1071)?
 12. May the other held `.github/` additions be applied: nightly test suites, Dependabot docker and docker-compose
-    entries, Dependabot scanning of composite actions, and the draft fast lane, device compatibility, compiler cache and
-    AI workflow edits carried by #209, #246, #835 and #906?
+    entries, Dependabot scanning of composite actions (#212 and #835 carry the same change), and the draft fast lane,
+    device compatibility, compiler cache and AI workflow edits carried by #209, #246, #835 and #906?
 13. Should the Pages workflow get `id-token` and attestation permission to attest `SHA256SUMS`, with the deploy blocked
     if attestation fails?
 
@@ -112,7 +118,9 @@ Other scope
 26. Should GhostPay ship the static-only Tor onion hosting recipe from #835?
 27. Approve the secret-box browser lane (#1148, #1191), which adds a workflow and a dev dependency?
 28. Release the scope hold on the Solana and TRON scan window (#1121, #1124, #1125), or close them? If released, should
-    balance reads also move to sweep review time?
+    balance reads also move to sweep review time? #1121 also fixes two things that are wrong on `main`: a Solana token
+    payment with no SOL at its address is counted as "already swept", and a TRON payment older than 1000 blocks can't be
+    reached. May those two fixes land alone?
 
 Dependencies (#1319)
 
@@ -135,9 +143,11 @@ Open pull requests outside the 16 above
     [ledger](LEDGER.md#owner-decisions) also reports one wrong record in that file.
 35. Should the two AI workflows start by manual dispatch only (#1330)? Both schedules go, so the daily run's merging of
     approved `codex/ghostpay-cloud-*` pull requests would also wait for a manual run.
-36. #1294 (RAILGUN): what are your answers to OD-09, OD-22, OD-23, OD-25 and OD-26 in its
-    `docs/qualification/gp-railgun-01/OWNER_DECISIONS.md`? It cites an instruction of 2026-12-30 that is recorded only on
-    that branch, not on `main`. RAILGUN stays held here.
+36. #1294 (RAILGUN, head `d109abec1`): what are your answers to OD-09, OD-22, OD-23 and OD-25 in its
+    `docs/qualification/gp-railgun-01/OWNER_DECISIONS.md`? That file also says a merge waits for you to ratify the ids in
+    its Appendix C, and asks whether review by separate agents is enough. A merge would also bring in part of what Q6
+    asks about. The instruction of 2026-12-30 that it cites is recorded only on that branch, not on `main`. RAILGUN stays
+    held here.
 
 ## Open finding held under #1135
 
@@ -151,6 +161,10 @@ reading and not run. #1135 carries a fix and its test. Status: open (Q2, Q4).
 
 - BTC unfinished amount (#906), which would hide the error until the field loses focus. A newer test on `main`
   (`BtcView.amount.test.tsx`) requires the error at once after typing `0`. The link and QR code are already withheld.
+- Seeded `fuzz-r2` tests (#906): 21 files under `apps/relayer`, `apps/web` and `packages/`, none on `main`. They are
+  also on `fix/parser-fuzz-r2-20261203`. Keep that branch if they're wanted later.
+- Slow connection sentence (`SlowHint.tsx`), two Settings hints about RPC URLs and `computeReleaseHashOnce`
+  (`tor/w4-network-ux`). No other remote branch has them.
 - Fee-token freeze-risk test (#906). `main` mostly covers it: `test_deploy_feeOnTransferFeeToken_reverts` and the
   full-rollback cases R7 and R8 in `MythrilFactoryDispositions.t.sol`. What the old file adds is documentation of the
   stranded prefunded address and of recovery once the token behaves.
@@ -170,7 +184,7 @@ deleted by this work.
 |---|---|---|
 | `fix/antigravity-btc-strict-receive-amount` | `519b5e25e` | superseded: the fix and its tests are on `main` (`458de2435`) |
 | `fix/anvil-oracle-stubs-truthful-20261203` | `3ad4cc303` | superseded: test-only, and `main`'s test helper already zeroes the L1Block slot |
-| `fix/beta-rows-9-10-20261203` | `af949058e` | superseded: its tests are covered on `main`; the two stale tracker limits are corrected in batch 10 |
+| `fix/beta-rows-9-10-20261203` | `af949058e` | superseded: its tests are covered on `main`, except that a crash during a signed sweep is covered in a browser only by the hand run recovery matrix (S2); the two stale tracker limits are corrected in batch 10 |
 | `fix/bughunt-r2-secretbox-solana-20261203` | `89fa82faf` | superseded: on `main` |
 | `fix/bughunt-r2-ux-vault-20261203` | `57b46b77e` | superseded: on `main` |
 | `fix/csp-drop-wss-20261203` | `c78f62ca6` | superseded: ported by batch 9 (`03cd70e26`). Checked on `main`: `connect-src` has no `wss:` |
@@ -180,5 +194,5 @@ deleted by this work.
 | `fix/sweep-fee-review-1229` | `235971a04` | superseded: an ancestor of `main` (#1298, through batch 2); the remote branch is gone |
 | `tor/w1-runtime-compat` | `71a2c93c7` | superseded: on `main` apart from an unmounted capability module, Tor copy and two minor fallbacks |
 | `tor/w2-journal-backup` | `e9552d3d0` | blocked: owner decision. The backup check and merge are on `main`; the payment gate and its marker were left out (Q32) |
-| `tor/w4-network-ux` | `bcbed9b4d` | superseded: transport wording ported by batch 5; the missing-wallet warning by batch 9 as `pay.noWalletOtherBrowser`, at checkout only (`9b01eb1ca`). The es, ar and ja drafts are unreviewed, so the app shows English |
+| `tor/w4-network-ux` | `bcbed9b4d` | superseded: transport wording ported by batch 5; the missing-wallet warning by batch 9 as `pay.noWalletOtherBrowser`, at checkout only (`9b01eb1ca`). The es, ar and ja drafts are unreviewed, so the app shows English. Other hints were [not taken](#not-taken) |
 | `transfer/s1-core-review-1228` | `f76e7b993` | blocked: owner decision. What is left belongs to held #1134, #1135, #1137, #1138 and #1139; the unheld items checked are on `main` |

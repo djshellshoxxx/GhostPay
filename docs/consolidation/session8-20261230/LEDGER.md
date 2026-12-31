@@ -221,10 +221,14 @@ or queued and that nobody had read again. The input was the product lines of 136
 only. Large branches were sampled, and most test files, translations, workflows and held or paused work were not
 compared.
 
+Also run locally on `69806b859`: the ledger page cap test (5 passed), the LATE-L1 cases (3 passed) and the policy
+withdrawal journal tests (12 passed). These were targeted runs only.
+
 ## Batch 10
 
 Branch `s8/b10`, base `c0877c475`. Merged as `bad4b682d` (#1341) under lock generation 116, which closed #1339. CI on
-`bad4b682d` passed all 29 jobs.
+`bad4b682d` passed all 29 jobs. Its head `da6b27ab8`, which has the same tree, had 45 checks passed, 3 deploy or release
+jobs skipped and 1 neutral.
 
 - #1339 (its own session, head `845a2075d`): the `.onion` guard in the SDK merchant client and `make-manifest.mjs`.
   Two fixes on top: `make-manifest.mjs` refuses an RPC redirect and does not follow a CCIP-Read revert. Each has a test
@@ -289,11 +293,20 @@ Fixes from an independent review, each code fix with a test that failed first:
 This closes two items of the backlog below, the wording on the private scan transport and the `#gpi=v2.` link, and the
 warning half of the approval recheck item (#1326).
 
-Follow-up, not done: the QR and file importer and the receipt input do not name a newer invoice link.
+Merged 2026-12-31 13:22 UTC as `1ed6a24a0` (#1345, head `43bfa4cdb`), under lock generation 117. The merged tree equals
+the tested head tree. The head had 41 checks passed, 3 deploy or release jobs skipped and 1 neutral. CI on `1ed6a24a0`
+passed all 29 jobs (run 52972366894).
+
+Follow-up from the review, done in batch 12 (#1349): the QR and file importer and the receipt input did not name a newer
+invoice link.
 
 ## Batch 12
 
-Branch `s8/b12`, base `1ed6a24a0` (batch 11, #1345). It takes in four pull requests, with their commits:
+Branch `s8/b12`, base `1ed6a24a0` (batch 11, #1345). Merged 2026-12-31 18:05 UTC as `31e91cf65` (#1350, head
+`6fe2a301f`), under lock generation 118. The merged tree equals the tested head tree (`3d1d0cecc`). The head had 41 checks
+passed, 3 deploy or release jobs skipped and 1 neutral. CI on `31e91cf65`: CI-RESULT-PLACEHOLDER.
+
+It takes in four pull requests, with their commits:
 
 - #1346 (head `e430d9728`, another agent from the owner account): `.onion` guards that a null `fetch` skipped, display
   sanitising, the entry point check in two scripts and a devnet helper, and stale records.
@@ -369,7 +382,7 @@ Follow-ups, not done:
 | Work | Owner | State |
 |---|---|---|
 | #1292 reconciliation and vault fixes | reconciliation session | closed as superseded, proof table on the pull request |
-| #1294 RAILGUN | its own session | draft, waits for OD-09, OD-22, OD-23, OD-25 and OD-26 (Q36); held here, not merged |
+| #1294 RAILGUN | its own session | draft, waits for OD-09, OD-22, OD-23 and OD-25 (Q36); held here, not merged |
 | #1293 Privacy Pools V1 | its own session | merged 2026-12-31 as `e751d7f61`; the integration lock was free and was not taken |
 | Pay resume | Session 6, then Session 2 | taken over by Session 2 and merged (#1316, batch 4); `claude/s6-pay-resume-1229` is superseded |
 | #1338 Privacy Pools test fix | Privacy Pools session | merged by the coordinator as `3cfe06f9b` |
@@ -457,6 +470,12 @@ is the earlier summary.
   - Some line references in `PRIVACY_THREAT_MODEL.md` are stale.
   - `@0xbow/privacy-pools-core-sdk` 1.5.0 bundles its own older `ws`, out of reach of overrides and `npm audit`.
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
+- Found after batch 12, on `31e91cf65`: the payment recovery matrix passes 80 of 82 cases, and no workflow runs it. E4
+  and T2b fail, also when run alone, and pass when only the expectation is updated. E4 still waits for the "Add verified
+  payment to ledger" click that a verified scan has made unnecessary since #1308 (batch 3, ADR-0026). T2b expects the
+  alert text from before `30c3708be` (batch 2). Open: update both cases and the 24 December qualification record.
+- Not on `main`: the seeded `fuzz-r2` tests (#906 and `fix/parser-fuzz-r2-20261203`), and the slow connection sentence,
+  two RPC URL hints and `computeReleaseHashOnce` (`tor/w4-network-ux`).
 - Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065
   is not mergeable as is. A moderate `minimatch` advisory remains through the `mocha` override.
@@ -496,8 +515,8 @@ is the earlier summary.
   batch 12.
 - The es, ar and ja drafts of the new security strings are unreviewed. The app shows English for them.
 - The pinned `nginx-unprivileged:1.27-alpine` tag was last built on 2025-06-23, and Dependabot has no docker entry.
-- Seen by a reviewer and not verified: the Solana devnet scan may count a token-only payment as already swept (held
-  scope).
+- The Solana devnet scan counts a token-only payment as already swept. Confirmed by reading `31e91cf65` (not run). The
+  fix is in held #1121 (held scope, Q28).
 - The open Low item on L2 sequencer delay (`docs/audits/mythril-14290880802-expiry-dispositions.md`) also asks for
   owner documentation. Only the field hint is done.
 
@@ -540,10 +559,11 @@ Seven other rows moved too: `automation/ghostpay-integration-lock`, `automation/
 `chore/agent-long-term-context-stack` (#1249), `dependabot/npm_and_yarn/npm-major-022585d209` (#1065, force pushed),
 `ledger/session2-20261229`, `nodata/admiring-newton-o2ftw0` (#1294) and `nodata/project-thread-wdzfxp` (#1192).
 
-35 rows are gone from the remote: 28 `in-batch-1`, 5 `leaf` and 2 `subsumed`. All are in `main` except the old
-dependency group `9d4f88acb`, replaced by #1319.
+Checked again at 19:33 UTC on 2026-12-31 (`main` `31e91cf65`): 36 rows are gone from the remote, 28 `in-batch-1`, 5
+`leaf` and 3 `subsumed`. All are in `main` except the old dependency group `9d4f88acb`, replaced by #1319.
+`claude/bold-darwin-eddkb4`, in the first table above, is one of them: `845a2075d` is in `main`.
 
-Two unmerged branches have no row: `dependabot/npm_and_yarn/npm-minor-patch-ef9b12c38e` (`d904f0aa5`, #1319) and
+Two unmerged branches have no row: `dependabot/npm_and_yarn/npm-minor-patch-ef9b12c38e` (`a9b760e9e`, #1319) and
 `nodata/gallant-feynman-qiwag9-ai-schedules` (`3df47468d`, #1330).
 
 ## Method and limits
