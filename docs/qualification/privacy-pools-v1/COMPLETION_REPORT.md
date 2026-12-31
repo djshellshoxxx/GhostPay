@@ -15,7 +15,7 @@ One limit matters before anyone tries it. The local build as shipped carries no 
 | `main` the work started from | `6deec10b0d89909f70e57fc72a2728a711217a92` |
 | `main` at the first qualification | `43937dc76735df3cb885709c0c7af08d5081ff92` |
 | Newest `main` merged into the branch | `330568a855b5c6b7f2a820a243530ac0e83b2e71` |
-| Last commit that changes pool code (later: docs and merges of `main`) | `c0beb6fc6f4392d8e2013556e971a6dcb6864428` |
+| Last commit in #1293 that changes pool code (later: docs, merges, and one test added after the merge) | `c0beb6fc6f4392d8e2013556e971a6dcb6864428` |
 | Upstream contracts and circuit files | `0xbow-io/privacy-pools-core` at `6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a` |
 | SDK | `@0xbow/privacy-pools-core-sdk` 1.5.0 |
 | Pull request | [#1293](https://github.com/djshellshoxxx/GhostPay/pull/1293) |
