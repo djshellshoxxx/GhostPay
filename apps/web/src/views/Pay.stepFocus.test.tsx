@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ChainAdapterError } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcHttpError, createClient, findChain } from '@ghostpay/chain-adapters';
 import { decodeBase64Url, encodeBase64Url, openFragment } from '@ghostpay/invoice-schema';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -177,6 +177,21 @@ describe('Pay: focus and scroll follow each checkout step', () => {
     expect(alert.textContent).toMatch(/Settings/i);
     expect(alert.textContent).not.toContain(secretUrl);
     expect(alert.textContent).not.toContain('key-12345');
+  });
+
+  it('adds the manifest sentence once to a transport failure that says what happened', async () => {
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    setHash(fragment);
+    renderApp(makeServices({
+      loadManifest: loaded(84532),
+      createRpc: () => createClient(findChain(84532)!, 'https://rpc.test', { retries: 0, transport: { send: () => Promise.reject(new RpcHttpError(503)) } }),
+    }));
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => { expect(alert.textContent).toMatch(/HTTP 503.*The contracts could not be read from your RPC/); });
+    expect(alert.textContent?.match(/The contracts could not be read/g)).toHaveLength(1);
+    expect(alert.textContent).not.toMatch(/safety check/);
   });
 
   it('scrolls a refused paste and an invalid signature into view', async () => {

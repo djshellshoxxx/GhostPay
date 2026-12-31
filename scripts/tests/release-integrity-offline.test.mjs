@@ -753,19 +753,21 @@ test('audit #1-#4 regressions: SSH fingerprint & secondary/tag revocation, krl.t
     assert.equal(resSec.verdicts.authenticity, 'revoked');
 
     // Git repo with SSH-signed tag by k2.
+    // Isolated from the caller's git config: a global gpg.ssh.program or commit.gpgsign would sign with another key.
+    const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
     const repoDir = join(fx.base, 'repo');
     mkdirSync(repoDir);
-    assert.equal(spawnSync('git', ['init', '-q', repoDir]).status, 0);
-    assert.equal(spawnSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']).status, 0);
-    assert.equal(spawnSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.invalid']).status, 0);
+    assert.equal(spawnSync('git', ['init', '-q', repoDir], { env: gitEnv }).status, 0);
+    assert.equal(spawnSync('git', ['-C', repoDir, 'config', 'user.name', 'Test'], { env: gitEnv }).status, 0);
+    assert.equal(spawnSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.invalid'], { env: gitEnv }).status, 0);
     writeFileSync(join(repoDir, 'README.md'), 'hi\n');
-    assert.equal(spawnSync('git', ['-C', repoDir, 'add', 'README.md']).status, 0);
-    assert.equal(spawnSync('git', ['-C', repoDir, 'commit', '-q', '-m', 'init']).status, 0);
-    const realCommit = spawnSync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+    assert.equal(spawnSync('git', ['-C', repoDir, 'add', 'README.md'], { env: gitEnv }).status, 0);
+    assert.equal(spawnSync('git', ['-C', repoDir, 'commit', '-q', '-m', 'init'], { env: gitEnv }).status, 0);
+    const realCommit = spawnSync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], { encoding: 'utf8', env: gitEnv }).stdout.trim();
     assert.equal(spawnSync('git', [
       '-C', repoDir, '-c', 'gpg.format=ssh', '-c', `user.signingkey=${k2}`,
       'tag', '-s', VERSION, '-m', 'rel',
-    ]).status, 0);
+    ], { env: gitEnv }).status, 0);
     const relTagFx = makeFixture({ commit: realCommit });
     try {
       const sumsSigTag = join(fx.extDir, 'sums-tag.sig');

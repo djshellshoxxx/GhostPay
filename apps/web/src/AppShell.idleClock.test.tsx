@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { parseFragment } from '@ghostpay/invoice-schema';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AppLean } from './AppLean';
@@ -497,6 +498,40 @@ describe('GP-PAGES-04: first invoice signature after sleep', () => {
     wall += 59_999;
     await activate(submit);
     await expectSigned();
+  });
+
+  const schedules = fc.sample(fc.record({
+    minutes: fc.oneof(fc.constantFrom(1, 15, 240), fc.integer({ min: 1, max: 240 })),
+    profile: fc.constantFrom(...['full', 'lean'] as const),
+    beforePercent: fc.integer({ min: 0, max: 99 }),
+    beforeEvent: fc.constantFrom(...['focus', 'pageshow', 'keydown', 'pointerdown'] as const),
+    advancing: fc.constantFrom('wall', 'monotonic', 'both'),
+    offset: fc.oneof(fc.constantFrom(-1, 0, 1), fc.integer({ min: -250, max: 250 })),
+    rollback: fc.boolean(),
+    wakeEvents: fc.array(fc.constantFrom(...['resume', 'visibilitychange', 'pageshow', 'focus', 'keydown', 'pointerdown'] as const), { maxLength: 3 }),
+  }), { seed: 544, numRuns: 64 });
+
+  it.each(schedules)('checks the first signature for generated wake schedule %#', async (schedule) => {
+    // The imported fixture includes the independent signing key and starts with verified external custody.
+    armed(true, schedule.profile, false, schedule.minutes);
+    const submit = fillInvoice();
+    const deadlineMs = schedule.minutes * 60_000;
+    const beforeMs = Math.floor(deadlineMs * schedule.beforePercent / 100);
+    wall += beforeMs;
+    monotonic += beforeMs;
+    await resume(schedule.beforeEvent);
+
+    // Input renews the deadline. A lifecycle notification only observes the elapsed interval.
+    const input = schedule.beforeEvent === 'keydown' || schedule.beforeEvent === 'pointerdown';
+    const remainingMs = input ? deadlineMs : deadlineMs - beforeMs;
+    const elapsedMs = schedule.rollback ? -1 : remainingMs + schedule.offset;
+    if (schedule.advancing !== 'monotonic') wall += elapsedMs;
+    if (schedule.advancing !== 'wall') monotonic += elapsedMs;
+    for (const event of schedule.wakeEvents) await resume(event);
+    await activate(submit);
+
+    if (elapsedMs < 0 || elapsedMs >= remainingMs) expectLocked();
+    else await expectSigned();
   });
 
 });

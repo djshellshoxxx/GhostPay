@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isUnroutableOnionFetch } from '@ghostpay/chain-adapters';
 import { MonitorError, requireConfig } from './errors.js';
 import type { FetchLike, FetchResponseLike, ReleaseConfig } from './types.js';
 import { validateFetchUrl } from './url.js';
@@ -9,6 +10,11 @@ const MAX_ALLOWED_BYTES = 64 * 1024 * 1024;
 function validateMaxBytes(maxBytes: number): number {
   requireConfig(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX_ALLOWED_BYTES, 'maxBytes');
   return maxBytes;
+}
+
+/** @internal Refuses a `.onion` host before Node's `fetch` hands the name to the local resolver (RFC 7686). */
+export function assertRoutableHost(url: string): void {
+  if (isUnroutableOnionFetch(url)) throw new MonitorError('FETCH_FAILED', 'onion hosts are not supported');
 }
 
 /**
@@ -23,6 +29,7 @@ export async function defaultFetch(
 ): Promise<FetchResponseLike> {
   const cap = validateMaxBytes(maxBytes);
   const parsed = validateFetchUrl(url, 'fetchUrl');
+  assertRoutableHost(parsed.toString());
   const r = await fetch(parsed.toString(), {
     redirect: 'error',
     ...(headers === undefined ? {} : { headers }),

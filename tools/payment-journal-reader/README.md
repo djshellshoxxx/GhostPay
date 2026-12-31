@@ -14,7 +14,7 @@ A backup that contains dismissed payments stores them in the compact guard forma
 
 **If opening fails**, keep all copies. Retry the original unedited download. Both this reader and Pay expect the exact v1 ASCII text. An editor may add a byte-order mark, spaces or a line ending that prevents recovery. A refused file says nothing about a payment’s outcome.
 
-**To restore duplicate-payment protection**, use **Pay** in the fresh browser profile before sending. Choose **Restore wallet attempts**, select the file, enter its passphrase and choose **Restore and merge attempts**. The standalone reader leaves the app unchanged. See the [payer guide](../../docs/guides/getting-started-payers.md#back-up-wallet-attempts) for restore limits and the [offline backup utility](../offline-recovery/README.md) for seller keys.
+**To restore duplicate-payment protection**, use **Pay** in the fresh browser profile before sending. Choose **Restore wallet attempts**, select the file, enter its passphrase, choose **Check this file** and then choose **Restore and merge attempts**. The standalone reader leaves the app unchanged. See the [payer guide](../../docs/guides/getting-started-payers.md#back-up-wallet-attempts) for restore limits and the [offline backup utility](../offline-recovery/README.md) for seller keys.
 
 ## Build and verify
 

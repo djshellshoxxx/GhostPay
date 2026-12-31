@@ -1,5 +1,5 @@
 import type { RpcTransport } from '@ghostpay/chain-adapters';
-import { ChainAdapterError, RpcHttpError } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcHttpError, isUnroutableOnionFetch } from '@ghostpay/chain-adapters';
 import { CredentialSource, PURPOSES, type Isolation, type Purpose, type RandomBytes } from './credentials.js';
 import { NetTransportError, requireConfig } from './errors.js';
 import { createFetchTransport, isI2pHost, type FetchLike } from './fetchTransport.js';
@@ -458,8 +458,9 @@ export function createNymMixFetchProfile(cfg: NymMixFetchConfig): TransportProfi
   });
 }
 
-/** Default relay POST using global `fetch`. Network use happens only when a request is sent. */
+/** Default relay POST using global `fetch`. Network use happens only when a request is sent. No `.onion` relay in Node. */
 export const fetchRelayPost: RelayPost = async (url, body, o) => {
+  if (isUnroutableOnionFetch(url)) throw new NetTransportError('ONION_URL', 'an onion relay needs a relayPost that goes through Tor');
   const f = globalThis.fetch as typeof fetch | undefined;
   if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
   const res = await f(url, {
