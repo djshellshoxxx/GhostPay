@@ -6,24 +6,24 @@ version: 2026-12-16.
 
 ## How to read this document
 
-- Code basis: commit `62c0025e1`. It contains the five fix rounds, the isolated runtime (`tools/railgun-runtime`), the
+- Code basis: commit `c86102383`. It contains the six fix rounds, the isolated runtime (`tools/railgun-runtime`), the
   encrypted app storage and the app view that uses them (`apps/web/src/features/railgun`, only with a build flag). Read
-  a cited line with `git show 62c0025e1:<path>`. Earlier versions of this file described `96f099b3`, `6867d3e1` and
-  `0d8d5d3ba`.
+  a cited line with `git show c86102383:<path>`. Earlier versions of this file described `96f099b3`, `6867d3e1`,
+  `0d8d5d3ba` and `62c0025e1`.
 - Commits of the first fix round (R1, merged in `48938cc4`): `83af3d8a` (A, settlement-provider), `55d08397` and
   `84e02a62` (B, adapter), `cdf1ddb9` and `8d714535` (C, recovery), `92b54bb8` and `9aeaccc9` (integration), `10ae1934`
   (F, UI) and `0d2ce3a2` (D, harness); `6867d3e1` corrects Sepolia provenance text. Commits of the later rounds are in
-  `AUDIT.md` sections 5, 6, 8 and 9.
+  `AUDIT.md` sections 5, 6 and 8 to 10.
 - Status words for W6 findings:
   - **FIXED**: changed in code, with the commit and the test that names the finding.
   - **ACCEPTED-RESIDUAL**: a remaining gap that a worker recorded under a decision id. It waits for owner
     confirmation (`OWNER_DECISIONS.md`).
   - **OPEN**: waits for an owner decision.
 - Each status was taken from the worker reports and then checked against the code. The line numbers are those of
-  `62c0025e1`. Where a report and the code differ, this file follows the code and says so.
-- Test counts are those of the named run on its commit. Local package runs on `62c0025e1` are in `EVIDENCE.md` section
-  10.1. The committed harness evidence is from `0497a5010`. The harness also passed on `62c0025e1` in the first run of
-  the RAILGUN workflow, with the same numbers (`EVIDENCE.md` section 10.2).
+  `c86102383`. Where a report and the code differ, this file follows the code and says so.
+- Test counts are those of the named run on its commit. Local package runs are in `EVIDENCE.md` section 10.1.
+  The committed harness evidence is from `0497a5010`. The harness also passed in each finished run of the RAILGUN
+  workflow, the newest one on `be2e9a639` (`EVIDENCE.md` section 10.2).
 - Every statement has a source. `[UNVERIFIED]` means nobody checked it in this qualification.
 - Path shorthands:
   - `sp:` = `packages/settlement-provider/src/`, `rg:` = `packages/settlement-railgun/src/`, `rt:` =
@@ -51,17 +51,17 @@ version: 2026-12-16.
     with only `event Action` extra in `36bcf5ed`. Signature equality does not show equal behaviour (OD-06).
 - W6 = the first review by another agent, of 2026-12-16. Each finding is cited by its ID, with the verifier's verdict
   and severity in brackets. The result is committed in `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`.
-  Four more review rounds followed. Their findings (`REG-*`, `FV-*`, `DOC-*`, `AB2-*`, `C2V2-*`, `V3-*`, `W4-*` and
-  others) are in `AUDIT.md` sections 5, 6, 8 and 9. All reviews were made by AI agents of this project; none is an
-  audit.
+  Five more review rounds followed. Their findings (`REG-*`, `FV-*`, `DOC-*`, `AB2-*`, `C2V2-*`, `V3-*`, `W4-*`, `W5-*`
+  and others) are in `AUDIT.md` sections 5, 6 and 8 to 10. All reviews were made by AI agents of this project; none is
+  an audit.
 
 ## Configurations covered
 
-| ID | Configuration | Status in the adapter at `62c0025e1` |
+| ID | Configuration | Status in the adapter at `c86102383` |
 |---|---|---|
-| C1 | Self-submission: the user's public 0x wallet signs and pays gas | Supported. Deposits (shields) are self-submission only in every configuration (`rg:provider.ts:525`); spends offer self-submission (`rg:provider.ts:519`). Applies on a Private POI chain such as the Sepolia candidate. That candidate is not approved: its status is `testnet-candidate` (`rg:deployment.ts:156`), and off 31337 only status `owner-approved` activates (`sp:activation.ts:174`). No transaction was ever sent to Sepolia; only read-only Sepolia reads were made (`packages/settlement-railgun/README.md:538-541`; `INFRASTRUCTURE.md` section 6). |
-| C2 | External upstream Waku broadcaster (relayed submission) | **Described, NOT enabled.** Relayed submission is offered only when the chain is not 31337 and a broadcaster port is injected (`rg:provider.ts:505`, `:519`, `:537`). Otherwise it is `unsupported` (`rg:provider.ts:538`), and a relayed intent fails with `CAPABILITY_UNSUPPORTED` (`rg:provider.ts:548`, `:586`). No broadcaster port exists in the repo or the harness: `tools/railgun-qualification/src/port.mjs:8`, `:74-77` (`RELAYED_SUBMISSION`, unsupported) and `:302` (refusal). Evidence: `ev:port-e2e.json` `g["relayed.noBroadcaster"].code` and `g["relayed.unavailableBroadcaster"].code` are both `CAPABILITY_UNSUPPORTED`, with no port calls and no journal record. The broadcaster port has only `quote()` (`rg:port.ts:202-204`). Neither the port output nor `AuthorizedSubmission` carries pre-transaction POI data (`rg:port.ts:119-123`, `rg:provider.ts:163-172`), so even with an injected quote port the hand-off to a broadcaster would be incomplete (inference from the interfaces; not tested). |
-| C3 | Local anvil 31337 qualification, with the harness or with the isolated runtime and the app view | Supported for synthetic assets only. No Private POI requirement: a 31337 deployment must state `poiRequired: false` (`rg:deployment.ts:83`), and eligibility reports `not-required` (`rg:provider.ts:654`). The runtime works on this chain only and contacts only its own origin (`rt:src/csp.mjs:3`). |
+| C1 | Self-submission: the user's public 0x wallet signs and pays gas | Supported. Deposits (shields) are self-submission only in every configuration (`rg:provider.ts:530`); spends offer self-submission (`rg:provider.ts:524`). Applies on a Private POI chain such as the Sepolia candidate. That candidate is not approved: its status is `testnet-candidate` (`rg:deployment.ts:156`), and off 31337 only status `owner-approved` activates (`sp:activation.ts:174`). No transaction was ever sent to Sepolia; only read-only Sepolia reads were made (`packages/settlement-railgun/README.md:546-549`; `INFRASTRUCTURE.md` section 6). |
+| C2 | External upstream Waku broadcaster (relayed submission) | **Described, NOT enabled.** Relayed submission is offered only when the chain is not 31337 and a broadcaster port is injected (`rg:provider.ts:510`, `:524`, `:542`). Otherwise it is `unsupported` (`rg:provider.ts:543`), and a relayed intent fails with `CAPABILITY_UNSUPPORTED` (`rg:provider.ts:553`, `:591`). No broadcaster port exists in the repo or the harness: `tools/railgun-qualification/src/port.mjs:8`, `:84-87` (`RELAYED_SUBMISSION`, unsupported) and `:312` (refusal). Evidence: `ev:port-e2e.json` `g["relayed.noBroadcaster"].code` and `g["relayed.unavailableBroadcaster"].code` are both `CAPABILITY_UNSUPPORTED`, with no port calls and no journal record. The broadcaster port has only `quote()` (`rg:port.ts:202-204`). Neither the port output nor `AuthorizedSubmission` carries pre-transaction POI data (`rg:port.ts:119-123`, `rg:provider.ts:163-172`), so even with an injected quote port the hand-off to a broadcaster would be incomplete (inference from the interfaces; not tested). |
+| C3 | Local anvil 31337 qualification, with the harness or with the isolated runtime and the app view | Supported for synthetic assets only. No Private POI requirement: a 31337 deployment must state `poiRequired: false` (`rg:deployment.ts:83`), and eligibility reports `not-required` (`rg:provider.ts:661`). The runtime works on this chain only and contacts only its own origin (`rt:src/csp.mjs:3`). |
 
 ## 1. Cryptographic confidentiality
 
@@ -94,7 +94,7 @@ depends on it:
 What GhostPay adds or checks:
 
 - **No cryptography of its own.** The adapter uses `poseidon-lite` 0.3.0 and `@scure/base` 1.2.6 only to recompute
-  commitments and to decode 0zk addresses (`packages/settlement-railgun/README.md:484-499`).
+  commitments and to decode 0zk addresses (`packages/settlement-railgun/README.md:492-507`).
 - **Ciphertexts are bounded, not decrypted.** The adapter checks the ciphertext count, requires `memo` to be empty
   (`0x`) and requires `annotationData` to be exactly 62 bytes, the length the pinned engine writes
   (`rg:calldata.ts:121-140`). It still cannot tell whether the recipient can decrypt a note (`rg:calldata.ts:131-132`).
@@ -134,11 +134,11 @@ Sources:
 
 | Item | Shield (deposit) | Private transfer | Unshield (withdrawal) |
 |---|---|---|---|
-| `msg.sender` | **Always the user's public wallet**: deposits are self-submit only (`rg:provider.ts:525`). An ERC-20 `approve` from the same address usually precedes it (`rg:provider.ts:627`) | C1: user's public wallet (`rg:disclosures.ts:11`). C2: broadcaster EOA | C1: user's public wallet. C2: broadcaster EOA |
+| `msg.sender` | **Always the user's public wallet**: deposits are self-submit only (`rg:provider.ts:530`). An ERC-20 `approve` from the same address usually precedes it (`rg:provider.ts:634`) | C1: user's public wallet (`rg:disclosures.ts:11`). C2: broadcaster EOA | C1: user's public wallet. C2: broadcaster EOA |
 | Token | Public (`Shield` event `commitments[].token`) | Not in clear (inside the commitment and ciphertext) | Public (`Unshield` event `token`) |
 | Amount | Public: the net note `value` and `fees[]` in the `Shield` event, plus the ERC-20 transfer | Not in clear | Public: `Unshield` event `amount` and `fee` |
 | Recipient | 0zk address not in clear. The note's `npk` is public in the event | 0zk address not in clear | **0x recipient public** (`Unshield.to`) |
-| Fees | Protocol shield fee public (25 bps on Sepolia: `sev` `deployment.proxy.viaProxy.shieldFee`). Gas public, paid by the public wallet | No protocol fee (`rg:disclosures.ts:21`; `rg:provider.ts:615`). C1: gas public, paid by the public wallet. C2: gas paid by the broadcaster; the broadcaster fee is a private note (`wl services/transactions/tx-generator.js:100-105`) and `minGasPrice` is public in bound params | Protocol unshield fee public (25 bps on Sepolia: `...viaProxy.unshieldFee`). Gas as for a transfer |
+| Fees | Protocol shield fee public (25 bps on Sepolia: `sev` `deployment.proxy.viaProxy.shieldFee`). Gas public, paid by the public wallet | No protocol fee (`rg:disclosures.ts:21`; `rg:provider.ts:622`). C1: gas public, paid by the public wallet. C2: gas paid by the broadcaster; the broadcaster fee is a private note (`wl services/transactions/tx-generator.js:100-105`) and `minGasPrice` is public in bound params | Protocol unshield fee public (25 bps on Sepolia: `...viaProxy.unshieldFee`). Gas as for a transfer |
 | Timing | Block and time public | Block and time public | Block and time public |
 | Other public data | Shield ciphertext (encrypted) | Circuit shape (number of nullifiers and commitments), merkle root, nullifiers, commitment hashes, ciphertexts (memo empty, `annotationData` 62 bytes: `rg:calldata.ts:134-140`), `chainID` (`Globals.sol:57-76`) | As for a transfer, plus the unshield preimage |
 
@@ -159,9 +159,9 @@ Local 31337 (C3): the same data exists, but only on the local anvil. Nothing rea
 ## 3. Browser privacy
 
 The SDK runs only in the harness and in the isolated runtime, a separate page with its own policy on a loopback address.
-`apps/web` has no SDK dependency. It declares the two settlement packages, and only `features/railgun` may name them
-(`apps/web/src/features/railgun/ui/boundary.test.ts`). W6S-07 [CONFIRMED, info]: FIXED. The lean build and the release
-checks now refuse the settlement packages, the feature folder and the runtime
+`apps/web` does not depend on the RAILGUN SDK. It declares the two settlement packages, and only `features/railgun` may
+name them (`apps/web/src/features/railgun/ui/boundary.test.ts`). W6S-07 [CONFIRMED, info]: FIXED. The lean build and the
+release checks now refuse the settlement packages, the feature folder and the runtime
 (`apps/web/scripts/localBuildProfile.mjs:121`, `:125-127`; `00f921a1c`, `8823b530a`; OD-21). Measurements of the
 unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
 
@@ -223,10 +223,10 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
   runs.baseline.stats.artifactStoreBytes`). The cached shapes show which transaction sizes the device has proved. The
   runtime keeps no such cache. It reads the files from its own folder, so the server of that folder sees which shape is
   asked for.
-- **CSP.** The app policy is unchanged (`git diff 6867d3e1 62c0025e1 -- apps/web/public/_headers apps/web/index.html` is
-  empty). The runtime page has a stricter one of its own: `default-src 'none'`,
-  `script-src 'self' 'wasm-unsafe-eval'`, `worker-src blob:`, `connect-src 'self'` (`rt:src/csp.mjs:3`). The runtime
-  compares the policy that the browser enforces with this text before it opens anything (RT-W02).
+- **CSP.** The app policy is unchanged (`git diff 6867d3e1 c86102383 -- apps/web/public/_headers apps/web/index.html` is
+  empty). The runtime page has a stricter one of its own: `default-src 'none'`, `script-src 'self' 'wasm-unsafe-eval'`,
+  `worker-src blob:`, `connect-src 'self'` (`rt:src/csp.mjs:3`). The runtime compares the policy that the browser
+  enforces with this text before it opens anything (RT-W02).
   - Today's GhostPay CSP (`apps/web/index.html:13`, `apps/web/public/_headers:5`) stops the SDK: engine start fails
     because `script-src 'self'` has no `'wasm-unsafe-eval'` (`bev summary.ghostpayCsp.failures`).
   - With `'wasm-unsafe-eval'` added, proving hangs with no error until the 90 s timeout. `worker-src 'self'` blocks
@@ -242,7 +242,7 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
     journal goes to `failed`. FIXED, `55d08397` (W5 extra, "W5: a proving call that never returns times out",
     `rep:r1-b.md`).
   - The SDK call itself cannot be cancelled and keeps running in the background. This is ACCEPTED-RESIDUAL for the
-    harness port (`tools/railgun-qualification/DEVIATIONS.md:41` P3; `packages/settlement-railgun/README.md:545-546`).
+    harness port (`tools/railgun-qualification/DEVIATIONS.md:41` P3; `packages/settlement-railgun/README.md:553-554`).
 - **Runtime detection.**
   - The synchronous `detectRuntime` still reports WebAssembly as present under the blocking CSP (`sp:runtime.ts:35`).
     It is now documented as a hint only (`sp:runtime.ts:42-49`): ACCEPTED-RESIDUAL under R1-W5
@@ -256,14 +256,15 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
   defined", and the SDK has no JavaScript fallback (`bev runs.wasmDisabled`). The provider's simulated
   `tor-browser-safer-like` profile fails closed with `RUNTIME_UNSUPPORTED` (`sp:runtime.ts:87-89`, `:237-239`).
 - **Not tested:** Safari, Tor Browser, physical mobile devices and headed Chromium (`bev notTested`). The app view ran
-  in Chromium only. Of the runtime, eight tests ran in WebKit (all passed) and Firefox (two of the four RT-W01 tests
-  failed, so the guards inside the worker are not shown there; `EVIDENCE.md` section 10.2).
+  in Chromium only. Of the runtime, eleven tests ran in the WebKit and Firefox builds of Playwright. All of them passed
+  on `be2e9a639`, among them RT-W01, RT-W09 and W4-RUNTIME-01 for the guards inside the worker (`EVIDENCE.md` section
+  10.2).
 
 ## 4. Network-layer privacy
 
 | Destination | Contacted in | What it learns about the user's network identity |
 |---|---|---|
-| EVM JSON-RPC (adapter `ChainReader`, engine provider, and the user's wallet RPC) | C1, C2; C3 uses loopback anvil (`ev:port-e2e.json` `egress.engineRpc`) | IP address and timing of every read. The reads include the transaction's merkle root and nullifiers **before submission, in both modes** (`rg:verify.ts:62-65`, called at `rg:provider.ts:1088`). In C1 it also gets, from the user's address, an `eth_estimateGas` of the full calldata (`rg:provider.ts:865-874`, `:1081`; `rg:chain.ts:134-144`) and an `eth_call` simulation of it (`rg:verify.ts:66-68`). For deposits it gets a token balance read of the user's address (`balanceOf`, W4-FUNDS-3), the allowance read and gas estimates from that address (`authorizeDeposit` in `rg:provider.ts`). Reconcile and abandon read receipts, the transaction by hash, `Shield` logs from the submission block, and nullifiers (`rg:provider.ts:1319-1456`, `:1461-1530`). A restore also asks for `Shield` logs over older ranges (`rec-readme:225-250`). So the RPC can tie the user's IP to specific RAILGUN transactions, in C2 too. |
+| EVM JSON-RPC (adapter `ChainReader`, engine provider, and the user's wallet RPC) | C1, C2; C3 uses loopback anvil (`ev:port-e2e.json` `egress.engineRpc`) | IP address and timing of every read. The reads include the transaction's merkle root and nullifiers **before submission, in both modes** (`rg:verify.ts:62-65`, called at `rg:provider.ts:1095`). In C1 it also gets, from the user's address, an `eth_estimateGas` of the full calldata (`rg:provider.ts:872-881`, `:1088`; `rg:chain.ts:137-147`) and an `eth_call` simulation of it (`rg:verify.ts:66-68`). For deposits it gets a token balance read of the user's address (`balanceOf`, W4-FUNDS-3), the allowance read and gas estimates from that address (`authorizeDeposit` in `rg:provider.ts`). Each quote of a deposit also asks whether the contract blocks the token (`tokenBlocklist`, W5-LEADS-2, `rg:provider.ts:595`); this read names the token and not the user. After the approval of a deposit the app reads the allowance of the address again, and once more at each "Ask the wallet again" (V5-FIX-1, W6-APPROVAL-1, `approvalState` in `apps/web/src/features/railgun/flow/submit.ts`). Reconcile and abandon read receipts, the transaction by hash, `Shield` logs from the submission block, and nullifiers (`rg:provider.ts:1328-1466`, `:1471-1540`). A restore also asks for `Shield` logs over older ranges (`rec-readme:225-250`). So the RPC can tie the user's IP to specific RAILGUN transactions, in C2 too. |
 | Private POI node | C1, C2 on POI chains; not on 31337 (`ev:local-e2e.json` `egress.poiSentinelRequests` is empty) | IP and timing, attached to the wallet's blinded commitments (section 6). `availability()` and `checkEligibility` query the node status without consent (R1-W6-02, section 6) |
 | Quick-sync indexer (`rail-squid.squids.live`) | C1, C2 on supported networks; Hardhat has no source (`tools/railgun-qualification/src/engine.mjs:165`) | IP, chain, scan start block and timing |
 | IPFS gateway `https://ipfs-lb.com` | Every configuration, on the first proof of each circuit shape. C3 cold cache: `ev:local-e2e-run1-clean-cache.json` `egress.artifactDownloads` (6 files, 10,082,188 B). Warm cache: 0 bytes (`ev:local-e2e.json` `egress.artifactBytesDownloaded`). The browser harness used a local mirror (`tools/railgun-qualification/browser/README.md:6-7`; `bev runs.baseline.egress` records the `ipfs-lb.com` URLs it served) | IP, the circuit shape in the URL path, and that a spend is about to happen |
@@ -285,9 +286,9 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
 - **Public 0x wallet.**
   - In C1 it is the on-chain sender of every operation.
   - In all configurations it is the shield depositor (section 2).
-  - A shield also needs a signature from this wallet, requested by the RAILGUN engine (`rg:provider.ts:628`).
+  - A shield also needs a signature from this wallet, requested by the RAILGUN engine (`rg:provider.ts:635`).
   - Under self-submission the journal payload records it as `submitter`, so reconcile can bind a receipt to it
-    (`rg:provider.ts:350-351`, `:1122-1127`). The payload is sealed (section 7).
+    (`rg:provider.ts:355-356`, `:1129-1134`). The payload is sealed (section 7).
 - **BIP39 password.** Supported in engine 9.9.1 and never persisted (`RESEARCH.md` section 10;
   `rec-readme:398-403`; engine source
   `eng wallet/railgun-wallet.js:302,317-318`).
@@ -295,8 +296,8 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
   wallet.
   - Restore checks a fingerprint first (`rec-readme:402-403`).
   - R1 also pins the wallet an adapter instance may spend from (`expectedWallet`). The engine's wallet and the recovery
-    inventory must match it, else `ENGINE_MISMATCH` before any journal write (`rg:provider.ts:114-118`, `:493-499`,
-    `:830-846`, `:904`).
+    inventory must match it, else `ENGINE_MISMATCH` before any journal write (`rg:provider.ts:114-118`, `:498-504`,
+    `:837-853`, `:911`).
   - W6-CRYPTO-02 [CONFIRMED, low]: FIXED, `55d08397`, test "W6-CRYPTO-02: an engine reporting another wallet is refused
     before any journal write" (`rg:remediation-r1.test.ts:536`).
 - **Creation block and scan heights.** They set where scans start. The RPC and the indexer see that start, which
@@ -307,7 +308,7 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
   (`rg:recovery/remediation-r1.test.ts:649`). The UI error views never show or copy the error message (R1-F-ERRORS,
   `rg:ui-model.ts:24`).
 - **Sender visible to recipient.** The harness port and the runtime pass `showSenderAddressToRecipient = false` and no
-  memo (`tools/railgun-qualification/src/port.mjs:375`; `rt:src/engine-port.mjs:120-121`). `TransferRequest` has no memo
+  memo (`tools/railgun-qualification/src/port.mjs:385`; `rt:src/engine-port.mjs:125-126`). `TransferRequest` has no memo
   field (`rg:port.ts:101-103`), and a non-empty memo is refused (`rg:calldata.ts:137`). Whether the recipient can still
   learn the sender's 0zk address with that flag off is `[UNVERIFIED]`.
 
@@ -344,7 +345,7 @@ chain configuration. What each service receives beyond its network view (section
 
   It also receives the fee note in a token it chose.
 
-How the adapter's disclosures compare at `62c0025e1`:
+How the adapter's disclosures compare at `c86102383`:
 
 - W6 RG-PRIV-01 [CONFIRMED, medium]: FIXED in the package (`55d08397`, test "RG-PRIV-01: off 31337, capabilities,
   guarantees and availability name the POI node, indexer and artifact host", `rg:remediation-r1.test.ts:454`) and in
@@ -355,18 +356,18 @@ How the adapter's disclosures compare at `62c0025e1`:
     `sender-recipient-link` (`rg:disclosures.ts:59`).
   - The `indexer` and the `artifact-host` are named in the texts (`rg:disclosures.ts:19-20`), in every off-31337
     guarantee (`rg:disclosures.ts:60-61`; no artifact host for deposits) and in the spend capabilities
-    (`rg:disclosures.ts:48`; `rg:provider.ts:520-522`). Off 31337, `balance-read` declares `indexer` and
-    `eligibility-service` (`rg:provider.ts:533`). `availability().dependsOn` lists them (`rg:provider.ts:698`).
+    (`rg:disclosures.ts:48`; `rg:provider.ts:525-527`). Off 31337, `balance-read` declares `indexer` and
+    `eligibility-service` (`rg:provider.ts:538`). `availability().dependsOn` lists them (`rg:provider.ts:705`).
   - The UI consent names the union of capability services and every external party in `visibleTo` (R1-F-CONSENT,
     `rg:ui-model.ts:17-18`).
 - W6-02 [PLAUSIBLE, info]: FIXED for `authorize`, with an owner decision for the probes.
   - `authorize` makes no port, RPC or broadcaster call before activation, consent and the reviewed quote
-    (`rg:provider.ts:961-968`). `55d08397`, tests "W6-02: ..." (`rg:remediation-r1.test.ts:327`, `:341`).
+    (`rg:provider.ts:968-975`). `55d08397`, tests "W6-02: ..." (`rg:remediation-r1.test.ts:327`, `:341`).
   - Owner decision R1-W6-02 (`packages/settlement-railgun/DEVIATIONS.md:38`): `prepare*`, `availability()` and
     `checkEligibility` still make read-only RPC, engine and POI-node-status calls without consent
-    (`rg:provider.ts:695-716`).
+    (`rg:provider.ts:702-723`).
   - A relayed quote must read only the client's local fee cache. This is a port contract, not enforced
-    (`rg:provider.ts:596-597`).
+    (`rg:provider.ts:603-604`).
 - DOC-4 (found in the pre-R1 check of these documents): the recipient entry of a self-submitted private transfer did not
   name the payer's public address. FIXED, `01d6a70c`: the entry now lists `sender-public-address`, and the review shows
   a sentence about it (`rg:disclosures.ts:84-86`; UI text in `debee127d`). That a payee can really read it is an
@@ -405,17 +406,17 @@ How the adapter's disclosures compare at `62c0025e1`:
 - **Intent journal.**
   - Record fields `intentDigest`, `version`, `state`, `everSubmitted` and `released` are stored as given by the journal
     port (`sp:journal.ts:17-34`). The optional `contentKey` is stored in clear there: an HMAC-SHA-256 of the payment
-    content under a 16..256-byte caller secret (`sp:journal.ts:26-27`, `:43-50`; `rg:provider.ts:119-120`, `:449`).
-    W6-09 [CONFIRMED, low]: FIXED (the adapter uses it for every payment, `rg:provider.ts:979-980`) + ACCEPTED-RESIDUAL
+    content under a 16..256-byte caller secret (`sp:journal.ts:26-27`, `:43-50`; `rg:provider.ts:119-120`, `:454`).
+    W6-09 [CONFIRMED, low]: FIXED (the adapter uses it for every payment, `rg:provider.ts:986-987`) + ACCEPTED-RESIDUAL
     R1-W6-09 (`packages/settlement-provider/DEVIATIONS.md:36`). The app storage encrypts the whole record, these fields
     included (RT-S01).
   - The payload (version 2) holds the operation, tree, nullifiers, `npk`, calldata digests, the submission block, the
     submitter's public address, the disclosed net amount, fee and unshield recipient, the fee check, the bound tx
     hash and block, and since pass 2 the output commitments, the deposit token and fields for a rebuilt payload
-    (`rg:provider.ts:340-372`).
+    (`rg:provider.ts:345-377`).
   - The payload is sealed through caller-supplied `seal`/`open`. Both now receive a `SealContext` (`intentDigest`,
     `version`, `state`) to bind as associated data, and the adapter seals the payload again at its own state changes
-    (`rg:provider.ts:47-54`, `:112-113`, `:809-811`). When a move keeps the payload bytes, the record says for which
+    (`rg:provider.ts:47-54`, `:112-113`, `:816-818`). When a move keeps the payload bytes, the record says for which
     context they were sealed (`sealedFor`, `sp:journal.ts:28-40`; R2-REG-04b). W6 RG-INFO-01 [CONFIRMED, info], seal
     part: FIXED, `55d08397`, test "RG-INFO-01: seal/open get digest, version and state; a payload moved to another
     record does not open" (`rg:remediation-r1.test.ts:486`).
@@ -458,42 +459,42 @@ How the adapter's disclosures compare at `62c0025e1`:
 - PPOI is screening against a third-party list. It is an eligibility rule, not a privacy property, and it costs the
   metadata described in section 6.
 
-**What the adapter verifies itself** (`packages/settlement-railgun/README.md:185-229`, `:343-373`):
+**What the adapter verifies itself** (`packages/settlement-railgun/README.md:193-237`, `:351-381`):
 - At construction:
-  - the deployment is re-validated (`rg:provider.ts:479`). W6-05 [PLAUSIBLE, info] and W1c D1b: FIXED, `55d08397`,
+  - the deployment is re-validated (`rg:provider.ts:484`). W6-05 [PLAUSIBLE, info] and W1c D1b: FIXED, `55d08397`,
     tests "W1c-D1b/W6-05: the factory re-validates the deployment" and "W6-05: poiListKeys are pinned exactly when POI
     is required" (`rg:remediation-r1.test.ts:270`, `:275`);
-  - the injected verifier passes a known-answer test (`rg:provider.ts:501`; `rg:verifier-kat.ts:72-88`);
-  - the wallet pin is parsed (`rg:provider.ts:493-499`).
-- `authorize` checks activation, consent and the reviewed quote before any external call (`rg:provider.ts:961-968`).
+  - the injected verifier passes a known-answer test (`rg:provider.ts:506`; `rg:verifier-kat.ts:72-88`);
+  - the wallet pin is parsed (`rg:provider.ts:498-504`).
+- `authorize` checks activation, consent and the reviewed quote before any external call (`rg:provider.ts:968-975`).
   Activation is bound to the provider version (`0.3.0`, `rg:provider.ts:36`) and the deployment digest
-  (`rg:provider.ts:502`, `:824-828`; `rg:deployment.ts:114-132`).
+  (`rg:provider.ts:507`, `:831-835`; `rg:deployment.ts:114-132`).
 - Deployment pins are checked when quoting, again after proving or populating, and in reconcile and abandon
-  (`rg:provider.ts:588`, `:1007`, `:1086`, `:1337`, `:1481`): chain id, proxy and implementation code hashes, pause
+  (`rg:provider.ts:593`, `:1014`, `:1093`, `:1347`, `:1491`): chain id, proxy and implementation code hashes, pause
   flag, fees no higher than the pin, and token decimals (`rg:deployment.ts:187-215`).
 - The fresh quote must be covered by the reviewed one, else `QUOTE_CHANGED` before any journal write
-  (`rg:provider.ts:848-854`). W6-08 [CONFIRMED, low]: FIXED (`83af3d8a` contract side, `55d08397` adapter;
+  (`rg:provider.ts:855-861`). W6-08 [CONFIRMED, low]: FIXED (`83af3d8a` contract side, `55d08397` adapter;
   `rep:r1-a.md`, `rep:r1-b.md`).
-- The engine must serve the pinned chain, proxy and POI mode and hold the pinned wallet (`rg:provider.ts:830-846`).
+- The engine must serve the pinned chain, proxy and POI mode and hold the pinned wallet (`rg:provider.ts:837-853`).
 - On POI chains the engine must report exactly the pinned POI list keys, refreshed within `poiMaxAgeSeconds` (default
-  600 s) (`rg:provider.ts:487`, `:662-671`).
+  600 s) (`rg:provider.ts:492`, `:669-678`).
 - Canonical calldata and upstream `validateTransaction` rules; memo empty and `annotationData` 62 bytes
   (`rg:calldata.ts:134-140`).
 - Recomputed output commitments, and the recipient `npk` derived from the 0zk key.
 - Gas: the populated gas must stay under the disclosed bound and must cover the chain's own estimate from the submitter
-  (`rg:provider.ts:865-874`).
+  (`rg:provider.ts:872-881`).
 - The vkey's canonical digest equals the pin and the on-chain `getVerificationKey` (`rg:verify.ts:42-45`).
 - The injected verifier returns exactly `true` (`rg:verify.ts:46-53`).
 - The root is in the contract's root history and the nullifiers are unspent (`rg:verify.ts:64-65`).
-- In C1, a simulation from the submitter, never from the bypass origin (`rg:chain.ts:146-155`, `rg:verify.ts:66-68`).
+- In C1, a simulation from the submitter, never from the bypass origin (`rg:chain.ts:149-158`, `rg:verify.ts:66-68`).
 - Activation, intent expiry and fee-disclosure expiry are re-checked right before `submitted` is written
-  (`rg:provider.ts:856-863`, `:1010`, `:1091`). W6-01 [CONFIRMED, low]: FIXED, `55d08397`, three "W6-01: ..." tests
+  (`rg:provider.ts:863-870`, `:1017`, `:1098`). W6-01 [CONFIRMED, low]: FIXED, `55d08397`, three "W6-01: ..." tests
   (`rg:remediation-r1.test.ts:229-241`).
 - Reconcile:
   - A receipt counts only when its transaction is bound to the intent: sent to the proxy, `keccak256(input)` among the
-    recorded calldata digests, and under self-submission sent by the recorded submitter (`rg:provider.ts:1116-1127`).
+    recorded calldata digests, and under self-submission sent by the recorded submitter (`rg:provider.ts:1123-1134`).
     When the RPC does not return the transaction, the answer is "unknown" and never "another payment" (AB2-NEW-01).
-  - It must also carry the intent's nullifiers or note (`rg:provider.ts:1129-1142`), and it is final at the deployment's
+  - It must also carry the intent's nullifiers or note (`rg:provider.ts:1136-1149`), and it is final at the deployment's
     `minConfirmations`: 12 for the Sepolia candidate, at least 12 off 31337 (`rg:deployment.ts:96-101`, `:155`).
   - W6-03 [CONFIRMED, medium] and W6-10 [PLAUSIBLE, low]: FIXED, `55d08397`, tests "W6-03: ..." and "W6-10: ..."
     (`rg:remediation-r1.test.ts:75-112`). The restore side is in section 7 and `OWNER_DECISIONS.md` OD-18.
@@ -505,9 +506,9 @@ How the adapter's disclosures compare at `62c0025e1`:
 - Port-level tampering was refused: recipient swap, proof byte, commitment, target, POI-mode mismatch and tampered
   cached artifact (`ev:port-e2e.json` `f.cases`; run of 2026-12-30 on `0497a5010`, 80/80 checks).
 
-**What it cannot verify at `62c0025e1`:**
+**What it cannot verify at `c86102383`:**
 - **POI status.**
-  - `verified` still comes from bucket balances the port reports (`rg:provider.ts:672-682`, W3-D11). The adapter now
+  - `verified` still comes from bucket balances the port reports (`rg:provider.ts:679-689`, W3-D11). The adapter now
     also requires the pinned list keys and a recent refresh (above). Note statuses themselves stay engine-asserted
     (`rg:disclosures.ts:13`).
   - W1c D1: ACCEPTED-RESIDUAL R1-W1c-D1 (`packages/settlement-railgun/DEVIATIONS.md:29`). Tests: "W1c-D1: spends refuse
@@ -534,16 +535,16 @@ How the adapter's disclosures compare at `62c0025e1`:
     rejects the honest proof (`rg:verifier-kat.ts:72-88`).
   - A verifier that special-cases the test inputs is not detectable. In C1 the simulation from the submitter still
     catches a bad proof. The verifier of the runtime runs next to the prover in the same worker (WP1-VERIFIER,
-    `packages/settlement-railgun/DEVIATIONS.md:167`).
+    `packages/settlement-railgun/DEVIATIONS.md:176`).
   - W6-CRYPTO-03 [CONFIRMED, info]: FIXED + ACCEPTED-RESIDUAL R1-W6-CRYPTO-03. `55d08397`, test "W6-CRYPTO-03: the
     factory refuses a verifier that fails the known-answer test" (`rg:remediation-r1.test.ts:547`).
 - **Governance changes before inclusion.**
   - The RAILGUN owner can raise the fee to 50% or change vkeys or the implementation after the transaction is handed
     out. A signed RAILGUN transaction has no deadline (`rg:disclosures.ts:27`).
   - The protocol fee is still disclosed as `exact` from an on-chain read. The quote now carries `feeAsOfBlock` and a
-    governance note (`rg:provider.ts:613`, `:638-640`).
+    governance note (`rg:provider.ts:620`, `:645-647`).
   - Reconcile compares the `Shield` or `Unshield` fee and net amount with the disclosure and reports `fee-discrepancy`
-    (`rg:provider.ts:1144-1155`, `:1331`, `:1354-1355`). The UI always shows the governance caveat (R1-F-FEE-BLOCK,
+    (`rg:provider.ts:1151-1162`, `:1341`, `:1364-1365`). The UI always shows the governance caveat (R1-F-FEE-BLOCK,
     `rg:ui-model.ts:23`).
   - W6-CRYPTO-04 [CONFIRMED, low]: FIXED (disclosure and detection; `55d08397`, tests
     `rg:remediation-r1.test.ts:564`, `:583`; UI `10ae1934`). ACCEPTED-RESIDUAL R1-W6-CRYPTO-04 for prevention.
@@ -557,7 +558,7 @@ How the adapter's disclosures compare at `62c0025e1`:
   - W6S-01 [CONFIRMED, low]: FIXED. The Sepolia script now requires the provenance verdict (`0d2ce3a2`, sepolia.unit
     test "W6S-01: ...", `rep:r1b-d.md`), and the doc text was corrected in `6867d3e1`.
   - The provider descriptor's provenance now says that `@36bcf5ed` is the source of the ABI and the local contracts, and
-    that a pinned deployment names its own source (`rg:provider.ts:512-514`; DOC-1, `01d6a70c`).
+    that a pinned deployment names its own source (`rg:provider.ts:517-519`; DOC-1, `01d6a70c`).
   - Approval of the candidate is owner decision OD-06.
 
 ## 9. Who can observe what
@@ -638,9 +639,9 @@ Notes:
 5. RPC reads, as listed in section 4:
    - Before submission it reads the merkle root and nullifiers (`rg:verify.ts:64-65`).
    - In C1 it also estimates gas for and simulates the full calldata from the user's address, unshield recipient
-     included (`rg:provider.ts:865-874`; `rg:verify.ts:66-68`).
-   - Reconcile and abandon read receipts, transactions, `Shield` logs and nullifiers (`rg:provider.ts:1319-1456`,
-     `:1461-1530`).
+     included (`rg:provider.ts:872-881`; `rg:verify.ts:66-68`).
+   - Reconcile and abandon read receipts, transactions, `Shield` logs and nullifiers (`rg:provider.ts:1328-1466`,
+     `:1471-1540`).
    - The adapter's structured RPC view and its text name these reads (`rg:disclosures.ts:17`, `:52-57`; DOC-3 FIXED,
      `01d6a70c`).
 6. W6 RG-PRIV-01 (section 6): the node gets the wallet's blinded commitments, which it can cluster and tie to public
@@ -662,10 +663,10 @@ Notes:
     to use RAILGUN (an inference). The host also controls the code it serves. Changed code can read what the user types
     and what an unlocked page shows (section 3). GhostPay has no backend for RAILGUN. The existing `apps/relayer` is a
     sweep gas-sponsorship relay (`apps/relayer/README.md:1-5`) and has no part in any configuration here.
-12. Shields are always self-submitted (`rg:provider.ts:525`). For relayed spends, the sender's public address is
+12. Shields are always self-submitted (`rg:provider.ts:530`). For relayed spends, the sender's public address is
     hidden on chain and the broadcaster is `msg.sender` (`rg:disclosures.ts:82-83`, `:91`).
 13. In C2 there is no simulation and no chain gas estimate from the user: both run only with a submitting address
-    (`rg:provider.ts:1079-1082`, `:1088`). Whether the engine's gas estimate for an unproven unshield sends the
+    (`rg:provider.ts:1086-1089`, `:1095`). Whether the engine's gas estimate for an unproven unshield sends the
     recipient to the RPC is `[UNVERIFIED]`.
 14. Light-push and filter subscriptions go through fixed service nodes (`wk constants.js:31-33`,
     `waku-broadcaster-waku-core-base.js:135`). They see IP, content topic (per chain, `broadcaster-transaction.js:61`)
@@ -686,7 +687,7 @@ Notes:
 
 ## 10. W6 findings that affect this document
 
-| Finding | Verdict | Status at `62c0025e1` |
+| Finding | Verdict | Status at `c86102383` |
 |---|---|---|
 | RG-PRIV-01: disclosures understate the POI node, indexer, artifact host and broadcaster | CONFIRMED, medium | FIXED (`55d08397` package, `10ae1934` UI; `rg:remediation-r1.test.ts:454`). The upstream linkage itself remains (section 6) |
 | RG-PRIV-02: engine stores decrypted notes unencrypted at rest | PLAUSIBLE, low (activation-blocking design requirement) | ACCEPTED-RESIDUAL R1-RG-PRIV-02: disclosed, `atRest`, port contract (`55d08397`, `92b54bb8`, `9aeaccc9`, `10ae1934`). Node harness memdown-only: FIXED (`0d2ce3a2`). An encrypting engine store and an encrypted app store now exist (`5dc1076e8`, `2a9cfaf39`; RT-W05, RT-S01 to RT-S12). Acceptance is open (OD-12) |
@@ -700,24 +701,27 @@ Notes:
 | W6-CRYPTO-02: change-note owner from the untrusted port (wallet not pinned) | CONFIRMED, low | FIXED (`55d08397`, `rg:remediation-r1.test.ts:536`) |
 | W6-CRYPTO-03: injected verifier unchecked | CONFIRMED, info | FIXED (known-answer test) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-03 |
 | W6-CRYPTO-04: governance window; fee disclosed as exact | CONFIRMED, low | FIXED (fee as-of block, governance text, reconcile `fee-discrepancy`) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-04 (prevention) |
-| W6S-01: Sepolia provenance text | CONFIRMED, low | FIXED (`0d2ce3a2`, `6867d3e1`, `01d6a70c`; `rg:provider.ts:512-514`) |
+| W6S-01: Sepolia provenance text | CONFIRMED, low | FIXED (`0d2ce3a2`, `6867d3e1`, `01d6a70c`; `rg:provider.ts:517-519`) |
 | W6S-06: artifact hashes are reported by the port | PLAUSIBLE, low | ACCEPTED-RESIDUAL R1-W6S-06 in the package; FIXED in the harness port (`0d2ce3a2`, `ev:port-e2e.json` `f.cases["vi.tamperedCachedArtifact"]`) |
 | W6S-07: lean-build guard does not name the settlement packages | CONFIRMED, info | FIXED (`10ae1934`, `00f921a1c`, `8823b530a`; OD-21) |
 | W1c D1: POI lie accepted | reproduced pre-R1 (`ev:port-e2e.json` older `runs[]`) | ACCEPTED-RESIDUAL R1-W1c-D1 (`ev:port-e2e.json` `residuals[0]`); narrowed by the POI list-key and refresh pin; owner decision OD-07 |
 
 Later findings that touch this document:
 
-| Finding | Status at `62c0025e1` |
+| Finding | Status at `c86102383` |
 |---|---|
 | DOC-2: `feeAsOfBlock` was read after the fees | FIXED (`01d6a70c`; section 8) |
 | DOC-3: RPC disclosure did not name the reads before submission | FIXED (`01d6a70c`; section 6) |
 | DOC-4: the payee entry did not name the payer's public address | FIXED (`01d6a70c`; section 6) |
 | WP2-V05: README of the runtime said that recovery words never reach the app page | FIXED as text (`3586e2d51`); the words do pass through it |
 | WP3-V2: the backup file holds the key of the payment tags | documented (`apps/web/DEVIATIONS.md`, "RAILGUN app storage"); owner decision in OD-12 |
-| WP4-V1, WP4-V2: a payment request is readable text | texts and a disclosure added (`652f29da7`; `packages/settlement-railgun/DEVIATIONS.md:178`, `:180`). Whoever sees the request sees address, token, amount and memo |
+| WP4-V1, WP4-V2: a payment request is readable text | texts and a disclosure added (`652f29da7`; `packages/settlement-railgun/DEVIATIONS.md:187`, `:189`). Whoever sees the request sees address, token, amount and memo |
 | W4-RUNTIME-01: the runtime worker could read, change or delete all stored data of the origin | guards in the worker (`16b151ee3`; section 3). Not a hard boundary; owner decision in OD-10 |
 | W4-FUNDS-3: a deposit asked for an approval although the tokens were not there | FIXED (`rg:provider.ts`, `authorizeDeposit`). The RPC now also sees a balance read of the public wallet (section 4) |
 | W4-PEOPLE-03: a stopped deposit leaves its approval on the chain | the view says so. Everyone can see the approval on a public chain; owner decision in OD-27 |
+| W5-LEADS-2: a deposit of a blocked token was refused only after the approval | FIXED (`909776dda`). The RPC now also sees one read of the block list for each deposit quote (section 4) |
+| W5-LEADS-3: an imported backup could open as complete after a stop of the whole browser | FIXED for an import (`7c6eee642`). An older copy of the database of an existing wallet can still be missed in this case; owner decision in OD-12 |
+| V5-FIX-1, W6-APPROVAL-1: an approval that the wallet replaced or lowered | FIXED (`46ccd0aa2`, `c86102383`). The RPC now also sees a read of the allowance after each approval (section 4) |
 
 ## 11. Limitations and claims we do not make
 
@@ -768,13 +772,12 @@ Limits of the evidence:
     tests); 49 check runs, 45 success, 3 skipped (including "Release gates"), 1 neutral, 0 failure (`EVIDENCE.md`
     section 3.6);
   - the harness E2E (port, recovery, local) was run on `0497a5010` after it was brought in line with the merged adapter
-    (80/80, 60/60 and 55/55 checks). It also passed on `62c0025e1` on GitHub (`EVIDENCE.md` section 10.2);
-  - the browser specs of the app were recorded on `89a8cdc4b` (`EVIDENCE.md` section 10.7) and run on GitHub on
-    `62c0025e1`, where RT-E09 failed (colour contrast). Test repair in `5c0945bb9`, no result of a
-    GitHub run is recorded yet.
-- Local package runs on `62c0025e1`, and the results that the qualification run has to fill in, are in `EVIDENCE.md`
-  section 10.
+    (80/80, 60/60 and 55/55 checks). It also passed on `62c0025e1`, `dcc58121f` and `be2e9a639` on GitHub
+    (`EVIDENCE.md` section 10.2);
+  - the browser specs of the app were recorded on `89a8cdc4b` (`EVIDENCE.md` section 10.7) and run on GitHub. RT-E09
+    failed on `62c0025e1` (colour contrast). All 38 results passed on `dcc58121f` and `be2e9a639`.
+- Local package runs, and the results that the qualification run has to fill in, are in `EVIDENCE.md` section 10.
 - POI node, quick-sync indexer, Waku and broadcaster behaviour comes from reading upstream source and docs and from two
   status reads, not from live runs with a wallet.
-- The matrices describe the code at `62c0025e1` and the pinned upstream versions. Owner decisions on the residuals,
+- The matrices describe the code at `c86102383` and the pinned upstream versions. Owner decisions on the residuals,
   a different port, other RPC or POI operators, or new upstream releases can change them.

@@ -2,10 +2,11 @@
 
 Scope: research only. Nothing here approves activation, a token, a licence exception or a provider. Every fact carries a
 source. `[UNVERIFIED]` means that it could not be fetched or confirmed.
-Date: 2026-12-30. First version: 2026-12-16.
+Date: 2026-12-31. First version: 2026-12-16.
 
 Everything without a date was read on 2026-12-16. Facts that were read again or for the first time later carry the date
-2026-12-30: headlines 1, 2 and 5, and parts of sections 2, 5 to 11, 13 and 14. No newer npm release of a pinned package
+2026-12-30: headlines 1, 2 and 5, and parts of sections 2, 5 to 11, 13 and 14. Facts added on 2026-12-31 (the comparison
+of the npm files and Railway Wallet) carry that date. No newer npm release of a pinned package
 existed on 2026-12-30 (`npm view <pkg> dist-tags`).
 
 Source shorthand (fetched 2026-12-16):
@@ -18,7 +19,8 @@ Source shorthand (fetched 2026-12-16):
 ## 0. Headline findings
 
 1. Published npm SDK versions are ahead of public GitHub default branches. gh-mcp shows `Railgun-Community/wallet` main at 10.9.0 (2026-06-19, `5c9d04c8`), `engine` main at 9.6.0 (2026-06-19, `6e2614d5`), `shared-models` main last commit 2026-05-12 (`b37e643e`), against npm wallet 11.3.5 / engine 9.9.1 / shared-models 8.2.3. The `waku-broadcaster-client` repo `package.json` on main says 9.1.1 vs npm 10.0.1. 
-   **Update 2026-12-30:** the public source moved to GitLab, `https://gitlab.com/railgun-protocol/community/{wallet,engine,shared-models}`, with tags `v11.3.5`, `v9.9.1` and `v8.2.3` for the pinned versions. The GitHub repositories are stale mirrors. The npm tarballs were not compared with these tags, so the tarball and its integrity hash stay the unit of review (OD-19).
+   **Update 2026-12-30:** the public source moved to GitLab, `https://gitlab.com/railgun-protocol/community/{wallet,engine,shared-models}`, with tags `v11.3.5`, `v9.9.1` and `v8.2.3` for the pinned versions. The GitHub repositories are stale mirrors.
+   **Update 2026-12-31:** the `.js` and `.json` files of the three npm packages are identical to a build of these tags (counts and limits in OD-19). The dependencies were not compared, so the tarballs and their integrity hashes stay the unit that is pinned.
 2. Every circuit repo has no licence ("No License is provided for any party under any circumstances", `License.md`). The contract repo is mostly `UNLICENSED`. The SDK packages are MIT, but engine pulls GPL-3.0 `@railgun-community/circomlibjs@0.0.8`. `circuits-ppoi` has the same text as `circuits-v2` (read again on 2026-12-30).
 3. Circuits, contracts, SDK and PPOI all use Groth16 over BN254 (alt_bn128) per every source I could read. I found no V2, V2.1, V3 or PPOI circuit on another curve, and no announced migration. Absence of evidence only; see section 7.
 4. Self-submission (`sendWithPublicWallet = true`) changes the SDK proof flow: no broadcaster fee output and no pre-transaction POI generation (`wl` `tx-generator.js` lines 100-112). The consequence for recipients' later spendability is `[UNVERIFIED]`.
@@ -77,6 +79,7 @@ Read from GitHub on 2026-12-16. Since the move to GitLab these are mirrors for w
 | Railgun-Privacy/contract | `package.json` `"license": "UNLICENSED"`; 38 Solidity files `// SPDX-License-Identifier: UNLICENSED`, 1 file MIT | `fx` `contracts/**` grep |
 | Railgun-Privacy/circuits-v2 | `package.json` "SEE LICENSE IN License.md"; `License.md` = "No License is provided for any party under any circumstances." Circom 2.0.6, circomlib 2.0.5 | raw `main/License.md`, README |
 | Railgun-Privacy/circuits-ppoi | same no-licence text; build needs Node >=22.18, Rust, protoc, libclang, circom-witnesscalc | raw `main/License.md`, README |
+| Railway-Wallet (reference app), commit `e9398a1ccf94ff016062592fc310a8a697d94f2b` of 2026-10-05 | AGPL-3.0 (`LICENSE.md`). Used as a reference only. No code was copied on purpose. The word `railway` occurs in no tracked file outside `docs/`; that is a search for the name, not for copied code | `LICENSE.md` at that commit, read on 2026-12-31 |
 
 The repo `waku-broadcaster-client` is a single repo whose npm output is split into `-web` and `-node` packages. The `-web` repo name returns 404 on raw. `Railgun-Community/wallet` README and `docs` call the wallet SDK "Wallet SDK" (older name "quickstart").
 
@@ -271,12 +274,13 @@ Rank 1 = reuse directly (permissive, no copyleft), rank 5 = keep fully isolated 
 | 4 | `waku-broadcaster-client-*` (MIT; deps libp2p/waku) | optional; isolate; network surface (hard-coded `rootedinprivacy.com` peers) |
 | 5 | `engine` as bundled artifact (GPL circomlibjs) | isolated harness only; never in shipped bundle |
 | 5 | `snarkjs`, circuits artifacts, contract source | GPL / no licence / UNLICENSED: isolated harness and local anvil tests only; no redistribution |
+| 5 | Railway Wallet (AGPL-3.0) | reference for behaviour only. Do not copy or bundle its code (section 2) |
 
 ## 14. Facts I could not verify
 
 - Whether there are more audit reports than the ten in section 11; any security advisory list; bug-bounty terms.
 - Open issue counts and release lists of every repo (`gh api` blocked; gh-mcp does not expose counts).
-- Whether the npm tarballs of 11.3.5 / 9.9.1 / 8.2.3 equal the GitLab tags of the same names (not compared), and whether 10.0.1 of the Waku client has a public tag.
+- Whether 10.0.1 of the Waku client has a public tag. The three SDK packages were compared with their tags on 2026-12-31 (OD-19); their dependencies were not.
 - Production PPOI aggregator URL(s) used by official wallets (Railway etc.); operator and terms of the node in section 8; liveness of Sepolia broadcasters on Waku.
 - Whether self-submitted transfers can spend not-yet-POI-Valid funds (only the pre-transaction-POI skip in the SDK is verified).
 - ~~Mnemonic-password supply model presence in engine 9.9.1~~ resolved: supported in 9.9.1 (see section 10; W6 RG-DOC-01).
