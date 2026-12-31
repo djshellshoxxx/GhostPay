@@ -3,8 +3,9 @@
 Claim: `GP-1230-S8-CONSOLIDATION` on `automation/ghostpay-work-claims`. Takes over Session 1's merge queue and yields it
 back if Session 1 returns. Merges go through `automation/ghostpay-integration-lock`.
 
-Companion files: [open pull requests](open-prs.md), [branch classification](branches.tsv) and
-[release readiness](RELEASE_READINESS.md). `branches.tsv` is explained under [Branch census](#branch-census).
+Companion files: [dispositions and owner questions](DISPOSITIONS.md), [open pull requests](open-prs.md),
+[branch classification](branches.tsv) and [release readiness](RELEASE_READINESS.md). `branches.tsv` is explained under
+[Branch census](#branch-census).
 
 ## Batch 1
 
@@ -188,8 +189,11 @@ the hosting kit and Privacy Pools qualification runs.
 
 ## Batch 9 (#1340)
 
-Small ports of improvements that existed only on unmerged branches, on top of `main` `3cfe06f9b`. Draft pull request #1340; no CI run had finished
-when this was written.
+Small ports of improvements that existed only on unmerged branches, on top of `main` `3cfe06f9b`.
+
+Merged 2026-12-31 05:44 UTC as `c0877c475` (#1340, head `ed716b510`), under lock generation 115. The `main` tree equals
+the tested head. CI on the head passed all 29 jobs (run 52906905492; across all its workflows 47 checks passed, 3
+deploy or release jobs skipped, 1 neutral). CI on `c0877c475` passed all 29 jobs (run 52910609752).
 
 - Content Security Policy: `wss:` is gone from `connect-src` in every header source. `GHOSTPAY_CONNECT_ORIGINS` is now
   applied at build (`apps/web/scripts/apply-csp.mjs`, run after the bundle scan). The default policy still allows any
@@ -217,6 +221,35 @@ or queued and that nobody had read again. The input was the product lines of 136
 only. Large branches were sampled, and most test files, translations, workflows and held or paused work were not
 compared.
 
+## Batch 10
+
+Branch `s8/b10`, base `c0877c475`. Not in `main`, and no CI run, when this was written.
+
+- #1339 (its own session, head `845a2075d`): the `.onion` guard in the SDK merchant client and `make-manifest.mjs`.
+  Two fixes on top: `make-manifest.mjs` refuses an RPC redirect and does not follow a CCIP-Read revert. Each has a test
+  that failed before its fix.
+- Device lab server, from #906: a loopback Host allowlist, duplicate Host refusal, a 10 s request timeout and a deferred
+  TLS handshake. The LAN mode stays out. A different `adb reverse` device port, the emulator alias `10.0.2.2` and a
+  custom TLS hostname now get 421. Not tried with a real phone.
+- Documentation ports: the Bitcoin regtest status (`4ee371170`), the Pages owner checklist and the release public keys
+  note (#1082), recovery register row REC-P1-03 (#1105), tracker rows 9 and 10 (`fix/beta-rows-9-10-20261203`), and the
+  owner's 2026-12-24 answer on 15 parked pull requests (`78371eb94`, copied, not confirmed again with the owner).
+- [Dispositions](DISPOSITIONS.md) records the state of 16 open pull requests and of the branches an earlier ledger
+  marked wanted or in-queue. 15 of the pull requests wait for an owner decision; #1105 is superseded.
+- Local checks on the merged branch, without Foundry: `node --test` on `scripts/tests`, `scripts/agent` and
+  `scripts/testnet` ran 705 tests, 692 passed, 12 skipped and 1 failed (`verify-sources.test.mjs` needs `cast`; the test
+  and its script are unchanged). The 20 device lab Python tests, the link and anchor check and the secret scan passed.
+  SDK tests, typecheck and lint ran on `s8/b10-1339`, whose SDK files are identical here, and were not run again.
+
+Follow-ups seen while porting, not done:
+
+- REC-P1-03 says an unresolved lock vanishing from storage disarms signing. `state.sweep.test.ts` (SI-P1-f) has a lock
+  removed from the `localStorage` mirror staying held. The row also says no real browser run for the failed-write case.
+- `docs/ai/HANDOFF.md` still says the sweep journal has no Web Locks.
+- `docs/developer/api/btc-silent-payments.md` and the package README say spending was never checked against Bitcoin
+  Core. `scripts/regtest/README.md` records a successful regtest run.
+- `docs/chains/bitcoin.md` still points to unmerged #74 and #113.
+
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
@@ -226,10 +259,13 @@ compared.
 | #1293 Privacy Pools V1 | its own session | merged 2026-12-31 as `e751d7f61`; the integration lock was free and was not taken |
 | Pay resume | Session 6 | claimed |
 | #1338 Privacy Pools test fix | Privacy Pools session | merged by the coordinator as `3cfe06f9b` |
-| #1339 `.onion` guard | its own session, `claude/bold-darwin-eddkb4` | draft at `845a2075d`, approved with one low point, waiting |
+| #1339 `.onion` guard | its own session, `claude/bold-darwin-eddkb4` | draft at `845a2075d`, taken into batch 10 with two fixes |
 | #1330 AI workflows by manual dispatch | `nodata/gallant-feynman-qiwag9-ai-schedules` | held workflow change |
 
 ## Owner decisions
+
+The current, exact questions for the pull requests are in [Dispositions](DISPOSITIONS.md#owner-questions). This list
+is the earlier summary.
 
 1. #1134, #1135, #1137, #1139: approve or reject. They block #1165, #1187 to #1190, #1229, #1232
    and #1233. #1135 now also holds the checkout half of the HD-6 fix.
@@ -250,9 +286,12 @@ compared.
    RPC, which shows that provider more. The Indexer operator disclosure should say this either way.
 10. #1138: approve or reject what is not ported (the independent-beta finality read from chain config and two
     external-pools boundary modules).
-11. Expected-seller choice for invoices (#243). The branch review reports that the recommendation there assumes `main`
-    rejects unpinned signers. It does not: pins only label, and only an invalid signature blocks.
-12. Padded scan ranges and bulk router evidence: decide the scope.
+11. Expected-seller choice for invoices (#243): answered. It was closed on 2026-12-24 as not for the beta
+    (`docs/consolidation/c1-20261224/ledger.jsonl`, copied in batch 10). The batch 9 branch review notes that the
+    recommendation given then assumed `main` rejects unpinned signers. It does not: pins only label, and only an invalid
+    signature blocks.
+12. Padded scan ranges and bulk router evidence: deferred by D11c (2026-12-03) as a post-beta privacy candidate. Open
+    only if the owner wants to lift that.
 13. Repository settings: secret scanning and push protection are disabled. CodeQL default setup reports `configured`
     with no languages, and has not run on `main` since 2026-12-20. The description "Get paid on-chain without revealing
     your wallet" says more than [privacy limits](../../user/privacy-limits.md) does.
@@ -290,7 +329,7 @@ compared.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
     high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
   - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
-    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (open #1339 adds it).
+    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (added in batch 10).
   - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the
     "(English)" label on the verification link.
   - Some line references in `PRIVACY_THREAT_MODEL.md` are stale.
@@ -317,7 +356,7 @@ compared.
 - Solana and TRON scans read the balance (and TRON memo) of every match during the scan. A branch waits until sweep
   review [`integration/ghostpay-master-consolidation-20261118`]. Expect conflicts with held #1121, #1124 and #1125.
 - New invoices do not encrypt line items and memo by default [`evidence/ghostpay-remediation-20261120`].
-- A payer cannot choose the expected seller from saved pins (owner decision 11)
+- A payer cannot choose the expected seller from saved pins (owner decision 11, answered: not for the beta)
   [`evidence/ghostpay-remediation-20261120`, `codex/ghostpay-feature-consolidation-20261119`].
 - Padded scan ranges and bulk router evidence (owner decision 12) [`evidence/ghostpay-remediation-20261120`].
 - Testnet finality depths are not raised; with #1127 [`feature/complete-portable-recovery`].

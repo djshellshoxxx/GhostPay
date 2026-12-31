@@ -1,3 +1,9 @@
+## GP-1231-S8-B10-RECORDS: batch 10 merge and final records (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10`, base `c0877c475`, with `s8/b10-1339`, `s8/b10-lab` and `s8/b10-docs` merged.
+- Owned paths: `docs/consolidation/session8-20261230/{DISPOSITIONS,LEDGER,RELEASE_READINESS,open-prs}.md` and this entry.
+- Acceptance: the four records agree on each pull request's state; links and anchors resolve; script, device-lab and secret checks run. No product code.
+
 ## GP-1231-B10-1339: the manifest script follows no URL chosen by the RPC (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10-1339`, base `c0877c475` with PR 1339 head `845a2075d` merged.
