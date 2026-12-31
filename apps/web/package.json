@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "postbuild": "node scripts/scan-bundle.mjs",
+    "postbuild": "node scripts/scan-bundle.mjs && node scripts/apply-csp.mjs",
     "build:privacy-pools": "node scripts/build-privacy-pools.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",

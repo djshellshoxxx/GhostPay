@@ -118,7 +118,7 @@ direct connection without a warning. The two container image names in `deploy/do
    beta (see [`deploy/TOR.md`](../../deploy/TOR.md)); that server's own `connect-src` decides whether the browser may
    reach another `.onion` host. In the default build the meta CSP shipped in `apps/web/index.html` (`connect-src 'self'
    https:`) also blocks cross-origin plain `http:`, so those `http://*.onion` URLs are reachable only where the
-   serving policy allows them; `apps/web/scripts/csp.mjs` can tighten the policy further at build time.
+   serving policy allows them; `GHOSTPAY_CONNECT_ORIGINS` can narrow the policy further at build time.
 4. Browser wallets and mobile wallets use their own RPC connections, outside the page.
 
 ## 4. What this enforces, and what it does not

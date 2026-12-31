@@ -1,7 +1,8 @@
 // Build-time CSP tightening (S3-11). By default connect-src stays `'self' https:` because RPC and relayer origins are
 // user data (no `wss:`: no transport speaks WebSocket). When GHOSTPAY_CONNECT_ORIGINS lists origins (comma separated,
 // https:// origins without a path), connect-src becomes `'self'` plus exactly those origins, in the meta CSP and in
-// `_headers`. Origins a user adds later in Settings are then blocked by the browser until the app is rebuilt with them.
+// `_headers` (apply-csp.mjs, after the build). Origins a user adds later in Settings are then blocked by the browser until
+// the app is rebuilt with them.
 export const BROAD = "connect-src 'self' https:";
 
 // An origin is inserted into HTML, a CSP source list and optionally an nginx quoted string.
