@@ -12,6 +12,7 @@ import { StealthExportRecovery } from '../components/StealthExportRecovery';
 import { displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { GENERATED_PASSPHRASE_BITS, GENERATED_PASSPHRASE_WORDS, generatePassphrase, MAX_KEYSTORE_BYTES, passphraseProblemMessage, validateKeystoreEnvelope } from '../lib/keystore';
 import { captureSessionVersionGuard, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, isSessionSuspended, markKeystoreDownloaded, sessionHasExternalCopy, sessionHasStoredVault, subscribeSession, subscribeSessionBackup, verifyDownloadedBackup, waiveSessionBackup, type SessionPublic } from '../lib/session';
+import { takeKeystoreImportRequest } from '../lib/keystoreImportRequest';
 import { authorizeKeyExport, deleteEncryptedVault, loadedKeysRecoverable, readEncryptedVault, saveEncryptedVault, unlockEncryptedVault, VaultChangedError, vaultMetaAddress, VaultSavedForPreviousKeysError } from '../lib/keyVault';
 import { useApp } from '../state';
 import { multipartIfNeeded } from '../lib/qrMultipart';
@@ -239,6 +240,21 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; stopOperation(); };
+  }, []);
+  // Home's "Restore keys from a backup file" lands on the keystore import. The focus is deferred because the shell
+  // focuses the page after a view change, and the ref keeps the request across StrictMode's repeated effect run.
+  const importSection = useRef<HTMLDetailsElement>(null);
+  const openImport = useRef(false);
+  useEffect(() => {
+    openImport.current ||= takeKeystoreImportRequest();
+    if (!openImport.current) return;
+    const timer = setTimeout(() => {
+      openImport.current = false;
+      if (importSection.current === null) return;
+      importSection.current.open = true;
+      fileInput.current?.focus();
+    });
+    return () => { clearTimeout(timer); };
   }, []);
   const suggestPass = (): void => { const next = generatePassphrase(); setSuggestedPass(next); setPass(next); setPass2(''); };
   const suggestVaultPass = (): void => { const next = generatePassphrase(); setSuggestedVaultPass(next); setVaultSavePass(next); setVaultSavePass2(''); };
@@ -733,7 +749,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
               {outcome('hex')}
             </form>
           </details>
-          <details onToggle={(event) => { if (!event.currentTarget.open) cancelImport(); }}>
+          <details ref={importSection} onToggle={(event) => { if (!event.currentTarget.open) cancelImport(); }}>
             <summary>{t('sellerKeys.importKeystore')}</summary>
             <form onSubmit={(event) => { event.preventDefault(); loadKeystore(file, importText, importPass, 'import'); }} className="stack">
               <Field label={t('sellerKeys.keystoreFile')} help={{ label: t('help.about', { control: t('sellerKeys.keystoreFile') }), text: t('help.keystoreFile') }}>{(id, describedBy) => <>

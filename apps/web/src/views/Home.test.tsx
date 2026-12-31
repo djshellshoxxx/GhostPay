@@ -2,13 +2,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CHAINS } from '@ghostpay/chain-adapters';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
 import { captureSessionGuard, clearSession, generateSession, importSession, markKeystoreDownloaded, waiveSessionBackup, type SessionBackup, type SessionPublic } from '../lib/session';
 import { setupState } from '../components/SetupStatus';
 import { checkoutStatusKey } from '../components/FeeSummary';
 import { isTestnetOnly } from '../AppShell';
 import { fakeManifest } from '../test/fakeManifest';
-import { makeServices, renderApp, setHash } from '../test/render';
+import { makeServices, renderApp, renderWith, setHash } from '../test/render';
 
 beforeEach(() => {
   clearSession();
@@ -85,6 +87,34 @@ describe('Home task hub', () => {
     renderApp();
     await user.click(within(keysPanel()).getByRole('button', { name: 'Restore keys from a backup file' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Seller keys' })).toBeTruthy();
+    const file = screen.getByLabelText('Keystore file');
+    await waitFor(() => { expect(document.activeElement).toBe(file); });
+    expect(file.closest('details')?.open).toBe(true);
+    // Only the import section the button names: the hex-key form stays closed.
+    expect(screen.getByText('Import existing keys (hex)').closest('details')?.open).toBe(false);
+  });
+
+  it('does the same in StrictMode, as the shipped entry point renders it', async () => {
+    const user = userEvent.setup();
+    renderWith(<StrictMode><App /></StrictMode>);
+    await user.click(within(keysPanel()).getByRole('button', { name: 'Restore keys from a backup file' }));
+    const file = screen.getByLabelText('Keystore file');
+    await waitFor(() => { expect(document.activeElement).toBe(file); });
+    expect(file.closest('details')?.open).toBe(true);
+  });
+
+  it('asks only once: a later visit to Seller keys by another route leaves the import section closed', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await user.click(within(keysPanel()).getByRole('button', { name: 'Restore keys from a backup file' }));
+    await waitFor(() => { expect(document.activeElement).toBe(screen.getByLabelText('Keystore file')); });
+    await user.click(within(nav).getByRole('button', { name: 'Home' }));
+    await user.click(within(nav).getByRole('button', { name: 'Seller keys' }));
+    // The shell's own page focus has run by now, so a late request would already show.
+    await new Promise((resolve) => { setTimeout(resolve, 10); });
+    expect(screen.getByLabelText('Keystore file').closest('details')?.open).toBe(false);
+    expect(document.activeElement).not.toBe(screen.getByLabelText('Keystore file'));
   });
 
   it('pay task opens the invoice review view', async () => {
