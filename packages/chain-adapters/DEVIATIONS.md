@@ -65,5 +65,5 @@ The contracts' real code wins over spec text. Each item should be confirmed or r
     settings sanitizer, leaving that chain without an RPC, which the app already reports. A stored `wss:`/`ws:` second RPC stays unusable,
     as given or as a fixed marker when its text is not safe to keep: opening it fails, so Scan (and the manifest read-back that uses the
     second RPC) stays blocked until the user fixes or removes it, as before this change; saving Settings re-validates it and shows the RPC
-    URL error. The static CSP still allows `wss:` and is unchanged. The QR settings import (`qr-exchange` `settings-exchange.ts`) also takes
+    URL error. The static CSP does not allow `wss:` either. The QR settings import (`qr-exchange` `settings-exchange.ts`) also takes
     https only for both RPC maps, and refuses the whole import otherwise.

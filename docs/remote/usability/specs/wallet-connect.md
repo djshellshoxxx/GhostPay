@@ -9,7 +9,7 @@ No mobile wallet path: only EIP-6963 and window.ethereum (wallet.ts:45; DEVIATIO
 - Missing: everything described under Design.
 
 ## Design
-Adapter producing an Eip1193Provider-compatible object from a WalletConnect v2 session so the existing wallet.ts review/verification flow is reused unchanged (including verifySubmission via user RPC, which is what catches a lying wallet). Opt-in toggle with a disclosure: the WalletConnect relay (default vendor-hosted; self-hosted relay URL configurable) sees pairing metadata, IP and encrypted traffic timing. Pairing URI shown as QR/link locally. Dependency pinned and CSP connect-src already allows wss.
+Adapter producing an Eip1193Provider-compatible object from a WalletConnect v2 session so the existing wallet.ts review/verification flow is reused unchanged (including verifySubmission via user RPC, which is what catches a lying wallet). Opt-in toggle with a disclosure: the WalletConnect relay (default vendor-hosted; self-hosted relay URL configurable) sees pairing metadata, IP and encrypted traffic timing. Pairing URI shown as QR/link locally. Dependency pinned. CSP connect-src does not allow wss today; adding it (every header source, csp.mjs and csp-header-parity.test.mjs) is part of this work and needs security review.
 
 ## Privacy and security impact
 Introduces a third-party relay: default OFF, loud disclosure, self-host option. Project id (if the relay requires one) is a user-supplied setting, never baked in. Session data not persisted beyond the tab by default.

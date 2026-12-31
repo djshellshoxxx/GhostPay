@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { canonicalize, encodeBase64Url } from '@ghostpay/invoice-schema';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from './args.js';
 import { Ctx } from './ctx.js';
-import { makeIo, stdoutJson } from './fixtures.testutil.js';
+import { KEY_HEX, makeIo, SPEC, stdoutJson } from './fixtures.testutil.js';
 import { run } from './run.js';
 import { readPassphrase, secretOpts } from './secrets.js';
 
@@ -30,5 +31,49 @@ describe('CLI hint and usage parity', () => {
     const payload = stdoutJson(jsonIo) as { ok: boolean; usage: string };
     expect(payload.ok).toBe(true);
     expect(payload.usage).toContain('[--out report.json] [--force]');
+  });
+});
+
+describe('CLI invoice rejection wording', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const commands: readonly (readonly string[])[] = [
+    ['invoice', 'verify'],
+    ['qr', 'encode', '--kind', 'invoice'],
+  ];
+  const failureOf = async (command: readonly string[], link: string) => {
+    const io = makeIo({ 'link.txt': link });
+    expect(await run([...command, '--in', 'link.txt', '--json'], io)).toBe(1);
+    expect(io.out).toEqual([]);
+    return (JSON.parse(io.err.join('')) as { error: { code: string; message: string; hint?: string } }).error;
+  };
+  const encryptedLink = async (): Promise<string> => {
+    const io = makeIo({ 'spec.json': JSON.stringify(SPEC), 'key.txt': KEY_HEX });
+    expect(await run(['invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', 'signed.json'], io)).toBe(0);
+    io.out.length = 0;
+    expect(await run(['invoice', 'link', '--in', 'signed.json', '--base', 'https://pay.example/p', '--encrypt'], io)).toBe(0);
+    return io.out.join('').trim();
+  };
+
+  it.each(commands)('does not call the input invalid when local cryptography could not run (%s %s)', async (...command) => {
+    const link = await encryptedLink();
+    vi.stubGlobal('crypto', { subtle: { importKey: () => Promise.reject(new Error('provider text')) } });
+    expect(await failureOf(command, link)).toEqual({
+      code: 'VERIFICATION_UNAVAILABLE',
+      message: 'local encryption or decryption could not run (VERIFICATION_UNAVAILABLE).',
+      hint: 'The input was not judged. Free some memory and try again, or run `ghostpay doctor` to check Web Crypto.',
+    });
+  });
+
+  it.each(commands)('suggests an update for an invoice from a newer version (%s %s)', async (...command) => {
+    const body = canonicalize({ alg: 'none', inv: { v: 3 }, sig: '00' });
+    const link = `https://pay.example/p#gpi=v1.${encodeBase64Url(new TextEncoder().encode(body))}`;
+    expect(await failureOf(command, link)).toEqual({
+      code: 'NEWER_VERSION',
+      message: 'invoice rejected (NEWER_VERSION).',
+      hint: 'Update GhostPay and try again, or ask the seller for a compatible invoice.',
+    });
   });
 });

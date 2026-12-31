@@ -47,7 +47,7 @@ export class SellerOracle {
       .map((p) => ({ ...p, depth: head - p.truth.block + 1 }));
   }
 
-  check(stepIndex, step, before, obs, result) {
+  check(stepIndex, step, before, obs, result, error) {
     const freshScan = step.op === 'scan' && result?.outcome === 'finished';
     // Strict when the chain has not changed since the last finished scan (any tab: the vault is shared), so a
     // premature link through confirm, reload or the other tab is scored, not excused as SA6 (audit finding 3).
@@ -57,7 +57,7 @@ export class SellerOracle {
       if (o.closed || o.cards === undefined || o.ledgerLocked) continue;
       // A finished scan in an unlocked ledger must show both registered invoices (audit finding 8).
       if (freshScan && step.tab === tab && o.cards.map((c) => this.intentOfCard(c)).filter(Boolean).length < 2) {
-        this.harnessIssues.push(`step ${stepIndex}: ${tab} shows ${o.cards.length} parsable invoice card(s) after a finished scan`);
+        this.harnessIssues.push(`step ${stepIndex}: ${tab} shows ${o.cards.length} parsable invoice card(s) after a finished scan (audit finding 8)`);
       }
       const fresh = (freshScan && step.tab === tab) || chainUnchanged;
       const scanHead = ref?.head ?? this.w.scans[tab]?.head ?? this.w.chain.head;
@@ -167,6 +167,16 @@ export class SellerOracle {
     }
     // SI8: after both seller tabs re-rendered (scenario 'compareTabs' step), they agree on what is linked.
     if (step.op === 'compareTabs') {
+      // A step that threw may leave a tab showing its earlier ledger, which would pass the checks below.
+      if (error !== undefined) this.harnessIssues.push(`step ${stepIndex}: compareTabs did not complete: ${error}`);
+      // Two tabs that show nothing agree vacuously, so each must show the unlocked ledger with every registered invoice.
+      for (const tab of ['S1', 'S2']) {
+        const o = obs[tab];
+        const shown = new Set((o?.cards ?? []).map((c) => this.intentOfCard(c)));
+        if (o?.closed !== false || o.ledgerLocked !== false || !Object.keys(this.intents).every((i) => shown.has(i))) {
+          this.harnessIssues.push(`step ${stepIndex}: ${tab} does not show the unlocked ledger with every registered invoice after compareTabs`);
+        }
+      }
       const linked = (x) => [...new Set((x?.cards ?? []).filter((c) => cardClasses(c.text).includes('linked')).map((c) => this.intentOfCard(c)))].sort().join(',');
       if (linked(obs.S1) !== linked(obs.S2)) this.violation('SI8', stepIndex, { S1: linked(obs.S1), S2: linked(obs.S2) });
     }

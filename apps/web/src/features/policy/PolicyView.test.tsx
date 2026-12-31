@@ -99,6 +99,16 @@ describe('policy view flows', () => {
     expect(screen.getByRole('button', { name: 'Download policy record' })).toBeTruthy();
     expect(screen.getByText('Keep the policy record')).toBeTruthy();
   });
+  it('warns next to the withdrawal delay that an L2 sequencer can hold back the cancel, and keeps every preset', async () => {
+    act(() => { importSession({ spendingKeyHex: a2.spendingPrivateKey, viewingKeyHex: a2.viewingPrivateKey, signingKeyHex: SIGNING_KEY }); });
+    await open();
+    const delay = screen.getByLabelText('Withdrawal delay');
+    const described = document.getElementById(delay.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(described).toMatch(/layer 2 \(rollup\) network, a stalled or censoring sequencer can hold back your cancel transaction/);
+    expect(described).toMatch(/a short delay may not be enough/);
+    // A warning only: every factory-accepted preset stays selectable.
+    expect(within(delay).getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['3600', '86400', '259200', '604800', '2592000']);
+  });
   it('shows input errors without echoing them', async () => {
     act(() => { importSession({ spendingKeyHex: a2.spendingPrivateKey, viewingKeyHex: a2.viewingPrivateKey, signingKeyHex: SIGNING_KEY }); });
     const user = await open();

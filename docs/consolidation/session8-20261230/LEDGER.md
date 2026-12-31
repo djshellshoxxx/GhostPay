@@ -1,10 +1,10 @@
-# Consolidation ledger, session 8 (2026-12-30)
+# Consolidation ledger, session 8 (2026-12-30 and 2026-12-31)
 
 Claim: `GP-1230-S8-CONSOLIDATION` on `automation/ghostpay-work-claims`. Takes over Session 1's merge queue and yields it
 back if Session 1 returns. Merges go through `automation/ghostpay-integration-lock`.
 
 Companion files: [open pull requests](open-prs.md), [branch classification](branches.tsv) and
-[release readiness](RELEASE_READINESS.md).
+[release readiness](RELEASE_READINESS.md). `branches.tsv` is explained under [Branch census](#branch-census).
 
 ## Batch 1
 
@@ -139,6 +139,7 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 
 - GHSA-rx28-c24h-x234 (`ws` below 8.23.2, high) was published on 2026-12-30 and fails the gating production audit on
   `main` and every branch. The root override moves from 8.23.0 to 8.23.4. Found by the Privacy Pools V1 session.
+  The CI run on `2dfd24fb3` (batch 6) failed that audit step (52854493069).
 - `js-yaml` 4.3.2 to 4.3.3 (dev only, through hardhat) clears GHSA-2xrw-5p2q-h55j.
 - Still reported by the dev audit, none high: `elliptic`, `glob`, `minimatch`.
 - The 2026-12-30 nightly on `43937dc76` also failed `npm audit signatures` (`semver@5.7.3`, missing public key). The
@@ -172,6 +173,50 @@ batch branch (the source branches are untouched) and reviewed again by another a
 - Flaky `e2e (lean)` contrast check on `main`, reported by the #1293 session: the primary button faded its fill while
   its text colour flipped (1.10:1 mid-fade, 5.13:1 settled, reproduced in Chromium). The fill no longer fades.
 
+Merged 2026-12-31 03:00 UTC as `b6904ba9f` (#1337, head `5466987d5`), under lock generation 113. The head had 43 checks
+passed, 3 deploy or release jobs skipped and 1 neutral, and its tree equals the merged tree. CI on `b6904ba9f` then
+failed (run 52890523347). Two Privacy Pools restore tests in `ts-test-web (1)` gave up waiting after about 21 s, in
+`PrivacyPoolsView.test.tsx` and `PoolReplace.test.tsx` (2 failed, 4159 passed, 1 skipped in that shard). The
+`typescript` aggregate failed with it. The same tree had passed on the pull request, so this was a timing failure.
+
+## #1338 (test fix after batch 8)
+
+From the Privacy Pools session. No product code: longer waits after a restore, a browser spec that waits for the pool
+view's reads, one more limit test and its report. The coordinator merged it under the lock (generation 114) as
+`3cfe06f9b` on 2026-12-31 at 04:14 UTC. All 29 jobs of the CI run on that `main` commit (52899716579) passed. So did
+the hosting kit and Privacy Pools qualification runs.
+
+## Batch 9 (#1340)
+
+Small ports of improvements that existed only on unmerged branches, on top of `main` `3cfe06f9b`. Draft pull request #1340; no CI run had finished
+when this was written.
+
+- Content Security Policy: `wss:` is gone from `connect-src` in every header source. `GHOSTPAY_CONNECT_ORIGINS` is now
+  applied at build (`apps/web/scripts/apply-csp.mjs`, run after the bundle scan). The default policy still allows any
+  `https:` host.
+- Four wording and focus fixes: the L2 sequencer warning on the policy withdrawal delay; a warning that a shared
+  receipt links the payment to the invoice-signing key; what another browser can expose, shown when checkout finds no
+  wallet; and focus on the keystore import when Home asks to restore keys.
+- The independent-beta seller verifier now fails if a tab comparison did not see both unlocked ledgers. Device lab case
+  S2 lists all five checks. The self-host nginx and Debian base images are pinned by digest, with a note on where to set
+  HSTS.
+- Separate rejections for an unsigned invoice, a newer invoice version and local cryptography that could not run, with
+  matching CLI messages.
+
+Each of the four ports was reviewed by an agent that did not write it. Two reviews asked for changes: a wrong claim
+about workers under a narrowed policy, and a stale "images are unpinned" line in the hosting guide. Those and the low
+findings were fixed on the batch branch. Two further agents then reviewed the merged diff at `69806b859`, reading
+only, and approved it; their low findings are fixed in this change.
+
+### How the batch 9 items were found
+
+Seven AI reviewers read leaf branches with no open pull request, mostly ones that earlier ledgers had called superseded
+or queued and that nobody had read again. The input was the product lines of 136 such branches that were absent from
+`main` plus batch 8. One more agent tried to refute each claim. There were 43 claims, 32 after merging duplicates, and
+25 were upheld, all low priority. Batch 9 ports 10 of them. The other 15 are in the backlog below. This was reading
+only. Large branches were sampled, and most test files, translations, workflows and held or paused work were not
+compared.
+
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
@@ -180,16 +225,20 @@ batch branch (the source branches are untouched) and reviewed again by another a
 | #1294 RAILGUN | its own session | deferred scope, not merged |
 | #1293 Privacy Pools V1 | its own session | merged 2026-12-31 as `e751d7f61`; the integration lock was free and was not taken |
 | Pay resume | Session 6 | claimed |
+| #1338 Privacy Pools test fix | Privacy Pools session | merged by the coordinator as `3cfe06f9b` |
+| #1339 `.onion` guard | its own session, `claude/bold-darwin-eddkb4` | draft at `845a2075d`, approved with one low point, waiting |
+| #1330 AI workflows by manual dispatch | `nodata/gallant-feynman-qiwag9-ai-schedules` | held workflow change |
 
 ## Owner decisions
 
-1. #1134, #1135, #1137, #1139: approve or reject. They block #1155's proof bridge, #1165, #1187 to #1190, #1229, #1232
-   and #1233.
+1. #1134, #1135, #1137, #1139: approve or reject. They block #1165, #1187 to #1190, #1229, #1232
+   and #1233. #1135 now also holds the checkout half of the HD-6 fix.
 2. Solana scan-window feature (#1121, #1124, #1125): release the scope hold or close.
 3. Duplicate second RPC is accepted as a cross-check (C5-NET-1 in `docs/engineering/SECURITY_FINDINGS.md`). The fix
    depends on a helper that exists only in held #1139.
-4. Workflow changes: #1103, #1104, #1234 (and the 60 minute web shard commit `24dd26e4c`), #1071, `release.yml` from
-   #1156, the release public keys in #1091, publishing recovery readers in #1087, manifest signing in #1082.
+4. Workflow changes: #1103, #1104, #1234 (and the 60 minute web shard commit `24dd26e4c`), #1330, #1071,
+   `release.yml` from #1156, the release public keys in #1091, publishing recovery readers in #1087, manifest signing in
+   #1082. `release.yml` needs fixes before any tag can pass (see [release readiness](RELEASE_READINESS.md)).
 5. #1249 agent configuration: it disables security plugins and carries a wrong negative-knowledge record.
 6. #1127 finality depths.
 7. #217 fee-token freeze acknowledgement, #212 dependabot scope, #1148 and #1191 secret-box browser lane, #835 Tor
@@ -199,8 +248,16 @@ batch branch (the source branches are untouched) and reviewed again by another a
 9. Indexer scan source: resuming re-requests the windows of saved payments, and since #1329 the resume window is asked
    twice when it holds one, so the indexer operator can tell. Removing it means re-reading saved blocks through the scan
    RPC, which shows that provider more. The Indexer operator disclosure should say this either way.
+10. #1138: approve or reject what is not ported (the independent-beta finality read from chain config and two
+    external-pools boundary modules).
+11. Expected-seller choice for invoices (#243). The branch review reports that the recommendation there assumes `main`
+    rejects unpinned signers. It does not: pins only label, and only an invalid signature blocks.
+12. Padded scan ranges and bulk router evidence: decide the scope.
+13. Repository settings: secret scanning and push protection are disabled. CodeQL default setup reports `configured`
+    with no languages, and has not run on `main` since 2026-12-20. The description "Get paid on-chain without revealing
+    your wallet" says more than [privacy limits](../../user/privacy-limits.md) does.
 
-## Follow-up backlog (not lost, not yet ported)
+## Follow-up backlog (not lost; open unless marked fixed)
 
 - Relayed sweep ignores the relayer's quote lifetime and deadline window (relayer paused).
 - Vault import allows 10,000,000 PBKDF2 iterations before authentication; an older branch capped it at 1,000,000.
@@ -233,7 +290,7 @@ batch branch (the source branches are untouched) and reviewed again by another a
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
     high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
   - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
-    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check.
+    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (open #1339 adds it).
   - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the
     "(English)" label on the verification link.
   - Some line references in `PRIVACY_THREAT_MODEL.md` are stale.
@@ -244,10 +301,93 @@ batch branch (the source branches are untouched) and reviewed again by another a
   is not mergeable as is. A moderate `minimatch` advisory remains through the `mocha` override.
   A second one (Dependabot alert 51, GHSA-p9q2-3w37-w9wr, moderate, dev only through lint tooling) was published on
   2026-12-30; 11.0.25 or later fixes it and the lockfile has 11.0.10.
+  Six more `glob` and `minimatch` alerts (52 to 56 and 60) followed, all dev only. Clearing all of them needs `glob`
+  15.0.14 and `minimatch` 11.0.25 or later.
+
+### From the batch 9 branch review, upheld and not ported (all low; source branch in brackets)
+
+- Relayer (paused): per-address connection cap; per-client cap on lane slots; trip the breaker on repeated quote-time
+  gas price failures; refuse at startup a `feeTo` that differs from the manifest fee recipient; handle a broken stdout
+  pipe; refuse high-S or non-27/28 signatures before RPC work [`claude/exciting-brown-7v69cr`, most also on
+  `evidence/ghostpay-remediation-20261120`].
+- Relayer (paused): optional zero-log, declared ingress and body padding settings
+  [`evidence/ghostpay-remediation-20261120`].
+- Relayed sweep ignores the relayer's quote lifetime and deadline window (also listed above)
+  [`integration/ux-recovery-stack-20261203-r2`].
+- Solana and TRON scans read the balance (and TRON memo) of every match during the scan. A branch waits until sweep
+  review [`integration/ghostpay-master-consolidation-20261118`]. Expect conflicts with held #1121, #1124 and #1125.
+- New invoices do not encrypt line items and memo by default [`evidence/ghostpay-remediation-20261120`].
+- A payer cannot choose the expected seller from saved pins (owner decision 11)
+  [`evidence/ghostpay-remediation-20261120`, `codex/ghostpay-feature-consolidation-20261119`].
+- Padded scan ranges and bulk router evidence (owner decision 12) [`evidence/ghostpay-remediation-20261120`].
+- Testnet finality depths are not raised; with #1127 [`feature/complete-portable-recovery`].
+- CI never runs the ERC-20 approve and permit Pages journey, and its boundary spec is not on `main`. Needs a workflow
+  change [`integration/ux-recovery-stack-20261203-r2`, `audit/nov27-hosted-erc20-verification`].
+- No workflow runs the native WebKit suite (owner decisions D9a and D9b) [`ci/native-webkit-lane-20261203`].
+
+### Left over from porting batch 9
+
+- `GHOSTPAY_CONNECT_ORIGINS` is not applied by the Pages build (which refuses it) or passed into the Docker images.
+- A network-loaded worker takes its policy from its own response headers. On a host that sends no CSP header, such as
+  GitHub Pages, those workers have none.
+- A `#gpi=v2.` link does not reach the newer-version message: the web app and SDK link helpers only take v1, and the CLI
+  reports it as `bad-link`.
+- The es, ar and ja drafts of the new security strings are unreviewed. The app shows English for them.
+- The pinned `nginx-unprivileged:1.27-alpine` tag was last built on 2025-06-23, and Dependabot has no docker entry.
+- Seen by a reviewer and not verified: the Solana devnet scan may count a token-only payment as already swept (held
+  scope).
+- The open Low item on L2 sequencer delay (`docs/audits/mythril-14290880802-expiry-dispositions.md`) also asks for
+  owner documentation. Only the field hint is done.
+
+## Branch census
+
+[`branches.tsv`](branches.tsv) was taken on 2026-12-30 at about 07:16 UTC against `main`
+`6deec10b0d89909f70e57fc72a2728a711217a92`. It holds the 754 remote branches not merged into that commit. It is a point
+in time record and is not edited afterwards.
+
+| Class | Rows | Meaning |
+|---|---|---|
+| `leaf` | 383 | No longer branch holds all of its commits, and no other class fits |
+| `subsumed` | 299 | All of its commits outside `main` are also on the branch in `subsumed_by`. That branch need not be in `main`, so this does not mean merged |
+| `in-batch-1` | 40 | Contained in the batch 1 head as it was then (`bf38029d4`) |
+| `content-in-main` | 22 | A trial merge into the base changed nothing, with `docs/ai/ACTIVE_WORK.md` merged as union (with git's default merge, 9 of them conflict in that file) |
+| `patch-equivalent-in-main` | 7 | Every commit had a patch-equivalent commit on the base |
+| `unrelated-history` | 3 | No common ancestor with `main` |
+
+Other columns: `open_pr` is the pull request then open on the branch, `prior_ledger` the class an earlier ledger gave
+it, and `held_ancestry` the held pull requests whose commits it carries.
+
+One class reads wrong. `fix/remediation-f95457fd-22ecf9` is `patch-equivalent-in-main`, but the matching commit
+`0fe67bcd3` was reverted on `main` by `051c1c12a` as a rejected change (`92a05a235`). It is not in `main`, on purpose.
+
+### Since the census (checked 2026-12-31 04:32 UTC, `main` `3cfe06f9b`)
+
+Seven rows classed `subsumed` have moved and are no longer contained in the branch named. Do not delete them by class.
+
+| Branch | Census | Now | Pull request |
+|---|---|---|---|
+| `claude/bold-darwin-eddkb4` | `c46c013ba` | `845a2075d` | #1339 (the row says #1077) |
+| `feat/antigravity-scan-chain-and-lag-integrity` | `ff8813c24` | `c58b7c34a` | #1134 |
+| `feat/antigravity-payment-ux-and-reorg-integrity` | `1393cfb0c` | `84d38f710` | #1135 |
+| `feat/antigravity-activity-history-wiring` | `597a1cf35` | `8fecaec3e` | #1137 |
+| `feat/antigravity-webkit-ens-a11y-and-rpc-dedup` | `bafb608b1` | `04a3b3432` | #1139 |
+| `fix/ci-concurrency-checks-1227` | `fbce86e9e` | `75124f05e` | #1234 |
+| `nodata/gallant-feynman-qiwag9` | `f851cfcf5` | `f418cf749` | #1103 |
+
+Seven other rows moved too: `automation/ghostpay-integration-lock`, `automation/ghostpay-work-claims`,
+`chore/agent-long-term-context-stack` (#1249), `dependabot/npm_and_yarn/npm-major-022585d209` (#1065, force pushed),
+`ledger/session2-20261229`, `nodata/admiring-newton-o2ftw0` (#1294) and `nodata/project-thread-wdzfxp` (#1192).
+
+35 rows are gone from the remote: 28 `in-batch-1`, 5 `leaf` and 2 `subsumed`. All are in `main` except the old
+dependency group `9d4f88acb`, replaced by #1319.
+
+Two unmerged branches have no row: `dependabot/npm_and_yarn/npm-minor-patch-ef9b12c38e` (`d904f0aa5`, #1319) and
+`nodata/gallant-feynman-qiwag9-ai-schedules` (`3df47468d`, #1330).
 
 ## Method and limits
 
 Pull requests and branches were compared by ancestry, patch equivalence, merge-tree result and, for leaf branches, by
 added product lines absent from the candidate, then read by review agents. The line comparison can miss a behaviour that
-was rewritten and lost. Branches marked superseded by earlier ledgers were not all re-read line by line. No live network
-was used apart from read-only public RPC reads to check fee minimums. Release status stays NO-GO.
+was rewritten and lost. The batch 9 review read many branches again, sampling the large ones. It did not read every line.
+No live chain network was used apart from read-only public RPC reads to check fee minimums. All reviews here are
+AI-assisted. Release status stays NO-GO.
