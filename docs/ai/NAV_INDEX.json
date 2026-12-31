@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "0b58ab817354cf826e6ca178aab89c9a2206a97a",
+  "sourceCommit": "c86102383ae87935c553a31d49fce223a66c4e4c",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 73,
@@ -69,7 +69,7 @@
     "full-profile-experimental": "Experimental, non-EVM, relayer, or full-profile-only workspaces excluded from the lean Pages beta build.",
     "dormant-optional": "Preserved pure-logic or optional workspaces not mounted in the lean browser beta.",
     "stopped-archived": "Excluded under 2026-11-25 owner stop-work directive (STOP_WORK_20261125.md); keep dormant/disabled and preserve source.",
-    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or dormant and default-off (RAILGUN, development approved by the 2026-12-29 owner directive); never activate without owner approval.",
+    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or dormant and default-off (RAILGUN, testnet-only development on the owner's request of 2026-12-30); never activate without owner approval.",
     "frozen-crypto": "Custom P14 shielded pool frozen under 2026-12-15 owner scope; preserve code/tests/evidence only.",
     "canceled-crypto": "P13 FHE canceled under 2026-12-15 owner scope; never reactivate or implement."
   },

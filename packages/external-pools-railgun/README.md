@@ -1,6 +1,6 @@
 # @ghostpay/external-pools-railgun
 
-> **Owner scope 2026-12-29:** the owner reversed the RAILGUN deferral of 2026-12-15 ([supplemental directive](../../docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md)). This package stays dormant and off by default.
+> **Owner scope 2026-12-30:** the owner's RAILGUN request of that date lifts the deferral of 2026-12-15 for testnet-only, default-off development ([AGENTS.md](../../AGENTS.md)). This package stays dormant and off by default.
 >
 > [`@ghostpay/settlement-railgun`](../settlement-railgun/README.md) is the canonical RAILGUN provider. This package keeps three roles: the pinned ABI, the review of a pool route before it is signed, and the emergency exit.
 

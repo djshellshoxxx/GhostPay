@@ -1,5 +1,13 @@
 # Owner directive: supplemental privacy features (2026-12-29)
 
+> **Status 2026-12-31: owner confirmation open.** A Claude session wrote this record. Two records on main do not count it
+> as approved: [OWNER_SCOPE_20261230_PPV1.md](OWNER_SCOPE_20261230_PPV1.md) ("Landing it is a separate owner decision")
+> and the [Session 8 ledger](../consolidation/session8-20261230/LEDGER.md) ("It is treated as not approved"). The text
+> below is unchanged and is here only because the RAILGUN documents cite item 1. That work rests on the owner's RAILGUN
+> completion request of 2026-12-30 (`GP-1230-S8-RAILGUN` in [ACTIVE_WORK.md](ACTIVE_WORK.md)). Privacy Pools V1 (item 2)
+> has its own record, the first one named above. This file approves nothing by being here, and items 3 to 7 are not
+> approved.
+
 Recorded by Session 6 from the owner's session directive of 2026-12-29. It adds to, and for the items below explicitly reverses, the owner scope of 2026-12-15 ([OWNER_SCOPE_20261215_PPV2_HOLD.md](OWNER_SCOPE_20261215_PPV2_HOLD.md)). The 2026-11-25 stop-work directive and the shared-core clarification still bind for everything not named here.
 
 ## Approved for development (testnet only, disabled for production)

@@ -2,7 +2,7 @@
 // Emitted-artifact paused/canceled/frozen/experimental module exclusion gate
 // (2026-12-15 Owner Scope Decision, PR #1008 / PR #1009 Open Item 4).
 //
-// Enforces exclusion of canceled (FHE/P13), paused (Privacy Pools), dormant (RAILGUN, 2026-12-29 owner directive),
+// Enforces exclusion of canceled (FHE/P13), paused (Privacy Pools), dormant (RAILGUN, default off),
 // frozen (custom P14 ZK & GPL-3.0 provers), and unapproved experimental/non-beta modules
 // on any `ghostpay-lean-build/1` module report + optional emitted site directory.
 // Completely independent of `verify-release-exclusions.mjs` so both gates run in sequence.
