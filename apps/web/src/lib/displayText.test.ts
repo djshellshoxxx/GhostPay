@@ -47,6 +47,22 @@ describe('safeText (S3-12)', () => {
     expect(safeText(input)).toEqual({ text, flagged: true });
   });
 
+  it.each([
+    ['interlinear annotation anchor U+FFF9', 'a\uFFF9b', 'a⟦U+FFF9⟧b'],
+    ['interlinear annotation separator U+FFFA', 'a\uFFFAb', 'a⟦U+FFFA⟧b'],
+    ['interlinear annotation terminator U+FFFB', 'a\uFFFBb', 'a⟦U+FFFB⟧b'],
+    ['Arabic number sign U+0600', 'a\u0600b', 'a⟦U+0600⟧b'],
+    ['Arabic end of ayah U+06DD', 'a\u06DDb', 'a⟦U+06DD⟧b'],
+    ['Egyptian hieroglyph format control U+13430', 'a\u{13430}b', 'a⟦U+13430⟧b'],
+    ['variation selector U+FE00', 'a\uFE00b', 'a⟦U+FE00⟧b'],
+    ['variation selector U+FE0F', 'a\uFE0Fb', 'a⟦U+FE0F⟧b'],
+    ['variation selector supplement U+E0100', 'a\u{E0100}b', 'a⟦U+E0100⟧b'],
+    ['line separator U+2028', 'a\u2028b', 'a⟦U+2028⟧b'],
+    ['paragraph separator U+2029', 'a\u2029b', 'a⟦U+2029⟧b'],
+  ])('shows format or variation-selector character (%s) as a visible code-point marker', (_name, input, text) => {
+    expect(safeText(input)).toEqual({ text, flagged: true });
+  });
+
   it('marks no word of a refused line for the letters of its code-point markers alone', () => {
     expect(safeText('Привет\u202E мир \u200Bαβ')).toEqual({ text: 'Привет⟦U+202E⟧ мир ⟦U+200B⟧αβ', flagged: true });
   });

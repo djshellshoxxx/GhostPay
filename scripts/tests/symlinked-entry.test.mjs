@@ -49,10 +49,12 @@ const CASES = [
   ['scripts/agent/search.mjs', ['--help'], {}, 0, /Usage: node scripts\/agent\/search\.mjs/],
   ['scripts/audit/mythril-evidence.mjs', [], {}, 2, /Usage: mythril-evidence/],
   ['scripts/check-tx-review-guard.mjs', [], {}, null, /tx-review guard: /],
+  ['apps/web/e2e/devnet/prepare-devnet-manifest.mjs', [], {}, 2, /usage: prepare-devnet-manifest\.mjs/],
   ['apps/web/e2e/experience/size-budget.mjs', [], {}, 2, /usage: size-budget\.mjs/],
   ['scripts/contract-analysis/mythril-disposition-check.mjs', [], {}, 2, /--report is required/],
   ['scripts/coordination/reconcile-claims.mjs', [], {}, 1, /Missing --repo/],
   ['scripts/integration/prepare-external-fixtures.mjs', [], { PATH: join(tmp, 'no-commands') }, 1, /git ENOENT/, copy],
+  ['scripts/pages/serve-pages.mjs', [], {}, 2, /usage: serve-pages\.mjs/],
   ['scripts/pages/verify-pages-artifact.mjs', [], {}, 2, /usage: node verify-pages-artifact/],
   ['scripts/pages/verify-pages-site.mjs', [], {}, 2, /usage: verify-pages-site/],
   ['scripts/privacy-pools/build-upstream-contracts.mjs', [], {}, 2, /usage: build-upstream-contracts/],
@@ -67,6 +69,7 @@ const CASES = [
   ['scripts/qa/tor-privacy/native-stress.mjs', [], { TORQA_ARTIFACT: '/nonexistent' }, 2, /TORQA_ARTIFACT has no index\.html/],
   ['scripts/recovery/stealth-export-recover.mjs', [], {}, 2, /a file is required/],
   ['tools/offline-recovery/build.mjs', [], {}, 2, /Usage: node tools\/offline-recovery\/build\.mjs/],
+  ['verification/independent-beta/harness/build.mjs', ['--profile', 'bogus'], {}, 1, /unknown profile bogus/],
 ];
 
 for (const [script, args, env, status, says, base = checkout] of CASES) {

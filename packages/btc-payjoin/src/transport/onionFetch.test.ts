@@ -30,3 +30,13 @@ it('still sends to .onion through an injected fetch, and through the fetch of a 
   expect(injected).toHaveBeenCalledOnce();
   expect(browser).toHaveBeenCalledOnce();
 });
+
+it('refuses a .onion endpoint when fetch is null without calling global fetch', () => {
+  const spy = vi.fn(() => { throw new Error('global fetch must not be called'); });
+  vi.stubGlobal('fetch', spy);
+  for (const pj of [`http://${HOST}/pj`, `https://${HOST}/pj`, 'https://pay.ONION./pj']) {
+    expect(() => new V1HttpTransport({ fetch: null as unknown as typeof fetch }).sendOriginal(uri(pj), 'psbt', DEFAULT_PARAMS), pj)
+      .toThrow(expect.objectContaining({ code: 'transport_failed' }));
+  }
+  expect(spy).not.toHaveBeenCalled();
+});

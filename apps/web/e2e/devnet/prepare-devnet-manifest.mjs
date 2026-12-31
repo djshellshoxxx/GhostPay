@@ -21,6 +21,7 @@ import {
   CANONICAL_ANNOUNCER, canonicalManifestJson, loadDeployment, manifestDigest, verifyManifestOnChain, verifyObjectManifestSignature,
 } from '@ghostpay/chain-adapters';
 import { validateAll } from '../../../../scripts/testnet/make-manifest.mjs';
+import { isMain } from '../../scripts/isMain.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const CHAIN_ID = 84532;
@@ -159,7 +160,7 @@ function arg(argv, name) {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const rpcUrl = arg(argv, 'rpc');
   const broadcastPath = arg(argv, 'broadcast');

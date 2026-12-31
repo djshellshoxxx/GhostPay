@@ -9,7 +9,7 @@ export interface SafeText {
 }
 
 // Noncharacters, U+2800 (blank Braille), and narrow/ambiguous non-ASCII spaces are refused by the sanitiser, so they get a marker too.
-const HOSTILE = /[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}\u1680\u2000-\u200A\u202F\u205F\u2800\u{E0000}-\u{E007F}]/u;
+const HOSTILE = /[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}\p{Co}\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u2800\u{E0000}-\u{E007F}]/u;
 const KEEP = new Set(['\n', '\t']);
 const MAX = 4096;
 // Split only on ASCII whitespace so hidden characters (such as U+FEFF) and non-ASCII spaces cannot split a spoofed word.

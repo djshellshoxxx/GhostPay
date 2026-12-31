@@ -17,7 +17,7 @@
 import { createServer } from 'node:http';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 /** Content-Type by extension; every other extension is a 404 (the verifier allowlists the same set). */
 export const MIME_TYPES = Object.freeze({
@@ -169,8 +169,7 @@ function parseArgs(argv) {
   return out;
 }
 
-const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
-if (isMain) {
+if (isMain(import.meta.url)) {
   let args;
   try {
     args = parseArgs(process.argv.slice(2));

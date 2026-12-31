@@ -120,6 +120,7 @@ Severity rationale follows impact x preconditions on the *current* code and stat
 - **PoC:** `poc-11-relayer-breaker-stuck-half-open.mjs`: step 1 `200`, step 2 breaker trips, step 3 probe returns `409 nonce_used` and leaves `breaker=half_open`, steps 4 and 5 (even one hour later) `503 breaker_open | healthz=ok breaker=half_open`.
 - **Fix:** make the probe settle on every path (`try/finally`: treat user-class errors as neutral and re-arm `open`/`closed` appropriately, or let `allow()` re-admit one probe after a probe timeout); report `half_open` as `degraded` in `/healthz`; add a test where the probe request fails with a user error.
 - **Status:** Open.
+- **Update (2026-12-31, additive):** Later code replaced the relayer breaker described above with `GuardedBreaker` in `packages/relayer-guard/src/breaker.ts` (used by `apps/relayer/src/service.ts`; `neutral` probe outcomes release the slot, unsettled probes expire after `probeTimeoutMs`, and `half_open` reports `degraded`), with regressions in `packages/relayer-guard/src/breaker.test.ts` and `apps/relayer/src/api.test.ts` (`describe('S3-05/06 breaker integration', ...)`). See [docs/audits/05/relayer.md](05/relayer.md) for the subsequent snapshot confirming S3-05 fixed in code. This note applies to S3-05 only; other findings in this historical report remain as recorded unless separately updated.
 
 #### S3-06 Relayer griefing: gas paid for reverted sweeps and breaker poisoning
 - **Severity:** Medium (availability + direct gas loss; economics roughly symmetric on cheap chains, which limits impact).
