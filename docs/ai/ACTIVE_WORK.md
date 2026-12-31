@@ -1,3 +1,10 @@
+## GP-S8-B9-CSP: connect-src without `wss:`, and `GHOSTPAY_CONNECT_ORIGINS` applied (2026-12-31)
+
+- Branch `s8/b9-csp`, base `b6904ba9f`. Ports `c78f62ca6` and the two `apply-csp` claims from the unmerged evidence branches.
+- Paths: the CSP sources (`apps/web/{index.html,public/_headers,scripts/csp.mjs}`, `deploy/nginx/`, `infra/{proxy,web}/`), `apps/web/scripts/apply-csp.mjs`, `apps/web/package.json` (postbuild), `scripts/pages/build-pages.sh` (one guard), their tests and the docs naming the policy.
+- Not touched: relayer, workflows, contracts, locale strings.
+- Acceptance: the parity and build-step tests fail on the base and pass here; the default build differs from the base only in `index.html` and `_headers`.
+
 ## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `2dfd24fb3`. Follow-up to #1322; closes six of the open paths that batch #1333 listed in the operator guide.

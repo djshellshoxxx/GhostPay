@@ -21,4 +21,18 @@ tar -xzf release-out/ghostpay-web-*.tar.gz -C /tmp/x && cp -a /tmp/x/ghostpay-we
 ```
 Compare the tarball hash with the published one (`scripts/repro-check.sh`). A bundle built from an untagged tree is for testing only.
 
+**Narrowing `connect-src` (optional, off by default).** The shipped policy is `connect-src 'self' https:` because users choose their own RPC and relayer. If your deployment only needs a fixed set, name every origin when you build:
+
+```
+GHOSTPAY_CONNECT_ORIGINS=https://rpc.example.org,https://relayer.example.org npm run build -w apps/web
+```
+
+The last build step then rewrites the policy in `dist/index.html` and `dist/_headers` to `'self'` plus exactly those origins (bare `https://` origins, no paths) and fails if there is nothing to rewrite.
+
+- The browser blocks any other endpoint typed into Settings until you rebuild. Editing only the host's headers is not enough, because the meta policy binds too.
+- The nginx and Caddy headers are not rewritten. The meta policy limits the page, but background workers (the scanners) take their policy from their own response headers, so narrow `connect-src` in the header config you serve as well. A host that sends no policy header leaves the workers unrestricted.
+- `scripts/pages/build-pages.sh` refuses the variable, the Docker images do not pass it in, and `npm run build:privacy-pools` ignores it (that local-only build has no post-build step).
+- Published tarballs are built without it, so a build with it set has different hashes. `scripts/release-build.sh` inherits your environment: unset it to reproduce a release.
+- It limits which hosts the page can connect to. It does not stop tampered code from navigating elsewhere, or a host from serving different files.
+
 Checks the script runs: `index.html` present, no `*.map`. nginx serves the headers from `apps/web/public/_headers` (mirrored in `nginx/security-headers.conf`; keep both in sync when that file changes).

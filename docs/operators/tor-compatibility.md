@@ -109,7 +109,7 @@ direct connection without a warning. The two container image names in `deploy/do
 
 1. Open GhostPay in Tor Browser. The page cannot force or verify this.
 2. On a clearnet page (including the GitHub Pages build), RPC, scan and indexer URLs stay https-only, and the clearnet
-   CSP (`connect-src 'self' https: wss:` in `apps/web/index.html` and `apps/web/public/_headers`) also blocks plain
+   CSP (`connect-src 'self' https:` in `apps/web/index.html` and `apps/web/public/_headers`) also blocks plain
    `http:`. Your RPC provider sees a Tor exit address and the content of your requests.
 3. Only when the page origin is itself a canonical v3 `.onion` address does the app accept canonical v3
    `http://*.onion` RPC, second-RPC, private-scan and indexer URLs (v2 addresses, bad checksums, uppercase,
@@ -117,8 +117,8 @@ direct connection without a warning. The two container image names in `deploy/do
    read-only retries with 500 ms base backoff. Serving the app from an onion address is an operator choice outside the
    beta (see [`deploy/TOR.md`](../../deploy/TOR.md)); that server's own `connect-src` decides whether the browser may
    reach another `.onion` host. In the default build the meta CSP shipped in `apps/web/index.html` (`connect-src 'self'
-   https: wss:`) also blocks cross-origin plain `http:`, so those `http://*.onion` URLs are reachable only where the
-   serving policy allows them; `apps/web/scripts/csp.mjs` can tighten the policy further at build time.
+   https:`) also blocks cross-origin plain `http:`, so those `http://*.onion` URLs are reachable only where the
+   serving policy allows them; `GHOSTPAY_CONNECT_ORIGINS` can narrow the policy further at build time.
 4. Browser wallets and mobile wallets use their own RPC connections, outside the page.
 
 ## 4. What this enforces, and what it does not

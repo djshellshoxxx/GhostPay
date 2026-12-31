@@ -130,11 +130,20 @@ Keep original files and browser data until the restored identity and history hav
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still
     contains the key directives and that the built `index.html` has no inline script/style/handler.
-20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https.
-    **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
-    value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
-    (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and
-    `connect-src` stays broad whatever `GHOSTPAY_CONNECT_ORIGINS` is set to. The origin parser is strict (PR #836 salvage): it refuses wildcards, quotes, `;`, whitespace and credentials, and its error never echoes the rejected value.
+20. `connect-src` is `'self' https:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https (and
+    opted-in `.onion` or loopback http). The spec text says `https: wss:`; `wss:` is left out of every header source because no transport in the
+    app, the Privacy Pools V1 build included, opens a WebSocket (`scripts/tests/csp-header-parity.test.mjs` keeps the sources identical). The
+    Privacy Pools SDK bundle contains ethers' `WebSocketProvider` classes; no code calls them. `https:` still allows any HTTPS origin.
+    **Opt-in narrowing (S3-11).** `npm run build` ends with `scripts/apply-csp.mjs`. Only when `GHOSTPAY_CONNECT_ORIGINS` is set, it
+    replaces that directive in `dist/index.html` and `dist/_headers` with `'self'` plus the listed origins (`scripts/csp.mjs`), and fails if
+    there is nothing to replace. It runs after the bundle scan, which would report those origins as unexpected hosts. The Pages build refuses
+    the variable, and the header files under `deploy/` and `infra/` are not rewritten. The meta policy does not reach network-loaded
+    workers (the scanners): they follow their own response headers, so those files must be narrowed by hand, and a host that sends no
+    policy header leaves workers unrestricted. The origin parser is strict (PR #836 salvage): it
+    refuses wildcards, quotes, `;`, whitespace and credentials, and its error never echoes the rejected value. The default stays broad.
+    **Still open: audit S3-10.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI value, immutable
+    `_headers` rule) is unit-tested (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK
+    file and no SRI value.
 21. **Bundle scan allowlist.** The scan fails on `eval`, `new Function`, `Function()`, string timers, `document.write`, `insertAdjacentHTML`,
     `outerHTML=`, `importScripts`, stray `Math.random`, any `innerHTML=` outside two React DOM fingerprints, any
     `dangerouslySetInnerHTML:`/`=` use, source maps, `@font-face`, remote CSS, inline HTML, shipped manifests and any URL host not in

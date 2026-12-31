@@ -45,7 +45,7 @@ A global passive adversary that watches both the user's network and the chain (a
 
 ## 4. Assumptions
 
-1. The browser, OS, wallet extension and the served JavaScript are not compromised. A compromised page defeats everything, and `connect-src 'self' https: wss:` (`apps/web/index.html:13`, `apps/web/public/_headers:5`) does not restrict where it can send data unless the host sets `GHOSTPAY_CONNECT_ORIGINS` (`apps/web/scripts/csp.mjs:1-6`).
+1. The browser, OS, wallet extension and the served JavaScript are not compromised. A compromised page defeats everything, and `connect-src 'self' https:` (`apps/web/index.html:13`, `apps/web/public/_headers:5`) does not restrict which HTTPS host it can send data to unless the app was built with `GHOSTPAY_CONNECT_ORIGINS` (`apps/web/scripts/apply-csp.mjs`), and for background workers only if the served headers are narrowed too.
 2. The user chooses their own RPC provider. The app ships **no default RPC** (`rpcUrls` defaults to `{}` at `apps/web/src/lib/settings.ts:29`; a scan with none configured stops with "Configure an RPC for this chain in Settings first.", `apps/web/src/views/Scan.tsx:584-585`). Whoever the user pastes is trusted with everything in section 5.2.
 3. There is no GhostPay server. The only first-party service is the optional relayer, and no relayer is operated by the project today.
 4. The app is testnet only; no deployment manifest ships.
@@ -147,7 +147,7 @@ The log line is a closed schema `requestId, route, status, chainId, txHash, erro
 
 **Learns**: IP, user agent, which assets were fetched, timing, i.e. that a person opened GhostPay at a time. Not the fragment, keys, RPC traffic, or invoice contents (the app makes no calls back to the host except same-origin asset loads; verified by `privacyInvariants.test.ts`: the global `fetch` is referenced only in `defaultServices.ts`, `manifest.ts`, `relayerClient.ts`, and the manifest is bundled, not fetched: `apps/web/src/lib/defaultServices.ts:25-30, 38`).
 **Can also**: serve modified code, which defeats every property here (integrity model in `THREAT_MODEL.md`, `deploy/BUILD-WEB.md`).
-**Mitigations today**: self-host; Tor onion service (`deploy/TOR.md`, compose profile `onion`): hides the visitor's IP from the host and the host's location from the visitor. **Limits**: `deploy/TOR.md` itself states image build, bootstrap and reachability are **untested**; the onion origin is plain `http:` and the CSP `connect-src 'self' https: wss:` blocks plain-http RPC URLs, so RPC calls from an onion-loaded page still go to an https endpoint of the user's choosing and are not hidden by the onion.
+**Mitigations today**: self-host; Tor onion service (`deploy/TOR.md`, compose profile `onion`): hides the visitor's IP from the host and the host's location from the visitor. **Limits**: `deploy/TOR.md` itself states image build, bootstrap and reachability are **untested**; the onion origin is plain `http:` and the CSP `connect-src 'self' https:` blocks plain-http RPC URLs, so RPC calls from an onion-loaded page still go to an https endpoint of the user's choosing and are not hidden by the onion.
 
 ### ADV-NET (ISP, local network)
 
@@ -185,7 +185,7 @@ The log line is a closed schema `requestId, route, status, chainId, txHash, erro
 | Mitigation | Reduces | Status | Limit |
 |---|---|---|---|
 | No telemetry, no third-party origins, no remote fonts or scripts | ADV-HOST, third-party tracking | Implemented+tested (bundle scan `scan-bundle.mjs`, `scanBundle.test.ts`; source scan `privacyInvariants.test.ts`) | Does not constrain what a compromised page does; `connect-src` stays broad by default |
-| Tight `connect-src` via `GHOSTPAY_CONNECT_ORIGINS` | Exfiltration by injected script | Implemented (`csp.mjs`), helpers unit-tested in `apps/web/src/buildScripts.test.ts` | Off by default; user-added RPCs are then blocked until `_headers` is edited |
+| Tight `connect-src` via `GHOSTPAY_CONNECT_ORIGINS` | Exfiltration by injected script | Implemented+tested (`apply-csp.mjs` in `npm run build`, `apps/web/src/buildScripts.test.ts`) | Off by default and not in the Pages build; user-added RPCs are then blocked until a rebuild; does not stop navigation; background workers follow their response headers, so nginx and Caddy configs must be narrowed by hand and a header-less host leaves workers unrestricted |
 | Matching in a network-free worker | RPC learning the key or the filter | Implemented+tested (worker scan) | Receipts of matched txs are still fetched |
 | No default RPC; per-chain user-chosen RPC | A project-chosen provider seeing all users | Implemented | Users tend to paste a public provider |
 | Own node | ADV-RPC | Works (any `https://` URL) | TLS required by `checkRpcUrl`, except `http://*.onion` from an onion-served page; running a node is out of reach for most users |

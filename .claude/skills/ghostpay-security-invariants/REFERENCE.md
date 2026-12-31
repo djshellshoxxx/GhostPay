@@ -71,7 +71,7 @@ Sources read: SECURITY.md, docs/user/privacy-limits.md, docs/adr/ADR-LOG.md, doc
 - Sweep: outputs unchecked by default, explicit per-output selection (BTC); recommend fresh destination. docs/audits/17
 - No analytics, telemetry, remote fonts, third-party scripts; zero external requests; no service worker. SECURITY.md; audits/03 s4
 - No eval, new Function, innerHTML, dangerouslySetInnerHTML, Math.random (lint-enforced). SECURITY.md
-- CSP: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'; no unsafe-inline/eval. docs/audits/03 s4 (meta-tag only on GitHub Pages = degraded mirror, S3-11)
+- CSP: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'; no unsafe-inline/eval. docs/audits/03 s4 (meta-tag only on GitHub Pages = degraded mirror, S3-11)
 - Bundle scan (apps/web/scripts/scan-bundle.mjs) asserts no fetch/XHR/WebSocket/EventSource/sendBeacon/importScripts in worker chunk; heuristic only. docs/audits/03 s4, S3-23
 - Fragment cleared from address bar after read and on hashchange; invoice parser strict (dup keys, proto keys, depth>8, 16 KiB cap). docs/audits/03 s4
 - Worker receives public logs plus viewing key once (zeroised both sides). docs/audits/03 s4
