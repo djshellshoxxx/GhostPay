@@ -1,7 +1,7 @@
 # Spec: payment receipts (ux-receipts)
 
 ## R1 Data model
-`PaymentRecord` (private, local): createdAt (ISO instant with ms), chain (CAIP-2), asset {symbol, decimals}, amountBase (positive integer string, <=78 digits), memo? (1..140 chars, no control/bidi/zero-width), txHash (lowercase 32-byte hex), sender, recipient (alnum 20..128), recipientKind (stealth|public). No key fields exist; unknown fields -> UNKNOWN_FIELD, key-like names (key/seed/mnemonic/secret/viewing/spending/private/scan) -> FORBIDDEN_FIELD.
+`PaymentRecord` (private, local): createdAt (ISO instant with ms), chain (CAIP-2), asset {symbol, decimals}, amountBase (positive integer string, <=78 digits), memo? (1..140 chars, no control/bidi/zero-width; variation selectors as described in the package README), txHash (lowercase 32-byte hex), sender, recipient (alnum 20..128), recipientKind (stealth|public). No key fields exist; unknown fields -> UNKNOWN_FIELD, key-like names (key/seed/mnemonic/secret/viewing/spending/private/scan) -> FORBIDDEN_FIELD.
 `Receipt` (shareable): v=1, type=ghostpay.receipt, optional revealed fields, `redacted` list, digest {alg SHA-256, hex}.
 Acceptance: invalid values for every field rejected (receipt.test.ts "rejects bad ..."); error messages never echo values.
 

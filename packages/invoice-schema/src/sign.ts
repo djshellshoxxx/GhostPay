@@ -3,7 +3,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { SchemaError, SigningError } from './errors.js';
 import { canonicalize } from './json.js';
-import { validateInvoice, type Invoice } from './schema.js';
+import { assertIssuableText, validateInvoice, type Invoice } from './schema.js';
 
 /** Domain separation prefix for invoice signatures (ADR-0002). */
 export const SIGNING_DOMAIN = 'GhostPay.Invoice.v1\0';
@@ -72,7 +72,9 @@ function usesReceivingKey(invoice: Invoice): boolean {
  * Signs an invoice with the invoice-signing key (ECDSA secp256k1, low-s, 64-byte compact).
  *
  * @remarks Deterministic RFC 6979 nonces. Refuses if `invoice.signer` is not the
- * public key of `signingKey` or is also a receiving key (ADR-0002).
+ * public key of `signingKey` or is also a receiving key (ADR-0002). Signing issues
+ * the invoice, so its text is held to the issue-time rule of {@link createInvoice};
+ * verifying and digesting are not.
  *
  * @param invoice Invoice to sign.
  * @param signingKey 32-byte secret key. The caller owns and should wipe it.
@@ -83,6 +85,7 @@ function usesReceivingKey(invoice: Invoice): boolean {
  */
 export function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInvoice {
   const clean = validateInvoice(invoice);
+  assertIssuableText(clean);
   if (usesReceivingKey(clean)) throw new SigningError();
   if (signerPublicKeyHex(signingKey) !== clean.signer) throw new SigningError();
   // The key was validated by signerPublicKeyHex above, so noble cannot reject it here.

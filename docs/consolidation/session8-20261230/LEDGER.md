@@ -291,6 +291,64 @@ warning half of the approval recheck item (#1326).
 
 Follow-up, not done: the QR and file importer and the receipt input do not name a newer invoice link.
 
+## Batch 12
+
+Branch `s8/b12`, base `1ed6a24a0` (batch 11, #1345). It takes in four pull requests, with their commits:
+
+- #1346 (head `e430d9728`, another agent from the owner account): `.onion` guards that a null `fetch` skipped, display
+  sanitising, the entry point check in two scripts and a devnet helper, and stale records.
+- #1347 (head `c92f23ba3`, the same agent): invisible characters in invoice and profile text, and variation selectors in
+  receipt memos.
+- #1348 (head `f000fa2b8`, the same agent): announced wallet metadata and the QR classifier.
+- #1349 (head `20dc5e179`, another session): every import names a newer invoice link.
+
+The only merge conflicts were in `docs/ai/ACTIVE_WORK.md`, and every entry is kept.
+
+Fixes from an independent review, each code fix with a test that failed first:
+
+- The audit 24 report is back to its earlier bytes. It is generated, and the hand edit broke the tests that regenerate it.
+- Reading, parsing, signature checks and digests of invoices, private parts and merchant profiles accept what they did
+  before. The new refusals apply where something is issued (`createInvoice`, `signInvoice`, `signMerchantProfile`), which
+  covers the web, CLI and SDK create paths. The visible prepended marks of Arabic, Syriac and Kaithi text stay allowed.
+  Tests of #1347 that expected a refusal on reading now expect it on issuing.
+- Receipts: `parseReceipt` and `createReceipt` accept the memos they accepted before. Display marks a variation selector
+  that does not follow a pictograph, `createReceipt` leaves it out, and the check for key-like text also runs on the
+  result. Tests of #1347 that expected such a memo to be refused now expect it to be read. The #1347 entry in
+  `ACTIVE_WORK.md` describes that pull request's rules, not these.
+- Display sanitiser: splitting words on ASCII whitespace only broke an existing case. Invisible characters and narrow
+  spaces are now removed before the earlier split. One side effect: words of different scripts joined only by such a
+  space, an em space for example, are now flagged.
+- The mixed script notice says "another writing system", which is true for every script now flagged.
+- A null `fetchImpl` in `net-transport` no longer skips the `.onion` guard.
+- A wallet whose announced name had hidden or blank characters removed now carries a warning (a new security string),
+  and cutting a long name no longer leaves half a surrogate pair.
+- `docs/chains/bitcoin.md` now says what the web app checks about block headers.
+
+This closes these items: the `null` fetch note in the backlog, the shorter script list in `sanitize.ts`, the missing
+markers for U+FFF9 to U+FFFB, and the newer invoice link in the QR, file and receipt inputs (#1349). From the batch 10
+follow-ups: the Web Locks note in `HANDOFF.md`, the regtest wording for silent payments, the #74 and #113 pointers in
+`bitcoin.md` and the old entry point check in `serve-pages.mjs` and the independent-beta `build.mjs`.
+
+Local checks on the branch, without Foundry: the web tests in both configurations (8310 passed and 72 skipped with
+coverage, 399 passed without), a web build, the tests, typecheck and lint of the changed workspaces and their
+dependents, the script and tool tests, the locale check, the secret and action pin scans and the package map check all
+passed, apart from two tests that need programs this machine lacks (`cast`, and a Playwright browser). The link check
+reports nine broken links. The tests that need a local chain were skipped or not run.
+
+Follow-ups, not done:
+
+- A refused character has no message of its own: the web app says only that the invoice was rejected. A merchant profile
+  signed earlier with such a character in its name still verifies, but its templates cannot issue an invoice until the
+  profile is signed again.
+- The receipt memo channel is narrower, not closed: reading still accepts the selectors, and after a pictograph the choice
+  of selector still carries data. Invoices signed earlier or by another tool can still hold the characters now refused at
+  issue.
+- The audit 24 row L2-I4 does not carry the note from #1346 about the second RPC read-back, because the report is
+  generated. The read-back is on `main` (`5054ecdd`). `apps/web/src/lib/deployment.ts` is still imported only by tests,
+  and `apps/web/deployments/README.md` still names `verifyDeployment`.
+- One row of `docs/threat-model/THREAT_MODEL.md` still lists S3-12 as open and says bidi and zero-width characters are
+  accepted.
+
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
@@ -369,11 +427,14 @@ is the earlier summary.
   - A receipt memo can carry hidden data in variation selectors after ordinary letters. The invoice schema accepts
     several invisible characters in memos; the web review screen flags those lines and marks most of them (no marker
     for U+FFF9 to U+FFFB, among others). The check for merchant and file names
-    (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`.
+    (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`. Narrowed in
+    [batch 12](#batch-12): the markers and the script list are fixed, the invoice characters are refused when issuing,
+    and the memo selectors are still accepted when a receipt is read.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
     high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
   - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
-    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (added in batch 10).
+    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (added in batch 10). The
+    `null` case is fixed by #1346 in batch 12, with `net-transport` too.
   - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the
     "(English)" label on the verification link.
   - Some line references in `PRIVACY_THREAT_MODEL.md` are stale.
@@ -414,8 +475,8 @@ is the earlier summary.
 - A network-loaded worker takes its policy from its own response headers. On a host that sends no CSP header, such as
   GitHub Pages, those workers have none.
 - A `#gpi=v2.` link does not reach the newer-version message: the web app and SDK link helpers only take v1, and the CLI
-  reports it as `bad-link`. Fixed by #1343 in batch 11; the QR and file importer and the receipt input still do not name
-  a newer link.
+  reports it as `bad-link`. Fixed by #1343 in batch 11; the QR and file importer and the receipt input follow in #1349,
+  batch 12.
 - The es, ar and ja drafts of the new security strings are unreviewed. The app shows English for them.
 - The pinned `nginx-unprivileged:1.27-alpine` tag was last built on 2025-06-23, and Dependabot has no docker entry.
 - Seen by a reviewer and not verified: the Solana devnet scan may count a token-only payment as already swept (held

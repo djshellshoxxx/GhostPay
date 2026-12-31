@@ -37,6 +37,19 @@ afterEach(() => {
 });
 
 describe('fetch transport isolation and bounded failures', () => {
+  it('refuses a .onion URL for a null fetchImpl as for none, without calling global fetch', async () => {
+    const globalFetch = vi.fn(() => { throw new Error('global fetch must not be called'); });
+    vi.stubGlobal('fetch', globalFetch);
+    const onion = 'https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/rpc';
+    for (const fetchImpl of [undefined, null as unknown as FetchLike]) {
+      await expect(createFetchTransport({ fetchImpl }).send(onion, BODY, LIMITS)).rejects.toMatchObject({
+        name: 'NetTransportError',
+        code: 'ONION_URL',
+      });
+    }
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
   it('settles the deadline when the selected fetch ignores abort, without direct fallback', async () => {
     vi.useFakeTimers();
     let signal: AbortSignal | undefined;

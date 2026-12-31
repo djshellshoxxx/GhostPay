@@ -80,14 +80,18 @@ function previousCodePoint(s: string, index: number): string {
   return s[index - 1] ?? '';
 }
 
-/** Memo text rule: 1..140 UTF-16 units, well-formed Unicode, no control, bidi-override or zero-width chars. */
+/**
+ * Memo text rule for reading and accepting a memo: 1..140 UTF-16 units, well-formed Unicode, no control, bidi-override
+ * or zero-width chars. VS15/VS16 may follow any visible character, so that receipts and records accepted before the
+ * stricter display rule stay usable. This rule does not stop a memo from carrying hidden bits in those selectors.
+ */
 export function isSafeMemo(s: unknown): s is string {
   return (
     typeof s === 'string' &&
     s.length >= 1 &&
     s.length <= MAX_MEMO_LENGTH &&
     isWellFormedString(s) &&
-    sanitizeForDisplay(s) === s
+    replaceUnsafe(s, false, '\uFFFD') === s
   );
 }
 
@@ -96,6 +100,18 @@ export function isSafeMemo(s: unknown): s is string {
  * emoji variation selectors (VS15/VS16 after a pictograph, or VS16 inside a keycap) and the three recommended flag tag sequences.
  */
 export function sanitizeForDisplay(s: string): string {
+  return replaceUnsafe(s, true, '\uFFFD');
+}
+
+/**
+ * @internal A memo accepted by {@link isSafeMemo} as it goes into a new receipt: the selectors display refuses are
+ * left out, not rejected, so a record that could be disclosed before still can be.
+ */
+export function memoForIssue(memo: string): string {
+  return replaceUnsafe(memo, true, '');
+}
+
+function replaceUnsafe(s: string, strict: boolean, replacement: string): string {
   let lastFlagEnd = -1;
   let lastVsEnd = -1;
   let lastRejectedEnd = -1;
@@ -116,13 +132,13 @@ export function sanitizeForDisplay(s: string): string {
         lastVsEnd !== offset &&
         lastFlagEnd !== offset &&
         !WHITESPACE.test(prev) &&
-        (EXTENDED_PICTOGRAPHIC.test(prev) || validKeycap)
+        (!strict || EXTENDED_PICTOGRAPHIC.test(prev) || validKeycap)
       ) {
         lastVsEnd = offset + ch.length;
         return ch;
       }
       lastRejectedEnd = offset + ch.length;
-      return '\uFFFD';
+      return replacement;
     },
   );
 }

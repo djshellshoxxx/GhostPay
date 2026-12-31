@@ -158,3 +158,10 @@ Strict parsing (`validateInvoice`, `validatePrivatePart`, `parseFragment`) rejec
 
 Lone surrogates and non-NFC text still raise plain `SCHEMA`. The error message never echoes the offending character.
 Consumers should still render text as text; `apps/web` keeps its display sanitiser as defence in depth for already-stored data.
+
+Issuing is stricter. `createInvoice`, `signInvoice` and `signMerchantProfile` (the profile `name`) also refuse format
+controls (`Cf`), private-use characters, noncharacters and U+2800 (blank Braille). The prepended marks U+0600-U+0605,
+U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD stay allowed: they are visible and used in ordinary Arabic,
+Syriac and Kaithi text. The invoice functions throw `ForbiddenCharacterError`, `signMerchantProfile` throws
+`SigningError`. Reading (parsing, signature checks, digests, `verifyMerchantProfile`) does not apply this rule, so a
+link or profile signed earlier still opens. So text that reaches a reader can still hold these characters.

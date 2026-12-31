@@ -526,6 +526,7 @@ export const SECURITY_KEY_GROUPS = {
     'wallet.warning.conflictingIdentity',
     'wallet.warning.mixedScript',
     'wallet.warning.nonAscii',
+    'wallet.warning.removedCharacters',
     'wallet.warning.missingRdns',
     'pay.error.supportedInvoice',
     'pay.error.invoiceQrLink',

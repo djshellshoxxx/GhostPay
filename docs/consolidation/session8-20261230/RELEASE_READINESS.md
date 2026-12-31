@@ -7,7 +7,9 @@ batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests 
 that carries this edit, came after this reading: it takes in #1342, #1343 and #1344 with review fixes, which closes the
 open item below about the CLI and `#gpi=v2.` links, and C5R2-PAY-1 ([ledger](LEDGER.md#batch-11)). It also records
 C5-NET-3, listed below as open, as fixed on 2026-12-27 with limits
-([security findings](../../engineering/SECURITY_FINDINGS.md)).
+([security findings](../../engineering/SECURITY_FINDINGS.md)). Batch 12 also came after this reading: it takes in
+#1346, #1347, #1348 and #1349 with review fixes, which narrows but does not close the open item below about hidden
+characters in receipt memos and invoices ([ledger](LEDGER.md#batch-12)).
 
 ## Verdict
 

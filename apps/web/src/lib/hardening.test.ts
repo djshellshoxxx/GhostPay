@@ -152,6 +152,44 @@ describe('S3-22: wallet picker', () => {
   });
 });
 
+describe('announced wallet names that had characters removed, or were cut', () => {
+  const discover = async (names: readonly string[]) => {
+    const listeners: ((e: Event) => void)[] = [];
+    const win: WindowLike = {
+      addEventListener: (_t, l) => { listeners.push(l); },
+      removeEventListener: () => undefined,
+      dispatchEvent: () => {
+        const provider = { request: () => Promise.resolve(null) };
+        names.forEach((name, i) => {
+          for (const l of listeners) l(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: `n${i}`, name, rdns: `io.n${i}` }, provider } }));
+        });
+        return true;
+      },
+    };
+    return discoverWallets(win, 0);
+  };
+
+  it('warns about a single wallet whose name had hidden or filler characters removed', async () => {
+    for (const hidden of ['\u3164', '\u2800', '\u200B', '\u115F', '\u{E0041}', '\uE000']) {
+      const found = await discover([`Meta${hidden}Mask`]);
+      expect(found[0], hidden).toMatchObject({ name: 'MetaMask', nameAltered: true });
+      expect(walletWarnings(found).get('6963:n0'), hidden).toEqual([expect.stringMatching(/were removed/)]);
+    }
+  });
+
+  it('does not warn about a clean name, or one that was only padded with spaces or cut', async () => {
+    const found = await discover(['  Plain  ', 'b'.repeat(60)]);
+    expect(found.map((x) => x.name)).toEqual(['Plain', 'b'.repeat(40)]);
+    expect(walletWarnings(found).size).toBe(0);
+  });
+
+  it('cuts a long name without leaving half of a surrogate pair', async () => {
+    const found = await discover([`${'a'.repeat(39)}\u{1F600}tail`, `${'a'.repeat(38)}\u{1F600}tail`]);
+    expect(found.map((x) => x.name)).toEqual(['a'.repeat(39), `${'a'.repeat(38)}\u{1F600}`]);
+    expect(found.every((x) => x.nameAltered === undefined)).toBe(true);
+  });
+});
+
 describe('S3-16: tag vault record binding', () => {
   const key = (): Uint8Array => new Uint8Array(32).fill(7);
   const A = '0x' + 'aa'.repeat(20);

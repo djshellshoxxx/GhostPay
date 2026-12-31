@@ -30,6 +30,28 @@ describe('generated Unicode markers and mixed-script notices', () => {
     expect(sanitizeDisplayText('p\u2028аypal').mixedScript).toBe(true);
   });
 
+  it.each([
+    ['U+FEFF', '\uFEFF'],
+    ['U+200B', '\u200B'],
+    ['U+200A', '\u200A'],
+    ['U+2009', '\u2009'],
+    ['U+202F', '\u202F'],
+    ['U+205F', '\u205F'],
+    ['U+3164', '\u3164'],
+  ])('an unseen or very narrow %s cannot split a spoofed word into two single-script halves', (_code, ch) => {
+    expect(sanitizeDisplayText(`pay\u0440\u0430`).mixedScript).toBe(true);
+    expect(sanitizeDisplayText(`pay${ch}\u0440\u0430`).mixedScript).toBe(true);
+  });
+
+  it.each([
+    ['a no-break space', '\u0432\u00A0Web3'],
+    ['an ideographic space', 'Tokyo\u3000\u041C\u043E\u0441\u043A\u0432\u0430'],
+    ['a line separator', 'pay\u2028\u0440\u0430'],
+    ['a paragraph separator', 'pay\u2029\u0440\u0430'],
+  ])('keeps words apart at %s', (_name, input) => {
+    expect(sanitizeDisplayText(input).mixedScript).toBe(false);
+  });
+
   it('preserves ordinary and separate-script words', () => {
     expect(sanitizeDisplayText('Привет world')).toEqual({
       text: 'Привет world',

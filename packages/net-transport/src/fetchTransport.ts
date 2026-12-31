@@ -69,10 +69,12 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
       });
       if (!checked.startsWith('http')) throw new NetTransportError('URL_REJECTED', 'destination URL rejected');
       // Node's own fetch would resolve the name locally (a DNS leak) and never connect. An injected fetch routes itself.
-      if (o.fetchImpl === undefined && isUnroutableOnionFetch(checked)) {
+      // An untyped caller can pass null, which `??` below treats like undefined, so the guard must too.
+      const injected: FetchLike | null | undefined = o.fetchImpl;
+      if ((injected === undefined || injected === null) && isUnroutableOnionFetch(checked)) {
         throw new NetTransportError('ONION_URL', 'onion destinations need a Tor transport');
       }
-      const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
+      const f = injected ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();
       let timedOut = false;

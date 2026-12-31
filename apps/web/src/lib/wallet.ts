@@ -26,6 +26,8 @@ export interface WalletInfo {
   readonly rdns?: string;
   /** True when a second announcement reused this uuid with a different name or rdns (impersonation attempt, S3-22). */
   readonly conflict?: boolean;
+  /** True when hidden or blank characters were removed from the announced name, so it may imitate a clean one. */
+  readonly nameAltered?: boolean;
   /** Browser-discovered wallets must support account, chain and disconnect revocation. */
   readonly requireLifecycleEvents?: boolean;
   readonly kind: 'eip6963' | 'injected';
@@ -52,13 +54,16 @@ function isProvider(v: unknown): v is Eip1193Provider {
   } catch { return false; }
 }
 
+// Control, format (bidi, zero-width), default-ignorable (incl. Hangul fillers/variation selectors), blank Braille,
+// line/paragraph separators, lone surrogates, private-use, noncharacters and tag characters are removed: a wallet name must render as it reads.
+// eslint-disable-next-line no-control-regex
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2800]|\p{Default_Ignorable_Code_Point}|\p{Cf}|\p{Co}|\p{Cs}|\p{Noncharacter_Code_Point}|[\u{E0000}-\u{E007F}]/gu;
+
 function cleanText(v: unknown, max: number): string | undefined {
   if (typeof v !== 'string' || v.length > MAX_METADATA_TEXT) return undefined;
-  // Control, format (bidi, zero-width), default-ignorable (incl. Hangul fillers/variation selectors), blank Braille,
-  // line/paragraph separators, lone surrogates, private-use, noncharacters and tag characters are removed: a wallet name must render as it reads.
-  // eslint-disable-next-line no-control-regex
-  const t = v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2800]|\p{Default_Ignorable_Code_Point}|\p{Cf}|\p{Co}|\p{Cs}|\p{Noncharacter_Code_Point}|[\u{E0000}-\u{E007F}]/gu, '').trim();
-  return t.length === 0 ? undefined : t.slice(0, max);
+  const t = v.replace(UNSEEN, '').trim();
+  // Cutting at `max` code units can split a surrogate pair: drop the half that is left.
+  return t.length === 0 ? undefined : t.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 }
 
 /**
@@ -83,7 +88,8 @@ export async function discoverWallets(win: WindowLike, waitMs = 150): Promise<re
       // Capture every field once. A changing getter must not validate one identity/provider and return another.
       const metadata = info as Record<string, unknown>;
       const uuid = cleanText(metadata['uuid'], 64);
-      const name = cleanText(metadata['name'], 40);
+      const announced = metadata['name'];
+      const name = cleanText(announced, 40);
       if (uuid === undefined || name === undefined) return;
       const icon = metadata['icon'];
       const rdns = cleanText(metadata['rdns'], 80);
@@ -100,6 +106,7 @@ export async function discoverWallets(win: WindowLike, waitMs = 150): Promise<re
         kind: 'eip6963',
         requireLifecycleEvents: true,
         provider,
+        ...(typeof announced === 'string' && announced.search(UNSEEN) >= 0 ? { nameAltered: true } : {}),
         ...(typeof icon === 'string' && icon.length <= MAX_ICON && ICON_RE.test(icon) ? { icon } : {}),
         ...(rdns === undefined ? {} : { rdns }),
       });
@@ -141,7 +148,8 @@ const SCRIPTS: readonly (readonly [string, RegExp])[] = [
 
 /**
  * Warnings for the wallet picker (S3-22): two wallets sharing a name, a uuid announced twice with different identity,
- * letters from several alphabets in one name (lookalikes), a non-ASCII name, or no rdns. Wallet identity is
+ * letters from several alphabets in one name (lookalikes), a non-ASCII name, a name that had unseen characters
+ * removed, or no rdns. Wallet identity is
  * self-declared by the page that announces it; these are hints, not proof.
  */
 export function walletWarnings(list: readonly WalletInfo[], t: Translator['t'] = SOURCE_TRANSLATOR.t): ReadonlyMap<string, readonly string[]> {
@@ -154,6 +162,7 @@ export function walletWarnings(list: readonly WalletInfo[], t: Translator['t'] =
     if (w.conflict === true) msgs.push(t('wallet.warning.conflictingIdentity'));
     if (SCRIPTS.filter(([, re]) => re.test(w.name)).length > 1) msgs.push(t('wallet.warning.mixedScript'));
     else if (/[^\x20-\x7e]/.test(w.name)) msgs.push(t('wallet.warning.nonAscii'));
+    if (w.nameAltered === true) msgs.push(t('wallet.warning.removedCharacters'));
     if (w.kind === 'eip6963' && w.rdns === undefined) msgs.push(t('wallet.warning.missingRdns'));
     if (msgs.length > 0) out.set(w.id, msgs);
   }
@@ -984,4 +993,4 @@ export async function pollReceipt(
   return undefined;
 }
 
-// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.wallet.invoiceChainMismatch error.wallet.invoiceChainUnknownToWallet error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview error.wallet.theWalletCouldNotBeMonitoredForAccountOrNetwork error.wallet.theWalletDidNotReturnAValidTransactionHashThe error.wallet.theWalletGaveContradictoryChainIdsRefusingToContinue error.wallet.theWalletNetworkChangedReconnectAndReviewAgain error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue error.wallet.theWalletReturnedAnInvalidAccount error.wallet.theWalletReturnedAnInvalidChainId error.wallet.theWalletReturnedAnInvalidSignature error.wallet.theWalletReturnedNoAccounts error.wallet.walletDiscoveryCouldNotStartRetryOrUseAnotherWallet error.wallet.youRejectedTheRequestInYourWallet error.wallet.yourRPCReturnedAnUnexpectedReceiptShape error.wallet.yourRPCReturnedAnUnexpectedTransactionShape policy.withdraw.logicalScope transaction.code transaction.field.chain transaction.field.data transaction.field.destination transaction.field.hash transaction.field.receiptDestination transaction.field.sender transaction.field.unknown transaction.field.value transaction.submissionMismatch transaction.walletBroadcast transaction.walletUnknown wallet.warning.conflictingIdentity wallet.warning.duplicateName wallet.warning.missingRdns wallet.warning.mixedScript wallet.warning.nonAscii
+// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.wallet.invoiceChainMismatch error.wallet.invoiceChainUnknownToWallet error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview error.wallet.theWalletCouldNotBeMonitoredForAccountOrNetwork error.wallet.theWalletDidNotReturnAValidTransactionHashThe error.wallet.theWalletGaveContradictoryChainIdsRefusingToContinue error.wallet.theWalletNetworkChangedReconnectAndReviewAgain error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue error.wallet.theWalletReturnedAnInvalidAccount error.wallet.theWalletReturnedAnInvalidChainId error.wallet.theWalletReturnedAnInvalidSignature error.wallet.theWalletReturnedNoAccounts error.wallet.walletDiscoveryCouldNotStartRetryOrUseAnotherWallet error.wallet.youRejectedTheRequestInYourWallet error.wallet.yourRPCReturnedAnUnexpectedReceiptShape error.wallet.yourRPCReturnedAnUnexpectedTransactionShape policy.withdraw.logicalScope transaction.code transaction.field.chain transaction.field.data transaction.field.destination transaction.field.hash transaction.field.receiptDestination transaction.field.sender transaction.field.unknown transaction.field.value transaction.submissionMismatch transaction.walletBroadcast transaction.walletUnknown wallet.warning.conflictingIdentity wallet.warning.duplicateName wallet.warning.missingRdns wallet.warning.mixedScript wallet.warning.nonAscii wallet.warning.removedCharacters
