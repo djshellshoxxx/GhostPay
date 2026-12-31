@@ -865,10 +865,11 @@ axe can measure two colours that the finished page does not show together.
 the app or the runtime. RT-E09 now waits until the running colour changes have ended. RT-W01 now tries `import()` before
 the first refusal ends the worker. The message of that commit reports 7 failures in 12 runs before the repair and 15 of
 15 passes after it, for the phone run in Arabic. The logs are not committed, and the author of this file did not repeat
-these runs. No run of the repaired RT-W01 in Firefox is recorded. The workflow had not run on `5c0945bb9` when this was
-read (2026-12-31, 02:23 UTC). GitHub starts no `pull_request` workflow while a pull request has a merge conflict (GitHub
-Docs, "Events that trigger workflows"), and #1294 had one. Both results stay **failed** here until a run on GitHub
-passes.
+these runs. No run of the repaired RT-W01 in Firefox is recorded. The workflow did not run on `5c0945bb9` itself:
+GitHub starts no `pull_request` workflow while a pull request has a merge conflict (GitHub Docs, "Events that trigger
+workflows"), and #1294 had one with `main`. The merge `dcc58121f` resolved it and holds the repairs. Run 52886304697 on
+that merge was queued on 2026-12-31 at 02:26 UTC. Its result is not in this file. Both tests stay **failed** here until a
+run on GitHub passes.
 
 **Runs by other agents of this project.**
 
@@ -993,8 +994,8 @@ the outcome.
   - The run steps passed locally in fresh clones of `72060be13` and `304952e11`, except the Firefox and WebKit runs and
     the Playwright downloads. These commits do not have the wave 4 repairs of the view, the adapter and the runtime.
   - The first run on GitHub is in section 10.2: four jobs passed, the Firefox job and the app job failed. Test
-    repair for both in `5c0945bb9`, no GitHub run on it yet. `EXPECTED` in `scripts/railgun/engines.mjs` says
-    `supported` for Firefox and WebKit. The runtime does start in both. The comment in that file still says that they had
+    repair for both in `5c0945bb9`, no result of a GitHub run is recorded yet. `EXPECTED` in
+    `scripts/railgun/engines.mjs` says `supported` for Firefox and WebKit. The runtime does start in both. The comment in that file still says that they had
     no run.
   - It tests the head of a pull request and not the merge with `main`. A change of a file outside of its path filter,
     for example in `packages/secret-box` or `apps/web/src/App.tsx`, is tested only by the nightly run.
@@ -1005,7 +1006,7 @@ the outcome.
 |---|---|
 | Property-based and fuzz | plus a model fuzz over pay, land, lose and restore: 18 known and 600 random histories (`packages/settlement-railgun/src/model.fuzz.test.ts:13`, `:30`), a fuzz of equal notes (`packages/external-pools/src/equal-notes.fuzz.test.ts`) and one of the payment request (RT-Q07) |
 | Browser | runtime tests and browser specs of the app view in Chrome for Testing 159.0.8154.112 and 156.0.8078.4. Eight runtime tests in WebKit 27.2 (8 passed) and Firefox 157.0 (6 passed, **2 failed**), without the app view (section 10.2). Safari, Tor Browser and physical phones: **NOT TESTED** |
-| Accessibility and layout | RT-E09: axe, sideways scroll and 44 px targets on the desktop and with four device settings. It passed on `89a8cdc4b` and **fails** on `62c0025e1` (colour contrast, section 10.2). Test repair in `5c0945bb9`, no GitHub run on it yet. These are emulation on the Chromium engine. No run with a screen reader is recorded |
+| Accessibility and layout | RT-E09: axe, sideways scroll and 44 px targets on the desktop and with four device settings. It passed on `89a8cdc4b` and **fails** on `62c0025e1` (colour contrast, section 10.2). Test repair in `5c0945bb9`, no result of a GitHub run is recorded yet. These are emulation on the Chromium engine. No run with a screen reader is recorded |
 | Recovery | plus the drills RT-R02 to RT-R05 with deleted and old databases in a real browser profile, and restores that a lock, a reload or a killed page stops (V3-ASM-F2, E2E-RG-01). A page crash in the middle of one database write was not produced (W4-COMPLETE-06). A loss on a real device was **NOT TESTED** |
 | Two tabs, aborted write, full storage | RT-S07, RT-S08 and RT-S09 in the built app |
 | Production build | the default and the lean build have no RAILGUN file and make no RAILGUN request (RT-E01), and they refuse runtime files (RT-G01). Builds with the flag start nothing without a pin or with a wrong pin (RT-E02, RT-E03) |
@@ -1046,7 +1047,7 @@ needed a second try. E2E-RG-01 is fixed after that run (`8dc135ad3`), and its sp
 That spec passed in the run on GitHub.
 
 **Newest result.** On `62c0025e1` 33 of the 38 results passed in Chromium 156.0.8078.4 on GitHub. The five results of
-RT-E09 failed (section 10.2). Test repair in `5c0945bb9`, no GitHub run on it yet.
+RT-E09 failed (section 10.2). Test repair in `5c0945bb9`, no result of a GitHub run is recorded yet.
 
 **Limits of these specs.**
 - One engine, Chromium. The wallet is a scripted one, not a wallet extension.

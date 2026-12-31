@@ -20,14 +20,15 @@ separate review agents in the same project, not independence from the authors.
 - E2E-RG-02: a wallet that was restored with a backup file asks for the 12 words at every unlock (OD-18).
 - V3-ASM-F7: the Spanish, Arabic and Japanese safety texts need a review by a native speaker.
 - RT-E09 fails on `62c0025e1` in all five device settings: axe reports the colour contrast of three submit buttons in
-  the open wallet (`EVIDENCE.md` section 10.2). Test repair in `5c0945bb9`, no GitHub run on it yet.
+  the open wallet (`EVIDENCE.md` section 10.2). Test repair in `5c0945bb9`, no result of a GitHub run is recorded yet.
 - RT-W01 fails in Firefox 157.0: the test ends without an answer from the worker, so nothing is shown there about the
-  guards (`EVIDENCE.md` section 10.2, OD-20). Test repair in `5c0945bb9`, no run in Firefox yet.
+  guards (`EVIDENCE.md` section 10.2, OD-20). Test repair in `5c0945bb9`, no result in Firefox is
+  recorded yet.
 
-`5c0945bb9` is one commit newer than `62c0025e1`. "No run yet" was read on GitHub on 2026-12-31 at 02:23 UTC. The last
-two findings stay open until a run on GitHub passes.
+`5c0945bb9` and the merge with `main` `dcc58121f` are newer than `62c0025e1`. A run on that merge was queued when this
+was written (`EVIDENCE.md` section 10.2). The last two findings stay open until a run on GitHub passes.
 
-REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). The last repairs and four
+REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). The last repairs and five
 commits of the integration have no review by anybody else (section 9.6).
 
 ## How to read this document
@@ -985,12 +986,12 @@ The V4CI tests are in `scripts/tests/railgun-qualification-workflow.test.mjs`. T
 - **Repairs without a second review.** The last repair run of each lane was tested by the lane that wrote it and not
   reviewed by anybody else: `22f0af68d`, `32c7bf96c`, `83a4ab4d2` and `34dbcb685` (view), `47ae541ee` (adapter),
   `eeb327eee` (runtime tests), `29b461c7a` and `89a8cdc4b` (browser specs), `304952e11` (workflow).
-- **Commits of the integration without any review** when this was written: `8dc135ad3`, `62c0025e1`, the merge with
-  `main` `712d97643`, and the test repair `5c0945bb9`. `8dc135ad3` left a syntax error in
+- **Commits of the integration without any review** when this was written: `8dc135ad3`, `62c0025e1`, the test repair
+  `5c0945bb9`, and the merges with `main` `712d97643` and `dcc58121f`. `8dc135ad3` left a syntax error in
   `apps/web/e2e/railgun-recovery.spec.ts`. `62c0025e1` removed it.
 - **The first full run on `62c0025e1` failed** in two of six jobs, RT-E09 in the app and RT-W01 in Firefox. The harness,
-  the runtime in Chromium and the runtime in WebKit passed (`EVIDENCE.md` section 10.2). `5c0945bb9` repairs both tests.
-  No GitHub run on it is recorded yet.
+  the runtime in Chromium and the runtime in WebKit passed (`EVIDENCE.md` section 10.2). `5c0945bb9` changes both
+  tests as a repair. No result of a GitHub run with it is recorded yet.
 - **One engine for the app view.** Every browser result of the view is from Chromium. In Firefox and WebKit only eight
   tests of the runtime have run.
 - One harness mutant (`journalCoverage` written as complete in the restore) stays green in the harness, because

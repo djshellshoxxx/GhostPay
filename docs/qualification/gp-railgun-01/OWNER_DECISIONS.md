@@ -1090,13 +1090,13 @@ Facts:
   both.
 - Committed specs run the view, the runtime, the recovery and the app storage in Chromium (`EVIDENCE.md` section 10.7).
   The last committed run is on `89a8cdc4b`. On `62c0025e1` 33 of 38 results passed on GitHub; RT-E09 failed because of
-  the colour contrast of three buttons. Test repair in `5c0945bb9`, no GitHub run on it yet. The wallet in these specs
-  is a script, not a wallet extension.
+  the colour contrast of three buttons. Test repair in `5c0945bb9`, no result of a GitHub run is recorded yet.
+  The wallet in these specs is a script, not a wallet extension.
 - The workflow `RAILGUN qualification` runs eight tests of the runtime in the Firefox and WebKit builds of Playwright
   1.64.1 (`scripts/railgun/engines.mjs`). First run, on `62c0025e1`: in WebKit 27.2 all eight passed. In Firefox 157.0
   the runtime started and six passed; two ended without an answer from the worker, so they show nothing about the guards
-  there. Test repair in `5c0945bb9`, no run in Firefox yet. The app view was not run in either. The WebKit build of
-  Playwright is not Safari (`EVIDENCE.md` section 10.2).
+  there. Test repair in `5c0945bb9`, no result in Firefox is recorded yet. The app view was not run in either. The
+  WebKit build of Playwright is not Safari (`EVIDENCE.md` section 10.2).
 - Safari, Tor Browser, physical mobile and headed Chromium were not run (`bev` `notTested`). Mobile
   figures are emulation; workers were likely not throttled [UNVERIFIED] (W5 finding 7).
 - A browser matrix for the app view is part of the qualification run. To be filled by the qualification run: fields
@@ -1211,13 +1211,13 @@ Facts:
   disclosure guard), and the ratification of the ids in Appendix C.
 - Local runs on `62c0025e1` are in `EVIDENCE.md` section 10.1. The first run of the RAILGUN workflow on this commit
   failed in two of six jobs: RT-E09 in the app and RT-W01 in Firefox (section 10.2). Test repair for both in
-  `5c0945bb9`, no GitHub run on it yet. Before a merge both need a run that passes, or a decision.
-- GitHub reported on 2026-12-31 that #1294 has conflicts with main. It starts no `pull_request` workflow while they exist
-  (`EVIDENCE.md` section 10.2), so the run on the final head has to wait until they are resolved.
+  `5c0945bb9`, no result of a GitHub run is recorded yet. Before a merge both need a run that passes, or a decision.
+- The conflicts of #1294 with main were resolved on 2026-12-31 by the merge `dcc58121f`. It brings main up to
+  `e751d7f61` into the branch. This file does not describe that merge.
 - To be filled by the qualification run: the fields of `EVIDENCE.md` section 10.4.
 - The independent review of the whole difference to main is not done yet. It belongs to the end of this lane. The last
-  repairs of the view, the commits `8dc135ad3`, `62c0025e1` and `5c0945bb9` and the merge of main in `712d97643` had no
-  review when this was written (`AUDIT.md` section 9.6).
+  repairs of the view, the commits `8dc135ad3`, `62c0025e1` and `5c0945bb9` and the merges of main in `712d97643` and
+  `dcc58121f` had no review when this was written (`AUDIT.md` section 9.6).
 - MISSION §14: merge only when authorized and independently qualified.
 
 | Option | Consequence |
