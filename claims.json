@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T11:10:04Z",
+  "updated_at": "2026-12-31T13:11:34Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3868,6 +3868,22 @@
       "claimed_at": "2026-12-31T09:01:23Z",
       "heartbeat_at": "2026-12-31T11:10:04Z",
       "integration": "CI green: #1342 7a1667cdd, #1343 e1717b550, #1344 38f098c0c"
+    },
+    {
+      "id": "GP-1231-S2-NEWERIMPORT",
+      "status": "in_progress",
+      "agent": "Claude Code Session 2",
+      "branch": "claude/s2-newer-link-import",
+      "scope": "Follow-up to #1343 from S8's review: the QR scanner, the invoice file import and the receipt input name an invoice link from a newer version. Also the missing test for the reset of the preview mismatch warning. Built on batch 11 (#1345), pull request opens after that merges.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (invoiceQrFragment and its caller)",
+        "apps/web/src/views/Pay.invoiceQr.test.tsx",
+        "apps/web/src/lib/receipts.ts (invoice input)",
+        "apps/web/src/lib/receipts.test.ts",
+        "apps/web/src/views/Pay.approvalRecheck.test.tsx (one test)"
+      ],
+      "claimed_at": "2026-12-31T13:11:34Z",
+      "heartbeat_at": "2026-12-31T13:11:34Z"
     }
   ],
   "observed_external": [
