@@ -140,6 +140,8 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
     loader, when you inject no `fetch` or loader.
   - The viem transports of `pool-relayer` (frozen) and of the `confidential-amounts` encryption backend.
   - The deployment script `scripts/testnet/make-manifest.mjs` (`--rpc` or `RPC_URL`).
+  - The Privacy Pools scripts `verify-sepolia-deployment.mjs` (`PP_SEPOLIA_RPC_A`, `PP_SEPOLIA_RPC_B`) and
+    `sepolia-fork-e2e.mjs` (`--fork-url` or `PP_FORK_URL`) in `scripts/privacy-pools/`.
 - Redirects (3xx) are refused. `Cookie`, `Referer`, `Host`, `Proxy-Authorization` and CR/LF header values are refused.
 - Error messages and self-test details do not echo hostnames, `.onion` addresses, paths, keys or SOCKS credentials.
 - TLS 1.2 or newer with certificate and hostname verification for `https` targets, also when
