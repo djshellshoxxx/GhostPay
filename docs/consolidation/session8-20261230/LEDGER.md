@@ -304,7 +304,7 @@ invoice link.
 
 Branch `s8/b12`, base `1ed6a24a0` (batch 11, #1345). Merged 2026-12-31 18:05 UTC as `31e91cf65` (#1350, head
 `6fe2a301f`), under lock generation 118. The merged tree equals the tested head tree (`3d1d0cecc`). The head had 41 checks
-passed, 3 deploy or release jobs skipped and 1 neutral. CI on `31e91cf65`: CI-RESULT-PLACEHOLDER.
+passed, 3 deploy or release jobs skipped and 1 neutral. CI on `31e91cf65`: all 29 jobs passed (run 53013726853), and Hosting kit (53013726847) and Privacy Pools V1 qualification (53013726857) passed.
 
 It takes in four pull requests, with their commits:
 

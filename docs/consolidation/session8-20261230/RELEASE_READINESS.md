@@ -15,7 +15,7 @@ paused and held products were not assessed. Companions: [ledger](LEDGER.md),
 ## State of `main`
 
 - The tree of `31e91cf65` equals the tested batch 12 head `6fe2a301f` (41 checks passed, 3 deploy or release jobs
-  skipped, 1 neutral). CI on `31e91cf65`: CI-RESULT-PLACEHOLDER.
+  skipped, 1 neutral). CI on `31e91cf65`: all 29 jobs passed (run 53013726853), and Hosting kit (53013726847) and Privacy Pools V1 qualification (53013726857) passed.
 - CI passed all 29 jobs on `1ed6a24a0` (batch 11, run 52972366894) and on `bad4b682d` (batch 10, run 52933326777).
 - The latest scheduled Nightly (52952571296, on `bad4b682d`) passed all six jobs, and the latest scheduled Integration
   run (52966488761) passed. No Nightly had run on a batch 11 or batch 12 commit by 19:33 UTC. Nobody has named a release
