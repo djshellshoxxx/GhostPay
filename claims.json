@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T09:51:54Z",
+  "updated_at": "2026-12-31T11:10:04Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3830,8 +3830,8 @@
         "apps/web/src/views/Pay.approvalRecheck.test.tsx"
       ],
       "claimed_at": "2026-12-31T08:36:50Z",
-      "heartbeat_at": "2026-12-31T09:20:29Z",
-      "integration": "#1342 at 7a1667cdd"
+      "heartbeat_at": "2026-12-31T11:10:04Z",
+      "integration": "CI green: #1342 7a1667cdd, #1343 e1717b550, #1344 38f098c0c"
     },
     {
       "id": "GP-1231-S2-NEWERLINK",
@@ -3848,8 +3848,8 @@
         "tests beside them"
       ],
       "claimed_at": "2026-12-31T08:51:34Z",
-      "heartbeat_at": "2026-12-31T09:20:31Z",
-      "integration": "#1343 at e1717b550"
+      "heartbeat_at": "2026-12-31T11:10:04Z",
+      "integration": "CI green: #1342 7a1667cdd, #1343 e1717b550, #1344 38f098c0c"
     },
     {
       "id": "GP-1231-S2-SCANTIMEOUT",
@@ -3866,8 +3866,8 @@
         "scripts/tests/network-isolation-native.test.mjs (export list only)"
       ],
       "claimed_at": "2026-12-31T09:01:23Z",
-      "heartbeat_at": "2026-12-31T09:51:54Z",
-      "integration": "#1344 at 515107006"
+      "heartbeat_at": "2026-12-31T11:10:04Z",
+      "integration": "CI green: #1342 7a1667cdd, #1343 e1717b550, #1344 38f098c0c"
     }
   ],
   "observed_external": [
