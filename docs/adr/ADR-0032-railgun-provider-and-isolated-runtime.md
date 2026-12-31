@@ -5,8 +5,8 @@ local chain (31337), and nothing in this record approves a dependency, a licence
 
 ## Context
 
-The owner approved RAILGUN integration for development on 2026-12-29, testnet only and disabled for production
-([OWNER_SCOPE_20261229_SUPPLEMENTAL.md](../ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md)). The SDK cannot run inside the
+The owner approved RAILGUN integration for development on 2026-12-30, testnet only and disabled for production
+([OWNER_SCOPE_20261230_RAILGUN.md](../ai/OWNER_SCOPE_20261230_RAILGUN.md)). The SDK cannot run inside the
 GhostPay web app as it is:
 
 - The prover stack is GPL-3.0 (snarkjs, ffjavascript, wasmcurves) and the engine needs a GPL-3.0 circomlibjs fork.

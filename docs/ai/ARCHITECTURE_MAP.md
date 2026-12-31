@@ -11,7 +11,7 @@ GhostPay's beta/v1.0 target is a **static GitHub Pages browser client** (`apps/w
 
 Binding scope directives (override older specs, handoffs, trackers, and branch prompts):
 - Ten stopped/deferred products + mandatory shared-core privacy preservation: [AGENTS.md](../../AGENTS.md) and [STOP_WORK_20261125.md](STOP_WORK_20261125.md).
-- Established-cryptography-first scope (Privacy Pools v2 paused pending official SDK, custom P14 frozen, FHE canceled): [OWNER_SCOPE_20261215_PPV2_HOLD.md](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [SCOPE_RECONCILIATION_20261216.md](SCOPE_RECONCILIATION_20261216.md). The owner's RAILGUN request of 2026-12-30 lifts the RAILGUN deferral for testnet-only, default-off development ([AGENTS.md](../../AGENTS.md)).
+- Established-cryptography-first scope (Privacy Pools v2 paused pending official SDK, custom P14 frozen, FHE canceled): [OWNER_SCOPE_20261215_PPV2_HOLD.md](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [SCOPE_RECONCILIATION_20261216.md](SCOPE_RECONCILIATION_20261216.md). The [owner's instruction of 2026-12-30](OWNER_SCOPE_20261230_RAILGUN.md) lifts the RAILGUN deferral for testnet-only, default-off development.
 
 ## Active subsystems
 
