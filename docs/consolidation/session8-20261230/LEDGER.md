@@ -240,9 +240,9 @@ Branch `s8/b10`, base `c0877c475`. Not in `main`, and no CI run, when this was w
   checkout reached through a symlinked directory and exited 0, so `deploy.sh broadcast` skipped that check and the
   manifest step. They now resolve both paths, `--check-rpc` prints the chain id, and `deploy.sh` requires that id before
   it sends anything. The same fix covers the other checks, gates, verifiers and build steps under `scripts/`,
-  `apps/web/scripts` and `tools/`. `scripts/agent/search.mjs` and `scripts/pages/serve-pages.mjs` still have the old
-  comparison: a search prints nothing and the test server does not start. So do some harnesses outside
-  those folders, among them `apps/web/e2e/experience/size-budget.mjs`,
+  `apps/web/scripts` and `tools/`, plus `scripts/agent/search.mjs` and the web size budget. The code-owned Mythril gate
+  keeps the comparison in its own file so that it gains no unowned dependency. `scripts/pages/serve-pages.mjs` still has
+  the old comparison (the test server does not start), and so do some harnesses outside those folders, among them
   `packages/confidential-amounts/qualification/tfhe-verify.mjs` (run by CI) and
   `verification/independent-beta/harness/build.mjs`. They were not changed.
 - Documentation ports: the Bitcoin regtest status (`4ee371170`), the Pages owner checklist and the release public keys

@@ -32,10 +32,9 @@
 // in which every cited evidence test passed (fuzz tests with at least 10,000 runs).
 // Exit codes: 0 every issue is suppressed by an approved, current entry; 1 otherwise; 2 unusable input.
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isMain } from '../lib/is-main.mjs';
 
 export const RUNNER_PATH = 'packages/contracts/scripts/run-mythril.sh';
 export const COMPAT_PATH = 'packages/contracts/scripts/mythril-compat.py';
@@ -604,4 +603,8 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr } 
   }
 }
 
-if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+// Both sides resolved: node keeps symlinks in argv[1], and compared as text this gate would run nothing and exit 0
+// from a symlinked checkout. Kept inline so the code-owned gate depends on no other file for it.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = main(process.argv.slice(2));
+}
