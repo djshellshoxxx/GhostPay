@@ -38,7 +38,7 @@ export interface HttpListener {
 
 /** Options for {@link V1HttpTransport}. */
 export interface V1HttpOptions {
-  /** Injected fetch (BPJ-GEN-4). */
+  /** Injected fetch (BPJ-GEN-4). Node needs one that goes through Tor for a `.onion` endpoint; its own `fetch` is refused. */
   readonly fetch?: typeof fetch;
   /** Injected listener factory, e.g. `nodeListen` from `v1-node.ts`. */
   readonly listen?: (handler: HttpHandler) => Promise<HttpListener>;
@@ -51,6 +51,12 @@ export interface V1HttpOptions {
 }
 
 const CORS = { 'Access-Control-Allow-Origin': '*' } as const;
+
+/** True when Node's own `fetch` would send a `.onion` name to the local DNS (RFC 7686). A browser routes its own requests. */
+function leaksOnionName(url: URL): boolean {
+  const g = globalThis as { readonly process?: { readonly versions?: { readonly node?: string } }; readonly window?: unknown };
+  return g.process?.versions?.node !== undefined && g.window === undefined && url.hostname.replace(/\.+$/, '').endsWith('.onion');
+}
 
 function errorResponse(code: PayjoinErrorCode): HttpResponseLike {
   const remote = toRemoteErrorCode(code);
@@ -173,6 +179,8 @@ export class V1HttpTransport implements PayjoinTransport {
     const f = this.opts.fetch ?? (globalThis as { fetch?: typeof fetch }).fetch;
     if (f === undefined) fail('transport_failed', 'no fetch');
     if (uri.pj.includes('#') || validatePjUrl(uri.pj) !== 1) fail('uri_invalid', 'v1 transport needs a v1 pj url');
+    // The payee chooses this host, so it must not be able to put a `.onion` name into the payer's DNS.
+    if (this.opts.fetch === undefined && leaksOnionName(new URL(uri.pj))) fail('transport_failed', 'onion endpoint needs an injected fetch');
     const url = `${uri.pj}${uri.pj.includes('?') ? '&' : '?'}${serializeParams(params)}`;
     const timeout = this.opts.requestTimeoutMs ?? 30_000;
     const result: Promise<{ proposalPsbt: string } | { error: PayjoinErrorCode }> = (async () => {

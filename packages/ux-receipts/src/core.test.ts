@@ -45,10 +45,26 @@ describe('canonicalJson', () => {
     expect(() => canonicalJson(v)).toThrow(ReceiptError);
     expect(() => canonicalJson({ k: v })).toThrow(ReceiptError);
   });
-  it('rejects cycles via depth limit', () => {
+  it('rejects cycles', () => {
     const a: Record<string, unknown> = {};
     a['a'] = a;
-    expect(() => canonicalJson(a)).toThrow(/too deep/);
+    let err: unknown;
+    try {
+      canonicalJson(a);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ReceiptError);
+    expect(err).toMatchObject({ code: 'NOT_CANONICALIZABLE', message: 'circular value' });
+  });
+  it('rejects nesting deeper than 16 levels', () => {
+    const nest = (levels: number): unknown => {
+      let v: unknown = 0;
+      for (let i = 0; i < levels; i++) v = [v];
+      return v;
+    };
+    expect(canonicalJson(nest(16))).toBe(`${'['.repeat(16)}0${']'.repeat(16)}`);
+    expect(() => canonicalJson(nest(17))).toThrow(/too deep/);
   });
   it('accepts null-prototype objects', () => {
     const o = Object.create(null) as Record<string, unknown>;

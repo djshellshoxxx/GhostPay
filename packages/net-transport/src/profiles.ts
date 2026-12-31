@@ -198,7 +198,7 @@ function buildProfile(
     claims: readonly Claim[];
     warnings?: readonly string[];
     transport: (purpose: Purpose) => RpcTransport;
-    localChecks: () => Promise<SelfTestCheck[]> | SelfTestCheck[];
+    localChecks: (signal?: AbortSignal) => Promise<SelfTestCheck[]> | SelfTestCheck[];
     probeTransport: () => RpcTransport;
   },
 ): TransportProfile {
@@ -211,12 +211,22 @@ function buildProfile(
     async selfTest(opts: SelfTestOptions = {}): Promise<SelfTestResult> {
       const checks: SelfTestCheck[] = [];
       try {
-        checks.push(...(await p.localChecks()));
+        checks.push(...(await p.localChecks(opts.signal)));
       } catch (e) {
-        checks.push({ id: 'local', ok: false, detail: e instanceof NetTransportError ? `failed: ${e.code}` : 'failed' });
+        checks.push({
+          id: 'local',
+          ok: false,
+          detail: opts.signal?.aborted === true
+            ? 'aborted'
+            : e instanceof NetTransportError ? `failed: ${e.code}` : 'failed',
+        });
       }
-      if (opts.probe !== undefined && checks.every((c) => c.ok)) {
-        checks.push(await runProbe(p.probeTransport(), opts));
+      if (opts.probe !== undefined) {
+        if (checks.every((c) => c.ok)) {
+          checks.push(await runProbe(p.probeTransport(), opts));
+        } else if (opts.signal?.aborted === true) {
+          checks.push({ id: 'probe-chain-id', ok: false, detail: 'aborted' });
+        }
       }
       const ok = checks.every((c) => c.ok);
       gate.blocked = !ok;
@@ -233,7 +243,12 @@ async function runProbe(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTes
   if (isAborted(sig)) return { id: 'probe-chain-id', ok: false, detail: 'aborted' };
   let abortedBySignal = false;
   try {
-    const sendPromise = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', { timeoutMs: 15_000, maxBytes: 4096 });
+    const innerCtl = sig === undefined ? undefined : new AbortController();
+    const sendPromise = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', {
+      timeoutMs: 15_000,
+      maxBytes: 4096,
+      ...(innerCtl === undefined ? {} : { signal: innerCtl.signal }),
+    });
     let onAbort: (() => void) | undefined;
     const text =
       sig === undefined
@@ -241,6 +256,7 @@ async function runProbe(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTes
         : await new Promise<string>((resolve, reject) => {
             onAbort = (): void => {
               abortedBySignal = true;
+              innerCtl?.abort();
               void sendPromise.catch(() => undefined);
               reject(new Error('aborted'));
             };
@@ -304,10 +320,10 @@ export function createTorBrowserProfile(cfg: TorBrowserConfig): TransportProfile
   });
 }
 
-function socksCheck(proxy: ProxyEndpoint, isolate: Isolation, rand: RandomBytes | undefined, timeoutMs: number): () => Promise<SelfTestCheck[]> {
-  return async () => {
+function socksCheck(proxy: ProxyEndpoint, isolate: Isolation, rand: RandomBytes | undefined, timeoutMs: number): (signal?: AbortSignal) => Promise<SelfTestCheck[]> {
+  return async (signal?: AbortSignal) => {
     const creds = new CredentialSource(isolate, rand).next('health');
-    await socks5Probe(proxy, creds, timeoutMs);
+    await socks5Probe(proxy, creds, timeoutMs, signal);
     return [
       { id: 'proxy-handshake', ok: true, detail: 'SOCKS5 handshake well-formed' },
       { id: 'remote-dns', ok: true, detail: 'host names are sent to the proxy, never resolved locally' },
@@ -330,8 +346,8 @@ function socksTransport(
       } catch (e) {
         return Promise.reject(asError(e));
       }
-      const open: OpenTunnel = (host, port, remaining) =>
-        socks5Connect({ proxy, host, port, credentials: src.next(purpose), timeoutMs: Math.min(timeoutMs, remaining) });
+      const open: OpenTunnel = (host, port, remaining, signal) =>
+        socks5Connect({ proxy, host, port, credentials: src.next(purpose), timeoutMs: Math.min(timeoutMs, remaining), signal });
       return postOverTunnel(t, body, init, open, extras);
     },
   });
@@ -423,7 +439,7 @@ export function createI2pOutproxyProfile(cfg: I2pConfig): TransportProfile {
       } catch (e) {
         return Promise.reject(asError(e));
       }
-      const open: OpenTunnel = (host, port, remaining) => httpConnect({ proxy, host, port, timeoutMs: Math.min(timeoutMs, remaining) });
+      const open: OpenTunnel = (host, port, remaining, signal) => httpConnect({ proxy, host, port, timeoutMs: Math.min(timeoutMs, remaining), signal });
       return postOverTunnel(t, body, init, open, extras);
     },
   });
@@ -484,9 +500,9 @@ export const fetchRelayPost: RelayPost = async (url, body, o) => {
         total += value.length;
         if (total > o.maxBytes) {
           try {
-            await reader.cancel();
+            void reader.cancel().catch(() => undefined);
           } catch {
-            // Preserve RESPONSE_TOO_LARGE even if cancelling the stream rejects.
+            // Preserve RESPONSE_TOO_LARGE even if cancelling the stream throws or hangs.
           }
           throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
         }
@@ -554,20 +570,26 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
       const abortError = new DOMException('request aborted', 'AbortError');
       if (isAborted(callerSignal)) throw abortError;
       const ctl = new AbortController();
+      let timedOut = false;
       let onCallerAbort: (() => void) | undefined;
-      let callerAbort: Promise<never> | undefined;
+      let rejectStop: (() => void) | undefined;
+      const stopPromise = new Promise<never>((_resolve, reject) => {
+        rejectStop = () => {
+          reject(isAborted(callerSignal) ? abortError : new ChainAdapterError('RPC_FAILURE', 'transport error or timeout'));
+        };
+      });
+      void stopPromise.catch(() => undefined);
       if (callerSignal !== undefined) {
-        callerAbort = new Promise<never>((_resolve, reject) => {
-          onCallerAbort = (): void => {
-            ctl.abort();
-            reject(abortError);
-          };
-          callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-        });
-        void callerAbort.catch(() => undefined);
+        onCallerAbort = (): void => {
+          ctl.abort();
+          rejectStop?.();
+        };
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
       }
       const timer = setTimeout(() => {
+        timedOut = true;
         ctl.abort();
+        rejectStop?.();
       }, init.timeoutMs);
       try {
         const bhttp = encodeBhttpRequest(
@@ -586,30 +608,30 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
         );
         const { message, context } = await encapsulateRequest(bhttp, config, suite, hpke);
         if (isAborted(callerSignal)) throw abortError;
+        if (timedOut) throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
         let res: RelayResponse;
         try {
           const pending = post(relay.url.toString(), message, {
             signal: ctl.signal,
             maxBytes: Math.min(Number.MAX_SAFE_INTEGER, init.maxBytes + 4096),
           });
-          if (callerAbort === undefined) {
-            res = await pending;
-          } else {
-            void pending.catch(() => undefined);
-            res = await Promise.race([pending, callerAbort]);
-          }
+          void pending.catch(() => undefined);
+          res = await Promise.race([pending, stopPromise]);
         } catch (e) {
           if (isAborted(callerSignal)) throw abortError;
+          if (timedOut) throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
           if (e instanceof ChainAdapterError || e instanceof NetTransportError) throw e;
           throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
         }
         if (isAborted(callerSignal)) throw abortError;
+        if (timedOut) throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
         if (res.status < 200 || res.status > 299) throw new RpcHttpError(res.status);
         if (res.contentType?.split(';')[0]?.trim().toLowerCase() !== 'message/ohttp-res') {
           throw new NetTransportError('OHTTP_DECAP', 'OHTTP response could not be opened');
         }
         const inner = decodeBhttpResponse(await decapsulateResponse(res.body, context, hpke));
         if (isAborted(callerSignal)) throw abortError;
+        if (timedOut) throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
         if (inner.status < 200 || inner.status > 299) throw new RpcHttpError(inner.status);
         if (inner.content.length > init.maxBytes) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
         return new TextDecoder().decode(inner.content);

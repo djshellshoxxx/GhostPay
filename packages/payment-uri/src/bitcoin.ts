@@ -39,7 +39,10 @@ export interface BitcoinRequest {
   readonly message?: string;
   /** Keys of unknown optional parameters that were dropped (keys only, never values). */
   readonly ignored: readonly string[];
-  /** True when label or message mixes Latin with Cyrillic/Greek in one word. */
+  /**
+   * True when one ASCII-whitespace-separated token of label or message mixes Latin with Cyrillic, Greek, Armenian,
+   * Cherokee, Coptic, Lisu or Canadian Syllabics characters (see `hasMixedScript`).
+   */
   readonly mixedScriptText: boolean;
 }
 

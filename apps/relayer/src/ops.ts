@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, http, TransactionReceiptNotFoundError, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { loadConfigFile, parseReleaseKeys, type ChainRuntimeConfig, type RelayerConfig } from './config.js';
+import { isOnionUrl, loadConfigFile, parseReleaseKeys, type ChainRuntimeConfig, type RelayerConfig } from './config.js';
 import { HOT_KEY_SOURCE, QUOTE_SECRET_PREVIOUS_SOURCE, QUOTE_SECRET_SOURCE, loadOptionalSecret, loadSecret, type Env } from './secrets.js';
 import { FileStateBackend, decodeState, type ChainState, type SendRecord, type StateBackend } from './stateStore.js';
 
@@ -252,6 +252,7 @@ export async function health(d: OpsDeps, args: readonly string[]): Promise<numbe
     const raw = flags.get('--url');
     target = new URL('/healthz', (typeof raw === 'string' ? raw : undefined) ?? d.env['RELAYER_HEALTH_URL'] ?? DEFAULT_HEALTH_URL);
     if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new UsageError('--url must be http or https');
+    if (isOnionUrl(target)) throw new UsageError('--url must not be an onion host');
   } catch (e) {
     return fail(d, e instanceof UsageError ? e : new UsageError('invalid --url'));
   }

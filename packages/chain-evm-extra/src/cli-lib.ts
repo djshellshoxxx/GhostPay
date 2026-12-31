@@ -270,6 +270,14 @@ export interface CliOutcome {
   readonly output: string;
 }
 
+function isOnionUrl(raw: string): boolean {
+  try {
+    return new URL(raw).hostname.replace(/\.+$/, '').endsWith('.onion');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Runs the CLI logic: validates manifests offline, then verifies the chosen chain.
  *
@@ -292,6 +300,8 @@ export async function runCli(argv: readonly string[], env: Readonly<Record<strin
   } catch (e) {
     return fail(e instanceof Error ? e.message : 'bad arguments');
   }
+  // The CLI has no Tor transport: Node's fetch would look the name up in the local DNS (RFC 7686).
+  if (isOnionUrl(args.rpcUrl)) return fail('onion RPC URLs are not supported', 2, args.rpcUrl);
   const manifest = findExtraChain(args.chainId);
   if (manifest === undefined) return fail('chain not in manifest', 2, args.rpcUrl);
   const issues = validateManifests(EXTRA_CHAINS);

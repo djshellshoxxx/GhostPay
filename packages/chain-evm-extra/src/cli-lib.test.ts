@@ -79,6 +79,17 @@ describe('runCli', () => {
     expect((await runCli(['--chain', '59144', '--rpc', 'http://x.com'], {}, server())).exitCode).toBe(2);
     expect((await runCli([...base, '--announcer-hash', '0x1'], {}, server())).exitCode).toBe(2);
   });
+  it('refuses a .onion rpc url before any request: the local DNS must not see the name', async () => {
+    let calls = 0;
+    const f: FetchLike = (...a) => { calls += 1; return server()(...a); };
+    for (const url of ['https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/key', 'https://rpc.ONION./']) {
+      const o = await runCli(['--chain', '59144', '--rpc', url], {}, f);
+      expect(o.exitCode).toBe(2);
+      expect(o.output).toContain('onion RPC URLs are not supported');
+      expect(o.output).not.toContain('duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad');
+    }
+    expect(calls).toBe(0);
+  });
   it('passes signal and timeout through', async () => {
     const ac = new AbortController();
     ac.abort();

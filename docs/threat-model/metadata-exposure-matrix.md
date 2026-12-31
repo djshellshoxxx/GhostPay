@@ -44,7 +44,7 @@ Paths are relative to the repository root.
 | 26 | Wallet-attempt journal (account, tx hash, call digest, nonce) | N | N | N | N | N | N | C (plaintext, persists in this browser until cleared) | `lib/duplicateAttemptJournal.ts` | Persistent by design to stop duplicate payments across tabs and restarts; user clears per record or by clearing site data: IU |
 | 27 | Error messages and crash reports | N | N | N | N | N | N | N | No telemetry or reporting endpoint: grep of `apps/web/src`, `apps/relayer/src`, `packages/cli/src` | IT (`apps/web/src/privacyInvariants.test.ts`, `apps/web/scripts/scan-bundle.mjs`) |
 | 28 | Relayer logs (addresses, amounts, IPs) | N | N (by construction) | N | N | N | N | N | `apps/relayer/src/log.ts:8-16,40-55` | IT (field-list test in `privacyInvariants.test.ts`; log scan in `apps/relayer/src/api.test.ts`) |
-| 29 | Registry/relayer requests carry cookies or referrer | N | N | N | N | N | N | N | `lib/relayerClient.ts` sets `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`; default RPC transport omits both (`packages/chain-adapters/src/rpc.ts:99-105`) | Relayer client: IT. RPC transport: REC (R3), page-level `no-referrer` covers it |
+| 29 | Registry/relayer requests carry cookies or referrer | N | N | N | N | N | N | N | `lib/relayerClient.ts` sets `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`; the default RPC transport sets both (`packages/chain-adapters/src/rpc.ts:285-295`) | IT |
 | 30 | CLI activity | N | N | N | N | N | N | C (output files, mode 0600) | `packages/cli/src/run.ts:38`; `src/node-io.ts:21-22` | IT (CLI is offline; no network code) |
 
 ## B. Mitigation inventory (what exists vs what is wired)

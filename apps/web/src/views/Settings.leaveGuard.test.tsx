@@ -88,6 +88,22 @@ describe('leaving Settings', () => {
     expect(rpcField().value).toBe('');
   });
 
+  it('asks about Back when the browser still has to report that Escape closed the previous question', async () => {
+    openWith();
+    fireEvent.click(nav('Pay'));
+    const previous = question()! as HTMLDialogElement;
+    // On Escape the browser fires cancel, closes the dialog, and queues its close event: Back can come in between.
+    fireEvent(previous, new Event('cancel', { cancelable: true }));
+    previous.open = false;
+    act(() => { window.history.back(); });
+    await waitFor(() => { expect(entry()).toBe('home /app/'); });
+    fireEvent(previous, new Event('close'));
+    expect(question()).not.toBeNull();
+    answer('Discard and leave');
+    expect(selected()).toBe('Home');
+    expect(entry()).toBe('home /app/');
+  });
+
   it('withdraws the question when Back goes on to an earlier entry of Settings', async () => {
     openWith(() => undefined);
     fireEvent.click(nav('Pay'));
