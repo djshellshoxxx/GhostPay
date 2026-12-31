@@ -25,7 +25,9 @@ paused and held products were not assessed. Companions: [ledger](LEDGER.md),
   that race is gone.
 - The payment recovery matrix, which is run by hand, passes 80 of 82 cases here. No workflow runs it (details below).
 - The scheduled workflow "GhostPay API-Funded Cloud Development" failed in each of its last 10 scheduled runs (22 to
-  31 December), the latest one at its agent step. It isn't a release gate, and a fix would be a `.github` change.
+  31 December). Eight of them (24 to 31 December) failed because the API key the workflow uses has expired, and the other
+  two never started. It isn't a release gate. The owner action is in item 7 under
+  [What the owner must decide or do](#what-the-owner-must-decide-or-do).
 
 ## What blocks a testnet beta, in priority order
 
@@ -40,7 +42,7 @@ paused and held products were not assessed. Companions: [ledger](LEDGER.md),
 | 7 | RR-03 | `main` has no branch protection and there are no rulesets: no required checks or reviews, no enforced code owner rule, no `v*` tag rule | REST `branches/main` (`protected: false`), `rulesets` (empty). Reviewers on the `release` environment couldn't be read | Blocker | Owner |
 | 8 | RR-07 | No current host. A Pages run on 2026-11-28 published a build with no manifests; Pages is off now and the URL returned 404 on 2026-12-31. The shared origin question (GP-PAGES-01) is open | [Pages run](https://github.com/djshellshoxxx/GhostPay/actions/runs/46140248213), `docs/engineering/SECURITY_FINDINGS.md:16`, `README.md:279` | Blocker | Owner |
 | 9 | RR-12 | ADR-0029 is still Proposed, and a release needs the owner's separate publication authorization | `docs/adr/ADR-0029-github-pages-static-beta.md:3`, `README.md:86` | Blocker | Owner |
-| 10 | RR-14 | Fee recipient not chosen; no custody, independent RPC arrangement or operator rehearsal on record. Contracts can't be changed later, and two findings bear on the choice: M-01 (a recipient that is blacklisted or can't take ETH makes router payments of 400 base units or more revert) and M-03 (a fee token failure can freeze funds sent to policy accounts not yet created) | `docs/audits/08-completion-gates.md:58`, `README.md:284`, `docs/audits/02-security-review-contracts.md` | Blocker | Owner |
+| 10 | RR-14 | Fee recipient not chosen; no custody, independent RPC arrangement or operator rehearsal on record. Contracts can't be changed later, and two findings bear on the choice: M-01 (a recipient that is blacklisted or can't take ETH makes router payments in the affected asset, of 400 base units or more, revert) and M-03 (a fee token failure can freeze funds sent to policy accounts not yet created) | `docs/audits/08-completion-gates.md:58`, `README.md:284`, `docs/audits/02-security-review-contracts.md` | Blocker | Owner |
 | 11 | RR-17 | The `release.yml` `verify` job has a 45 minute limit. Its run steps took about 53 minutes locally on 4 CPUs (tests alone 40), and the same work in CI adds up to 63 to 68 minutes | An estimate, not a run on GitHub | High | Owner (workflow) |
 | 12 | RR-09 | Real device, third party or hardware wallet, funded testnet, and Firefox and Tor Browser private window results are still required. Current passes use emulated engines and local fixtures | `docs/beta/CORE_BETA_COMPLETION_TRACKER.md:33`, `docs/operators/release-candidate-qualification.md:30` | High | External and owner |
 | 13 | RR-08 | Legal review, terms and privacy notice not done | `README.md:286` | High | Owner and external |
@@ -48,8 +50,9 @@ paused and held products were not assessed. Companions: [ledger](LEDGER.md),
 | 15 | RR-10 | Security contact, response targets and incident roles are still placeholders. Private vulnerability reporting is enabled | `SECURITY.md:8`, `docs/operators/incident-response.md` | Medium | Owner |
 
 Clearing RR-04, RR-15, RR-16 and RR-17 alone won't give a passing release run: the build job still stops at the matrix
-gate (RR-06), and payments stay off without a signed manifest (RR-05). Tag verification, the analyzer jobs, the build and
-draft release jobs and artifact verification have never run at all.
+gate (RR-06), and payments stay off without a signed manifest (RR-05). The workflow also has tag verification, analyzer,
+build, draft release and artifact verification steps. None of these has run as part of a release run: `release.yml` has
+no runs. The analyzers do run in Nightly, and the tag and artifact scripts have tests.
 
 Cleared: RR-01 and RR-02 on 2026-12-30. RR-18 on 2026-12-31, when Nightly 52952571296 passed, including the production
 audit and the signature check that had failed once on `semver@5.7.3` (cause not established). The exact release commit
@@ -65,8 +68,9 @@ independent security review before any release. Until the owner says otherwise, 
 | RR-M1 | No independent audit | `SECURITY.md:3`, `docs/audits/08-completion-gates.md:64` | Blocker | External |
 | RR-M2 | Every mainnet is `enabled: false` | `packages/chain-adapters/src/config/chains.ts:48` | Blocker | Owner, then code |
 | RR-M3 | No custody, verified deployment or operator rehearsal for real funds | `docs/audits/08-completion-gates.md:58` | Blocker | Owner and external |
+| RR-M7 | The policy router can accept a payment to a predicted account never proven deployable. The fund recovery register rates this P0 and says not to enable real-value policy payments before a fix. Policy payments are off by default. Read in the source, not reproduced | `docs/audits/fund-recovery-register-20261203.md`, `packages/contracts/src/GhostPayPolicyRouter.sol:236` | Blocker for real-value policy payments | Code and owner |
 | RR-M4 | No licence chosen | `README.md:291`, repository `license: null` | High | Owner |
-| RR-M5 | The audit round still has open findings, S3-19, M-01 and M-03 among them. The fund recovery register also records a P0 policy router risk: a payment can go to a predicted account never proven deployable (policy payments are off by default) | `README.md:103`, `docs/engineering/SECURITY_FINDINGS.md:71`, `docs/audits/05/contracts-core.md:20`, `docs/audits/fund-recovery-register-20261203.md` | Medium | Code and owner |
+| RR-M5 | The audit round still has open findings, S3-19, M-01 and M-03 among them | `README.md:103`, `docs/engineering/SECURITY_FINDINGS.md:71`, `docs/audits/05/contracts-core.md:20` | Medium | Code and owner |
 | RR-M6 | Other completion gates are open: trusted setup for any verifier that holds value, provider privacy disclosures, current release tool runs, dated chain and feed verification, human review of accessibility, languages, devices and legal scope | `docs/audits/08-completion-gates.md:65` | High | Owner and external |
 
 ## Open, not blocking
@@ -132,6 +136,9 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 - The "Current product snapshot" in `docs/audits/08-completion-gates.md` is from 2026-11-09.
 - Audit 24 L2-I4 reads as deferred, though the second RPC read back is on `main`. The report is generated.
 - `docs/audits/03-security-review-client-relayer.md` finding statuses are still not reconciled.
+- `docs/threat-model/THREAT_MODEL.md:143` still lists S3-12 as Open and says bidi and zero-width characters are accepted
+  in text fields. Invoices now refuse the bidi controls and zero-width characters that finding names. What is still
+  accepted is under [open, not blocking](#open-not-blocking).
 - `README.md` and `docs/user/privacy-limits.md` don't mention the opt-in Privacy Pools V1 build.
 
 ## What the owner must decide or do
@@ -147,7 +154,8 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 6. Decide the held pull requests: #1134, #1135, #1137, #1139, the workflow ones (#1071, #1103, #1104, #1234, #1330) and
    Solana and TRON (#1121, #1124, #1125, including whether the two fixes in #1121 may land alone). Then answer the other
    [owner questions](DISPOSITIONS.md#owner-questions).
-7. Fix repository settings: turn on secret scanning and push protection, check CodeQL, reword the description.
+7. Fix repository settings: turn on secret scanning and push protection, check CodeQL, reword the description. Replace
+   the expired API key that the scheduled cloud development workflow uses, or stop its schedule (#1330, Q35).
 8. Name the release candidate commit. On that one commit, with green CI and Nightly, do the device, wallet, funded testnet
    and private window passes, then authorize publication.
 
@@ -158,8 +166,8 @@ Checked at `31e91cf65`:
 - GitHub, read only: `main`, protection and rulesets, tags, releases, release runs, Dependabot alerts, security settings,
   CodeQL setup and runs, private reporting, scheduled runs and the 48 open pull requests.
 - Locally: the release matrix check (66 cells) and the same check on #1127's head; a replay of the `release.yml` `verify`
-  run steps on a clean clone with Foundry 1.8.5 (only the test step failed); the release build with
-  `GP_REQUIRE_RELEASE=1` (stops at the matrix gate); and the recovery matrix.
+  run steps, except the tag check, on a clean clone with Foundry 1.8.5 (only the test step failed); the release build
+  with `GP_REQUIRE_RELEASE=1` (stops at the matrix gate); and the recovery matrix.
 - The full replay, release build and full matrix run were a separate verification pass, and their logs were read for this
   record. The two matrix failures, the two `solc` guard suites (they pass with `SOLC_BIN` set) and the #1127 count were
   run again.
@@ -167,6 +175,8 @@ Checked at `31e91cf65`:
 Not checked:
 
 - `release.yml` itself has never run. RR-16 comes from reading the workflow and the validator.
+- The tag check step of `verify` was not replayed. `ssh-keygen` was missing for the replay, so 11 release tooling tests
+  that need it were skipped, SSH tag and signature checks among them.
 - The `release` environment, the Pages API, code scanning alerts and secret scanning alerts: access refused.
 - SonarCloud, the nginx image date and Forge tests outside `packages/contracts` were not run or read again.
 - Stopped, paused and held work: relayer, Solana and TRON beyond the two points above, RAILGUN, frozen pool packages,

@@ -4,8 +4,8 @@ Basis: `main` `c0877c475` (batch 9, #1340). Pull request heads were read on 2026
 [ledger](LEDGER.md), the [open pull request table](open-prs.md) and [release readiness](RELEASE_READINESS.md).
 AI-assisted review, not an audit. It authorizes nothing, and no pull request or branch was closed or changed.
 
-Corrected after batch 12 against `main` `31e91cf65`: the #1105 row, Q7, Q8, Q10, Q12, Q28, Q36, two branch rows and
-[not taken](#not-taken). The other rows were not all read again.
+Corrected after batch 12 against `main` `31e91cf65`: the #1105 and #1156 rows, Q7, Q8, Q10, Q12, Q28, Q36, two branch
+rows and [not taken](#not-taken). The other rows were not all read again.
 
 - **superseded**: what the head would add is on `main`, ported in batch 10, or the same change in another open pull
   request. Closing it loses nothing. For a branch it can also mean that what differs is not worth taking.
@@ -21,7 +21,7 @@ Question numbers point to [Owner questions](#owner-questions).
 | PR | head | state | ported in batch 10 | what remains | question for the owner |
 |---|---|---|---|---|---|
 | #1152 | `fc7f71d75` | blocked: owner decision | the Bitcoin regtest status sentence | held content of #1127, #1134, #1135, #1137, #1138, #1139, #1148, workflow changes, the manifest signer, recovery readers, release keys, Solana and TRON. About 290 other added lines are older forms of code on `main` | **Q14:** approve the #1127 finality depths? Also Q1, Q2, Q5, Q6, Q7, Q10, Q15, Q16, Q17, Q18, Q27, Q28 |
-| #1156 | `f3c8d0b8c` | blocked: owner decision | the same sentence, counted once | the checkout half of HD-6 and the `release.yml` test step, plus everything under #1152 | **Q8:** approve #1156's `release.yml` change (test step and release public keys), plus a longer `verify` time limit for RR-17? Also Q3 and the #1152 questions |
+| #1156 | `f3c8d0b8c` | blocked: owner decision | the same sentence, counted once | the checkout half of HD-6 and the `release.yml` test step, plus everything under #1152 | **Q8:** approve the `release.yml` in #1156's head (test step and release public keys), plus a longer `verify` time limit for RR-17? Also Q3 and the #1152 questions |
 | #1159 | `d7fab826c` | blocked: owner decision | the same sentence, counted once | the checkout half of HD-6, plus everything under #1152. **Do not take its `release.yml` form**: it sets `REQUIRE_ANVIL=1` for every workspace, which is what RR-15 is about. The `coversAttempt` gap recorded earlier is not real: relayed locks cannot carry extra hashes, so `main` gives the same result | **Q3:** if #1135 stays held or is rejected, may the HD-6 fix go to `main` on its own? Also the #1152 questions |
 | #1187 | `dfca6c80d` | blocked: owner decision | nothing | only same or older copies of #1134, #1135 and #1139. Its chain check hardening is on `main` in another form. Closing it loses nothing beyond those drafts | **Q2:** approve or reject #1135? Also Q1, Q3, Q4, Q7 |
 | #1188 | `af7afdb70` | blocked: owner decision | nothing | #1187's content, an older copy of #1103's workflow changes, the #1138 verifier part, and one line found on neither `main` nor a held draft: a Tor workflow path filter | **Q9:** may `apps/web/src/views/Settings.tsx` be added to the paths filter of `tor-browser-compatibility.yml`? Also Q1 to Q4, Q6, Q7, Q10 |
