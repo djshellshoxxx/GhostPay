@@ -1041,9 +1041,11 @@ the outcome.
     adapter and the runtime.
   - The runs on GitHub are in section 10.2. The first two failed. The runs on `be2e9a639` and `c86102383` passed.
     `EXPECTED` in `scripts/railgun/engines.mjs` says `supported` for Firefox and WebKit. The runtime does start in both.
-  - It tests the head of a pull request and not the merge with `main`. A pull request that changes only files outside of
-    its path filter, for example in `packages/secret-box` or `apps/web/src/App.tsx`, does not start it. Such a change is
-    left to the nightly run, which starts once the workflow is on `main`. Until then this workflow does not test it.
+  - It tests the head of a pull request and not the merge with `main`. Since W6-SHARED-2 (`6bb989f68`) a change of the page
+    policy, the build files, the bundle scan or `App.tsx` starts it too. A pull request that changes only files outside of
+    its path filter, for example in `packages/secret-box`, `scripts/build-workspaces.mjs` or `apps/web/src/lib`, does not
+    start it. Such a change is left to the nightly run, which starts once the workflow is on `main`. Until then this
+    workflow does not test it.
 
 ### 10.6 Test types of the mission: what changed since section 3.7
 

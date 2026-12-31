@@ -139,15 +139,17 @@ An earlier version of this branch carried it. It was taken out (W6-SHARED-1), be
 decision.
 
 What it does not say: it does not accept BN254 (OD-02), a licence (OD-03), a dependency exception (OD-09), a testnet
-transaction (OD-06), an activation or a merge. Those stay open below.
+transaction (OD-06) or an activation. Those stay open below. It lets eligible work be integrated after independent review
+and green CI. This lane does not count the branch as eligible yet, because the merge would also decide OD-09, OD-22,
+OD-25 and OD-26, and the instruction answers none of them (OD-23).
 
 History: the 2026-12-15 scope note said "RAILGUN is deferred" (SCOPE-1215:5), and the mission of 2026-12-16 asked for the
 work anyway. PR #1008, which records the scope note, was merged on 2026-12-21. The first version of this file asked the
 owner which one governs. The options it listed (ratify, stop, or merge only `settlement-provider`) are moot.
 
 Current: RAILGUN is disabled by default in three places. No approval record exists (`sp:activation.ts:45`). The view needs
-the build flag `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1` (`apps/web/src/features/railgun/flag.ts:6-13`). Lean builds refuse
-the flag (OD-21).
+the build flag `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1` (`railgunView` in `apps/web/src/App.tsx` compares the variable itself).
+Lean builds refuse the flag (OD-21).
 
 Blocks: nothing.
 
@@ -1286,7 +1288,8 @@ Facts:
   Its commits are in this branch through `ae86c69c0`. The current pull request is draft #1294 (base main, not
   merged; read on 2026-12-31). `c86102383` contains main up to `3cfe06f9b` and is not on main (`git merge-base
   --is-ancestor c86102383 3cfe06f9b` fails).
-- The owner directive approves development. It does not authorize a merge or an activation (OD-01).
+- The owner's instruction lets eligible work be integrated after independent review and green CI. It does not authorize an
+  activation (OD-01).
 - CI on the R1 head `6867d3e1` is recorded in `EVIDENCE.md` section 3.6. It says nothing about this head.
 - Open before a merge: OD-09 (dependency exception), OD-22 (audit policy), OD-25 (web closure), OD-26 (exception in the
   disclosure guard), and the ratification of the ids in Appendix C.
@@ -1425,9 +1428,13 @@ Facts:
   the same token uses the approval up.
 - The view says so in the list of payments, with the hash of the approval, and names the two ways out: a later deposit,
   or setting the approval to 0 in the wallet (text `railgun.activity.approvalLeft`). It has no button for the second
-  way.
+  way. The text says that the app asked for exactly this amount, and that an amount changed in the wallet counts
+  (W6-RECENT-1).
 - The app always asks for the exact amount and never for an unlimited approval. The user can lower the amount in the
-  wallet. The app then sends no deposit and says why, and the lower approval stays (W6-APPROVAL-1, `c86102383`). An
+  wallet. The app then sends no deposit and says why, and the lower approval stays (W6-APPROVAL-1, `c86102383`). The
+  user can also raise it. The deposit then goes on, the rest of the approval stays, and after a confirmed deposit the app
+  does not say so (read from the code, not run). An approval that the app does not see within about 40 seconds stops the
+  deposit with its own text, and the same button works once the approval is on the chain (W6-RECENT-2). An
   approval that the wallet replaces with a higher fee does not stop the deposit (V5-FIX-1, `46ccd0aa2`). Both were
   tested with a scripted wallet, not with a real one.
 - The approval costs a network fee also when the contract blocks the token between the approval and the deposit

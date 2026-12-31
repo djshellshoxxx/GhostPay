@@ -1004,8 +1004,12 @@ The V4CI tests are in `scripts/tests/railgun-qualification-workflow.test.mjs`. T
 
 Reviewers read the branch at `62c0025e1`. A separate run judged each finding before anything was changed. Another run
 checked the repairs at `9dae04440` and found V5-FIX-1 to V5-FIX-4. The repairs of these four were tested by the lane
-that wrote them. The coordinating agent read V5-FIX-1, V5-FIX-2 and V5-FIX-4 afterwards. A further review was running
-when this was written, and its result is not in this file. All of these agents are AI agents of the same project.
+that wrote them. The coordinating agent read V5-FIX-1, V5-FIX-2 and V5-FIX-4 afterwards.
+
+A last round (ids W6-SHARED and W6-RECENT) read `c86102383`: the files that RAILGUN shares with the rest of the
+repository, against `main`, and the commits that had no second review. It found six points. A separate run confirmed all
+six, and another one checked their repairs and found two more, both in documents (V6-SHARED). All of these agents are AI
+agents of the same project.
 
 "Reported as" is given where the separate run changed the severity. Test files without a folder are in
 `apps/web/src/features/railgun/`, `packages/settlement-railgun/src/`, `apps/web/e2e/` or the test folders under
@@ -1029,6 +1033,14 @@ when this was written, and its result is not in this file. All of these agents a
 | V5-FIX-3 | info | The text about the comparison of the SDK files gave numbers that a second build did not repeat | closed: OD-19 gives no numbers for `.js.map` and `.d.ts` files | none (text) | the change that added this section |
 | V5-FIX-4 | info | A test of the Arabic note failed in one of ten runs | closed. Cause: the page gets its direction in an effect, which can run after the text is there, and the test did not wait for it. The app code was not changed | `panels/panels.test.tsx` "V3-ASM-F7: …" | `ce80f6df3` |
 | W6-APPROVAL-1 | low | A wallet lets the user lower the amount of the token approval. That approval succeeds, so the app asked for the deposit, which then failed on the chain and cost its network fee. Found by reading the repair of V5-FIX-1, and shown with a unit test that failed | closed: the app always reads the allowance after the approval. When it is lower than the deposit needs, no deposit is sent and the page says why. Tested with a scripted wallet, not with a real wallet | `flow/submit.test.ts` and `flow/payments.test.ts` "W6-APPROVAL-1: …", `railgun-payments.spec.ts` W6-APPROVAL-1 | `c86102383` |
+| W6-SHARED-1 | medium | The branch carried a record of 2026-12-29 that a session had written. It calls seven features approved, and two records on `main` say that landing it is a separate owner decision | closed: the branch has a record of the owner's RAILGUN instruction only (`docs/ai/OWNER_SCOPE_20261230_RAILGUN.md`). The wide record is not landed and stays undecided | none (text) | `d32112cb1`, `71c8957f1`, `15691093e` |
+| W6-SHARED-2 | low | A pull request that changed only the page policy, the build files or `App.tsx` did not start the RAILGUN workflow | closed | `railgun-qualification-workflow.test.mjs` | `6bb989f68` |
+| W6-SHARED-3 | low | Two RAILGUN markers of the release gate could be removed without a red test | closed | `release-paused-exclusions.test.mjs` | `84ce6772b` |
+| W6-SHARED-4 | info | The dormancy register named a file that does not decide the gate of the view | closed | none (text) | `df32416a9` |
+| W6-RECENT-1 | low | The text about a left approval said that exactly this amount stays, also after the user had changed the amount in the wallet | closed. A raised amount is not mentioned after a confirmed deposit (OD-27) | `panels/wave4.test.tsx` "W6-RECENT-1: …" | `c05db99c0` |
+| W6-RECENT-2 | low | After a slow approval the page warned that the payment may already be on the chain, although no deposit had been asked for | closed: a text of its own for this case | `flow/payments.test.ts` "W6-RECENT-2: …" | `d8418781f` |
+| V6-SHARED-1 | low | The text of the pull request still named the wide record | closed: the text is rewritten for the final head | none (text) | pull request text |
+| V6-SHARED-2 | low | Four places in these documents did not follow the repairs above | closed | none (text) | the change that added this row |
 
 ### 10.1 Where the code of earlier branches went
 
@@ -1066,9 +1078,11 @@ No code of the runtime was changed for the last two rows.
 
 ### 10.3 Limits of pass 6
 
-- **No finished second review is recorded here for:** the repairs of V5-FIX-1 to V5-FIX-4 (the coordinating agent read
-  them once, except V5-FIX-3), W6-APPROVAL-1 (`c86102383`), the test repairs `5c0945bb9` and `0b58ab817`, the merges
-  with `main` `dcc58121f`, `be2e9a639` and `ab9028785`, and the text of this section.
+- **No second review is recorded for** the merges with `main` as such (`dcc58121f`, `be2e9a639`, `ab9028785` and
+  `043a00f38`), the documents after `5a61867bb` and the text of this section. The last round compared the shared files
+  with `main` after the first three of these merges.
+- **The last round did not read** the whole difference of `packages/external-pools` (vault, recovery and snapshot restore
+  were reviewed in section 5.4) or the wording in Spanish, Arabic and Japanese.
 - **One stop of the whole browser was tried,** once in a review, for the import of a backup file. It is not part of the
   specs.
 - **A scripted wallet** stands in for a real one in every test of a replaced or lowered approval.
