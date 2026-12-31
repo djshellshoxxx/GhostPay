@@ -131,7 +131,7 @@ non-negative safe integer. Expiry is advisory client policy; nothing on-chain en
 | `UnsupportedError` | `UNSUPPORTED` | unknown `alg` or scrypt parameters, conflicting encode options |
 | `MissingSignatureError` | `MISSING_SIGNATURE` | no `sig` field; subclass of `SchemaError`, path `sig` |
 | `NewerVersionError` | `NEWER_VERSION` | `#gpi=vN.` above 1, or invoice `v` above 2 |
-| `VerificationUnavailableError` | `VERIFICATION_UNAVAILABLE` | no `crypto.subtle`, or Web Crypto or scrypt failed or was aborted |
+| `VerificationUnavailableError` | `VERIFICATION_UNAVAILABLE` | no `crypto.subtle`, Web Crypto failed or was aborted, or scrypt could not finish while opening |
 
 ## Verified example
 
