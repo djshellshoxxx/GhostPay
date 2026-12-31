@@ -223,7 +223,8 @@ compared.
 
 ## Batch 10
 
-Branch `s8/b10`, base `c0877c475`. Not in `main`, and no CI run, when this was written.
+Branch `s8/b10`, base `c0877c475`. Merged as `bad4b682d` (#1341) under lock generation 116, which closed #1339. CI on
+`bad4b682d` passed all 29 jobs.
 
 - #1339 (its own session, head `845a2075d`): the `.onion` guard in the SDK merchant client and `make-manifest.mjs`.
   Two fixes on top: `make-manifest.mjs` refuses an RPC redirect and does not follow a CCIP-Read revert. Each has a test
@@ -255,6 +256,7 @@ Branch `s8/b10`, base `c0877c475`. Not in `main`, and no CI run, when this was w
   and its script are unchanged). The 21 device lab Python tests and the secret scan passed. The link and anchor check
   passed on the changed documents; across the repository it reports nine broken links in files this batch leaves alone.
   SDK tests, typecheck and lint ran on `s8/b10-1339`, whose SDK files are identical here, and were not run again.
+  After the symlink fix, with Foundry 1.8.5: 739 run, 727 passed, 12 skipped, none failed.
 
 Follow-ups seen while porting, not done:
 

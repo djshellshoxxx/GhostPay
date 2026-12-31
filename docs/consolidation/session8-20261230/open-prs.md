@@ -8,8 +8,8 @@ For the 16 pull requests taken up in batch 10, the disposition comes from [DISPO
 numbers are the exact owner questions there. An open row ends as merged, superseded or `blocked:` with what it waits
 for.
 
-**None of the open pull requests is ready to merge into `main` as it stands.** #1339 was the nearest; batch 10 takes its
-head with two fixes. GitHub's `clean` label is not a gate here, because `main` has no required checks.
+**None of the open pull requests is ready to merge into `main` as it stands.** #1339 was the nearest; batch 10 merged its
+head with two fixes (`bad4b682d`), which closed it. GitHub's `clean` label is not a gate here, because `main` has no required checks.
 
 Batches: batch 1 (#1296) merged the pull requests marked `batch 1`. Batch 2 (#1306) took #1295, #1297, #1298, #1299,
 #1300 and #1302. Batch 3 (#1318) took #1301, #1303, #1304, #1305, #1307, #1308, #1309, #1310, #1311, #1312 and #1313.
@@ -111,4 +111,4 @@ when the batch 9 records moved it to owner decision.
 | #1295 | `4b9772999` (was `4843bb359`) | nodata/magical-davinci-lcdekq | merged | merged with batch 2 | merged |
 | #1319 | `a9b760e9e` (was `d904f0aa5`) | dependabot/npm_and_yarn/npm-minor-patch-ef9b12c38e | blocked: owner decision | rebased on 2026-12-31; two viem copies, a stale `ws` entry and a missing coverage plugin; 34 checks fail (Q29 to Q31) | open |
 | #1330 | `3df47468d` | nodata/gallant-feynman-qiwag9-ai-schedules | blocked: owner decision | workflow change: the two AI workflows start by manual dispatch only (Q35) | open |
-| #1339 | `845a2075d` | claude/bold-darwin-eddkb4 | blocked: batch 10 not merged | batch 10 merges `845a2075d` and adds two `make-manifest` fixes (no redirect, no CCIP-Read URL). Superseded once batch 10 is in `main`, and can be closed then | open, draft |
+| #1339 | `845a2075d` | claude/bold-darwin-eddkb4 | merged | in batch 10 (`bad4b682d`) with two `make-manifest` fixes | closed |
