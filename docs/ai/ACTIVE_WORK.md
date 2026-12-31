@@ -1,3 +1,10 @@
+## GP-1231-S9-ONION-SDK: `.onion` refusal for the SDK merchant client and the manifest script (2026-12-31)
+
+- Branch `claude/bold-darwin-eddkb4`, base `b6904ba9f`. Follow-up to #1335, after #1314 landed.
+- Paths: `packages/sdk/src/merchant.ts`, `packages/sdk/src/merchant.onionFetch.test.ts`, `scripts/testnet/make-manifest.mjs` and its test, `docs/operators/tor-compatibility.md`.
+- Not touched: the Privacy Pools scripts (active session), the deployment shell scripts, `pool-*` and `confidential-amounts` (frozen).
+- Acceptance: each refusal test fails on the base and passes here; an injected `fetch` and browsers are unchanged.
+
 ## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `2dfd24fb3`. Follow-up to #1322; closes six of the open paths that batch #1333 listed in the operator guide.
