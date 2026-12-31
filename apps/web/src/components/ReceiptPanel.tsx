@@ -459,7 +459,10 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <dt>{t('receipt.signerKey')}</dt><dd><Mono>{receipt.signerPublicKey}</Mono></dd>
               </dl>
               <Field label={t('receipt.json')}>{(id) => <textarea spellCheck={false} id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
-              <div className="actions receipt-actions">
+              {/* print.css hides .receipt-actions, so this note to the seller stays off the printed receipt. */}
+              <div className="receipt-actions">
+              <Notice kind="warn">{t('receipt.shareWarning')}</Notice>
+              <div className="actions">
                 <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
                 <button
                   type="button"
@@ -485,6 +488,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} aria-busy={archive === 'busy' || archivePending || undefined} className="btn" aria-live="polite" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
                   {t(archiveLabel)}
                 </button>
+              </div>
               </div>
               {downloadFailed && <Notice kind="error">{t('receipt.downloadFailed')}</Notice>}
               <p className="hint">{t('receipt.archiveHint')}</p>

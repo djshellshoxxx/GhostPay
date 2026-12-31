@@ -1893,6 +1893,7 @@
     "receipt.json": "署名付き領収書の JSON",
     "receipt.copy": "領収書の JSON をコピー",
     "receipt.download": "JSON をダウンロード",
+    "receipt.shareWarning": "この領収書をファイル、コピー、QR コード、印刷物として共有すると、この支払いがあなたの請求書署名鍵に結び付きます。請求書にも同じ鍵が含まれるため、請求書を持つ人は両者を関連付けられます。必要な相手にだけ共有してください。",
     "receipt.downloadFailed": "領収書のダウンロードを開始できませんでした。もう一度試すか、署名済み領収書の JSON をコピーしてください。",
     "receipt.showQr": "領収書の QR を表示",
     "receipt.hideQr": "領収書の QR を非表示",

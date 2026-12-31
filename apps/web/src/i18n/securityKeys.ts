@@ -1312,6 +1312,7 @@ export const SECURITY_KEY_GROUPS = {
     'receipt.archiveWaiting',
     'receipt.archiveHint',
     'receipt.qrHint',
+    'receipt.shareWarning',
     'receipt.qrCaption',
     'receipt.chain.named',
     'receipt.amount.summary',
