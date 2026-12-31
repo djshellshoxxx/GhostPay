@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T14:46:08Z",
+  "updated_at": "2026-12-31T16:21:39Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -495,7 +495,7 @@
       "worker": "ci-throughput",
       "status": "active",
       "claimed_at": "2026-12-24T12:39:55Z",
-      "heartbeat_at": "2026-12-31T05:16:04Z",
+      "heartbeat_at": "2026-12-31T16:21:39Z",
       "base_sha": "7c72d5dab",
       "branch": "nodata/gallant-feynman-qiwag9 (PR A, #1103, ready, held for the owner, head f418cf74963a34de614637408f4b517bae247d40); nodata/gallant-feynman-qiwag9-ci-gate (PR B, #1104, draft, head e156b7c9b131f0b6a4108cf5ea7b467e3ba476be); nodata/gallant-feynman-qiwag9-ai-schedules (PR C part 1, #1330, ready, held for the owner, head 3df47468de528b024bd2fb97e624176f09a71b90)",
       "scope": "CI throughput: cancel superseded PR runs, tighter path filters, one build shared through artifacts, one fast Linux gate per push, full matrix when ready for review, on main and before release. Tests are moved, never deleted or weakened. No product code.",
@@ -515,7 +515,7 @@
       "shared_interfaces": "required check names typescript, contracts, e2e, secrets-and-egress stay unchanged",
       "dependencies": "ci.yml, nightly.yml, hosting-kit.yml, release.yml held by #1091; pages.yml and .github/actions/release-verify held by #1087. The two AI workflows are free since #1076 and #1077 were closed as landed or superseded; #1071 and #1105 change only their codex-action pin. C2 never pushes to those branches.",
       "acceptance": "Table-driven changed-file scenarios pass locally; aggregate gates fail closed on skipped or cancelled needed jobs; every existing test has a mapped place where it still runs.",
-      "integration": "PR A (#1103, f418cf749) is green in all 9 hosted workflows; ghostid-native (opt-in-full) needed its one rerun, probably a favicon timing race in the test. PR C part 1 (#1330, 3df47468d) is green. Both merge cleanly with main 3cfe06f9b, pass the workflow tests there and wait for the owner's approval (CODEOWNERS). PR B (#1104): green draft run; waits for #1091, then takes over the web test shards from main and is marked ready. PR C part 2 (pages, release) waits for #1087 and #1091. C2 does not merge.",
+      "integration": "PR A (#1103, f418cf749) and PR C part 1 (#1330, 3df47468d) are green, merge cleanly with main 1ed6a24a0, pass the workflow tests there and wait for the owner's approval (CODEOWNERS). Before merging #1103 on a newer main, run scripts/tests/ci-qualification-workflows.test.mjs on the merge: a new web dependency needs a new path in beta-acceptance.yml. PR B (#1104) waits for #1091; its to-do list is in the PR text. PR C part 2 waits for #1087 and #1091: skip pages.yml on drafts; drop the ghostid-native (opt-in-full) leg together with its name in ghostpay-codex-cloud.yml; drop the unused setup-forge cache-name input; let release.yml call ci.yml with tier all (contract-analysis-workflow.test.mjs pins its job list). C2 stopped its regular checks on 2026-12-31 and resumes when the owner answers or a PR event arrives. C2 does not merge.",
       "coordinator": "C2"
     },
     {
