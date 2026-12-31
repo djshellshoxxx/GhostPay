@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core-crypto, btc-silent-payments, web, confidential-contracts, rest-0, rest-1, rest-2]
+        group: [core-crypto, btc-silent-payments, confidential-contracts, rest-0, rest-1, rest-2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,10 +135,6 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
           version: v1.8.5
-      - name: Install pinned Solidity compiler for the web registry integration test
-        if: matrix.group == 'web'
-        working-directory: packages/contracts
-        run: forge build
       - name: Unit tests
         env:
           GROUP: ${{ matrix.group }}
@@ -147,13 +143,6 @@ jobs:
           case "$GROUP" in
             core-crypto) npm test -w packages/core-crypto ;;
             btc-silent-payments) npm test -w packages/btc-silent-payments ;;
-            web)
-              anvil_bin="$(command -v anvil)"
-              solc_bin="$HOME/.svm/0.8.28/solc-0.8.28"
-              test -x "$anvil_bin"
-              test -x "$solc_bin"
-              ANVIL_BIN="$anvil_bin" SOLC_BIN="$solc_bin" REQUIRE_ANVIL=1 npm test -w apps/web
-              ;;
             confidential-contracts)
               anvil_bin="$(command -v anvil)"
               test -x "$anvil_bin"
@@ -197,6 +186,86 @@ jobs:
               ;;
           esac
 
+  # The web suite alone took 21-29 min on one runner and hit the 30 min limit, so it runs as two shards. A shard
+  # sees only part of the suite: the real coverage thresholds (vite.config.ts) are enforced on the merged report by
+  # ts-test-web-coverage. Both passes of `npm test -w apps/web` run here (coverage shards, then the *.nocov.* files).
+  ts-test-web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - name: Install pinned Solidity compiler for the web registry integration test
+        working-directory: packages/contracts
+        run: forge build
+      - name: Web unit tests (shard with coverage)
+        working-directory: apps/web
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          anvil_bin="$(command -v anvil)"
+          solc_bin="$HOME/.svm/0.8.28/solc-0.8.28"
+          test -x "$anvil_bin"
+          test -x "$solc_bin"
+          ANVIL_BIN="$anvil_bin" SOLC_BIN="$solc_bin" REQUIRE_ANVIL=1 npx --no-install vitest run --coverage \
+            --shard="$SHARD/2" --reporter=default --reporter=blob \
+            --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 \
+            --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+      - name: Web tests that run without coverage
+        if: matrix.shard == 2
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          anvil_bin="$(command -v anvil)"
+          solc_bin="$HOME/.svm/0.8.28/solc-0.8.28"
+          ANVIL_BIN="$anvil_bin" SOLC_BIN="$solc_bin" REQUIRE_ANVIL=1 npx --no-install vitest run --config vitest.nocov.config.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-coverage-blob-${{ matrix.shard }}
+          path: apps/web/.vitest/blob/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  ts-test-web-coverage:
+    needs: [changes, ts-test-web]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: web-coverage-blob-*
+          path: apps/web/.vitest/blob
+          merge-multiple: true
+      - name: Merged web coverage thresholds
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          test -f .vitest/blob/blob-1-2.json
+          test -f .vitest/blob/blob-2-2.json
+          npx --no-install vitest --merge-reports --coverage
+
   ts-test-relayer:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -227,7 +296,7 @@ jobs:
   # Stable required-check name: succeeds only if every TypeScript job succeeded (or was skipped as docs-only).
   typescript:
     if: always()
-    needs: [changes, ts-typecheck, ts-lint, ts-check, ts-test, ts-test-relayer]
+    needs: [changes, ts-typecheck, ts-lint, ts-check, ts-test, ts-test-web, ts-test-web-coverage, ts-test-relayer]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

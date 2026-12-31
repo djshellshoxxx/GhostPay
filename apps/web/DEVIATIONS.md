@@ -329,6 +329,41 @@ Keep original files and browser data until the restored identity and history hav
 - Safety texts in Spanish, Arabic and Japanese are shown in English until a native speaker has reviewed the translation, and the view says so in the chosen language. Texts of the settlement packages are English only.
 - Checked in Chromium only, with a local chain, a scripted wallet and synthetic invoices. Not checked: Firefox, Safari, real phones, a real wallet extension and any public test network.
 
+## Privacy Pools V1: opt-in local build only
+The view in `src/features/privacypools/` follows `docs/qualification/privacy-pools-v1/DESIGN.md` (testnet, default off).
+- Only `npm run build:privacy-pools -w @ghostpay/web` mounts it (`VITE_GHOSTPAY_PRIVACY_POOLS_V1=1`, output
+  `dist-privacypools/`). That output is never deployed, uploaded or released: its circuit files and prover are GPL-3.0.
+  Lean and full builds do not contain the view, the SDK or the circuit files. Lean also strips its `privacyPools.`
+  catalog keys; the full build keeps those strings.
+- The local build runs no `postbuild` bundle scan, which rejects pool markers by design.
+- `assert` is aliased to `assert-shim.ts` for the SDK's browser build.
+- The tracked CSP (`index.html`, `public/_headers`) is not changed. Proving runs in a same-origin module worker, which
+  takes its policy from its own script's response headers, so this build's copy `dist-privacypools/_headers` alone gets
+  `script-src 'self' 'wasm-unsafe-eval'` (`scripts/privacy-pools/hosting-headers.mjs`). The page also enforces the
+  unchanged meta policy, so WebAssembly stays refused there. A server that sends `public/_headers` itself cannot prove.
+- An SDK dependency compiles an unused WebAssembly module when imported. The page policy refuses it and the console
+  shows one unhandled rejection per load.
+- `npm run test:e2e:privacy-pools -w @ghostpay/web` (`e2e-privacypools/`) checks the built output under those headers
+  against a local chain. Its phone projects are emulation on desktop engines; no real device, public relayer or public
+  approval list is used.
+- A note rebuilt from the seed has no stored signer reference. Returning it needs the seller keys that received the
+  payment and a Sepolia scan in the same session; the view says so.
+- A review shows the highest fee per gas a signature may offer (half as much again as the fee at that moment). Signing
+  refuses above it. Before a token approval the sender also asks for ETH for the deposit that follows, at a set
+  1,200,000 gas, because that call cannot be estimated before the approval is mined.
+- Unlocking the pool vault reconciles unfinished notes and deposits, which reads the approval list without a further
+  click. The private-path consent text and the egress inventory say so.
+- Restoring a backup over an existing vault copies the old records to a separate IndexedDB database
+  (`ghostpay-privacy-pools-v1-aside-<time>`) before removing them from the working one. No screen opens or deletes
+  that database; clearing the site's data removes it.
+- A relayed withdrawal quote shows the EP-LINT-1 warnings (`lintExit`, EP-UX-4) before the Withdraw button. They never
+  block it. `linkedAddresses` is not passed: no history of which addresses dealt with the depositing address or the
+  seller wallet is kept. `usedDestinations` is not passed either: neither the vault nor a note records where it was
+  withdrawn to, so two notes sent to one address get no reuse warning and the view says reuse is not checked. GhostPay
+  addresses come from a signed Sepolia manifest in the bundle, so there are none without one. The deposit time is
+  counted back from the head block at 12 s a block, so that no read names the deposit's block; without the head block,
+  read with a 3 s limit so that a silent node cannot hold the quote while it expires, timing is shown as not checked. The minimum delay is one hour.
+
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of
 them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks this). The second pass runs two groups:

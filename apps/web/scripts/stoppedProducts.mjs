@@ -97,6 +97,7 @@ export const STOPPED_ACTIVATION_FLAGS = Object.freeze([
   { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY', product: 'lean-excluded experimental policy accounts', reason: 'mounts the experimental policy view (features/policy/flag.ts)' },
   { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', product: 'lean-excluded experimental RAILGUN view', reason: 'mounts the experimental RAILGUN view (features/railgun/flag.ts)' },
   { flag: 'VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256', product: 'lean-excluded experimental RAILGUN view', reason: 'pins the RAILGUN runtime the view loads (features/railgun/config)' },
+  { flag: 'VITE_GHOSTPAY_PRIVACY_POOLS_V1', product: 'lean-excluded Privacy Pools V1', reason: 'mounts features/privacypools (opt-in local build only)' },
 ].map((f) => Object.freeze(f)));
 
 /** False only for unset, empty, "0" and "false" (any case, surrounding space ignored); every other value activates. */
@@ -119,6 +120,7 @@ export function activeStoppedFlags(...envs) {
 export const LEAN_STRIPPED_MESSAGE_PREFIXES = Object.freeze([
   Object.freeze({ prefix: 'ghostId.', product: 'F08 GhostID', reason: 'offline profile reviewer copy; its only renderer is gated off and excluded from lean' }),
   Object.freeze({ prefix: 'railgun.', product: 'experimental RAILGUN view', reason: 'full-profile view copy; the view is flag-gated and excluded from lean' }),
+  Object.freeze({ prefix: 'privacyPools.', product: 'Privacy Pools V1', reason: 'view copy; the view exists only in the opt-in local build' }),
 ]);
 
 /**

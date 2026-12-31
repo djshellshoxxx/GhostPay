@@ -1421,6 +1421,83 @@
       "status": "zero-egress"
     },
     {
+      "id": "privacy-pools-v1-rpc-and-artifacts",
+      "flows": [
+        "privacy-pools-v1-deposit",
+        "privacy-pools-v1-exit",
+        "privacy-pools-v1-recovery"
+      ],
+      "sourcePaths": [
+        "apps/web/src/features/privacypools/PrivacyPoolsView.tsx",
+        "apps/web/src/features/privacypools/runtime.ts",
+        "apps/web/src/features/privacypools/engine.ts",
+        "apps/web/src/features/privacypools/chain.ts",
+        "apps/web/src/features/privacypools/sender.ts",
+        "apps/web/src/features/privacypools/invoices.ts",
+        "apps/web/src/features/privacypools/artifacts.ts"
+      ],
+      "symbols": [
+        "poolEngine",
+        "rpcChainReader",
+        "depositorSender",
+        "readBalances",
+        "artifactProvider"
+      ],
+      "trigger": "Only in the opt-in local build (npm run build:privacy-pools). Opening the view reads and checks the pool contracts; unlocking the pool vault reconciles unfinished notes and deposits; choosing a token depositing address reads its allowance; user actions read balances, recover notes, send a reviewed deposit, ragequit or allowance reset, and load circuit files before a proof.",
+      "destination": "The user's configured Sepolia RPC (contract code and storage, logs, balances, receipts, eth_sendRawTransaction) and this build's own same-origin pp-artifacts/ files.",
+      "transport": "json-rpc-http and same-origin-http",
+      "sensitiveData": [
+        "depositing one-time addresses",
+        "note commitments and labels queried on chain",
+        "signed deposit and ragequit transactions"
+      ],
+      "automatic": true,
+      "authorization": "Opening the view starts contract reads and unlocking the pool vault starts reconciliation, without a further action. Balance reads, recovery and every send need their own user action; sends need local review.",
+      "privatePath": "When scan settings require the private path, the view makes no request until the user accepts a direct connection for this visit. It does not use the scan route.",
+      "failureBehavior": "Unreadable or mismatching contracts disable deposits and relayed exits; a circuit file whose SHA-256 differs from the manifest is refused; an unknown send outcome is journalled and never resent automatically.",
+      "profile": [
+        "full"
+      ],
+      "ownership": "Privacy Pools V1 integration (opt-in local build).",
+      "status": "baseline-source-reviewed"
+    },
+    {
+      "id": "privacy-pools-v1-asp-and-relayer",
+      "flows": [
+        "privacy-pools-v1-exit",
+        "privacy-pools-v1-approval-status",
+        "privacy-pools-v1-recovery"
+      ],
+      "sourcePaths": [
+        "apps/web/src/features/privacypools/engine.ts",
+        "apps/web/src/features/privacypools/ExitForm.tsx",
+        "packages/external-pools-privacypools/src/asp.ts",
+        "packages/external-pools-privacypools/src/relayer.ts"
+      ],
+      "symbols": [
+        "OxbowAsp",
+        "poolEngine",
+        "ExitForm"
+      ],
+      "trigger": "Opt-in local build only: unlocking a pool vault that has unfinished notes or deposits (reconciliation reads the approval list), checking the chain, depositing (confirmation reads the pool state from the approval list), recovery, approval status, and relayed exit.",
+      "destination": "The third-party 0xbow approval-list service (GET mt-roots, mt-leaves and events, whole lists only) and the user-chosen relayer from the pinned manifest (details, quote and request).",
+      "transport": "https",
+      "sensitiveData": [
+        "client network address",
+        "pool scope",
+        "exit destination, amount and proof sent to the relayer"
+      ],
+      "automatic": true,
+      "authorization": "Unlocking a pool vault with unfinished notes or deposits reads the approval list without a further action. The relayer is contacted only when the user asks for a quote and confirms the exit once.",
+      "privatePath": "Same per-visit direct-connection consent as the RPC record; not routed through the scan path.",
+      "failureBehavior": "A list that does not reproduce the on-chain root is refused; a relayer outside the manifest is refused; an unknown relay outcome is not retried.",
+      "profile": [
+        "full"
+      ],
+      "ownership": "Privacy Pools V1 integration (opt-in local build).",
+      "status": "baseline-source-reviewed"
+    },
+    {
       "id": "workers-without-direct-network",
       "flows": [
         "evm-local-matching",

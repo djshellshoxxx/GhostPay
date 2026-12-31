@@ -38,6 +38,7 @@ const WRAPPER_PATTERNS = [
 ];
 
 const GUARD_IMPORT = /from\s+['"][^'"\n]*txGuard['"]/;
+const LOCAL_REVIEW_IMPORT = /import\s*\{[^}]*\bassertSameTx\b[^}]*\}\s*from\s+['"]\.\/review['"]/;
 const GUARD_CALL = /\b(?:guardTx|guardTypedData|guardApprove|guardPermit|guardRouterPayment|assertReviewed)\s*\(/;
 
 /**
@@ -45,6 +46,8 @@ const GUARD_CALL = /\b(?:guardTx|guardTypedData|guardApprove|guardPermit|guardRo
  * - `guarded`: must import txGuard and call a guard wrapper (or assertReviewed) directly.
  * - `primitive`: defines the raw wallet call; callers are the guard points (listed in the reason).
  * - `label-only`: names a method for display or comparison; sends nothing.
+ * - `local-review`: rebuilds and compares the transaction with its own `./review` module before signing, where
+ *   txGuard's router and sweep shapes do not apply (Privacy Pools V1, opt-in local build).
  */
 const CHECKOUT = 'apps/web/src/lib/payExec.ts';
 const SWEEP_VIEW = 'apps/web/src/views/Sweep.tsx';
@@ -56,6 +59,7 @@ const CHECKOUT_GUARDS = [
 ];
 
 export const ALLOWLIST = Object.freeze({
+  'apps/web/src/features/privacypools/sender.ts': { kind: 'local-review', reason: 'Opt-in local build only: each pool transaction must equal the reviewed bytes (features/privacypools/review.ts) before the depositing key signs it.' },
   [CHECKOUT]: { kind: 'guarded', reason: 'Checkout reviews each grant, revoke, permit and router payment. The shared submitTx primitive also has a separate policy caller in KNOWN_UNGUARDED.' },
   'apps/web/src/lib/sweep.ts': { kind: 'guarded', reason: 'Self-paid direct sweep (guardTx) and relayed sweep order and permit (guardTypedData) are reviewed before signing; broadcast is eth_sendRawTransaction after the guard.' },
   'apps/web/src/lib/wallet.ts': { kind: 'primitive', reason: 'Defines sendViaWallet (eth_sendTransaction) and signTypedDataViaWallet (eth_signTypedData_v4). Intentionally no txGuard import: callers pass the reviewed request. Callers are listed in KNOWN_UNGUARDED or are guarded; see DEVIATIONS.md.' },
@@ -171,6 +175,14 @@ export function checkSendGuard(files, lists = {}) {
     const entry = allowlist[path];
     if (entry !== undefined) {
       allowed.push(path);
+      if (entry.kind === 'local-review') {
+        const code = stripComments(source);
+        const check = code.search(/\bassertSameTx\s*\(/);
+        const sign = code.search(/\bsignDigest\s*\(/);
+        if (!LOCAL_REVIEW_IMPORT.test(code) || check < 0 || (sign >= 0 && sign < check)) {
+          violations.push(`${path}: listed as local-review but does not call assertSameTx from ./review before signing (sites: ${where})`);
+        }
+      }
       if (entry.kind === 'guarded') {
         const code = stripComments(source);
         if (!GUARD_IMPORT.test(code) || !GUARD_CALL.test(code)) {

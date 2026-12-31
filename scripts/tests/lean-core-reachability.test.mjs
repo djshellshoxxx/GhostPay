@@ -65,7 +65,9 @@ const WEB_REVIEWED = [
 // a new dep fails, and a PENDING entry that left the closure fails too, so the list never grows or lingers silently.
 // A WEB_DEFERRED package must never be listed here.
 const WEB_PENDING_OWNER_REVIEW = [
-  '@ghostpay/external-pools', // GP-1230-S8-RAILGUN: transitive via @ghostpay/external-pools-railgun
+  '@ghostpay/external-pools', // GP-1230-S8-RAILGUN: transitive via @ghostpay/external-pools-railgun; also the Privacy Pools V1 view
+  // Privacy Pools V1 view (OWNER_SCOPE_20261230_PPV1): only the opt-in local build mounts it; lean excludes it.
+  '@ghostpay/external-pools-privacypools',
   '@ghostpay/external-pools-railgun', // GP-1230-S8-RAILGUN: transitive via @ghostpay/settlement-railgun (two ABIs and the field size)
   '@ghostpay/net-transport', // 61e790da: apps/web direct dep (with scan-source)
   '@ghostpay/payment-uri', // bff25c1d: apps/web direct dep

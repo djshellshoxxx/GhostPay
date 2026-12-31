@@ -55,3 +55,6 @@ Read [docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md](docs/ai/OWNER_SCOPE_20261215_PP
 
 ## Owner directive — 2026-12-29 (supplemental privacy features)
 Read [docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md](docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md). The owner approved testnet-only, default-off development of RAILGUN, Privacy Pools V1, gas sponsorship, provider-based confidential amounts, anonymous withdrawals, privacy-preserving fee handling and shielded cross-chain payments. This reverses the 2026-12-15 RAILGUN deferral and allows Privacy Pools V1 as its own integration. Privacy Pools V2, custom P14, FHE, the privacy pipeline engine, selectable privacy profiles and the ten stopped products stay excluded. No new contracts, backend, relayer or mainnet activation without separate owner approval.
+
+## Owner instruction — 2026-12-30 (Privacy Pools V1)
+Read [docs/ai/OWNER_SCOPE_20261230_PPV1.md](docs/ai/OWNER_SCOPE_20261230_PPV1.md). Privacy Pools V1 (0xbow) is approved for completion: testnet only, disabled by default and outside the lean beta until separately qualified and approved. V2, FHE and other deferred features stay excluded.

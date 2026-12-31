@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "095e939803ad5ad727993b54f3ed29c860f0ff00",
+  "sourceCommit": "5c0945bb9048362e0ccb53091e596944048c4cf9",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 73,
@@ -134,6 +134,8 @@
       ],
       "externalWorkspaceDeps": [
         "packages/btc-silent-payments",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-transport",
         "packages/payment-uri",
@@ -219,6 +221,8 @@
         "packages/btc-silent-payments",
         "packages/chain-adapters",
         "packages/core-crypto",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/net-transport",
         "packages/policy-scheme",
         "packages/relayer-guard",
@@ -321,6 +325,8 @@
         "packages/chain-adapters",
         "packages/chain-solana",
         "packages/chain-tron",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/i18n",
         "packages/invoice-schema",
         "packages/merchant-billing",
@@ -346,6 +352,7 @@
         "packages/chain-adapters",
         "packages/chain-tron",
         "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/external-pools-railgun",
         "packages/hops",
         "packages/hygiene",
@@ -410,6 +417,8 @@
         "packages/address-safety",
         "packages/btc-silent-payments",
         "packages/chain-adapters",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-transport",
         "packages/payment-uri",
@@ -488,6 +497,8 @@
         "packages/address-safety",
         "packages/btc-silent-payments",
         "packages/core-crypto",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-transport",
         "packages/payment-uri",
@@ -580,6 +591,8 @@
         "packages/address-safety",
         "packages/btc-silent-payments",
         "packages/core-crypto",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-harness",
         "packages/payment-uri",
@@ -661,6 +674,8 @@
         "packages/btc-silent-payments",
         "packages/chain-adapters",
         "packages/core-crypto",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-transport",
         "packages/payment-uri",
@@ -727,6 +742,7 @@
         "packages/chain-tron",
         "packages/cli",
         "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/external-pools-railgun",
         "packages/hops",
         "packages/hygiene",
@@ -831,6 +847,8 @@
         "packages/btc-silent-payments",
         "packages/chain-adapters",
         "packages/core-crypto",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-transport",
         "packages/payment-uri",
@@ -932,6 +950,8 @@
         "packages/btc-silent-payments",
         "packages/chain-adapters",
         "packages/core-crypto",
+        "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/invoice-schema",
         "packages/net-transport",
         "packages/payment-uri",
@@ -1086,6 +1106,7 @@
         "packages/secret-box"
       ],
       "usedBy": [
+        "apps/web",
         "packages/external-pools-privacypools",
         "packages/external-pools-railgun"
       ]
@@ -1094,7 +1115,11 @@
       "location": "packages/external-pools-privacypools",
       "lifecycle": "paused-deferred-crypto",
       "uses": [
-        "packages/external-pools"
+        "packages/external-pools",
+        "packages/secret-box"
+      ],
+      "usedBy": [
+        "apps/web"
       ]
     },
     {
@@ -1373,6 +1398,7 @@
       "usedBy": [
         "apps/web",
         "packages/external-pools",
+        "packages/external-pools-privacypools",
         "packages/external-pools-railgun",
         "packages/payer-sponsor",
         "packages/pool-sdk",

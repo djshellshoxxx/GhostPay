@@ -52,6 +52,7 @@ const PAUSED_SAMPLES = {
     'src/features/future/railgun-settlement/ProviderSelector.tsx',
   ],
   'PRIVACY-POOLS': [
+    'src/features/privacypools/PrivacyPoolsView.tsx',
     '../../packages/external-pools/dist/index.js',
     '../../node_modules/@ghostpay/external-pools/dist/index.js',
     '../../packages/external-pools-privacypools/dist/index.js',
