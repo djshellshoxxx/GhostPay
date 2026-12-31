@@ -95,8 +95,8 @@ export const STOPPED_ACTIVATION_FLAGS = Object.freeze([
   { flag: 'VITE_GHOSTID_OFFLINE_REVIEW', product: 'F08 GhostID', reason: 'renders the GhostID offline profile reviewer (MerchantProfilePanel)' },
   { flag: 'VITE_EMBED_IFRAME', product: 'lean-excluded embed iframe mode', reason: 'starts the iframe embedding host (MerchantProfilePanel startEmbedHost)' },
   { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY', product: 'lean-excluded experimental policy accounts', reason: 'mounts the experimental policy view (features/policy/flag.ts)' },
-  { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', product: 'lean-excluded experimental RAILGUN view', reason: 'mounts the experimental RAILGUN view (features/railgun/flag.ts)' },
-  { flag: 'VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256', product: 'lean-excluded experimental RAILGUN view', reason: 'pins the RAILGUN runtime the view loads (features/railgun/config)' },
+  { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', product: 'lean-excluded experimental RAILGUN view', reason: 'mounts the experimental RAILGUN view (App.tsx railgunView)' },
+  { flag: 'VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256', product: 'lean-excluded experimental RAILGUN view', reason: 'pins the RAILGUN runtime the view loads (features/railgun/flow/deps.ts)' },
   { flag: 'VITE_GHOSTPAY_PRIVACY_POOLS_V1', product: 'lean-excluded Privacy Pools V1', reason: 'mounts features/privacypools (opt-in local build only)' },
 ].map((f) => Object.freeze(f)));
 
