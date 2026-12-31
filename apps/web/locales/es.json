@@ -3098,7 +3098,7 @@
     "railgun.vault.quota": "El navegador no tiene más espacio para este sitio. Libera espacio e inténtalo de nuevo.",
     "railgun.vault.writeFailed": "No se pudieron guardar los datos.",
     "railgun.vault.locked": "RAILGUN está bloqueado. Desbloquéalo e inténtalo de nuevo.",
-    "railgun.vault.unavailable": "El almacenamiento del navegador no está disponible u otra pestaña lo usa.",
+    "railgun.vault.unavailable": "El almacenamiento del navegador o su cifrado no está disponible ahora, u otra pestaña usa los datos. Inténtalo de nuevo.",
     "railgun.vault.restoreRequired": "Es posible que falten pagos en los datos guardados. Restaura primero la cartera.",
     "railgun.lockReason.tooManyWords": "RAILGUN se bloqueó tras demasiados intentos fallidos con las palabras.",
     "railgun.lockReason.runtimeStopped": "El runtime de RAILGUN se detuvo, así que RAILGUN se bloqueó.",

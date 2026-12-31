@@ -30,7 +30,7 @@ const contextOf = (r: JournalRecord): SealContext => ({ intentDigest: r.intentDi
  * recovery words and no key that opens data: both the words and this file are needed on a new device. The key of the payment
  * tags is inside, because a new vault could not notice a repeated payment without it. Payloads leave the vault opened,
  * because the seal key does not leave it. One that does not open is kept as it is.
- * @throws RailgunVaultError `weak-passphrase`, `locked`, or `write-failed` for bad facts or a file over 8 MiB.
+ * @throws RailgunVaultError `weak-passphrase`, `locked`, `unavailable`, or `write-failed` for bad facts or a file over 8 MiB.
  */
 export async function exportRailgunBackup(vault: AppVault, passphrase: string, { address, sequence }: RailgunBackupFacts): Promise<string> {
   const pass = normalizePassphrase(passphrase) ?? vaultFail('weak-passphrase');

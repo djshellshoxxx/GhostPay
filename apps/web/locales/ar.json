@@ -3098,7 +3098,7 @@
     "railgun.vault.quota": "لا توجد مساحة متبقية لهذا الموقع في المتصفح. حرّر بعض المساحة ثم حاول مرة أخرى.",
     "railgun.vault.writeFailed": "تعذر حفظ البيانات.",
     "railgun.vault.locked": "RAILGUN مقفل. افتح القفل ثم حاول مرة أخرى.",
-    "railgun.vault.unavailable": "تخزين المتصفح غير متاح، أو تستخدمه علامة تبويب أخرى.",
+    "railgun.vault.unavailable": "تخزين المتصفح أو تشفيره غير متاح الآن، أو تستخدم علامة تبويب أخرى البيانات. حاول مرة أخرى.",
     "railgun.vault.restoreRequired": "قد تنقص البيانات المخزنة بعض الدفعات. استعد المحفظة أولًا.",
     "railgun.lockReason.tooManyWords": "قُفل RAILGUN بعد محاولات خاطئة كثيرة بالكلمات.",
     "railgun.lockReason.runtimeStopped": "توقفت بيئة تشغيل RAILGUN، لذلك قُفل RAILGUN.",

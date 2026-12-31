@@ -1,5 +1,5 @@
 import {
-  buildInventory, decodeInventory, encodeInventory, nextInventoryFrom, railgunWalletFingerprint,
+  buildInventory, decodeInventory, encodeInventory, isRecoveryError, nextInventoryFrom, railgunWalletFingerprint,
   type NextInventoryInput, type RailgunRecoveryBindings, type RailgunRecoveryInventory, type RailgunSettlementProvider, type VerifiedRailgunInventory,
 } from '@ghostpay/settlement-railgun';
 import { LOCAL_CHAIN } from '../config/local-config';
@@ -27,13 +27,18 @@ export async function saveInventory(vault: Pick<AppVault, 'docs'>, i: RailgunRec
   return back;
 }
 
-/** Null when there is none, or when it cannot be read: a restore is needed then. */
+/**
+ * Null when there is none, or when it cannot be read: a restore is needed then.
+ * @throws RailgunRecoveryError DIGEST_UNAVAILABLE when the browser did not check it. A restore would then replace a good inventory
+ * with one that says that earlier payments are lost.
+ */
 export async function loadInventory(vault: Pick<AppVault, 'docs'>): Promise<VerifiedRailgunInventory | null> {
   const bytes = await vault.docs.get('inventory');
   if (bytes === null) return null;
   try {
     return await decodeInventory(bytes);
-  } catch {
+  } catch (e) {
+    if (isRecoveryError(e, 'DIGEST_UNAVAILABLE')) throw e;
     return null;
   }
 }

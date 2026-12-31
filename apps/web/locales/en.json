@@ -3098,7 +3098,7 @@
     "railgun.vault.quota": "The browser has no space left for this site. Free some space, then try again.",
     "railgun.vault.writeFailed": "The data could not be saved.",
     "railgun.vault.locked": "RAILGUN is locked. Unlock it, then try again.",
-    "railgun.vault.unavailable": "The browser storage is not available, or another tab uses it.",
+    "railgun.vault.unavailable": "The browser storage or its encryption is not available now, or another tab uses the data. Try again.",
     "railgun.vault.restoreRequired": "The stored data may miss payments. Restore the wallet first.",
     "railgun.lockReason.tooManyWords": "RAILGUN was locked after too many wrong attempts with the words.",
     "railgun.lockReason.runtimeStopped": "The RAILGUN runtime stopped, so RAILGUN was locked.",

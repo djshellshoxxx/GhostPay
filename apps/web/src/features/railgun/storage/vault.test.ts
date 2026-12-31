@@ -557,6 +557,24 @@ describe('writes', () => {
     expect(await code(() => createVault(PASS))).toBe('unavailable');
   });
 
+  it('MRG-1: a decryption that the browser did not finish says nothing about the passphrase or the data', async () => {
+    await filled();
+    const before = idb.snapshot(APP_DB);
+    const real = crypto.subtle.decrypt.bind(crypto.subtle);
+    for (const name of ['AbortError', 'NotSupportedError']) {
+      for (const at of [1, 2]) { // the header, then the first record
+        let n = 0;
+        const decrypt = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation((...a) => (++n === at ? Promise.reject(new DOMException('engine detail', name)) : real(...a)));
+        expect(await code(() => openVault(PASS)), `${name} ${String(at)}`).toBe('unavailable');
+        decrypt.mockRestore();
+      }
+    }
+    expect(idb.snapshot(APP_DB)).toEqual(before);
+    const v = await openVault(PASS);
+    expect(v.freshness).toBe('ok');
+    v.lock();
+  });
+
   it('T8: a write by something else is a conflict, and the vault then neither reads nor writes', async () => {
     const v = await createVault(PASS);
     await v.journal.putIfAbsent(record());

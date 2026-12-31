@@ -355,6 +355,26 @@ describe('unlock', () => {
     expect(r.runtime.worker.ops()).toContain('wallet.load');
   });
 
+  it('MRG-1: one checksum that the browser did not finish asks for no restore: a restore would leave the wallet for viewing only', async () => {
+    const { r, c } = await ready();
+    const d = await reload(r, c);
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    let failed = 0;
+    const digest = vi.spyOn(crypto.subtle, 'digest').mockImplementation((alg, data) => {
+      const inventory = failed === 0 && new TextDecoder().decode(data).includes('"journalCoverage"');
+      return inventory ? (failed++, Promise.reject(new DOMException('stopped', 'AbortError'))) : real(alg, data);
+    });
+    expect(await d.unlock(PASS)).toEqual({ ok: false, why: 'vault', code: 'unavailable' });
+    expect(failed).toBe(1);
+    expect(phase(d)).toEqual({ k: 'locked', error: 'unavailable' });
+    digest.mockRestore();
+    expect(await d.unlock(PASS)).toEqual(ok);
+    expect(phase(d)).toEqual({ k: 'ready' });
+    await idle(d);
+    expect(d.getSnapshot().recovery?.viewOnly).toBe(false);
+    expect(d.getSnapshot().wallet?.blocks).toEqual({ deposit: null, 'private-transfer': null, withdrawal: null });
+  });
+
   it('names what is wrong with the stores, and no operation is possible then', async () => {
     const { r, c } = await ready();
     const old = r.idb.snapshot(APP_DB);

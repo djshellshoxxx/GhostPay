@@ -35,10 +35,16 @@ export async function encrypt(key: CryptoKey, plain: Uint8Array, additionalData:
   return { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, new Uint8Array(plain))) };
 }
 
-/** The plaintext, or null when key, iv, associated data or ciphertext do not belong together. */
+/**
+ * The plaintext, or null when key, iv, associated data or ciphertext do not belong together.
+ * @throws RailgunVaultError `unavailable` when the browser did not do the decryption, which says nothing about the data.
+ */
 export async function decrypt(key: CryptoKey, iv: Bytes, ct: Bytes, additionalData: Bytes): Promise<Bytes | null> {
   if (ct.length < TAG_BYTES) return null;
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ct).then((b) => new Uint8Array(b), () => null);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ct).then((b) => new Uint8Array(b), (e: unknown) => {
+    const { name } = e as { readonly name?: unknown };
+    return name === 'AbortError' || name === 'NotSupportedError' ? vaultFail('unavailable') : null;
+  });
 }
 
 export async function sealRecord(key: CryptoKey, plain: Uint8Array, additionalData: Bytes): Promise<SealedRecord> {
@@ -64,7 +70,7 @@ export function recordIv(v: unknown): Bytes | null {
   return r !== null && r.f === 1 && isBytes(r.iv, IV_BYTES) && isBytes(r.ct) ? r.iv : null;
 }
 
-/** @throws RailgunVaultError `newer-version`, or `corrupt` for anything that does not open. */
+/** @throws RailgunVaultError `newer-version`, `unavailable` (see {@link decrypt}), or `corrupt` for anything that does not open. */
 export async function openRecord(key: CryptoKey, v: unknown, additionalData: Bytes): Promise<Bytes> {
   if (isNewer(v)) vaultFail('newer-version');
   const iv = recordIv(v);

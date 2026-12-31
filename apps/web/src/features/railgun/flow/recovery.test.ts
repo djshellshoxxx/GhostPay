@@ -88,4 +88,12 @@ describe('RT-F09: the inventory follows the journal', () => {
     await v.docs.put('inventory', new TextEncoder().encode('{"not":"one"}'));
     expect(await loadInventory(v)).toBeNull();
   });
+
+  it('MRG-1: does not call an inventory missing when the browser could not check it', async () => {
+    const v = await createVault(PASS);
+    const saved = await saveInventory(v, await firstInventory({ address: PAYER_0ZK, block: 3, record: 'new' }));
+    vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(new DOMException('stopped', 'AbortError'));
+    await expect(loadInventory(v)).rejects.toMatchObject({ reason: 'DIGEST_UNAVAILABLE' });
+    expect(await loadInventory(v)).toEqual(saved);
+  });
 });

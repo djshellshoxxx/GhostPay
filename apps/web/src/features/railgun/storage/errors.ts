@@ -14,7 +14,7 @@ const TEXT: Readonly<Record<VaultError, string>> = {
   quota: 'the browser has no room left for this site',
   'write-failed': 'RAILGUN data could not be written',
   locked: 'the RAILGUN vault is locked',
-  unavailable: 'browser storage is not available, or another tab holds it',
+  unavailable: 'browser storage or its encryption is not available now, or another tab holds it',
   'restore-required': 'stored RAILGUN data may miss payments: a restore and the answer of the user are needed first',
 };
 

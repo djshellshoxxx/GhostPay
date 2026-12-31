@@ -43,7 +43,7 @@ function shape(v: unknown, keys: readonly string[], all: boolean): Record<string
   return v as Record<string, unknown>;
 }
 
-/** @throws LocalConfigError for anything but the closed schema on chain 31337 with status `synthetic`. */
+/** @throws LocalConfigError for anything but the closed schema on chain 31337 with status `synthetic`, and another error when the browser cannot hash. */
 export async function parseLocalConfig(raw: unknown): Promise<LocalConfig> {
   const c = shape(raw, ['format', 'chainId', 'rpcPath', 'deploymentBlock', 'deployment', 'approval', 'assets'], true);
   const { deploymentBlock, assets } = c;
@@ -55,19 +55,21 @@ export async function parseLocalConfig(raw: unknown): Promise<LocalConfig> {
   }
   const list = assets.map((a) => shape(a, ['address', 'symbol', 'decimals'], true));
   if (list.some((a) => a['address'] === 'native')) throw new LocalConfigError();
+  let deployment: LocalConfig['deployment'];
+  let policy: LocalConfig['policy'];
   try {
-    const deployment = validateDeployment(shape(c['deployment'], DEPLOYMENT_KEYS, false));
+    deployment = validateDeployment(shape(c['deployment'], DEPLOYMENT_KEYS, false));
     if (deployment.chainId !== LOCAL_CHAIN) throw new LocalConfigError();
-    const policy = createNetworkPolicy({
+    policy = createNetworkPolicy({
       chainIds: [LOCAL_CHAIN], assets: list.map((a) => ({ chainId: LOCAL_CHAIN, address: a['address'] as string, symbol: a['symbol'] as string, decimals: a['decimals'] as number, status: 'synthetic' as const })),
-    });
-    return Object.freeze({
-      rpcPath: '/rpc', deploymentBlock, deployment, deploymentDigest: await railgunDeploymentDigest(deployment), policy,
-      approval: Object.freeze({ ...approval, chainIds: Object.freeze([LOCAL_CHAIN]) }) as unknown as OwnerApprovalRecord,
     });
   } catch {
     throw new LocalConfigError();
   }
+  return Object.freeze({
+    rpcPath: '/rpc', deploymentBlock, deployment, deploymentDigest: await railgunDeploymentDigest(deployment), policy,
+    approval: Object.freeze({ ...approval, chainIds: Object.freeze([LOCAL_CHAIN]) }) as unknown as OwnerApprovalRecord,
+  });
 }
 
 /** Answers that say something about the server and nothing about the file. */
@@ -98,7 +100,10 @@ export async function readLocalConfig(host: Pick<HostDeps, 'hostname' | 'fetch'>
   } catch {
     throw new LocalConfigError();
   }
-  return parseLocalConfig(raw);
+  return parseLocalConfig(raw).catch((e: unknown) => {
+    if (e instanceof LocalConfigError) throw e;
+    return 'unread'; // the browser did not finish the checksum
+  });
 }
 /** For the start checks, which go no further without a config. */
 export async function loadLocalConfig(...a: Parameters<typeof readLocalConfig>): Promise<LocalConfig | null> {

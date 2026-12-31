@@ -49,6 +49,15 @@ describe('local config', () => {
     expect(await readLocalConfig(host('ghostpay.example', () => Promise.reject(new Error('must not be called'))), signal)).toBe('none');
   });
 
+  it('MRG-1: a checksum that the browser did not finish is no verdict on the file', async () => {
+    const text = JSON.stringify(await rawLocalConfig());
+    const read = () => readLocalConfig(host('localhost', () => Promise.resolve(answer(text))), signal);
+    const digest = vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(new DOMException('stopped', 'AbortError'));
+    expect(await read()).toBe('unread');
+    digest.mockRestore();
+    expect(await read()).toMatchObject({ rpcPath: '/rpc' });
+  });
+
   it('refuses text that is not JSON and a file that is too large', async () => {
     await expect(loadLocalConfig(host('localhost', () => Promise.resolve(answer('{'))), signal)).rejects.toThrow(LocalConfigError);
     await expect(loadLocalConfig(host('localhost', () => Promise.resolve(answer(' '.repeat(70_000)))), signal)).rejects.toThrow(LocalConfigError);

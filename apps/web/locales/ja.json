@@ -3098,7 +3098,7 @@
     "railgun.vault.quota": "ブラウザにこのサイト用の空き容量がありません。空きを作ってから、もう一度試してください。",
     "railgun.vault.writeFailed": "データを保存できませんでした。",
     "railgun.vault.locked": "RAILGUN はロックされています。解除してから、もう一度試してください。",
-    "railgun.vault.unavailable": "ブラウザの保存領域が使えないか、別のタブが使用しています。",
+    "railgun.vault.unavailable": "ブラウザの保存領域またはその暗号化が今は使えないか、別のタブがデータを使用しています。もう一度お試しください。",
     "railgun.vault.restoreRequired": "保存されたデータに支払いの抜けがあるかもしれません。先にウォレットを復元してください。",
     "railgun.lockReason.tooManyWords": "単語の入力を何度も間違えたため、RAILGUN はロックされました。",
     "railgun.lockReason.runtimeStopped": "RAILGUN ランタイムが停止したため、RAILGUN はロックされました。",

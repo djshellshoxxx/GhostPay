@@ -104,7 +104,7 @@ function parseHeader(v: unknown): VaultHeader {
 
 /**
  * Opens a stored header. The bounds are checked before any key is derived.
- * @throws RailgunVaultError `corrupt`, `newer-version` or `wrong-passphrase` (which a changed header also gives).
+ * @throws RailgunVaultError `corrupt`, `newer-version`, `unavailable` or `wrong-passphrase` (which a changed header also gives).
  */
 export async function unlockHeader(stored: unknown, passphrase: string): Promise<VaultKeys> {
   const h = parseHeader(stored);

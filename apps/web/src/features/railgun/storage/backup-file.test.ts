@@ -23,7 +23,7 @@ const anchorText = (): string => localStorage.getItem(ANCHOR) ?? '';
 
 let idb: FakeIndexedDb;
 beforeEach(() => { idb = new FakeIndexedDb().install(); installLocalStorage(); });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 /** A vault with one sent payment, one whose payload was kept by later moves, one unreadable, and every kind of document. */
 async function filled(): Promise<AppVault> {
@@ -262,6 +262,27 @@ describe('backup file', () => {
     expect(v.failed()).toBeNull();
     v.lock();
     expect(await code(() => exportRailgunBackup(v, FILE_PASS, facts))).toBe('locked');
+  });
+
+  it('MRG-1: a decryption that the browser did not finish stops the import and the export, and both work when tried again', async () => {
+    const stop = (): void => { vi.spyOn(crypto.subtle, 'decrypt').mockRejectedValueOnce(new DOMException('engine detail', 'AbortError')); };
+    const old = await filled();
+    const facts = { address: ADDRESS, sequence: 7 };
+    stop();
+    // Without this the payment would go into the file sealed with a key that stays in this vault.
+    expect(await code(() => exportRailgunBackup(old, FILE_PASS, facts))).toBe('unavailable');
+    const file = await exportRailgunBackup(old, FILE_PASS, facts);
+    let opened: unknown;
+    await reseal(file, (p) => { opened = (p['journal'] as { opened: boolean }[]).map((j) => j.opened).sort(); return p; });
+    expect(opened).toEqual([false, true, true]); // one record of this vault is damaged
+    old.lock();
+    idb = new FakeIndexedDb().install();
+    installLocalStorage();
+    const v = await createVault(PASS);
+    stop();
+    expect(await code(() => importRailgunBackup(v, FILE_PASS, file, ADDRESS))).toBe('unavailable');
+    expect((await v.journal.list()).length).toBe(0);
+    expect(await importRailgunBackup(v, FILE_PASS, file, ADDRESS)).toEqual(facts);
   });
 
   it('RT-S11: a vault that cannot write any more can still be exported', async () => {
