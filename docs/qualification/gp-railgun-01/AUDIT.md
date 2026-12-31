@@ -20,8 +20,8 @@ separate review agents in the same project, not independence from the authors.
 - E2E-RG-02: a wallet that was restored with a backup file asks for the 12 words at every unlock (OD-18).
 - V3-ASM-F7: the Spanish, Arabic and Japanese safety texts need a review by a native speaker.
 
-RT-E09 and RT-W01 in Firefox failed in the first runs of the RAILGUN workflow on GitHub. Both passed on `be2e9a639`. Why
-RT-W01 failed in Firefox is not known (section 10.2).
+RT-E09 and RT-W01 in Firefox failed in the first runs of the RAILGUN workflow on GitHub. Both passed on `be2e9a639` and
+on `c86102383`. Why RT-W01 failed in Firefox is not known (section 10.2).
 
 REG-INFO-1 is closed (section 8.2). Everything else is fixed or a named residual (section 7). Some of the last repairs
 and some commits of the integration have no review by anybody else (sections 9.6 and 10.3).
@@ -163,11 +163,11 @@ The column "Since then" gives the state at `c86102383`.
 | Live POI node / PPOI aggregator | Not exercised. The recovery-privacy lens made no network calls (other pass-1 lenses made read-only Sepolia calls); the committed Sepolia run did not run the POI probe. An earlier accidental R1-D run sent one `ppoi_health` POST, which the egress proxy refused | `P1[2].checked[15]`; `P1[0].checked[2]`; `EVIDENCE.md` section 2.3 (`readOnly`, POI probe not run, "Disclosure") | unchanged: no POI request is made by this code. A public node answered a status question on 2026-12-30 (`RESEARCH.md` section 8) |
 | Waku broadcaster | Not installed or run in the harness; only fakes. The waku client tarball was read, not executed | `EVIDENCE.md` section 1.1; `P1[2].checked[8]`; `rep:phase2a-2.md:80` | unchanged |
 | Sepolia transactions | None sent. Sepolia was used only for `eth_call`/`getCode`/`getStorageAt`/`getLogs`; every send targeted local anvil 31337 | `P1[3].checked[13]`; `P2[1].review.notes` | unchanged. The pins were read again on 2026-12-30 (`EVIDENCE.md` section 10.3) |
-| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | the runtime and the app view ran in Chrome for Testing 159 with committed specs (`EVIDENCE.md` section 10.7). On GitHub both also ran in Chromium 156. Of the runtime, eleven tests passed on `be2e9a639` in the Playwright builds of WebKit 27.2 and Firefox 157.0 (`EVIDENCE.md` section 10.2). Safari, Tor Browser, headed Chromium and physical phones: still NOT TESTED |
+| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | the runtime and the app view ran in Chrome for Testing 159 with committed specs (`EVIDENCE.md` section 10.7). On GitHub both also ran in Chromium 156. Of the runtime, eleven tests passed on `be2e9a639` and `c86102383` in the Playwright builds of WebKit 27.2 and Firefox 157.0 (`EVIDENCE.md` section 10.2). Safari, Tor Browser, headed Chromium and physical phones: still NOT TESTED |
 | Circuits and trusted setup | Not reviewed. Vkey digests were matched to on-chain keys (54/54). Circuit soundness, the setup ceremony and its participants were not examined [UNVERIFIED]. No circuit licence was found | `P1[0].checked[2]`; `RESEARCH.md` section 5; `EVIDENCE.md` section 1.5; OD-04 | unchanged |
 | Upstream contract audit | Not performed, and no upstream audit report could be retrieved. The contracts were read only where the adapter depends on them (signal order, fee math, proxy slots). The deployed Sepolia implementation matches upstream `4beb117f`, not the `36bcf5ed` source used in local tests | `RESEARCH.md` section 11; `P1[0].checked[0]`, `P1[1].checked[14]`, `P1[3].checked[9]`; OD-04, OD-06 | ten upstream reports were retrieved on 2026-12-30 and read for scope, commit and finding status (`RESEARCH.md` section 11). None names the deployed `4beb117f` |
 | W5 browser harness (`h:browser/`) | Not named as reviewed by either pass (0 matches for `browser/` in `P1` and `P2`). R1 did not change it (OD-11 facts) | grep of both JSON files | unchanged. The isolated runtime replaces it as the browser design; it was reviewed as WP2 (section 6.3) |
-| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | run again on `0497a5010`, evidence committed: port 80 of 80, local 55 of 55, recovery 60 of 60. The harness job on GitHub passed on `62c0025e1`, `dcc58121f` and `be2e9a639` (`EVIDENCE.md` section 10.2; the evidence files of that job are not committed) |
+| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | run again on `0497a5010`, evidence committed: port 80 of 80, local 55 of 55, recovery 60 of 60. The harness job on GitHub passed on `62c0025e1`, `dcc58121f`, `be2e9a639` and `c86102383` (`EVIDENCE.md` section 10.2; the evidence files of that job are not committed) |
 | Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md` section 7.3 | an encrypted engine store and an encrypted app store exist. The browser specs RT-R02 to RT-R05 delete them or put an old copy back, and restore. A changed, removed or added record is refused in Chromium (`tools/railgun-runtime/test/runtime.browser.test.mjs:297`), and a rescan gives the balance back after a killed worker (`:549`) |
 | PoC sources | Kept in session scratch, not committed (no W6 PoC file in `git ls-files`). The committed JSON records the commands and outputs | `P1[1].checked[1]` | the scratch directory is gone; only the regression tests remain |
 
@@ -731,7 +731,7 @@ These were the limits at the end of pass 3. The notes in brackets say what chang
 - **The real SDK harness** has no recorded run on `0d8d5d3ba`. (Its newest committed run is on `0497a5010`,
   `EVIDENCE.md` section 10.2.)
 - **CI does not run the harness.** (The workflow `railgun-qualification.yml` does so since `f795348b4`. Its harness job
-  passed on `62c0025e1`, `dcc58121f` and `be2e9a639`.)
+  passed on `62c0025e1`, `dcc58121f`, `be2e9a639` and `c86102383`.)
 - The table of section 1.5 still holds, except for the rows marked there.
 
 ### 6.6 Review of the documents in this folder
@@ -799,7 +799,7 @@ changed.
 | The deployed Sepolia implementation matches `4beb117f`; the local tests use `36bcf5ed` | R2-DOC-1 (`rg-dev:80`) | W6S-01, DOC-1 | OD-06 | the provenance text says so now; the difference stays |
 | BN254 security level (activation blocked by GP-CS-001 D1) | none | none (`BN254.md`) | OD-02 | unchanged |
 | No upstream report covers the deployed or the pinned version; no independently verified setup transcript | none | none (`RESEARCH.md` sections 5 and 11) | OD-04 | ten reports were read for scope on 2026-12-30 |
-| The app view was tested in Chromium only (Chrome for Testing 159 and 156). Of the runtime, eleven tests also run in WebKit 27.2 and Firefox 157.0; all passed on `be2e9a639`. Phones and tablets are emulated. Safari was not tested | none | none | OD-20 | `EVIDENCE.md` section 10.2; the values of the final head: section 10.4 (to be filled by the qualification run) |
+| The app view was tested in Chromium only (Chrome for Testing 159 and 156). Of the runtime, eleven tests also run in WebKit 27.2 and Firefox 157.0; all passed on `be2e9a639` and `c86102383`. Phones and tablets are emulated. Safari was not tested | none | none | OD-20 | `EVIDENCE.md` section 10.2; the values of the final head: section 10.4 (to be filled by the qualification run) |
 | An older copy of the app database is not noticed when the app wrote to it right before the whole browser stopped, because the browser can write the counter in localStorage up to a minute later | `apps/web/DEVIATIONS.md`, "RAILGUN app storage" | W5-LEADS-3 | OD-12 | new; an imported backup is noticed. This was not tried in a browser |
 | A token that the contract blocks between the approval and the deposit still costs the user the fee of the approval | W5-LEADS-2 (`rg-dev:141`) | W5-LEADS-2 | OD-23 | new; the quote of a deposit reads the block list |
 
@@ -954,7 +954,7 @@ Tests are in `packages/settlement-railgun/src/remediation-w4.test.ts` under the 
 | W4-RUNTIME-01 | medium | Code in the runtime worker could list, read, change and delete the other databases of the origin and take the lock of the app | closed as a second layer: the guards refuse every other database and lock. The guards run in the same realm as the SDK, and code in the worker can still destroy the engine database. Only a separate origin would be a hard border (OD-10) | `tools/railgun-runtime/test/guards.test.mjs` "W4-RUNTIME-01 guards: …"; `runtime.browser.test.mjs` "W4-RUNTIME-01 (none headers)" and "(hosting headers)" | `16b151ee3`, `b4652d253` |
 | V4FT-1 | info | The test for W4-RUNTIME-01 did not cover all functions that its name promised | closed | `guards.test.mjs` "W4-RUNTIME-01 V4FT-1 guards: …" | `eeb327eee` |
 | W4-GATES-2 | info | The text about the RAILGUN texts in the default and the lean bundle was wrong for the lean build | corrected | `apps/web/scripts/localBuildProfile.test.mjs` | `8dc135ad3` |
-| W4-COMPLETE-04 | low (reported as medium) | No CI job ran the real SDK, the runtime or the view | closed by the workflow `railgun-qualification.yml`. On its first run (`62c0025e1`) two of six jobs failed. On `be2e9a639` all six passed (`EVIDENCE.md` section 10.2) | `scripts/tests/railgun-qualification-workflow.test.mjs` | `f795348b4` |
+| W4-COMPLETE-04 | low (reported as medium) | No CI job ran the real SDK, the runtime or the view | closed by the workflow `railgun-qualification.yml`. On its first run (`62c0025e1`) two of six jobs failed. On `be2e9a639` and `c86102383` all six passed (`EVIDENCE.md` section 10.2) | `scripts/tests/railgun-qualification-workflow.test.mjs` | `f795348b4` |
 | W4-COMPLETE-05 | low | The guide of the runtime described the app part as future work | corrected | none (text) | `c2a70faac`, `eeb327eee` |
 
 ### 9.5 Browser specs and workflow
@@ -1058,9 +1058,9 @@ The runs and their numbers are in `EVIDENCE.md` section 10.2.
 
 | Test | Failed on | What is known about the cause | Repair | Passed on |
 |---|---|---|---|---|
-| RT-E09 (contrast) | `62c0025e1`, all five device settings | known: axe measured the fill of a button while it was still fading. The colours after the fade pass | `5c0945bb9` (test), then `39b3b76f2` and `3472996b6` from `main` (the fill does not fade any more) | `dcc58121f` with the test change only, `be2e9a639` with both |
-| RT-W01 "inside the runtime worker every way out is gone", in Firefox 157.0 only | `62c0025e1` and `dcc58121f` | **not known.** Playwright 1.64.1 gives the same text, "Execution context was destroyed", for every protocol error in Firefox. `5c0945bb9` names the end of the worker as the cause. That is not proven: the test failed again with the change of that commit | `0b58ab817`: the test no longer uses `worker.evaluate`. Test code in front of the built worker makes the tries and answers over a BroadcastChannel | `be2e9a639` |
-| RT-W08 and RT-W07/RT-W08, in Chromium | `dcc58121f` | known: the tests stopped a proof after a fixed 1500 ms, and the proof was already done by then | `0b58ab817`: one whole proof is measured, and the next one is stopped at half of that time | `be2e9a639` |
+| RT-E09 (contrast) | `62c0025e1`, all five device settings | known: axe measured the fill of a button while it was still fading. The colours after the fade pass | `5c0945bb9` (test), then `39b3b76f2` and `3472996b6` from `main` (the fill does not fade any more) | `dcc58121f` with the test change only, `be2e9a639` and `c86102383` with both |
+| RT-W01 "inside the runtime worker every way out is gone", in Firefox 157.0 only | `62c0025e1` and `dcc58121f` | **not known.** Playwright 1.64.1 gives the same text, "Execution context was destroyed", for every protocol error in Firefox. `5c0945bb9` names the end of the worker as the cause. That is not proven: the test failed again with the change of that commit | `0b58ab817`: the test no longer uses `worker.evaluate`. Test code in front of the built worker makes the tries and answers over a BroadcastChannel | `be2e9a639`, `c86102383` |
+| RT-W08 and RT-W07/RT-W08, in Chromium | `dcc58121f` | known: the tests stopped a proof after a fixed 1500 ms, and the proof was already done by then | `0b58ab817`: one whole proof is measured, and the next one is stopped at half of that time | `be2e9a639`, `c86102383` |
 
 No code of the runtime was changed for the last two rows.
 
@@ -1072,6 +1072,7 @@ No code of the runtime was changed for the last two rows.
 - **One stop of the whole browser was tried,** once in a review, for the import of a backup file. It is not part of the
   specs.
 - **A scripted wallet** stands in for a real one in every test of a replaced or lowered approval.
-- **No GitHub run is recorded for `c86102383`.** The newest recorded run is on `be2e9a639` (`EVIDENCE.md` section 10.2).
-  The values of the final head are open in `EVIDENCE.md` section 10.4.
+- **The final head has no recorded run.** The RAILGUN workflow passed on `c86102383` with all six jobs (`EVIDENCE.md`
+  section 10.2). The commits after it have no recorded run. The values of the final head are open in `EVIDENCE.md`
+  section 10.4.
 - None of this is an independent audit.

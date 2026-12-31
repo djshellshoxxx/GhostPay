@@ -23,7 +23,7 @@ version: 2026-12-16.
   `c86102383`. Where a report and the code differ, this file follows the code and says so.
 - Test counts are those of the named run on its commit. Local package runs are in `EVIDENCE.md` section 10.1.
   The committed harness evidence is from `0497a5010`. The harness also passed in each finished run of the RAILGUN
-  workflow, the newest one on `be2e9a639` (`EVIDENCE.md` section 10.2).
+  workflow, the newest one on `c86102383` (`EVIDENCE.md` section 10.2).
 - Every statement has a source. `[UNVERIFIED]` means nobody checked it in this qualification.
 - Path shorthands:
   - `sp:` = `packages/settlement-provider/src/`, `rg:` = `packages/settlement-railgun/src/`, `rt:` =
@@ -257,8 +257,8 @@ unchanged SDK come from the headless Chromium harness (`bev`) of 2026-12-16.
   `tor-browser-safer-like` profile fails closed with `RUNTIME_UNSUPPORTED` (`sp:runtime.ts:87-89`, `:237-239`).
 - **Not tested:** Safari, Tor Browser, physical mobile devices and headed Chromium (`bev notTested`). The app view ran
   in Chromium only. Of the runtime, eleven tests ran in the WebKit and Firefox builds of Playwright. All of them passed
-  on `be2e9a639`, among them RT-W01, RT-W09 and W4-RUNTIME-01 for the guards inside the worker (`EVIDENCE.md` section
-  10.2).
+  on `be2e9a639` and `c86102383`, among them RT-W01, RT-W09 and W4-RUNTIME-01 for the guards inside the worker
+  (`EVIDENCE.md` section 10.2).
 
 ## 4. Network-layer privacy
 
@@ -772,10 +772,11 @@ Limits of the evidence:
     tests); 49 check runs, 45 success, 3 skipped (including "Release gates"), 1 neutral, 0 failure (`EVIDENCE.md`
     section 3.6);
   - the harness E2E (port, recovery, local) was run on `0497a5010` after it was brought in line with the merged adapter
-    (80/80, 60/60 and 55/55 checks). It also passed on `62c0025e1`, `dcc58121f` and `be2e9a639` on GitHub
+    (80/80, 60/60 and 55/55 checks). It also passed on `62c0025e1`, `dcc58121f`, `be2e9a639` and `c86102383` on GitHub
     (`EVIDENCE.md` section 10.2);
   - the browser specs of the app were recorded on `89a8cdc4b` (`EVIDENCE.md` section 10.7) and run on GitHub. RT-E09
-    failed on `62c0025e1` (colour contrast). All 38 results passed on `dcc58121f` and `be2e9a639`.
+    failed on `62c0025e1` (colour contrast). All 38 results passed on `dcc58121f` and `be2e9a639`, and all 42 on
+    `c86102383`.
 - Local package runs, and the results that the qualification run has to fill in, are in `EVIDENCE.md` section 10.
 - POI node, quick-sync indexer, Waku and broadcaster behaviour comes from reading upstream source and docs and from two
   status reads, not from live runs with a wallet.

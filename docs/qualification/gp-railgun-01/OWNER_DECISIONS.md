@@ -113,7 +113,7 @@ finding ids, and the tests carry the ids in their names.
 | OD-17 | External services and submission modes | Sepolia testing, activation | self-submission only; the runtime contacts only its own origin |
 | OD-18 | Recovery policy, lost journal and finality depth | activation | spend blocked after a journal loss, also after the user accepted it, so every restored wallet can only be viewed; backup confirmation at most 90 days old; 12 confirmations off 31337 |
 | OD-19 | Upstream SDK provenance and supply-chain posture for a shipped client | activation | exact pins in two private lockfiles; the `.js` and `.json` files of the three SDK packages match their source tags; no signed provenance |
-| OD-20 | Browser support matrix and Tor Browser posture | activation | the view was tested in Chromium only; eleven tests of the runtime alone passed in the Firefox and WebKit builds of Playwright on `be2e9a639` |
+| OD-20 | Browser support matrix and Tor Browser posture | activation | the view was tested in Chromium only; eleven tests of the runtime alone passed in the Firefox and WebKit builds of Playwright on `be2e9a639` and `c86102383` |
 | OD-21 | Lean-build guards | nothing now | guards name the packages, the feature folder and the runtime; done in this lane |
 | OD-22 | Harness and runtime npm audit and Dependabot policy | merge | `npm ci` documented; the workflow installs both trees; no audit policy |
 | OD-23 | Merge authorization | merge | draft PR #1294, not merged |
@@ -1145,15 +1145,16 @@ Facts:
   through `RG_CHROMIUM` or `GHOSTPAY_CHROMIUM`. The build that Playwright 1.64.1 pins (156.0.8078.4) ran on GitHub, for
   both.
 - Committed specs run the view, the runtime, the recovery and the app storage in Chromium (`EVIDENCE.md` section 10.7).
-  The last committed evidence file is of `89a8cdc4b`. On GitHub 38 of 38 results passed on `dcc58121f` and `be2e9a639`;
-  before that, RT-E09 had failed on `62c0025e1` because of the colour contrast of three buttons. On a developer machine
-  41 of 41 passed on `37a78097d`. The wallet in these specs is a script, not a wallet extension.
+  The last committed evidence file is of `89a8cdc4b`. On GitHub 42 of 42 results passed on `c86102383`, and 38 of 38 on
+  `dcc58121f` and `be2e9a639`; before that, RT-E09 had failed on `62c0025e1` because of the colour contrast of three
+  buttons. On a developer machine 41 of 41 passed on `37a78097d`. The wallet in these specs is a script, not a wallet
+  extension.
 - The workflow `RAILGUN qualification` runs eleven tests of the runtime in the Firefox and WebKit builds of Playwright
   1.64.1 (`scripts/railgun/engines.mjs`): RT-W01 (4), RT-W02 (2), RT-W08 (2), RT-W09 (1) and W4-RUNTIME-01 (2). All
-  eleven passed in Firefox 157.0 and in WebKit 27.2 on `be2e9a639`. Before that, two tests of RT-W01 had failed in
-  Firefox on `62c0025e1` and on `dcc58121f`. The cause of these two failures is not known. The test now asks the worker
-  in another way (`0b58ab817`), and the runtime was not changed for it. The app view was not run in either engine. The
-  WebKit build of Playwright is not Safari (`EVIDENCE.md` section 10.2).
+  eleven passed in Firefox 157.0 and in WebKit 27.2 on `be2e9a639` and on `c86102383`. Before that, two tests of RT-W01
+  had failed in Firefox on `62c0025e1` and on `dcc58121f`. The cause of these two failures is not known. The test now
+  asks the worker in another way (`0b58ab817`), and the runtime was not changed for it. The app view was not run in
+  either engine. The WebKit build of Playwright is not Safari (`EVIDENCE.md` section 10.2).
 - Safari, Tor Browser, physical mobile and headed Chromium were not run (`bev` `notTested`). Mobile
   figures are emulation; workers were likely not throttled [UNVERIFIED] (W5 finding 7).
 - A browser matrix for the app view is part of the qualification run. To be filled by the qualification run: fields
@@ -1212,7 +1213,7 @@ Facts:
 - Earlier versions of this file left the entry to PR #929 or #906. #929 was closed on 2026-12-24 without a merge and
   #906 is still open (read on 2026-12-30). The entry was therefore made in this lane.
 - RT-E01 opens the default build and the lean build in Chromium and finds no RAILGUN entry, no RAILGUN file and no
-  RAILGUN request (runs on `89a8cdc4b`, `62c0025e1`, `dcc58121f` and `be2e9a639`).
+  RAILGUN request (runs on `89a8cdc4b`, `62c0025e1`, `dcc58121f`, `be2e9a639` and `c86102383`).
 
 Current: the guards are in place and tested. The final lean bundle check is part of the qualification run.
 
@@ -1284,8 +1285,8 @@ Facts:
 - Open before a merge: OD-09 (dependency exception), OD-22 (audit policy), OD-25 (web closure), OD-26 (exception in the
   disclosure guard), and the ratification of the ids in Appendix C.
 - Local runs are in `EVIDENCE.md` section 10.1. The RAILGUN workflow failed on `62c0025e1` and on `dcc58121f` and passed
-  on `be2e9a639` with all six jobs (section 10.2). The commits after `be2e9a639` hold code repairs (`AUDIT.md` section
-  10). No finished run on GitHub with them is recorded in this file.
+  on `be2e9a639` and on `c86102383` with all six jobs (section 10.2). No run is recorded for the commits after
+  `c86102383`.
 - Main came into the branch on 2026-12-31 with the merges `dcc58121f`, `be2e9a639` and `ab9028785`. GitHub said on the
   same day that #1294 has no conflict with main. Main now has a second opt-in view, Privacy Pools V1, with a flag of its
   own. The two views do not use each other's code. What they share is in OD-21, OD-24 and OD-25.

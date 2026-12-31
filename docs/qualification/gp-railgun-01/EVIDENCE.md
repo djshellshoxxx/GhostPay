@@ -848,35 +848,36 @@ same commands, but without coverage:
 
 ### 10.2 Other runs
 
-**Runs of `RAILGUN qualification` on GitHub, for draft #1294.** The author of this file read the logs of the finished
-runs, and for the first run also the evidence files. GitHub deletes these files after 14 days. They are not committed.
+**Runs of `RAILGUN qualification` on GitHub, for draft #1294.** The author of this file read the logs of these runs, and
+for the first and the last run also the evidence files. GitHub deletes these files after 14 days. They are not
+committed.
 
 | Run | Commit | Result |
 |---|---|---|
 | 52880874421 | `62c0025e1` | **failed**: the Firefox job and the app job failed, four jobs passed |
 | 52886304697 | `dcc58121f` | **failed**: the Firefox job and the job "Runtime in Node and Chromium" failed, four jobs passed |
 | 52891428684 | `be2e9a639` | passed, all six jobs |
-| 52909496745 | `c86102383` | no result when this was written (read on 2026-12-31 at 05:42 UTC) |
+| 52909496745 | `c86102383` | passed, all six jobs. Finished on 2026-12-31 at 05:58 UTC |
 
-| Job | `62c0025e1` | `dcc58121f` | `be2e9a639` |
-|---|---|---|---|
-| Build | passed | passed | passed |
-| Runtime in Node and Chromium (Playwright build 156.0.8078.4) | passed: 133 Node tests, 27 browser tests and 5 E2E tests, 0 failed, 0 skipped | **failed**: 133 Node tests passed, 25 of 27 browser tests passed. RT-W08 and RT-W07/RT-W08 failed | passed: 133, 27 and 5 tests, 0 failed, 0 skipped |
-| SDK harness with real proofs | passed: local 55 of 55, port 80 of 80 with the one recorded residual `R1-W1c-D1.engineAssertedPoi` (OD-07, not decided), recovery 60 of 60. Adapter digest `88fa0683…`. In the offline part 37 of 40 tests passed; the other three are the E2E parts that run in steps of their own | passed | passed: local 55 of 55, port 81 tests passed and the same residual as one todo, recovery 61 tests passed (both counts include one surrounding test), offline 37 of 40 as before |
-| Runtime in WebKit 27.2 (Playwright build, not Safari) | passed: the runtime starts in both header modes, 8 of 8 tests | passed: 8 of 8 | passed: 11 of 11 |
-| Runtime in Firefox 157.0 (Playwright build) | **failed**: the runtime starts in both header modes, 6 of 8 tests passed. Both forms of "RT-W01: inside the runtime worker every way out is gone" failed | **failed**: 6 of 8, the same two tests with the same message | passed: 11 of 11 |
-| RAILGUN view in the built app (Playwright build 156.0.8078.4) | **failed**: 33 of 38 passed. RT-E09 failed in all five device settings at the state "empty wallet": axe reports `color-contrast` (serious) for three submit buttons. The states after it were not reached | passed: 38 of 38, with RT-E09 5 of 5 | passed: 38 of 38 |
+| Job | `62c0025e1` | `dcc58121f` | `be2e9a639` | `c86102383` |
+|---|---|---|---|---|
+| Build | passed | passed | passed | passed |
+| Runtime in Node and Chromium (Playwright build 156.0.8078.4) | passed: 133 Node tests, 27 browser tests and 5 E2E tests, 0 failed, 0 skipped | **failed**: 133 Node tests passed, 25 of 27 browser tests passed. RT-W08 and RT-W07/RT-W08 failed | passed: 133, 27 and 5 tests, 0 failed, 0 skipped | passed: 133, 27 and 6 tests, 0 failed, 0 skipped |
+| SDK harness with real proofs | passed: local 55 of 55, port 80 of 80 with the one recorded residual `R1-W1c-D1.engineAssertedPoi` (OD-07, not decided), recovery 60 of 60. Adapter digest `88fa0683…`. In the offline part 37 of 40 tests passed; the other three are the E2E parts that run in steps of their own | passed | passed: local 55 of 55, port 81 tests passed and the same residual as one todo, recovery 61 tests passed (both counts include one surrounding test), offline 37 of 40 as before | passed: local 55 of 55 checks, port 80 of 80 with the same residual, recovery 60 of 60. Adapter digest `af167b17…`. Offline 38 of 41, the other three as before |
+| Runtime in WebKit 27.2 (Playwright build, not Safari) | passed: the runtime starts in both header modes, 8 of 8 tests | passed: 8 of 8 | passed: 11 of 11 | passed: 11 of 11 |
+| Runtime in Firefox 157.0 (Playwright build) | **failed**: the runtime starts in both header modes, 6 of 8 tests passed. Both forms of "RT-W01: inside the runtime worker every way out is gone" failed | **failed**: 6 of 8, the same two tests with the same message | passed: 11 of 11 | passed: 11 of 11 |
+| RAILGUN view in the built app (Playwright build 156.0.8078.4) | **failed**: 33 of 38 passed. RT-E09 failed in all five device settings at the state "empty wallet": axe reports `color-contrast` (serious) for three submit buttons. The states after it were not reached | passed: 38 of 38, with RT-E09 5 of 5 | passed: 38 of 38 | passed: 42 of 42, no known defect |
 
-Each of the three runs built the runtime twice with an equal result. The manifest SHA-256 was
-`d559332b2c60ce09ea6793c80ccd126d0f9c489ec18498ecc820a9512700cac4`. That value belongs to builds before `b902e741c`. No
-finished run on GitHub has built the newer runtime yet.
+Each run built the runtime twice with an equal result. In the first three runs the manifest SHA-256 was
+`d559332b2c60ce09ea6793c80ccd126d0f9c489ec18498ecc820a9512700cac4`. That value belongs to builds before `b902e741c`. On
+`c86102383` it was `c537987f0910529e5395c8c764d008d636ccb972d0b00e597073174126d43ad4`, the same as in a local build.
 
 The tests that run in Firefox and WebKit were RT-W01 (4), RT-W02 (2) and RT-W08 (2) in the first two runs. Since
 `0b58ab817` they are RT-W01 (4), RT-W02 (2), RT-W08 (2), RT-W09 (1) and W4-RUNTIME-01 (2), 11 in all.
 
 Of the ten workflows that ran on `be2e9a639`, nine passed. "CLI operator qualification" (run 52891428727) counts as
 failed: its macOS job got no machine from GitHub and was cancelled after 25 minutes. Its Ubuntu and Windows jobs passed.
-That is not a test result, and this workflow does not test RAILGUN.
+That is not a test result, and this workflow does not test RAILGUN. On `c86102383` this workflow passed.
 
 **RT-E09, the contrast of waiting buttons. Cause known.** A button that stopped waiting changed its text colour at once
 and faded its background for 120 ms. So axe could measure two colours that the finished page does not show together. Two
@@ -921,7 +922,7 @@ section is the final run.
 | Harness offline tests, port E2E and recovery E2E | `b902e741c` to `9ea80e38e` (same harness code) | 38 passed and 3 skipped by design; 81 passed with the one recorded residual; 61 passed. The evidence files were not renewed |
 | Browser specs of the app, `apps/web/e2e/railgun/evidence/railgun-browser.json` | `89a8cdc4b` | 38 results: 37 passed, 1 known defect (section 10.7) |
 | Browser specs of the app, same browser | `37a78097d` | 41 of 41 passed in 11.6 minutes. `railgun-browser.json` was not renewed |
-| Browser spec W6-APPROVAL-1, Chromium, real SDK and contracts | `c86102383` | passed. The full run with it (42 results) is not recorded |
+| Browser spec W6-APPROVAL-1, Chromium, real SDK and contracts | `c86102383` | passed. The full run with it (42 results) passed on GitHub |
 | `@ghostpay/settlement-railgun`, all tests | `37a78097d` | 1296 passed; coverage 98.97 / 97.10 / 99.88 / 99.93 % (statements, branches, functions, lines) |
 | `@ghostpay/web`, all unit tests (`npm test -w @ghostpay/web`) | `34dbcb685` | pass 1: 584 files passed, 2 skipped; 8814 tests passed, 72 skipped; coverage 93.78 / 90.94 / 95.66 / 97.31. Pass 2: 41 files, 611 tests passed |
 | `@ghostpay/web`, `src/features/railgun` only | `ce80f6df3` | 819 passed |
@@ -930,13 +931,12 @@ section is the final run.
 What changed between these commits and `c86102383`:
 - **Harness.** The adapter changed after `0497a5010` (`9e5f0ccad` and `35cd035b3` in comments only, `22fa69e67`,
   `687e8d9e9`, `47ae541ee`, `8dc135ad3`, `909776dda`), and the harness after it in `304c772be` and `b902e741c`. The
-  three committed harness results do not cover these changes. The runs on GitHub cover them up to `8dc135ad3`.
+  three committed harness results do not cover these changes. The run on `c86102383` on GitHub covers them.
 - **Runtime.** After `16b151ee3` one source file changed, `src/engine-port.mjs` in `b902e741c` (W5-LEADS-1). The other
   changes are tests, the README and `DEVIATIONS.md` (`git diff --stat 16b151ee3 c86102383 -- tools/railgun-runtime`).
   The digest `8ccd88e3…` in the browser evidence belongs to the build before `16b151ee3`.
 - **App view.** `89a8cdc4b` does not have the repairs of passes 5 and 6 of the view, the adapter and the runtime. The
-  runs on GitHub have those of pass 5. No finished run on GitHub has the code repairs of pass 6 (`AUDIT.md` section 10).
-  They are newer than `be2e9a639`.
+  run on `c86102383` on GitHub has them (`AUDIT.md` sections 9 and 10).
 
 Earlier runs, kept for the record:
 
@@ -1034,8 +1034,8 @@ the outcome.
   - The run steps passed locally in fresh clones of `72060be13` and `304952e11`, except the Firefox and WebKit runs and
     the Playwright downloads. These commits do not have the repairs of passes 5 and 6 of the view, the
     adapter and the runtime.
-  - The runs on GitHub are in section 10.2. The first two failed, the third (`be2e9a639`) passed. `EXPECTED` in
-    `scripts/railgun/engines.mjs` says `supported` for Firefox and WebKit. The runtime does start in both.
+  - The runs on GitHub are in section 10.2. The first two failed. The runs on `be2e9a639` and `c86102383` passed.
+    `EXPECTED` in `scripts/railgun/engines.mjs` says `supported` for Firefox and WebKit. The runtime does start in both.
   - It tests the head of a pull request and not the merge with `main`. A change of a file outside of its path filter,
     for example in `packages/secret-box` or `apps/web/src/App.tsx`, is tested only by the nightly run.
 
@@ -1044,8 +1044,8 @@ the outcome.
 | Test type | State at `c86102383` |
 |---|---|
 | Property-based and fuzz | plus a model fuzz over pay, land, lose and restore: 18 known and 600 random histories (`packages/settlement-railgun/src/model.fuzz.test.ts:13`, `:30`), a fuzz of equal notes (`packages/external-pools/src/equal-notes.fuzz.test.ts`) and one of the payment request (RT-Q07) |
-| Browser | runtime tests and browser specs of the app view in Chrome for Testing 159.0.8154.112 and 156.0.8078.4. Eleven runtime tests in WebKit 27.2 and Firefox 157.0, without the app view. All passed on `be2e9a639` (section 10.2). Safari, Tor Browser and physical phones: **NOT TESTED** |
-| Accessibility and layout | RT-E09: axe, sideways scroll and 44 px targets on the desktop and with four device settings. It failed on `62c0025e1` (colour contrast) and passed on `dcc58121f` and `be2e9a639` (section 10.2). These are emulation on the Chromium engine. No run with a screen reader is recorded |
+| Browser | runtime tests and browser specs of the app view in Chrome for Testing 159.0.8154.112 and 156.0.8078.4. Eleven runtime tests in WebKit 27.2 and Firefox 157.0, without the app view. All passed on `be2e9a639` and `c86102383` (section 10.2). Safari, Tor Browser and physical phones: **NOT TESTED** |
+| Accessibility and layout | RT-E09: axe, sideways scroll and 44 px targets on the desktop and with four device settings. It failed on `62c0025e1` (colour contrast) and passed on `dcc58121f`, `be2e9a639` and `c86102383` (section 10.2). These are emulation on the Chromium engine. No run with a screen reader is recorded |
 | Recovery | plus the drills RT-R02 to RT-R05 with deleted and old databases in a real browser profile, and restores that a lock, a reload or a killed page stops (V3-ASM-F2, E2E-RG-01). A page that is killed at a write of a payment or of an import opens again (RT-S13, RT-S14, Chromium only). A stop of the whole browser was tried once in a review and is not part of the specs. A loss on a real device was **NOT TESTED** |
 | Two tabs, aborted write, full storage | RT-S07, RT-S08 and RT-S09 in the built app |
 | Production build | the default and the lean build have no RAILGUN file and make no RAILGUN request (RT-E01), and they refuse runtime files (RT-G01). Builds with the flag start nothing without a pin or with a wrong pin (RT-E02, RT-E03) |
@@ -1091,12 +1091,12 @@ in that list too, and also ran in Chromium only. The wallet in these specs is a 
 2026-12-30T23:29:49Z, 513 seconds, Playwright 1.64.1, Chromium 159.0.8154.112, anvil 31337. 38 results: 37 passed and
 one known defect, E2E-RG-01. `evidence.mjs` refuses a report in which a required spec is missing, was skipped, failed or
 needed a second try. E2E-RG-01 is fixed after that run (`8dc135ad3`), and its spec is a normal one since `62c0025e1`.
-That spec passed in all three finished runs on GitHub. This file does not have RT-S13, RT-S14, V5-FIX-1 and
+That spec passed in all four runs on GitHub. This file does not have RT-S13, RT-S14, V5-FIX-1 and
 W6-APPROVAL-1, which `evidence.mjs` requires now.
 
-**Newest results.** On GitHub 38 of 38 passed on `be2e9a639` in Chromium 156.0.8078.4. On a developer machine 41 of 41
-passed on `37a78097d` in Chrome for Testing 159.0.8154.112. A full run on `c86102383` has 42 results and is not recorded
-yet (section 10.4).
+**Newest results.** On GitHub 42 of 42 passed on `c86102383` in Chromium 156.0.8078.4, among them RT-S13, RT-S14,
+V5-FIX-1 and W6-APPROVAL-1. The evidence file of that run is not committed. On a developer machine 41 of 41 passed on
+`37a78097d` in Chrome for Testing 159.0.8154.112. The run on the final head is open (section 10.4).
 
 **Limits of these specs.**
 - One engine, Chromium. The wallet is a scripted one, not a wallet extension.
