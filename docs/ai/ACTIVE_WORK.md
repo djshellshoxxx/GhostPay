@@ -9069,3 +9069,14 @@ Acceptance: a timeout and a lost connection on this transport read like the same
 Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
 
 Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.
+
+## GP-1231-AG-INVOICE-HYGIENE · Block 3,743 non-variation default-ignorable code points at issue time · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/invoice-hidden-at-issue-defaults-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/invoice-schema/src/{schema.ts,issue-hygiene.test.ts}`
+  - `packages/invoice-schema/{README.md,DEVIATIONS.md}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: `FORBIDDEN_RE` (all existing signed links stay readable), variation selectors (`U+180B..180D`, `U+180F`, `U+FE00..FE0F`, `U+E0100..E01EF`), Khmer vowels (`U+17B4..17B5`), visible prepended marks, and all other PRs.
+- Acceptance: `createInvoice`, `signInvoice`, and `signMerchantProfile` reject the 8 non-variation default-ignorable ranges (3,743 code points); reading paths accept them; variation selectors, Khmer vowels, and visible prepended marks remain issuable.

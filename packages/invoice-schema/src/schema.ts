@@ -206,14 +206,16 @@ const FORBIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f
 const FORBIDDEN_EXCEPT_LF_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
 /**
  * Refused in addition when something is issued, never when it is read: format controls (`Cf`), private-use (`Co`),
- * noncharacters and U+2800 (blank Braille). The prepended concatenation marks U+0600-0605, U+06DD, U+070F, U+0890,
- * U+0891, U+08E2, U+110BD and U+110CD are `Cf` too, but they are visible and belong to ordinary Arabic, Syriac and
- * Kaithi text, so they stay allowed.
+ * noncharacters, U+2800 (blank Braille), and the non-variation default-ignorable ranges U+034F (CGJ), U+115F-1160 /
+ * U+3164 / U+FFA0 (Hangul fillers), U+2065, U+FFF0-FFF8, U+E0080-E00FF and U+E01F0-E0FFF. The prepended concatenation
+ * marks U+0600-0605, U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD are `Cf` too, but they are visible
+ * and belong to ordinary Arabic, Syriac and Kaithi text, so they stay allowed; variation selectors (U+180B-180D,
+ * U+180F, U+FE00-FE0F, U+E0100-E01EF) and Khmer inherent vowels (U+17B4-17B5) also stay allowed.
  *
  * @internal
  */
 export const HIDDEN_AT_ISSUE_RE =
-  /(?![\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}])\p{Cf}|[\p{Co}\p{Noncharacter_Code_Point}\u2800]/u;
+  /(?![\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}])\p{Cf}|[\p{Co}\p{Noncharacter_Code_Point}\u034f\u115f\u1160\u2065\u2800\u3164\uffa0\ufff0-\ufff8\u{e0080}-\u{e00ff}\u{e01f0}-\u{e0fff}]/u;
 
 /** Text hygiene: well-formed UTF-16, NFC, no forbidden characters (S3-12), 1..max code points. */
 function text(v: unknown, path: string, max: number, allowLf = false): string {
