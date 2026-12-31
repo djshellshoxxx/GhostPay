@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T20:23:55.042Z",
+  "updated_at": "2026-12-31T20:28:14.013Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3892,11 +3892,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "45717a63",
+      "head_sha": "7f1b12d8",
       "pr": 1352,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:28:14.013Z",
       "scope": "Failed Continue Revoke retention (LEDGER:448), S3-19 exact-allowance Revoke (Pay.tsx:2470), idle lock preserving public completed/submitted outcome without seller keys/vault (LEDGER:449).",
       "paths": [
         "apps/web/src/AppShell.tsx",
@@ -3913,11 +3913,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/reconciliation-two-decision-and-scan-replay-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "fb47a24b",
+      "head_sha": "62e65805",
       "pr": 1353,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:28:14.013Z",
       "scope": "Order-independent two-decision late backup & scan revalidation guard + preview disclosure (LEDGER:442-443) and scanClient replayedIds Set shrinking on reorg (LEDGER:463-464).",
       "paths": [
         "packages/ux-vault/src/reconciliation-portable.ts",
@@ -3934,11 +3934,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/tor-onion-guards-and-invoice-error-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "b16a2465",
+      "head_sha": "b93c6c32",
       "pr": 1354,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:28:14.013Z",
       "scope": "Non-frozen .onion guards (deploy.sh, pre-deploy-check.sh, verify-sepolia-deployment.mjs + redirect error, fork-e2e/anvil.mjs, chain-evm-extra custom fetch) and FORBIDDEN_CHARACTER error message.",
       "paths": [
         "packages/chain-evm-extra/src/cli-lib.ts",
