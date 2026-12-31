@@ -413,7 +413,7 @@ test('[T2b] a second seller profile signs a sweep it reviewed before the first p
 
   await stale.sign.click();
   await expect(sweepError(other)).toHaveText(
-    'Your RPC returned an unexpected balance.This attempt sent nothing. Review the sweep again before signing. If the balance changed, read it again first.',
+    'Your RPC returned an unexpected balance.This attempt sent nothing. Review the sweep again before signing. If the balance has changed, read it again first.',
     { timeout: 30_000 },
   );
   await expect(anyAttempt(other)).toHaveCount(0);
