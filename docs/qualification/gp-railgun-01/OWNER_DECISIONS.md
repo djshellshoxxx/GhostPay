@@ -17,7 +17,7 @@ not in this table.
 | OD-22 | How are npm advisories of the harness and the runtime handled? | A: no Dependabot, a written triage at each qualification | merge |
 | OD-25 | May four packages enter the dependency closure of the web app? | A: accept all four, because only views that are off by default use them | merge |
 | OD-26 | May the wallet disclosure guard skip one call of the RAILGUN view? | A: accept this one exact exception | merge |
-| OD-23 | May the work be merged, and when? | A: keep the draft until the points above, a run on the final head and a review of the whole difference are done | merge |
+| OD-23 | May the work be merged, and when? | A: keep the draft until the points above, the ratification of the ids in Appendix C, a run on the final head and a review of the whole difference are done | merge |
 | OD-24 | May the bundle scan accept two words in the one RAILGUN chunk, and may the default bundle hold the texts of the view? | A: accept both as built | use of a build with the RAILGUN flag outside of tests |
 | OD-21 | Confirm that a new test replaces the old gate that forbade the settlement packages in the app | confirm | nothing |
 | OD-03 | May GPL and unlicensed parts be given to anyone? May CI build the runtime? May the 01x02 key stay committed? | A: builds for tests only, on a developer machine and inside a CI job. Keep the three copies of the key until counsel has answered, and add no fourth | publication of the runtime, activation |
@@ -215,8 +215,9 @@ Facts:
   contract. No licence was found for it (W4-GATES-1). `rg:remediation-w4.test.ts` fails when another file of the package
   holds it.
 - **CI builds the runtime since `f795348b4`.** Each job of `.github/workflows/railgun-qualification.yml` fetches the
-  circuit files and builds the runtime for itself. No artifact, cache or job output holds the build or a circuit file.
-  The lane reads this as a build for tests and not as a distribution. That reading is for the owner to confirm.
+  circuit files for itself, and each job that needs the runtime builds it for itself. The harness job does not need it.
+  No artifact, cache or job output holds the build or a circuit file. The lane reads this as a build for tests and not
+  as a distribution. That reading is for the owner to confirm.
 - GhostPay packages are `private` and `UNLICENSED` (`packages/settlement-railgun/package.json:4-5`).
 - No GPL module is a dependency of the packages (W6 W6S-09). The settlement-railgun real-snarkjs test imports snarkjs
   0.7.6 (GPL) from the root lockfile or the harness at test time and runs by default; snarkjs is not a dependency of the
@@ -248,7 +249,8 @@ test-time snarkjs import is inside the D7 gate, or move that test to the harness
 
 Ids to ratify: R1-W6S-05 (`rg-dev:43`); W4-GATES-1 (`rg-dev:131`). W6S-09 stays a blocker (`rep:r1b-d.md`).
 
-Recommended by this lane, not decided: A.
+Recommended by this lane, not decided: A. Keep the three copies of the key until counsel has answered, and add no
+fourth.
 
 Blocks: activation, and any publication of the runtime.
 
@@ -271,7 +273,7 @@ Facts:
   adapter or the trusted setup.
 - The trusted-setup transcript link exists; participants and independent verification are [UNVERIFIED] (`RESEARCH.md`
   section 5). Setup is a separate gate from BN254 (`BN254.md` section 3).
-- GhostPay side: five review rounds (W6 and pass 2 to pass 5) and a review of each lane were done by AI agents of this
+- GhostPay side: six review rounds (W6 and pass 2 to pass 6) and a review of each lane were done by AI agents of this
   project. They are internal reviews, not an independent audit (`AUDIT.md`). MISSION §6 says not to approve the
   integration only because upstream is audited.
 - REV3 D8: "Preserve all security, testing, professional audit and activation gates."
@@ -378,7 +380,8 @@ Also decide: permission to send Sepolia transactions with synthetic keys and tes
 evaluated [UNVERIFIED]); keep Base Sepolia excluded; whether the upstream 7702 relay adapter, which the pins do not name,
 stays excluded.
 
-Recommended by this lane, not decided: C.
+Recommended by this lane, not decided: C. Before a change of this, do B first: run the tests against the code that is
+deployed there.
 
 Blocks: Sepolia testing, activation.
 
@@ -567,7 +570,7 @@ Also decide: the watchdog defaults (configurable 1 ms to 1 h, `rg-dev:42`).
 Ids to ratify: R1-W5 (both: `rg-dev:42`, `sp-dev:42`); R1-F-RUNTIME (`rg:ui-model.ts:20-21`); W4-RUNTIME-01
 (`rt:DEVIATIONS.md:49-52`); harness P3 (`h-dev:41`); the WP2 rows of the runtime (named in OD-19).
 
-Recommended by this lane, not decided: C.
+Recommended by this lane, not decided: C. For a hosted use E, a separate origin for the runtime.
 
 Blocks: activation, hosted use.
 
@@ -819,7 +822,7 @@ R2-NEW-07 (`rg-dev:77-78`, `:91`, `:94-95`; `sp-dev:63-68`); AB2-R3-02, AB2-R3-0
 UI-MATCHING-DEPOSIT, UI-GIVE-UP, UI-UNKNOWN (`rg-dev:159`, `:162-163`); W4-FUNDS-2 (`rg-dev:129`); the first part of
 R1-W6-03 (`rec-readme:470-475`), shared with OD-18.
 
-Recommended by this lane, not decided: A.
+Recommended by this lane, not decided: A, and let somebody outside of the project read the texts.
 
 Blocks: activation.
 
@@ -1250,8 +1253,9 @@ Facts:
 - CI audits only the root workspace: on `6867d3e1` the `ts-check` step `npm audit --omit=dev --audit-level=high`
   printed "found 0 vulnerabilities" (`EVIDENCE.md` section 8.3).
 - Neither the harness nor the runtime is a workspace. The workflow `RAILGUN qualification` installs both lockfiles with
-  `npm ci --ignore-scripts` and runs their tests, on pull requests that change these files, each night and by hand. It
-  runs no audit, and so no job reports a new advisory in these two trees. Pages ships only `apps/web/dist` (W6 W6S-08).
+  `npm ci --ignore-scripts` and runs their tests, on pull requests that change these files, and, once it is on main,
+  each night and by hand. It runs no audit, and so no job reports a new advisory in these two trees. Pages ships only
+  `apps/web/dist` (W6 W6S-08).
 - Dependabot watches npm at `/` only (`.github/dependabot.yml:15-16`). W6S-08 install part FIXED as documentation in
   `0d2ce3a2`: the harness README uses `npm ci --ignore-scripts --no-audit --no-fund`
   (`tools/railgun-qualification/README.md:43`; `NOTICE.md:57`). The runtime README uses `npm ci --ignore-scripts`
@@ -1451,7 +1455,7 @@ numbers are those of `c86102383`. Tests named after the finding are in `sp:remed
 `rg:recovery/remediation-r1.test.ts`, `rg:ui-model-r1.test.ts`,
 `apps/web/src/features/railgun/ui/railgunSettlementR1.test.tsx` and `tools/railgun-qualification/test/*.mjs` (found by
 `grep -l <id>`). The later passes found gaps in some of the R1 fixes. Where a later fix changed the status, the row says
-so; the full tables are in `AUDIT.md` sections 5, 6, 8 and 9.
+so; the full tables are in `AUDIT.md` sections 5, 6, 8, 9 and 10.
 
 | W6 id | Severity | Decision | R1 package | Status at `c86102383` |
 |---|---|---|---|---|
