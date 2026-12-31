@@ -139,7 +139,7 @@ test('control: evidence is refused for a wrong commit, a changed tree and every 
     makeEvidence({ config: { metadata: { railgun: { commit: head, dirty: false, runtimeManifestSha256: 'b'.repeat(64), ...run } } }, suites: [{ specs }] }, { head, changed, allowDirty }).problems;
   // W5-INTEGRATION-2: the list is written out here, so a spec cannot vanish from both sides at once.
   const once = [
-    'RT-E02', 'RT-E03', 'RT-E04', 'RT-E05', 'RT-E06', 'RT-E07', 'RT-E08', 'RT-R02', 'RT-R03', 'RT-R04', 'RT-R05', 'RT-S07', 'RT-S08', 'RT-S09', 'RT-S13', 'RT-S14',
+    'RT-E02', 'RT-E03', 'RT-E04', 'RT-E05', 'RT-E06', 'RT-E07', 'RT-E08', 'RT-R02', 'RT-R03', 'RT-R04', 'RT-R05', 'RT-S07', 'RT-S08', 'RT-S09', 'RT-S13', 'RT-S14', 'RT-S15',
     'ASMV-F1', 'ASMV-F2', 'ASMV-F3', 'V5-FIX-1', 'W6-APPROVAL-1', 'V3-ASM-F2', 'E2E-RG-01',
   ];
   expect(REQUIRED.map(({ id, tests, projects }) => [id, tests, projects])).toEqual([
