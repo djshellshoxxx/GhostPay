@@ -30,6 +30,6 @@ Files (the SDK adapter is NOT written):
 - `apps/web/src/views/Settings.tsx`: opt-in toggle, relay URL, project id, disclosure modal (increments `CURRENT_DISCLOSURE_VERSION` on text change).
 - `apps/web/src/views/Pay.tsx`: extra wallet-list entry "Mobile wallet (WalletConnect)", QR/link from the pairing URI rendered locally; deep-link button on mobile; show `redactPairingUri` in any debug view.
 - `apps/web/src/lib/defaultServices.ts`: register adapter factory lazily (no import at startup so the SDK chunk is not loaded before opt-in).
-- CSP: connect-src already allows wss per spec; verify only the user-chosen relay host is contacted.
+- CSP: connect-src does not allow wss today. Adding it (every header source, csp.mjs and the parity test) needs security review; then verify only the user-chosen relay host is contacted.
 i18n keys: `wc.disclosure.title/body/accept`, `wc.settings.relayUrl`, `wc.settings.projectId`, `wc.gate.<reason>` (5), `wc.err.chainMismatch`, `wc.err.methodNotAllowed`, `wc.session.expired`, `wc.open.deepLink`.
 e2e ideas: network spy sees zero connections before opt-in and acceptance; wrong chain answer produces the same WalletCallError as the injected path; replayed response ignored; session expiry mid-request.

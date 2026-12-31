@@ -35,6 +35,14 @@ const TRIGGERS = `
       - 'apps/web/e2e/railgun*'
       - 'apps/web/e2e/railgun/**'
       - 'apps/web/playwright.railgun.config.ts'
+      - 'apps/web/index.html'
+      - 'apps/web/public/_headers'
+      - 'apps/web/vite.config.ts'
+      - 'apps/web/package.json'
+      - 'apps/web/src/App.tsx'
+      - 'apps/web/scripts/scan-bundle.mjs'
+      - 'apps/web/scripts/localBuildProfile.mjs'
+      - 'apps/web/e2e/devnet/scan-dist.mjs'
       - 'packages/settlement-*/**'
       - 'packages/external-pools*/**'
       - 'tools/railgun-*/**'
@@ -213,6 +221,8 @@ test('the check above sees each broken promise', () => {
     'V4CI-2 g: only for some events': swap('  pull_request:\n', '  pull_request:\n    types: [labeled]\n'),
     'V4CI-2 h: the scripts do not start it': swap("      - 'scripts/railgun/**'\n", ''),
     'V4CI-2 h: the fixture pins do not start it': swap("      - 'scripts/integration/external-fixtures.pins.json'\n", ''),
+    'W6-SHARED-2: the page policy does not start it': swap("      - 'apps/web/index.html'\n", ''),
+    'W6-SHARED-2: the hosting policy does not start it': swap("      - 'apps/web/public/_headers'\n", ''),
     'no schedule': swap("    - cron: '23 5 * * *'", "    - cron: '23 5 1 1 *'"),
     'another repository': swap('          fetch-depth: 1\n', '          fetch-depth: 1\n          repository: other/repo\n'),
     'a larger cache by a second path': swap('path: ~/.cache/ms-playwright', 'path: |\n            ~/.cache/ms-playwright\n            tools/railgun-runtime/dist'),

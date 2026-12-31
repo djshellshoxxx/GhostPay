@@ -16,6 +16,9 @@ import {
   InvalidSignatureError,
   UntrustedSignerError,
   Utf8Error,
+  MissingSignatureError,
+  NewerVersionError,
+  VerificationUnavailableError,
 } from './errors.js';
 import { canonicalize, parseStrictJson } from './json.js';
 import {
@@ -48,6 +51,8 @@ export const MAX_DECODED_BYTES = 16_384;
 export const FRAGMENT_PREFIX = '#gpi=v1.';
 /** Longest acceptable encoded payload: unpadded base64url of 16 KiB. */
 const MAX_ENCODED_CHARS = Math.ceil((MAX_DECODED_BYTES * 4) / 3);
+/** `#gpi=vN.` with N above 1. `v0`, leading zeros and other shapes stay format errors. */
+const NEWER_PREFIX_RE = /^#gpi=v(?:[2-9]|[1-9][0-9]+)\./;
 
 const HEX_SIG_RE = /^[0-9a-f]{128}$/;
 const KEY_RE = /^[0-9a-f]{64}$/;
@@ -163,7 +168,7 @@ export type OpenFragmentResult =
 
 function getSubtle(): SubtleCrypto {
   const c = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto;
-  if (c?.subtle === undefined) throw new UnsupportedError();
+  if (c?.subtle === undefined) throw new VerificationUnavailableError();
   return c.subtle;
 }
 
@@ -182,13 +187,21 @@ async function aesGcm(
   data: Uint8Array<ArrayBuffer>,
 ): Promise<Uint8Array> {
   const subtle = getSubtle();
-  const k = await subtle.importKey('raw', key, { name: 'AES-GCM' }, false, [mode]);
+  let k: CryptoKey;
+  try {
+    k = await subtle.importKey('raw', key, { name: 'AES-GCM' }, false, [mode]);
+  } catch {
+    throw new VerificationUnavailableError();
+  }
   const params = { name: 'AES-GCM', iv: nonce, additionalData: aad, tagLength: 128 };
   try {
     const out =
       mode === 'encrypt' ? await subtle.encrypt(params, k, data) : await subtle.decrypt(params, k, data);
     return new Uint8Array(out);
-  } catch {
+  } catch (err) {
+    // A failed GCM tag is an OperationError. These two names mean the operation never produced an answer.
+    const name = (err as { readonly name?: unknown } | null | undefined)?.name;
+    if (name === 'AbortError' || name === 'NotSupportedError') throw new VerificationUnavailableError();
     throw new DecryptionError();
   }
 }
@@ -219,6 +232,7 @@ function splitInvoice(invoice: Invoice): { pub: Record<string, unknown>; priv: R
  * @returns Fragment string including the leading `#`.
  * @throws {SchemaError} If the signed input or encryption setting is malformed.
  * @throws {SigningError} If the signature is invalid; {@link FragmentTooLargeError} over 16384 bytes.
+ * @throws {VerificationUnavailableError} If an encrypted form is asked for and Web Crypto cannot run.
  * @security The result is a bearer secret. Never log or send it to a server; JS cannot guarantee zeroization of the key.
  * @testVector invoice-v1-sample
  */
@@ -315,6 +329,21 @@ function obj(v: unknown, keys: readonly string[]): Record<string, unknown> {
   return rec;
 }
 
+/** {@link obj} for a signed container: one that only lacks `sig` is reported as unsigned. */
+function signedObj(v: unknown, keys: readonly string[]): Record<string, unknown> {
+  if (typeof v === 'object' && v !== null && !Array.isArray(v) && !Object.hasOwn(v, 'sig')) {
+    obj(v, keys.filter((k) => k !== 'sig'));
+    throw new MissingSignatureError();
+  }
+  return obj(v, keys);
+}
+
+/** Runs before schema validation, which would call a later `v` (or its new fields) a bad field. */
+function rejectNewerVersion(invoice: unknown): void {
+  const v = (invoice as { readonly v?: unknown } | null | undefined)?.v;
+  if (typeof v === 'number' && v > 2) throw new NewerVersionError();
+}
+
 function str(v: unknown, re: RegExp, path: string): string {
   if (typeof v !== 'string' || !re.test(v)) throw new SchemaError(path);
   return v;
@@ -341,7 +370,11 @@ function decodeUtf8(bytes: Uint8Array): string {
 
 /** Strict decode of `#gpi=v1.<b64url>` into the canonical envelope object (no crypto). */
 function decodeEnvelopeRoot(fragment: string): Record<string, unknown> {
-  if (typeof fragment !== 'string' || !fragment.startsWith(FRAGMENT_PREFIX)) throw new FragmentFormatError();
+  if (typeof fragment !== 'string') throw new FragmentFormatError();
+  if (!fragment.startsWith(FRAGMENT_PREFIX)) {
+    if (NEWER_PREFIX_RE.test(fragment)) throw new NewerVersionError();
+    throw new FragmentFormatError();
+  }
   const encoded = fragment.slice(FRAGMENT_PREFIX.length);
   if (encoded.length > MAX_ENCODED_CHARS) throw new FragmentTooLargeError();
   const bytes = decodeBase64Url(encoded);
@@ -385,7 +418,13 @@ async function decryptPassphraseEnvelope(
   let key: Uint8Array<ArrayBuffer> | undefined;
   let plain: Uint8Array;
   try {
-    key = await derivePassphraseKey(passBytes, env.salt, header.kdf);
+    try {
+      key = await derivePassphraseKey(passBytes, env.salt, header.kdf);
+    } catch (err) {
+      if (err instanceof InvoiceError) throw err;
+      // scrypt needs up to about 128 MiB. A device that cannot finish it has not tried the passphrase.
+      throw new VerificationUnavailableError();
+    }
     try {
       plain = await aesGcm(
         'decrypt',
@@ -408,8 +447,9 @@ async function decryptPassphraseEnvelope(
     const text = decodeUtf8(plain);
     const parsed = parseStrictJson(text);
     if (canonicalize(parsed) !== text) throw new NonCanonicalError();
-    const body = obj(parsed, ['inv', 'sig']);
+    const body = signedObj(parsed, ['inv', 'sig']);
     const signature = str(body['sig'], HEX_SIG_RE, 'sig');
+    rejectNewerVersion(body['inv']);
     const invoice = validateInvoice(body['inv']);
     if (invoice.chainId !== header.chainId) throw new SchemaError('chainId');
     if (invoice.signer !== header.signer) throw new SchemaError('signer');
@@ -513,6 +553,9 @@ async function parseRoot(
  * {@link PassphraseRequiredError} (use {@link openFragment} to get a prompt-friendly result); a wrong
  * passphrase or any tampering throws the single {@link WrongPassphraseError}. Supplying a passphrase for
  * a non-passphrase link throws {@link PassphraseUnexpectedError}.
+ * A container that only lacks `sig` throws {@link MissingSignatureError}; a `#gpi=vN.` prefix above 1 or an
+ * invoice `v` above 2 throws {@link NewerVersionError}; missing, failed or aborted Web Crypto, or a key
+ * derivation that cannot finish, throws {@link VerificationUnavailableError}.
  *
  * @param fragment Bounded `#gpi=v1.<base64url>` input (e.g. `location.hash`).
  * @param options Optional pinned signer keys, required-pinning policy and passphrase.
@@ -553,12 +596,13 @@ async function parseV1(root: Record<string, unknown>, policy: SignerPolicy): Pro
   let signature: string;
   let encrypted: boolean;
   if (alg === 'none') {
-    const e = obj(root, ['alg', 'inv', 'sig']);
+    const e = signedObj(root, ['alg', 'inv', 'sig']);
+    rejectNewerVersion(e['inv']);
     invoice = validateInvoice(e['inv']);
     signature = str(e['sig'], HEX_SIG_RE, 'sig');
     encrypted = false;
   } else if (alg === 'A256GCM') {
-    const e = obj(root, ['alg', 'pub', 'enc', 'sig']);
+    const e = signedObj(root, ['alg', 'pub', 'enc', 'sig']);
     signature = str(e['sig'], HEX_SIG_RE, 'sig');
     const enc = obj(e['enc'], ['k', 'n', 'c']);
     const key = str(enc['k'], KEY_RE, 'enc.k');
@@ -595,6 +639,7 @@ async function parseV1(root: Record<string, unknown>, policy: SignerPolicy): Pro
     }
     const privParsed = parseStrictJson(plainText);
     if (canonicalize(privParsed) !== plainText) throw new NonCanonicalError();
+    rejectNewerVersion(p);
     const priv = validatePrivatePart(privParsed);
     for (const k of PRIVATE_KEYS) if (Object.hasOwn(p, k)) throw new SchemaError('pub');
     invoice = validateInvoice({ ...p, ...priv });

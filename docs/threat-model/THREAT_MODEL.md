@@ -241,7 +241,7 @@ OR 1. Serve a malicious bundle
  2. AND the malicious code acts
    OR 2.1 Derive attacker stealth addresses for payers                 effect: payments go to the attacker
    OR 2.2 Sign sweeps to attacker destination                          effect: no wallet prompt on this path
-   OR 2.3 Exfiltrate viewing/spending keys                            ctl: worker has no network; gap: page itself can fetch (CSP connect-src https: wss:)
+   OR 2.3 Exfiltrate viewing/spending keys                            ctl: worker has no network; gap: page itself can fetch (CSP connect-src https:)
    OR 2.4 Swap the manifest                                           gap: S3-01
    OR 2.5 Strip protections (fail-open parser, fake "verified")      ctl: tests; gap: attacker controls the tests' subject
 Mitigations to build: signed releases + external verification, manifest compiled in + on-chain read-back, optional offline signer/hardware path for sweeps, narrower connect-src when the RPC set is known.

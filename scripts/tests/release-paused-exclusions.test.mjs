@@ -165,6 +165,8 @@ const EMITTED_MARKERS = [
   'fhevmjs',
   '@0xbow/privacy-pools-core-sdk',
   '@railgun-community/',
+  'ghostpay.railgun-deployment/v1', // W6-SHARED-3
+  'ghostpay.settlement-intent/v1',
   'snarkjs.groth16',
   'groth16',
   'P13_SETTLEMENT_DISABLED',

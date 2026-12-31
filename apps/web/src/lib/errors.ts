@@ -71,6 +71,9 @@ const INVOICE_TEXT: Readonly<Record<string, MessageKey>> = {
   PASSPHRASE_REQUIRED: 'error.invoice.passphraseRequired',
   PASSPHRASE_UNEXPECTED: 'error.invoice.passphraseUnexpected',
   PASSPHRASE_POLICY: 'error.invoice.passphrasePolicy',
+  MISSING_SIGNATURE: 'error.invoice.missingSignature',
+  NEWER_VERSION: 'error.invoice.newerVersion',
+  VERIFICATION_UNAVAILABLE: 'error.invoice.verificationUnavailable',
 };
 
 /** A safe render-time value: no arbitrary exception or sensitive cause is retained. */
@@ -115,4 +118,4 @@ export function userMessage(error: unknown, t: Translator['t'] = SOURCE_TRANSLAT
   return displayMessage(captureUserMessage(error), t);
 }
 
-// i18n-use: error.chain error.crypto error.invoice.base64url error.invoice.decrypt error.invoice.field error.invoice.fragmentFormat error.invoice.fragmentTooLarge error.invoice.json error.invoice.nonCanonical error.invoice.passphrase error.invoice.passphrasePolicy error.invoice.passphraseRequired error.invoice.passphraseUnexpected error.invoice.randomness error.invoice.rejected error.invoice.schema error.invoice.signing error.invoice.unsupported error.invoice.utf8 error.rpc.http error.rpc.rateLimited error.rpc.timeout error.rpc.unreachable error.rpc.unusable error.unknown
+// i18n-use: error.chain error.crypto error.invoice.base64url error.invoice.decrypt error.invoice.field error.invoice.fragmentFormat error.invoice.fragmentTooLarge error.invoice.json error.invoice.missingSignature error.invoice.newerVersion error.invoice.nonCanonical error.invoice.passphrase error.invoice.passphrasePolicy error.invoice.passphraseRequired error.invoice.passphraseUnexpected error.invoice.randomness error.invoice.rejected error.invoice.schema error.invoice.signing error.invoice.unsupported error.invoice.utf8 error.invoice.verificationUnavailable error.rpc.http error.rpc.rateLimited error.rpc.timeout error.rpc.unreachable error.rpc.unusable error.unknown

@@ -28,7 +28,7 @@ Design consequences, applied to all ten ideas:
 2. **Hash routing and relative base only.** No feature may depend on server rewrites or an absolute `/` base. Invoice data stays in the URL fragment (never sent to a host).
 3. **Storage is per origin and fragile.** Anything the user must not lose (keys, tags, cursors) is covered by the encrypted backup (idea B1 / spec 04) and a visible "your data lives only in this browser origin" notice, especially on IPFS where updates change origins.
 4. **No runtime config fetch.** Manifests, relayer list, token allowlist, fixtures and strings are bundled (hashed). Today `deployments/<chainId>.json` is fetched same-origin at runtime with `no-store`; per mirror-hosting.md it moves into the bundle. No feature may add a new same-origin mutable JSON.
-5. **No third-party fetch by default.** The only cross-origin requests are to endpoints the user typed or imported (RPC, optionally relayers). `connect-src 'self' https: wss:` stays broad because of that (S3-11); each idea adds a Playwright egress assertion that lists exactly which hosts it contacts.
+5. **No third-party fetch by default.** The only cross-origin requests are to endpoints the user typed or imported (RPC, optionally relayers). `connect-src 'self' https:` stays broad because of that (S3-11); each idea adds a Playwright egress assertion that lists exactly which hosts it contacts.
 6. **Verification outside the page.** `SHA256SUMS` / signed release (ADR-0015, spec for E2) is the only integrity anchor. The in-page release widget is self-attested (S3-04) and no idea relies on it.
 7. **Service workers are not used** in v1 of these ideas (a mutable cache layer on a host that cannot set headers is an additional integrity risk). PWA is a separate, later decision (idea B4).
 
@@ -75,7 +75,7 @@ Notation: Browser = main thread or Web Worker; "User RPC" = JSON-RPC endpoint th
 
 ### A6 Tor/proxy-aware RPC, fixed-window queries (spec 05)
 - Runs in: Browser (`chain-adapters/rpc.ts`, `logs.ts`): fixed block windows, padding, "no direct fallback".
-- Static needs: `connect-src` must allow the chosen endpoint; current `https: wss:` does. Browsers cannot speak SOCKS, so real IP protection needs Tor Browser, an OS/VPN-level proxy, or an onion-reachable HTTP(S) RPC; plain-HTTP `.onion` conflicts with the current https-only URL check and with mixed-content rules from an https-served page (treatment of `.onion` as secure: UNVERIFIED), so the supported path is: serve the app itself from the onion mirror or run it locally, and use onion RPC from there.
+- Static needs: `connect-src` must allow the chosen endpoint; current `https:` does. Browsers cannot speak SOCKS, so real IP protection needs Tor Browser, an OS/VPN-level proxy, or an onion-reachable HTTP(S) RPC; plain-HTTP `.onion` conflicts with the current https-only URL check and with mixed-content rules from an https-served page (treatment of `.onion` as secure: UNVERIFIED), so the supported path is: serve the app itself from the onion mirror or run it locally, and use onion RPC from there.
 - Residual: none operated by the project. The user supplies the RPC; the static host still sees the user's IP at app load (unless the app is loaded via Tor).
 - Elimination: no project-run RPC gateway, proxy, or "privacy RPC" (rejected: it would see every query, defeating the point). Documentation points to self-hosted nodes (`docs/operators/local-scanner-and-rpc.md`).
 - Header-less hosts: meta CSP still limits scripts; `Permissions-Policy` missing is irrelevant here.

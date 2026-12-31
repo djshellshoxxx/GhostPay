@@ -21,7 +21,10 @@ export type InvoiceErrorCode =
   | 'PASSPHRASE_REQUIRED'
   | 'PASSPHRASE_UNEXPECTED'
   | 'PASSPHRASE_POLICY'
-  | 'PASSPHRASE';
+  | 'PASSPHRASE'
+  | 'MISSING_SIGNATURE'
+  | 'NEWER_VERSION'
+  | 'VERIFICATION_UNAVAILABLE';
 
 /** Base class of every error thrown by this package. */
 export class InvoiceError extends Error {
@@ -147,5 +150,27 @@ export class UntrustedSignerError extends InvoiceError {
 export class InvalidSignatureError extends InvoiceError {
   public constructor() {
     super('INVALID_SIGNATURE', 'invoice signature is invalid');
+  }
+}
+
+/** A signed envelope or body has no `sig` field. Still a schema violation, never an accepted unsigned invoice. */
+export class MissingSignatureError extends SchemaError {
+  public constructor() {
+    super('sig', 'MISSING_SIGNATURE', 'invoice signature is missing');
+  }
+}
+/** A link prefix or invoice `v` later than this package reads. */
+export class NewerVersionError extends InvoiceError {
+  public constructor() {
+    super('NEWER_VERSION', 'invoice uses a newer version');
+  }
+}
+/**
+ * Local Web Crypto or key derivation is unavailable, failed to start or was aborted. Nothing was decrypted or
+ * judged, so this says nothing about the link or the passphrase.
+ */
+export class VerificationUnavailableError extends InvoiceError {
+  public constructor() {
+    super('VERIFICATION_UNAVAILABLE', 'local invoice encryption or decryption is unavailable or was interrupted');
   }
 }

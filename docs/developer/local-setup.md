@@ -73,7 +73,7 @@ web app uses 90/85/90/90. Baseline test counts and caveats are in the root READM
 # Skip preparation if the libraries are already current.
 node scripts/agent/affected.mjs --prepare apps/web
 npm run dev -w @ghostpay/web           # vite dev server; the dev plugin strips the meta CSP (React Refresh uses inline scripts)
-npm run build -w @ghostpay/web         # tsc --noEmit && vite build, then postbuild: apps/web/scripts/scan-bundle.mjs
+npm run build -w @ghostpay/web         # tsc --noEmit && vite build, then postbuild: scan-bundle.mjs, apply-csp.mjs (a no-op unless GHOSTPAY_CONNECT_ORIGINS is set)
 npm run preview -w @ghostpay/web
 ```
 

@@ -83,6 +83,19 @@ describe('W4-PEOPLE-03: a deposit that stopped after its approval was sent', () 
     await expectAccessible(m.container);
   });
 
+  it('W6-RECENT-1: next to an approval that is too low, no text claims that exactly this amount stays', async () => {
+    const m = await mount('not-sent');
+    pay(m, sent);
+    m.patch({ error: { code: 'CAPABILITY_BLOCKED', reason: null, detail: null, title: 'Token approval too low', summary: 'The token approval on the chain is for less than this deposit needs.', nextAction: 'Check the status.', tone: 'warning', retryable: true } });
+    expect(text(m)).toContain('Token approval too low');
+    expect(text(m)).toContain(tx('activity.approvalLeft'));
+    // The wallet lets the user change the amount, so the app knows only what it asked for.
+    expect(text(m)).not.toMatch(/stays in the token contract for exactly/);
+    expect(text(m)).toContain('The app asked for exactly this amount. If you changed the amount in your wallet, your amount counts.');
+    m.patch({ error: null }); // after "Check the chain now" only this text is left
+    expect(text(m)).not.toMatch(/stays in the token contract for exactly/);
+  });
+
   it('says it for a payment that was opened again too, where only the record knows the step', async () => {
     const m = await mount('submitted');
     pay(m, { ...sent, notSent: true });

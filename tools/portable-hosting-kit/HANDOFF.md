@@ -67,7 +67,7 @@ Inputs (owner uploads, kept outside the repository; private, not committed): an 
 
 ## Findings about existing repo files (not changed; outside this task)
 - `deploy/tor/torrc`: no PoW / intro-DoS / stream limits; `web:8080` resolved once at tor start.
-- `deploy/tor/Dockerfile`: base image tag not digest-pinned; `ca-certificates` unneeded.
+- `deploy/tor/Dockerfile`: base image tag not digest-pinned (since pinned); `ca-certificates` unneeded.
 - `infra/publish/torrc.example`: `Log notice file /dev/null` discards errors.
 - Debian tracker lists CVE-2026-87724 (remote crash, fixed in tor 0.4.9.12) open for trixie; tested binary 0.4.9.11.
 - `apps/web/index.html` `<noscript>` links `help.html`/`privacy.html`, which are not in `apps/web/dist` (404).

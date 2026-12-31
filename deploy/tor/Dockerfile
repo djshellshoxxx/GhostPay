@@ -1,5 +1,5 @@
-# Minimal Tor image built from Debian packages. Pin BASE_IMAGE by digest for reproducibility (see .env.example).
-ARG BASE_IMAGE=debian:bookworm-slim
+# Minimal Tor image built from Debian packages. BASE_IMAGE is pinned by digest (same value as docker-compose.yml).
+ARG BASE_IMAGE=debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 FROM ${BASE_IMAGE}
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tor ca-certificates \

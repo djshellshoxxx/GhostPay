@@ -1,6 +1,6 @@
 # @ghostpay/external-pools
 
-> **Owner scope 2026-12-29:** the [supplemental directive](../../docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md) approves the development of a RAILGUN and a Privacy Pools V1 integration, testnet only and disabled for production. Privacy Pools V2 stays paused. For everything that it does not name, the [owner scope of 2026-12-15](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) still binds ([reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md)). This package stays dormant and off by default, and nothing here may claim working confidential settlement.
+> **Owner scope 2026-12-30:** a RAILGUN integration ([record](../../docs/ai/OWNER_SCOPE_20261230_RAILGUN.md)) and a Privacy Pools V1 integration ([record](../../docs/ai/OWNER_SCOPE_20261230_PPV1.md)) are in development, testnet only and off by default. Privacy Pools V2 stays paused. For everything else the [owner scope of 2026-12-15](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) still binds ([reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md)). This package stays dormant and off by default, and nothing here may claim working confidential settlement.
 >
 > New RAILGUN payments go through [`@ghostpay/settlement-provider`](../settlement-provider/README.md) and [`@ghostpay/settlement-railgun`](../settlement-railgun/README.md), not through this package. The reasons are in the table "Two ports for RAILGUN" of [`external-pools-railgun`](../external-pools-railgun/README.md).
 

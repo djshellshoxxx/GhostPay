@@ -1,3 +1,23 @@
+## GP-1230-S8-BATCH9: improvements found only on unmerged branches (2026-12-31)
+
+- Worker: Claude Code consolidation coordinator (session 8). Branch `nodata/youthful-planck-j4uxic`, base `b6904ba9f`, then `3cfe06f9b` (#1338).
+- Paths not named by the CSP and tooling entries: the policy delay, receipt sharing, no-wallet and keystore-restore wording and focus in `apps/web`; the new invoice rejection classes in `packages/{invoice-schema,ux-core}`, `apps/web/src/lib/errors.ts`, `packages/cli/src/run.ts`; locales, tests and docs for both.
+- Not touched: relayer, workflows, contracts, keys and signing.
+- Acceptance: each new behaviour test fails without its change; no existing rejection becomes an acceptance.
+
+## GP-S8-B9-CSP: connect-src without `wss:`, and `GHOSTPAY_CONNECT_ORIGINS` applied (2026-12-31)
+
+- Branch `s8/b9-csp`, base `b6904ba9f`. Ports `c78f62ca6` and the two `apply-csp` claims from the unmerged evidence branches.
+- Paths: the CSP sources (`apps/web/{index.html,public/_headers,scripts/csp.mjs}`, `deploy/nginx/`, `infra/{proxy,web}/`), `apps/web/scripts/apply-csp.mjs`, `apps/web/package.json` (postbuild), `scripts/pages/build-pages.sh` (one guard), their tests and the docs naming the policy.
+- Not touched: relayer, workflows, contracts, locale strings.
+- Acceptance: the parity and build-step tests fail on the base and pass here; the default build differs from the base only in `index.html` and `_headers`.
+
+## GP-1230-B9-TOOLING: verifier, device-lab case and self-host pins from old branches (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b9-tooling`, base `b6904ba9f`.
+- Owned paths: `verification/independent-beta/{SAFETY_MODEL.md,harness/{seller-oracle,seller-run,selftest.test}.mjs}`, `tools/device-compatibility/cases.csv`, `deploy/{README.md,docker-compose.yml,.env.example,selftest.sh,tor/Dockerfile}`, one line in `tools/portable-hosting-kit/docs/TOR.md` and in its `HANDOFF.md`, the image-pin note in `docs/operators/hosting.md`, and this entry.
+- Acceptance: the new SI8 tests and the base-image pin check fail before their fix and pass after; no relayer or workflow change.
+
 ## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `2dfd24fb3`. Follow-up to #1322; closes six of the open paths that batch #1333 listed in the operator guide.
@@ -8825,7 +8845,7 @@ Acceptance: a temporary session with a pending or unreadable sweep journal can s
 
 ## GP-1230-S8-RAILGUN · RAILGUN consolidation and completion (testnet only, default off) · 2026-12-30
 
-Session 8 on `nodata/admiring-newton-o2ftw0` from `6deec10b0d89909f70e57fc72a2728a711217a92`, under [the 2026-12-29 owner directive](OWNER_SCOPE_20261229_SUPPLEMENTAL.md) (item 1) and the owner's RAILGUN completion request of 2026-12-30. Recovers #1013 (`57f4ac19`) by ancestry, then the RAILGUN and `external-pools` parts of #996 (`4c5d373c`) and #1138 (`0ebf45e1`).
+Session 8 on `nodata/admiring-newton-o2ftw0` from `6deec10b0d89909f70e57fc72a2728a711217a92`, under [the owner's RAILGUN instruction of 2026-12-30](OWNER_SCOPE_20261230_RAILGUN.md). Recovers #1013 (`57f4ac19`) by ancestry, then the RAILGUN and `external-pools` parts of #996 (`4c5d373c`) and #1138 (`0ebf45e1`).
 
 Division with `GP-1229-S6-SUP-RAILGUN` (`claude/s6-sup-railgun-1229` `6a5cc4d6`, claim commit only, no push since 2026-12-29T13:37Z): this session owns `packages/settlement-provider/**`, `packages/settlement-railgun/**`, `tools/railgun-qualification/**`, new `tools/railgun-runtime/**`, `apps/web/src/features/future/railgun-settlement/**`, `docs/qualification/gp-railgun-01/**` and this claim. It also takes the S6 paths `packages/external-pools-railgun/**`, the RAILGUN and shared parts of `packages/external-pools/**`, new `apps/web/src/features/railgun/**`, the lean exclusion regex in `apps/web/scripts/localBuildProfile.mjs` and the RAILGUN rows of `THIRD_PARTY.md`, and yields each of those at once if S6 pushes work on it. Not touched: `packages/external-pools-privacypools/**` (S6 PPV1), `packages/payer-sponsor/**` (S6 gas sponsor), `packages/pool-*` (P14, frozen; the `pool-*` parts of #996 stay out), core pay, scan and sweep code held by other lanes.
 

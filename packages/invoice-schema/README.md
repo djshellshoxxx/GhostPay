@@ -42,6 +42,18 @@ checking the pins. A valid signature from a key outside the pin set throws `Untr
 66-character hex keys, without a `0x` prefix. Only an absent option or explicit `false` disables the guard;
 other values from untyped callers enforce it. Earlier format, schema and decryption errors retain their types.
 
+### Why a link was rejected
+
+All of these reject the link. The class only says why:
+
+- `MissingSignatureError` (`MISSING_SIGNATURE`, path `sig`, a `SchemaError` subclass): the envelope or decrypted body
+  has every field but `sig`. A present but malformed `sig` stays `SchemaError`.
+- `NewerVersionError` (`NEWER_VERSION`): a `#gpi=vN.` prefix above 1, or an invoice `v` above 2. Inside an encrypted
+  link it is reported only after decryption authenticates.
+- `VerificationUnavailableError` (`VERIFICATION_UNAVAILABLE`): Web Crypto is missing, the key import fails, the AES
+  operation is aborted or unsupported, or scrypt cannot finish while opening. Nothing was judged, so it is neither a
+  damaged link nor a wrong passphrase. Plaintext links need no Web Crypto.
+
 Without a passphrase, `openFragment` can return `needsPassphrase` before the policy is checked. Its header
 is unauthenticated; it is not a trusted invoice. Reuse the same required-pinning policy when opening the
 decrypted invoice. The default parser still returns signature/trust information for review; callers must

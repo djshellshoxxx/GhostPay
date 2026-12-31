@@ -50,6 +50,8 @@ every result is useful. Locally: `bash scripts/integration/run-all.sh up && bash
 
 Runs on pull requests that touch the RAILGUN paths listed in the workflow, every night, and by hand. It uses the real upstream
 SDK and unmodified upstream contracts on a local anvil chain (31337) with test tokens. It uses no secret and no public chain.
+A pull request that changes only `packages/secret-box`, `scripts/build-workspaces.mjs` or shared app code such as
+`apps/web/src/lib` does not start it. Only the nightly run after the merge covers such a change.
 
 | Job | Purpose | Reproduce locally |
 | --- | --- | --- |

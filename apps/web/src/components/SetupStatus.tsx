@@ -1,6 +1,7 @@
 import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
+import { requestKeystoreImport } from '../lib/keystoreImportRequest';
 import { getSessionBackup, subscribeSessionBackup, type SessionBackup, type SessionPublic } from '../lib/session';
 import { useApp } from '../state';
 
@@ -73,7 +74,7 @@ export function SetupStatus(): ReactNode {
       {state.kind === 'required' && state.waived && <p className="hint">{t('home.setup.waived')}</p>}
       <div className="actions">
         {state.kind === 'none' ? (
-          <button type="button" className="btn" onClick={() => { app.setView('seller'); }}>{t('home.setup.restore')}</button>
+          <button type="button" className="btn" onClick={() => { requestKeystoreImport(); app.setView('seller'); }}>{t('home.setup.restore')}</button>
         ) : (
           <>
             <button type="button" className={needsBackupAction(state) ? 'btn btn-primary' : 'btn'} onClick={() => { app.setView('seller'); }}>
