@@ -103,8 +103,8 @@ export function PublicWallet({ controller, view }: PanelProps): ReactNode {
     const at = document.activeElement;
     if (at === null || at === document.body) heading.current?.focus();
   }, [w.status]);
-  const disconnect = (): void => { pressed.current = true; void act.run(controller.disconnectWallet()); };
-  const connect = (id: string): void => { pressed.current = true; void act.run(controller.connectWallet(id)); };
+  const disconnect = (): void => { pressed.current = true; void act.run(controller.disconnectPayer()); };
+  const connect = (id: string): void => { pressed.current = true; void act.run(controller.connectPayer(id)); };
   return (
     <Panel title={t('railgun.h.publicWallet')} focus={heading}>
       <p>{t('railgun.public.why')}</p>

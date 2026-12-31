@@ -310,7 +310,7 @@ export interface FakeController {
   readonly listeners: () => number;
 }
 
-const SYNC_ACTIONS: readonly ActionName[] = ['seedWritten', 'showSeedAgain', 'recheckBackup', 'openPossiblyPaid', 'continueViewOnly', 'disconnectWallet', 'startCompose', 'openPayment', 'openAbandon', 'back'];
+const SYNC_ACTIONS: readonly ActionName[] = ['seedWritten', 'showSeedAgain', 'recheckBackup', 'openPossiblyPaid', 'continueViewOnly', 'disconnectPayer', 'startCompose', 'openPayment', 'openAbandon', 'back'];
 const DEFAULT_VALUES: Values = deepFreeze({
   makeRequest: { text: '{"synthetic":"request"}', expiresAt: FAKE_NOW + 3600, asset: ASSET, amountText: AMOUNT_TEXT, disclosure: RAILGUN_REQUEST_DISCLOSURE },
   exportBackup: { fileName: 'ghostpay-railgun-backup.json', text: '{"synthetic":"backup"}', sequence: 4 },
@@ -332,7 +332,7 @@ export async function createFakeController(start: Parameters<FakeController['sho
   const refusal = (name: ActionName): ActionResult | null => {
     if (disposed) return { ok: false, why: 'disposed' };
     if (!ACTION_PHASES[name].includes(current.phase.k)) return { ok: false, why: 'not-allowed' };
-    return current.busy !== null && !ALWAYS_ALLOWED_WHILE_BUSY.includes(name) && !(name === 'disconnectWallet' && current.busy === 'connectWallet') ? { ok: false, why: 'busy' } : null;
+    return current.busy !== null && !ALWAYS_ALLOWED_WHILE_BUSY.includes(name) && !(name === 'disconnectPayer' && current.busy === 'connectPayer') ? { ok: false, why: 'busy' } : null;
   };
   const run = (name: ActionName, args: readonly unknown[]): unknown => {
     const refused = refusal(name);

@@ -472,9 +472,9 @@ export interface RailgunController {
 
   readonly findWallets: () => Promise<ActionResult>;
   /** In `review` a new or lost account runs the quote again: the review gets another digest, so every tick is cleared. */
-  readonly connectWallet: (walletId: string) => Promise<ActionResult>;
-  /** Also while `connectWallet` runs: then it ends the wait for the wallet, and `connectWallet` answers `cancelled`. */
-  readonly disconnectWallet: () => ActionResult;
+  readonly connectPayer: (walletId: string) => Promise<ActionResult>;
+  /** Also while `connectPayer` runs: then it ends the wait for the wallet, and `connectPayer` answers `cancelled`. */
+  readonly disconnectPayer: () => ActionResult;
   readonly refreshBalances: () => Promise<ActionResult>;
 
   /** Synchronous and pure: errors while typing. Null outside `compose`. */
@@ -545,8 +545,8 @@ export const ACTION_PHASES: Readonly<Record<ActionName, readonly PhaseKey[]>> = 
   /** In `unsupported` and `unavailable` the panel offers it only while `snapshot.stored`. */
   wipeAll: Object.freeze(['unsupported', 'unavailable', 'locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed'] as const),
   findWallets: OPEN_FOR_WALLET,
-  connectWallet: OPEN_FOR_WALLET,
-  disconnectWallet: OPEN_FOR_WALLET,
+  connectPayer: OPEN_FOR_WALLET,
+  disconnectPayer: OPEN_FOR_WALLET,
   refreshBalances: Object.freeze(['ready'] as const),
   startCompose: Object.freeze(['ready'] as const),
   openRequest: Object.freeze(['ready'] as const),
@@ -563,7 +563,7 @@ export const ACTION_PHASES: Readonly<Record<ActionName, readonly PhaseKey[]>> = 
   checkSepolia: EVERY_PHASE,
 });
 
-/** The one action that runs next to any other one. `disconnectWallet` does so next to `connectWallet` only. `lock`, `dispose`, `revealSeed` and `checkInput` are never refused as busy. */
+/** The one action that runs next to any other one. `disconnectPayer` does so next to `connectPayer` only. `lock`, `dispose`, `revealSeed` and `checkInput` are never refused as busy. */
 export const ALWAYS_ALLOWED_WHILE_BUSY: readonly ActionName[] = Object.freeze(['cancelWork'] as const);
 
 // ---------------------------------------------------------------- what the flow needs from outside

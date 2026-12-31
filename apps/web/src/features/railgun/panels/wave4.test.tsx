@@ -176,14 +176,14 @@ describe('W4-PEOPLE-04: the focus stays where the user pressed', () => {
     const atHeading = (): boolean => heading()?.contains(document.activeElement) === true;
     const show = (publicWallet: PublicWalletSnapshot, busy: ViewSnapshot['busy'] = null) => () => { m.patchLikeFlow({ publicWallet, busy }); return { ok: true, value: null } as const; };
 
-    m.answer('disconnectWallet', show(none));
+    m.answer('disconnectPayer', show(none));
     button(tx('public.disconnect')).focus();
     await m.user.keyboard('{Enter}');
     expect(atHeading()).toBe(true);
     expect(mainHeading(m.container)).toBeTruthy(); // still the only one of the page
 
     let end: () => void = () => undefined;
-    m.answer('connectWallet', () => { show({ ...none, status: 'connecting' }, 'connectWallet')(); return new Promise((r) => { end = () => { r(show(connected)()); }; }); });
+    m.answer('connectPayer', () => { show({ ...none, status: 'connecting' }, 'connectPayer')(); return new Promise((r) => { end = () => { r(show(connected)()); }; }); });
     const connect = button(tx('public.connect', { name: 'Test wallet' }));
     connect.focus();
     await m.user.keyboard('{Enter}');

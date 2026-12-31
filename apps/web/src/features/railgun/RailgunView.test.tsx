@@ -73,7 +73,7 @@ async function readyView(o: RigOptions = {}, over: (r: Rig) => Partial<RailgunCo
 }
 async function connect(c: RailgunController): Promise<void> {
   await c.findWallets();
-  expect(await c.connectWallet('fake-wallet')).toEqual(OK);
+  expect(await c.connectPayer('fake-wallet')).toEqual(OK);
 }
 const authorize = (c: RailgunController): Promise<unknown> => {
   const x = c.getSnapshot().review;

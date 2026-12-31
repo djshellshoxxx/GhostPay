@@ -71,7 +71,7 @@ describe('WalletPanel', () => {
   it('finds, connects and disconnects the public wallet, and warns about a second wallet with the same id', async () => {
     const m = await mount('ready');
     await m.user.click(button(tx('public.disconnect')));
-    expect(last(m)).toMatchObject({ name: 'disconnectWallet', allowed: true });
+    expect(last(m)).toMatchObject({ name: 'disconnectPayer', allowed: true });
     const none = { status: 'none', choices: [], name: null, address: null } as const;
     m.patch({ publicWallet: none });
     expect(text(m)).not.toContain(tx('public.none'));
@@ -80,15 +80,15 @@ describe('WalletPanel', () => {
     expect(await screen.findByText(tx('public.none'))).toBeTruthy();
     m.patch({ publicWallet: { ...none, choices: [{ id: 'a', name: 'One', icon: null, conflict: false }, { id: 'b', name: 'Two', icon: null, conflict: true }] } });
     expect(text(m)).toContain('announced twice');
-    m.answer('connectWallet', { ok: false, why: 'input', code: 'wallet-wrong-chain' });
+    m.answer('connectPayer', { ok: false, why: 'input', code: 'wallet-wrong-chain' });
     await m.user.click(button(tx('public.connect', { name: 'Two' })));
-    expect(last(m)).toMatchObject({ name: 'connectWallet', args: ['b'] });
+    expect(last(m)).toMatchObject({ name: 'connectPayer', args: ['b'] });
     expect((await within(region('h.publicWallet')).findByRole('alert')).textContent).toBe(tx('input.walletWrongChain'));
     m.patch({ publicWallet: { ...none, status: 'connecting' } });
     expect(text(m)).toContain(tx('public.connecting'));
-    m.patch({ busy: 'connectWallet' });
+    m.patch({ busy: 'connectPayer' });
     await m.user.click(button(tx('public.stop')));
-    expect(last(m)).toMatchObject({ name: 'disconnectWallet', allowed: true }); // ASMV-F5
+    expect(last(m)).toMatchObject({ name: 'disconnectPayer', allowed: true }); // ASMV-F5
     m.patch({ busy: null });
   });
 });

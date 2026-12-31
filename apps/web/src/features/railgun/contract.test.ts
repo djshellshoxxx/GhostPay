@@ -202,7 +202,7 @@ describe('RAILGUN view contract: the fake controller', () => {
     const f = await createFakeController();
     const sync = (Object.keys(ACTION_PHASES) as ActionName[]).filter((n) => !((f.controller[n] as (...a: unknown[]) => unknown)() instanceof Promise)).sort();
     const typed: Record<{ [N in ActionName]: ReturnType<RailgunController[N]> extends Promise<unknown> ? never : N }[ActionName], true> = {
-      seedWritten: true, showSeedAgain: true, recheckBackup: true, openPossiblyPaid: true, continueViewOnly: true, disconnectWallet: true, startCompose: true, openPayment: true, openAbandon: true, back: true,
+      seedWritten: true, showSeedAgain: true, recheckBackup: true, openPossiblyPaid: true, continueViewOnly: true, disconnectPayer: true, startCompose: true, openPayment: true, openAbandon: true, back: true,
     };
     expect(sync).toEqual(Object.keys(typed).sort());
     expect(s.phases['seed-confirm'].phase).toMatchObject({ attemptsLeft: MAX_WORD_ATTEMPTS });

@@ -323,7 +323,7 @@ export class Core {
   }
   /** Ends the session, now. The worker ends a little later: see {@link settled}. */
   public close(why: Refusal): void {
-    const slow = this.run?.name === 'connectWallet'; // waits for a wallet window, not for the vault
+    const slow = this.run?.name === 'connectPayer'; // waits for a wallet window, not for the vault
     const run = this.cut(why);
     this.side?.end(why);
     const o = this.drop();

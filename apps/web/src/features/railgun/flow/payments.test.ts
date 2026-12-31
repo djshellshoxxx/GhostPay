@@ -48,7 +48,7 @@ const otherAddress = (n: number): string => {
 const artifacts = (): Promise<unknown> => fakePort().artifacts({ nullifiers: 1, commitments: 2 }).then(({ vkey, ...d }) => ({ vkey: JSON.stringify(vkey), ...d }));
 async function connect(c: RailgunController): Promise<void> {
   expect(await c.findWallets()).toEqual(OK);
-  expect(await c.connectWallet('fake-wallet')).toEqual(OK);
+  expect(await c.connectPayer('fake-wallet')).toEqual(OK);
 }
 /** Ready with a public wallet: the one that sent the spends of the capture. The deposit came from `DEPOSITOR`. */
 async function funded(o: RigOptions = {}, account: string = SUBMITTER): Promise<{ readonly r: Rig; readonly c: RailgunController }> {
@@ -87,25 +87,25 @@ describe('public wallet', () => {
   it('finds, connects on the local chain only, and forgets on disconnect or when the account changes', async () => {
     const { r, c } = await ready();
     expect(c.getSnapshot().publicWallet).toEqual({ status: 'none', choices: [], name: null, address: null });
-    expect(await c.connectWallet('fake-wallet')).toEqual(STALE);
+    expect(await c.connectPayer('fake-wallet')).toEqual(STALE);
     await c.findWallets();
     expect(c.getSnapshot().publicWallet.choices).toEqual([{ id: 'fake-wallet', name: 'Test wallet', icon: null, conflict: false }]);
     r.provider.chainId = 1;
-    const going = c.connectWallet('fake-wallet');
-    expect(c.getSnapshot()).toMatchObject({ busy: 'connectWallet', publicWallet: { status: 'connecting' } });
+    const going = c.connectPayer('fake-wallet');
+    expect(c.getSnapshot()).toMatchObject({ busy: 'connectPayer', publicWallet: { status: 'connecting' } });
     expect(await going).toEqual(refused('wallet-wrong-chain'));
     expect(c.getSnapshot().publicWallet.status).toBe('none');
     r.provider.chainId = 31337;
     const real = r.provider.request.bind(r.provider);
     r.provider.request = (a) => (a.method === 'eth_requestAccounts' ? rejects() : real(a));
-    expect(await c.connectWallet('fake-wallet')).toEqual(refused('wallet-refused'));
+    expect(await c.connectPayer('fake-wallet')).toEqual(refused('wallet-refused'));
     r.provider.request = real;
-    expect(await c.connectWallet('fake-wallet')).toEqual(OK);
+    expect(await c.connectPayer('fake-wallet')).toEqual(OK);
     expect(c.getSnapshot().publicWallet).toMatchObject({ status: 'connected', name: 'Test wallet' });
     expect(c.getSnapshot().publicWallet.address?.toLowerCase()).toBe(DEPOSITOR);
-    expect(c.disconnectWallet()).toEqual(OK);
+    expect(c.disconnectPayer()).toEqual(OK);
     expect(c.getSnapshot().publicWallet).toMatchObject({ status: 'none', address: null });
-    await c.connectWallet('fake-wallet');
+    await c.connectPayer('fake-wallet');
     r.provider.emit('accountsChanged');
     expect(c.getSnapshot().publicWallet.status).toBe('none');
   });
@@ -118,7 +118,7 @@ describe('public wallet', () => {
     expect(first).toMatchObject({ canContinue: false, blocked: 'wallet-not-connected' });
     expect(await go(c)).toEqual(refused('wallet-not-connected'));
     expect(phase(c)).toEqual({ k: 'review', repeat: false });
-    expect(await c.connectWallet('fake-wallet')).toEqual(OK);
+    expect(await c.connectPayer('fake-wallet')).toEqual(OK);
     const second = c.getSnapshot().review;
     expect(phase(c).k).toBe('review');
     expect(second).toMatchObject({ canContinue: true, blocked: null });
@@ -130,8 +130,8 @@ describe('public wallet', () => {
     await until(() => c.getSnapshot().busy === null && phase(c).k === 'review');
     expect(c.getSnapshot().review).toMatchObject({ blocked: 'wallet-not-connected' });
     expect(c.getSnapshot().review?.intentDigest).not.toBe(second?.intentDigest);
-    await c.connectWallet('fake-wallet');
-    c.disconnectWallet();
+    await c.connectPayer('fake-wallet');
+    c.disconnectPayer();
     await until(() => c.getSnapshot().busy === null && phase(c).k === 'review');
     expect(c.getSnapshot().review?.blocked).toBe('wallet-not-connected');
   });
@@ -145,22 +145,22 @@ describe('ASMV-F5: a wallet that never answers', () => {
     const real = r.provider.request.bind(r.provider);
     const answers: (() => void)[] = [];
     r.provider.request = (q) => (q.method === 'eth_requestAccounts' ? new Promise((done) => { answers.push(() => { void real(q).then(done); }); }) : real(q));
-    const first = c.connectWallet('fake-wallet');
+    const first = c.connectPayer('fake-wallet');
     await until(() => answers.length === 1);
     expect(c.back()).toEqual({ ok: false, why: 'busy' });
-    expect(c.disconnectWallet()).toEqual(OK);
+    expect(c.disconnectPayer()).toEqual(OK);
     expect(await first).toEqual({ ok: false, why: 'cancelled' });
     expect(c.getSnapshot()).toMatchObject({ busy: null, phase: { k: 'review' }, publicWallet: { status: 'none' }, review: { blocked: 'wallet-not-connected' } });
     // The answer to the first question comes while the second one is open.
-    const second = c.connectWallet('fake-wallet');
+    const second = c.connectPayer('fake-wallet');
     await until(() => answers.length === 2);
     answers[0]?.();
     await new Promise((done) => { setTimeout(done, 20); });
-    expect(c.getSnapshot()).toMatchObject({ busy: 'connectWallet', publicWallet: { status: 'connecting', address: null } });
+    expect(c.getSnapshot()).toMatchObject({ busy: 'connectPayer', publicWallet: { status: 'connecting', address: null } });
     answers[1]?.();
     expect(await second).toEqual(OK);
     expect(c.getSnapshot()).toMatchObject({ publicWallet: { status: 'connected' }, review: { canContinue: true } });
-    expect(c.disconnectWallet()).toEqual(OK);
+    expect(c.disconnectPayer()).toEqual(OK);
     c.back();
   });
 
@@ -168,7 +168,7 @@ describe('ASMV-F5: a wallet that never answers', () => {
     const { c } = await funded();
     c.startCompose('deposit');
     const going = c.quote(INPUT.deposit);
-    expect(c.disconnectWallet().ok).toBe(false);
+    expect(c.disconnectPayer().ok).toBe(false);
     expect(await going).toEqual(OK);
   });
 });
@@ -900,10 +900,10 @@ describe('T9: what the wallet did', () => {
     r.provider.account = EXIT;
     r.provider.emit('accountsChanged');
     expect(await c.retrySend({ understood: true })).toEqual(refused('wallet-not-connected'));
-    await c.connectWallet('fake-wallet');
+    await c.connectPayer('fake-wallet');
     expect(await c.retrySend({ understood: true })).toEqual(refused('wallet-not-connected'));
     r.provider.account = SUBMITTER;
-    await c.connectWallet('fake-wallet');
+    await c.connectPayer('fake-wallet');
     const config = r.config;
     r.config = null;
     expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { code: 'ACTIVATION_REFUSED' } });
@@ -1846,7 +1846,7 @@ describe('CHANGE 7: the wallet disclosure of the app', () => {
       return open ? Promise.resolve() : Promise.reject(new Error('closed by the user'));
     };
     await c.findWallets();
-    expect(await c.connectWallet('fake-wallet')).toEqual(refused('wallet-refused'));
+    expect(await c.connectPayer('fake-wallet')).toEqual(refused('wallet-refused'));
     expect([shown, r.provider.methods.includes('eth_requestAccounts')]).toEqual([['eth_requestAccounts'], false]);
     open = true;
     await connect(c);

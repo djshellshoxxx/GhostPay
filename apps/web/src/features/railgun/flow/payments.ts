@@ -61,7 +61,7 @@ export interface Payments {
   readonly back: () => void;
   readonly dispose: () => void;
   readonly actions: Pick<RailgunController,
-    | 'findWallets' | 'connectWallet' | 'disconnectWallet' | 'checkInput' | 'startCompose' | 'openRequest' | 'makeRequest' | 'quote' | 'authorize' | 'cancelWork' | 'retrySend' | 'openPayment' | 'reconcile' | 'openAbandon'
+    | 'findWallets' | 'connectPayer' | 'disconnectPayer' | 'checkInput' | 'startCompose' | 'openRequest' | 'makeRequest' | 'quote' | 'authorize' | 'cancelWork' | 'retrySend' | 'openPayment' | 'reconcile' | 'openAbandon'
     | 'confirmAbandon' | 'checkSepolia'>;
 }
 
@@ -89,7 +89,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     else core.send({ t: 'terms-changed', to: composing(draft) });
   }
 
-  const connectWallet: RailgunController['connectWallet'] = (id) => core.act('connectWallet', async (r) => {
+  const connectPayer: RailgunController['connectPayer'] = (id) => core.act('connectPayer', async (r) => {
     const o = core.session;
     const info = core.found.find((w) => w.id === id) ?? refuse(STALE);
     core.connecting = true;
@@ -714,20 +714,20 @@ export function createPayments(core: Core, setup: Setup): Payments {
   return {
     entered, lookAtWatched, back, dispose: unwatch,
     actions: {
-      connectWallet, quote, openRequest, makeRequest, authorize, retrySend, reconcile, openPayment, openAbandon, confirmAbandon, cancelWork, checkSepolia,
+      connectPayer, quote, openRequest, makeRequest, authorize, retrySend, reconcile, openPayment, openAbandon, confirmAbandon, cancelWork, checkSepolia,
       findWallets: () => core.act('findWallets', async (r) => {
         core.found = await r.of(wallet.discover());
         core.changed();
         return null;
       }),
-      disconnectWallet: () => {
+      disconnectPayer: () => {
         // A wallet may never answer. This ends the wait, and a late answer is dropped (ASMV-F5).
         if (core.connecting) {
           core.connecting = false;
           void core.cut({ ok: false, why: 'cancelled' });
           return { ok: true, value: null };
         }
-        const result: ActionResult = core.now('disconnectWallet', () => { dropPayer(core.session); });
+        const result: ActionResult = core.now('disconnectPayer', () => { dropPayer(core.session); });
         if (result.ok && core.open !== null) quoteAgain(core.open);
         return result;
       },
