@@ -93,7 +93,7 @@ describe('RT-F09: the inventory follows the journal', () => {
     const v = await createVault(PASS);
     const saved = await saveInventory(v, await firstInventory({ address: PAYER_0ZK, block: 3, record: 'new' }));
     vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(new DOMException('stopped', 'AbortError'));
-    await expect(loadInventory(v)).rejects.toMatchObject({ reason: 'DIGEST_UNAVAILABLE' });
+    await expect(loadInventory(v)).rejects.toMatchObject({ name: 'RailgunVaultError', code: 'unavailable' });
     expect(await loadInventory(v)).toEqual(saved);
   });
 });

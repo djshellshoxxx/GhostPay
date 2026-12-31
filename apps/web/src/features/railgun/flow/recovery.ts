@@ -3,7 +3,7 @@ import {
   type NextInventoryInput, type RailgunRecoveryBindings, type RailgunRecoveryInventory, type RailgunSettlementProvider, type VerifiedRailgunInventory,
 } from '@ghostpay/settlement-railgun';
 import { LOCAL_CHAIN } from '../config/local-config';
-import type { AppVault } from '../storage';
+import { RailgunVaultError, type AppVault } from '../storage';
 
 /**
  * Sequence 1 of a wallet. `lost`: the wallet comes from the words alone, so the app cannot know its earlier payments, and nothing is
@@ -29,8 +29,8 @@ export async function saveInventory(vault: Pick<AppVault, 'docs'>, i: RailgunRec
 
 /**
  * Null when there is none, or when it cannot be read: a restore is needed then.
- * @throws RailgunRecoveryError DIGEST_UNAVAILABLE when the browser did not check it. A restore would then replace a good inventory
- * with one that says that earlier payments are lost.
+ * @throws RailgunVaultError `unavailable` when the browser did not check it, and trying again helps. A restore would then replace a
+ * good inventory with one that says that earlier payments are lost.
  */
 export async function loadInventory(vault: Pick<AppVault, 'docs'>): Promise<VerifiedRailgunInventory | null> {
   const bytes = await vault.docs.get('inventory');
@@ -38,7 +38,7 @@ export async function loadInventory(vault: Pick<AppVault, 'docs'>): Promise<Veri
   try {
     return await decodeInventory(bytes);
   } catch (e) {
-    if (isRecoveryError(e, 'DIGEST_UNAVAILABLE')) throw e;
+    if (isRecoveryError(e, 'DIGEST_UNAVAILABLE')) throw new RailgunVaultError('unavailable');
     return null;
   }
 }

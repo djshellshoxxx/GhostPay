@@ -108,6 +108,7 @@ export interface RailgunProviderOptions {
    * Encrypts the journal payload (nullifiers, tx digests) with `ctx` as associated data. `open` reverses it and MUST
    * refuse another `ctx`. `ctx` names the version and state the payload was sealed for, which a journal port must keep
    * (`JournalRecord.sealedFor`; R2, REG-04).
+   * An error of `open` with `code` `unavailable` or `locked` says that it could not try. Any other one says that the payload does not open.
    */
   readonly seal: (plain: Uint8Array, ctx: SealContext) => Promise<Uint8Array>;
   readonly open: (sealed: Uint8Array, ctx: SealContext) => Promise<Uint8Array>;
@@ -753,16 +754,28 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     return [own, ...earlier];
   }
 
+  /** @throws WALLET_UNAVAILABLE when `open` could not try or gave no answer, INVALID_INPUT when the payload does not open. */
   async function openPayload(r: JournalRecord): Promise<JournalPayload> {
+    let untried = false;
+    const open = async (c: SealContext): Promise<Uint8Array> => {
+      try {
+        return await o.open(r.payload, c);
+      } catch (e) {
+        untried ||= ['unavailable', 'locked'].includes(String((Object(e) as { readonly code?: unknown }).code)); // `timed` drops the cause
+        throw e;
+      }
+    };
     for (const c of contextsOf(r)) {
       try {
-        const p: unknown = JSON.parse(new TextDecoder().decode(await timed(() => o.open(r.payload, c), T.call, undefined, 'WALLET_UNAVAILABLE')));
+        const p: unknown = JSON.parse(new TextDecoder().decode(await timed(() => open(c), T.call, undefined, 'WALLET_UNAVAILABLE')));
         if (validPayload(p)) return p;
       } catch (e) {
-        if (isTimeout(e)) break; // a hanging `open` is not asked again for the other contexts
+        if (!isTimeout(e)) continue;
+        untried = true;
+        break; // a hanging `open` is not asked again for the other contexts
       }
     }
-    return fail('INVALID_INPUT', 'journal payload unreadable');
+    return untried ? rgFail('WALLET_UNAVAILABLE', 'journal payloads cannot be opened now') : fail('INVALID_INPUT', 'journal payload unreadable');
   }
   /** The payload, or null when it cannot be opened: for reads that must not stop at one bad record (R2, REG-04). */
   const tryPayload = (r: JournalRecord): Promise<JournalPayload | null> => openPayload(r).catch(() => null);
@@ -786,11 +799,13 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
    * AB2-NEW-03: gives a record whose payload does not open any more its evidence back from the previous inventory. A digest is
    * authorized once, so that evidence is this attempt's own. The amounts are not in the inventory: there is no fee check,
    * and any unbound shield to the note counts as a possible landing.
-   * @throws WALLET_UNAVAILABLE when the sealer does not work now, RECONCILIATION_REQUIRED without evidence.
+   * @throws WALLET_UNAVAILABLE when the sealer does not work now, also for this one payload (SWP-3): the old bytes are lost with the write.
+   *   RECONCILIATION_REQUIRED without evidence.
    */
   async function repairPayload(r: JournalRecord, previous: VerifiedRailgunInventory, head: bigint): Promise<{ readonly rec: JournalRecord; readonly p: JournalPayload }> {
     await assertSealerWorks(r);
-    const again = await tryPayload(r); // the sealer may have been locked a moment ago
+    // The sealer may have been locked a moment ago.
+    const again = await openPayload(r).catch((e: unknown) => (isRailgunError(e) && e.reason === 'WALLET_UNAVAILABLE' ? Promise.reject(e) : null));
     if (again !== null) return { rec: r, p: again };
     const known = previous.intents.find((i) => i.intentDigest === r.intentDigest && i.chainId === d.chainId);
     const npk = known?.npk ?? null;

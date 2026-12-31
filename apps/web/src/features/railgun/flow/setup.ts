@@ -1,6 +1,6 @@
 import { DEFAULT_ACTIVATION, SettlementError, SettlementGuard, type ActivationDecision } from '@ghostpay/settlement-provider';
 import {
-  RailgunRuntimeError, SEPOLIA_CANDIDATE, applyReconciliation, confirmRailgunBackup, createChainReader, createRailgunSettlementProvider, createRuntimeRestorePort, decodeBackupConfirmation, encodeBackupConfirmation, encodeInventory,
+  RailgunRuntimeError, SEPOLIA_CANDIDATE, applyReconciliation, confirmRailgunBackup, createChainReader, createRailgunSettlementProvider, createRuntimeRestorePort, decodeBackupConfirmation, decodeInventory, encodeBackupConfirmation, encodeInventory,
   isRecoveryError, providerSelectionEntries, readRestorePhase, restoreRailgunWallet, type RailgunRestorePort, type RestoreReport, type VerifiedBackupConfirmation,
 } from '@ghostpay/settlement-railgun';
 import { activationOf } from '../config/activation';
@@ -553,9 +553,12 @@ export function createSetup(core: Core): Setup {
       throw e;
     }
   }
-  /** Deletes a damaged store and starts the runtime. The words are checked before anything else changes. */
+  /**
+   * Starts the runtime and compares the words. The runtime takes no words without a store that opens, so a damaged one is deleted before
+   * they are known to be right. Only a store that did not open twice counts as damaged: it has the only copy of the keys (SWP-1).
+   */
   async function checkWords(r: Run, o: Open, copy: () => Bytes): Promise<void> {
-    if (await r.of(engineOf(o)) === 'corrupt') await r.of(emptyEngine(o));
+    if (await r.of(engineOf(o)) === 'corrupt' && await r.of(engineOf(o)) === 'corrupt') await r.of(emptyEngine(o));
     if (await r.of(addressOf(o, copy)) !== o.address) badInput('words-wrong');
   }
 
@@ -643,10 +646,12 @@ export function createSetup(core: Core): Setup {
     }
     const next = report.phase === 'restored' ? report.nextInventory : null;
     if (next !== null) {
-      if (vault.freshness === 'ok') o.inventory = await r.of(saveInventory(vault, next));
+      // What is stored is in use at once, also when the user stops here: the next restore starts from `o.inventory`. With an older one it
+      // would write over an accepted loss (REG-1, REG-2). So nothing that can fail comes between the two.
+      if (vault.freshness === 'ok') await r.of(saveInventory(vault, next).then((stored) => { o.inventory = stored; }));
       else {
-        await r.of(vault.acceptFreshness(report as LossReport, encodeInventory));
-        o.inventory = await r.of(loadInventory(vault));
+        const accepted = await r.of(encodeInventory(next).then(decodeInventory));
+        await r.of(vault.acceptFreshness(report as LossReport, encodeInventory).then(() => { o.inventory = accepted; }));
       }
     }
     o.local = await r.of(o.client.localState(LOCAL_CHAIN));

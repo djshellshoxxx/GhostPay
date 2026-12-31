@@ -72,9 +72,9 @@ async function openFile(file: string, passphrase: string): Promise<unknown> {
  * Puts a backup of the wallet `address` into a new vault. Payloads are sealed again with the key of this vault. Payments
  * made after the file are not in it and nothing here can name them, so the vault then counts as rolled back until
  * `acceptFreshness`. Call this before `contentKeySecret()`: the provider needs the key that comes with the file.
- * @throws RailgunVaultError `corrupt`, `newer-version`, `wrong-passphrase` (which a changed file also gives), `conflict`
- *   for the backup of another address, `vault-exists` when the vault holds more than its profile and backup confirmation, or
- *   `contentKeySecret()` was called since it was opened.
+ * @throws RailgunVaultError `corrupt`, `newer-version`, `wrong-passphrase` (which a changed file also gives), `unavailable`
+ *   when the browser did not finish the decryption, `conflict` for the backup of another address, `vault-exists` when the
+ *   vault holds more than its profile and backup confirmation, or `contentKeySecret()` was called since it was opened.
  *   After any of these the vault is as before. Otherwise a write failure, which latches as usual.
  */
 export async function importRailgunBackup(vault: AppVault, passphrase: string, file: string, address: string): Promise<RailgunBackupFacts> {

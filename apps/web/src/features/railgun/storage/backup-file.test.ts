@@ -265,7 +265,7 @@ describe('backup file', () => {
   });
 
   it('MRG-1: a decryption that the browser did not finish stops the import and the export, and both work when tried again', async () => {
-    const stop = (): void => { vi.spyOn(crypto.subtle, 'decrypt').mockRejectedValueOnce(new DOMException('engine detail', 'AbortError')); };
+    const stop = (): void => { vi.spyOn(crypto.subtle, 'decrypt').mockRejectedValueOnce(new DOMException('engine detail', 'UnknownError')); };
     const old = await filled();
     const facts = { address: ADDRESS, sequence: 7 };
     stop();

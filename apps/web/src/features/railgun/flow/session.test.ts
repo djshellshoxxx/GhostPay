@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOW, PAYER_0ZK } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { NEVER, Refusal } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
-import { RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS, runtimeSupportView } from '@ghostpay/settlement-railgun';
+import { RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS, decodeInventory, runtimeSupportView } from '@ghostpay/settlement-railgun';
 import { rawLocalConfig } from '../config/config.testutil';
 import type { RailgunController } from '../contract';
 import { RailgunVaultError } from '../storage';
@@ -629,6 +629,67 @@ describe('T18: restore', () => {
     expect(await d.restore({ kind: 'again', words: WORDS })).toEqual(ok);
     expect(phase(d)).toEqual({ k: 'ready' });
     expect(r.engine).toMatchObject({ address: PAYER_0ZK, corrupt: false });
+  });
+
+  it('SWP-1: a healthy store that was called damaged is not deleted for words of another wallet', async () => {
+    const { r, c } = await ready();
+    const d = await reload(r, c);
+    let left = 2;
+    Object.defineProperty(r.engine, 'corrupt', { configurable: true, get: () => left > 0 && left-- > 0, set: () => undefined });
+    await d.unlock(PASS);
+    expect(phase(d)).toEqual({ k: 'needs-recovery', why: 'engine-corrupt' });
+    expect(await d.restore({ kind: 'again', words: OTHER_WORDS })).toEqual(refusedInput('words-wrong'));
+    expect(left).toBe(0);
+    expect(r.engine.address).toBe(PAYER_0ZK);
+    expect(r.runtime.workers.flatMap((w) => w.ops())).not.toContain('wallet.wipe');
+  });
+
+  describe('REG-1 REG-2: what stops right after an accepted loss was stored does not take it back', () => {
+    const stored = async (r: Rig) => {
+      const bytes = await r.vault?.docs.get('inventory');
+      const i = await decodeInventory(bytes as Uint8Array);
+      return { coverage: i.journalCoverage, accepted: (i.journalLossAcceptance ?? null) !== null };
+    };
+    it.each(['a checksum that the browser did not finish', 'the Stop button'])('%s', async (what) => {
+      const { r, c } = await ready({ policy: { allowAcceptedJournalLoss: true } });
+      const old = r.idb.snapshot(APP_DB);
+      await c.exportBackup(FILE_PASS); // one more generation of the vault
+      await c.dispose();
+      r.idb.restore(APP_DB, old);
+      const d = await start(r);
+      await d.unlock(PASS);
+      expect(phase(d)).toEqual({ k: 'needs-recovery', why: 'rolled-back' });
+      await d.restore({ kind: 'again', words: WORDS });
+      r.chain.block += 12n;
+      vi.setSystemTime(Date.now() + 60_000);
+      await r.advance(15_000);
+      await until(() => d.getSnapshot().recovery?.loss?.review.allowed === true);
+
+      const vault = r.vault as { acceptFreshness: (...a: unknown[]) => Promise<void> };
+      const accept = vault.acceptFreshness;
+      const real = crypto.subtle.digest.bind(crypto.subtle);
+      let accepted = 0;
+      let failing = false;
+      vault.acceptFreshness = async (...a) => {
+        await accept(...a);
+        accepted += 1;
+        if (what === 'the Stop button') void d.cancelWork();
+        else failing = true;
+      };
+      const digest = vi.spyOn(crypto.subtle, 'digest').mockImplementation((alg, data) => {
+        if (!failing) return real(alg, data);
+        failing = false;
+        return Promise.reject(new DOMException('stopped', 'AbortError'));
+      });
+      await d.acceptLoss({ words: WORDS, consent: { journalLossAcknowledged: true } });
+      digest.mockRestore();
+      await idle(d);
+      expect(accepted).toBe(1);
+      expect(await stored(r)).toEqual({ coverage: 'lost', accepted: true });
+      if (phase(d).k === 'needs-recovery') expect(await d.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+      await idle(d);
+      expect(await stored(r)).toEqual({ coverage: 'lost', accepted: true });
+    });
   });
 
   it('from the words alone: the record is lost, the user accepts it after enough blocks, and only the owner switch opens spends', async () => {

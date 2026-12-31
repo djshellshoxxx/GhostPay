@@ -1723,6 +1723,19 @@ describe('records and backup', () => {
     expect(await d.repairRecord(id)).toEqual(STALE);
   });
 
+  it('SWP-3: a check that could not open a good record does not replace it with the poorer one of the inventory', async () => {
+    const { r, c, id } = await sent();
+    const before = await r.vault?.journal.get(id);
+    const payload = String(before?.payload);
+    let failing = true; // only for this record: the probe before a repair works
+    r.tap.open = (_digest, bytes) => { if (failing && String(bytes) === payload) throw new RailgunVaultError('unavailable'); };
+    expect(await c.reconcile()).toMatchObject({ ok: false, why: 'error', view: { reason: 'WALLET_UNAVAILABLE' } });
+    expect(await r.vault?.journal.get(id)).toEqual(before);
+    failing = false;
+    expect(await c.reconcile()).toEqual(OK);
+    expect(String((await r.vault?.journal.get(id))?.payload)).toBe(payload);
+  });
+
   it('closes an attempt that never left the device, also when its record cannot be read', async () => {
     const { r, c } = await funded({ on: { 'engine.proveTransfer': () => NEVER } });
     await review(c, 'private-transfer');

@@ -42,8 +42,10 @@ export async function encrypt(key: CryptoKey, plain: Uint8Array, additionalData:
 export async function decrypt(key: CryptoKey, iv: Bytes, ct: Bytes, additionalData: Bytes): Promise<Bytes | null> {
   if (ct.length < TAG_BYTES) return null;
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ct).then((b) => new Uint8Array(b), (e: unknown) => {
-    const { name } = e as { readonly name?: unknown };
-    return name === 'AbortError' || name === 'NotSupportedError' ? vaultFail('unavailable') : null;
+    // `OperationError` is the only answer about the data. Firefox has other names for a decryption that it did not finish. Chromium and
+    // WebKit may use this name for that as well, so there the two cannot be told apart (SWP-2).
+    const { name } = Object(e) as { readonly name?: unknown };
+    return name === 'OperationError' ? null : vaultFail('unavailable');
   });
 }
 

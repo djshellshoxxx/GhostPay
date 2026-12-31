@@ -561,7 +561,7 @@ describe('writes', () => {
     await filled();
     const before = idb.snapshot(APP_DB);
     const real = crypto.subtle.decrypt.bind(crypto.subtle);
-    for (const name of ['AbortError', 'NotSupportedError']) {
+    for (const name of ['AbortError', 'NotSupportedError', 'UnknownError', 'InvalidAccessError']) { // Firefox gives the last two (SWP-2)
       for (const at of [1, 2]) { // the header, then the first record
         let n = 0;
         const decrypt = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation((...a) => (++n === at ? Promise.reject(new DOMException('engine detail', name)) : real(...a)));

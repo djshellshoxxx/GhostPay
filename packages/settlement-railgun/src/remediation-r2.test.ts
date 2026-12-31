@@ -978,6 +978,24 @@ describe('AB2-NEW-03 / REG-04: an open record whose payload is lost gets its evi
   });
 });
 
+describe('SWP-3: a payload that could not be opened now is not replaced by the poorer evidence of the inventory', () => {
+  const never = () => new Promise<Uint8Array>(() => undefined);
+  const no = (code?: string) => () => Promise.reject(Object.assign(new Error('engine detail'), { code }));
+  it.each([['unavailable', no('unavailable'), false], ['locked', no('locked'), false], ['no answer', never, false], ['corrupt', no('corrupt'), true], ['no code', no(), true]] as const)('%s', async (_name, answer, replaced) => {
+    let theirs: Uint8Array | null = null; // only this payload fails: the probe of the sealer works
+    const own = { seal, open: (b: Uint8Array, c: SealContext) => (theirs !== null && String(b) === String(theirs) ? answer() : open(b, c)), timeouts: { call: 200 } };
+    const a = await submitted('transfer', { over: own });
+    const previous = await vaultOf(a);
+    const before = await record(a, a.d);
+    theirs = before.payload;
+    const check = a.provider.reconcile({ intentDigest: a.d, previous });
+    if (replaced) expect((await check).status).toBe('pending');
+    else expect(await err(check)).toBe('DEPENDENCY_UNAVAILABLE/WALLET_UNAVAILABLE');
+    expect((await record(a, a.d)).version).toBe(before.version + (replaced ? 1 : 0));
+    if (!replaced) expect(await record(a, a.d)).toEqual(before);
+  });
+});
+
 describe('AB2-NEW-04 / REG-04 / REG-04b: records moved by R1 code stay readable after later writes', () => {
   /** What the R1 guard did: next version and state, payload kept, no `sealedFor`. */
   const r1Move = async (a: Awaited<ReturnType<typeof submitted>>, ...states: readonly JournalRecord['state'][]): Promise<JournalRecord> => {
