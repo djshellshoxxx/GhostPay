@@ -11,6 +11,8 @@ from urllib.parse import urlsplit, unquote
 
 HERE = Path(__file__).resolve().parent
 LOOPBACK = "127.0.0.1"
+REQUEST_TIMEOUT_SECONDS = 10
+RESPONSE_CHUNK_BYTES = 64 * 1024
 SNAPSHOT_POLICY = (
     "default-src 'self'; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; "
     "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
@@ -58,15 +60,35 @@ def snapshot_routes(files, prefix=""):
             routes[prefix + "/"] = (data, mime)
     return routes
 
+def loopback_host_headers(port):
+    names = (LOOPBACK, "localhost")
+    return frozenset(name + suffix for name in names for suffix in ("", f":{port}"))
+
 class Handler(BaseHTTPRequestHandler):
+    # A stalled client cannot hold a worker thread, or a TLS handshake, open indefinitely.
+    timeout = REQUEST_TIMEOUT_SECONDS
+
     def __init__(self, *args, routes, **kwargs):
         self.routes = routes
         super().__init__(*args, **kwargs)
+
+    def handle(self):
+        # TLS handshakes run here, not in accept(), so a silent client cannot block the others.
+        if isinstance(self.connection, ssl.SSLSocket):
+            try:
+                self.connection.do_handshake()
+            except OSError:  # Includes ssl.SSLError and the timeout; stay silent.
+                return
+        super().handle()
 
     def log_message(self, *args):
         pass
 
     def do_GET(self):
+        if len(self.headers.get_all("Host") or []) > 1:
+            return self.send_error(400)  # RFC 9112 section 3.2.
+        if (self.headers.get("Host") or "").lower() not in self.server.allowed_hosts:
+            return self.send_error(421)  # Only the loopback origin, which defeats DNS rebinding.
         route = unquote(urlsplit(self.path).path)
         entry = self.routes.get(route)
         if entry is None:
@@ -80,7 +102,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", SNAPSHOT_POLICY)
         self.end_headers()
         try:
-            self.wfile.write(data)
+            # The timeout bounds each write as a whole, so a slow reader needs the body in pieces.
+            body = memoryview(data)
+            for start in range(0, len(body), RESPONSE_CHUNK_BYTES):
+                self.wfile.write(body[start:start + RESPONSE_CHUNK_BYTES])
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -103,6 +128,7 @@ def make_server(root, host, port, revision, *, expected_sha256=None):
     routes["/qa/build.json"] = (json.dumps(identity).encode(), "application/json")
     server = ThreadingHTTPServer((LOOPBACK, port), partial(Handler, routes=MappingProxyType(routes)))
     server.snapshot_sha256 = digest
+    server.allowed_hosts = loopback_host_headers(server.server_port)  # Port 0 is resolved now.
     return server
 
 if __name__ == "__main__":
@@ -129,6 +155,6 @@ if __name__ == "__main__":
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(args.cert, args.key)
-        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     print(f'Open {"https" if args.cert else "http"}://{args.bind}:{server.server_port}/qa/', flush=True)
     server.serve_forever()

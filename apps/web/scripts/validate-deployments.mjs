@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './isMain.mjs';
 
 /** @returns {Promise<string[]>} list of problems (empty when fine) */
 export async function validateDeployments(dir, releaseKeys = []) {
@@ -90,7 +91,7 @@ export function parseReleaseKeys(text, options = {}) {
   return keys;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const dir = fileURLToPath(new URL('../deployments', import.meta.url));
   const problems = await validateDeployments(dir, parseReleaseKeys(process.env.GHOSTPAY_RELEASE_PUBKEYS));
   if (problems.length > 0) {

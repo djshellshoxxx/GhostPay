@@ -12,7 +12,7 @@ GitHub Pages (static files) -> your browser (keys, invoices, scanning, signing) 
 
 | State | Meaning | Current |
 |---|---|---|
-| `STATIC_BUILD_READY` | `scripts/pages/build-pages.sh` builds, verifies and hashes the static site | See the pull request that introduced this page for the exact commit |
+| `STATIC_BUILD_READY` | `scripts/pages/build-pages.sh` builds, verifies and hashes the static site | See `pages-evidence.json` from the `Pages` run for the exact commit |
 | `DEMO_DEPLOYED` | The site is published with payments disabled (no manifest) | Needs the owner steps in [Owner checklist](#owner-checklist) A and B |
 | `TESTNET_BETA_QUALIFIED` | A signed testnet manifest is bundled, and payment and sweep pass on the real testnet through the published site | Needs [Owner checklist](#owner-checklist) C |
 | `PRODUCTION_READY` | Real funds | Out of scope. Needs a separate owner decision, independent audit and the ADR-0015 gates |
@@ -179,7 +179,7 @@ Only the repository owner can do these. Each step names where it is done and wha
 5. Settings > Environments > `github-pages`:
    - Deployment branches and tags: **Selected branches**, add `main` only.
    - Optional: Required reviewers, for a second approval before each deployment.
-6. Get the release onto `main`, because the deploy job runs only from `main`. Pull request #137 is stacked: #137 → #135 (`nodata/jolly-rubin-u4zd45`) → #98 (`integration/ghostpay-beta-consolidated-20261109`) → `main`. Either merge the stack in that order after review, or open one pull request from `claude/ghostpay-github-pages-up6cj6` to `main` (it contains the whole stack). Wait for CI to pass on the merge commit.
+6. Check that the latest `CI` and `Pages` runs on the commit you publish are green. `main` already contains the Pages build and workflow, and the deploy job runs only from `main`. `Pages` does not run on a push, so if the commit has no `Pages` run, run it on `main` with **deploy** unticked.
 7. Actions > **Pages** > Run workflow > Branch `main`, tick **deploy**, Run. The run builds and verifies the site and runs the real-chain acceptance plus the release gates (typecheck, lint, unit tests, mocked browser suite). Then it deploys, and the `smoke` job checks the live site.
 8. In the run summary, check:
    - `pages-evidence.json`: `release: true`, your origin, `sharedOrigin: false`, and status `DEMO: payments disabled …`;
@@ -204,7 +204,7 @@ Only the repository owner can do these. Each step names where it is done and wha
 
 **D. Before calling the release done**
 
-14. SonarCloud: the project's new-code security rating was D, and its issue list was not reachable from the build sandbox. In SonarCloud > Issues, filter Type = Vulnerability and Security Hotspot, New code. Export or copy the list into pull request #137 so each item can be fixed or dispositioned. Do not mark items as "won't fix" to reach a rating.
+14. SonarCloud: the project's new-code security rating was D, and its issue list was not reachable from the build sandbox. In SonarCloud > Issues, filter Type = Vulnerability and Security Hotspot, New code. Record each item in an issue or pull request so it can be fixed or dispositioned. Do not mark items as "won't fix" to reach a rating.
 15. Arrange an independent security review of the exact release commit (the review in `RELEASE_MATRIX.md` was AI-assisted, not an audit).
 
 ### External testnet qualification

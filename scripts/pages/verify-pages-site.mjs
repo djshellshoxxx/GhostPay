@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 /** EVM testnets the app knows (packages/chain-adapters/src/config/chains.ts, `testnet: true`). 84532 also backs devnet. */
 export const TESTNET_CHAIN_IDS = Object.freeze([11155111, 84532, 11155420, 421614, 80002, 97, 43113]);
@@ -475,8 +476,7 @@ export function sha256sums(siteDir, files) {
     .join('\n') + '\n';
 }
 
-const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
-if (isMain) {
+if (isMain(import.meta.url)) {
   const [site, reportPath, ...rest] = process.argv.slice(2);
   let expectCommit;
   let badArgs = site === undefined || reportPath === undefined || site === '' || reportPath === '';

@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { startSocksObserver } from './lib/socks-observer.mjs';
 import { startStaticServer } from './lib/static-server.mjs';
 import * as C from './lib/chromium-driver.mjs';
+import { isMain } from '../../lib/is-main.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
@@ -413,4 +414,4 @@ async function main() {
   fs.writeFileSync(path.join(runDir, 'summary.md'), `${md}\n`); console.log(runDir); console.log(md);
   process.exit(report.steps.some((s) => s.status === 'FAIL') ? 1 : 0);
 }
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isMain(import.meta.url)) await main();

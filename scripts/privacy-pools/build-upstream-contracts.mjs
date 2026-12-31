@@ -8,10 +8,10 @@
 //   directory, which is what PP_CONTRACTS_OUT expects. The clone also holds the circuit files (`--from` for staging).
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { build, checkout, packageSource } from '../integration/prepare-external-fixtures.mjs';
 import { PINS } from './sepolia-pins.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 const fixturePins = JSON.parse(
   readFileSync(new URL('../integration/external-fixtures.pins.json', import.meta.url), 'utf8'),
@@ -48,7 +48,7 @@ export function buildUpstreamContracts(workDir) {
   return { clone, out };
 }
 
-if (process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (isMain(import.meta.url)) {
   if (process.argv.length !== 3) {
     console.error('usage: build-upstream-contracts.mjs <workDir>');
     process.exitCode = 2;

@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MAX_FALLBACK_FILE_BYTES = 32 * 1024 * 1024;
@@ -347,8 +348,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-if (isMain) {
+if (isMain(import.meta.url)) {
   try {
     const opts = parseArgs(process.argv.slice(2));
     if (opts.help || !opts.pattern) {

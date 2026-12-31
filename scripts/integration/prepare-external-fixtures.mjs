@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const pins = JSON.parse(readFileSync(new URL('./external-fixtures.pins.json', import.meta.url), 'utf8'));
@@ -112,6 +113,6 @@ export function prepare() {
   return result;
 }
 
-if (process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (isMain(import.meta.url)) {
   try { prepare(); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
