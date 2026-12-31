@@ -802,6 +802,8 @@ function withSaved(document: Document, record: ReconciliationRecord): Document {
     ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
     provenance: 'live-scan',
   };
+  // Single-record save checks conflicts against the current document (at most one accepted late decision survives;
+  // observeInvoicePayments precomputes conflicts across the whole batch).
   const kept = prior?.provenance === 'imported-history'
     ? revalidated(live, prior, lateDecisionConflict(prior, document.records, new Set(document.tombstones)))
     : prior;
@@ -972,8 +974,7 @@ function mergeImportResult(document: Document, imported: Document): { readonly m
         const before = records[index]!;
         const after = withImportedLink(before, record, held, invoices, released);
         if (lateConflict && before.lateAcceptedAt === undefined && after.lateAcceptedAt === undefined &&
-            !confirmedInvalid(before, released) && !confirmedInvalid(record, released) &&
-            sameTransfer(before, record) && reservesInvoice(record, released)) {
+            withImportedLink(before, record, heldHere.has(record.invoiceDigest), invoices, released).lateAcceptedAt !== undefined) {
           withheldLateDecisionCount += 1;
         }
         records[index] = after;
