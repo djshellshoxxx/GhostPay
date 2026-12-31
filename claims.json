@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T09:01:23Z",
+  "updated_at": "2026-12-31T09:01:26Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3825,10 +3825,11 @@
       "paths": [
         "apps/web/src/views/Pay.tsx (onRevoke, guardRpc, settingsRpc, secondaryReadback only)",
         "apps/web/src/views/Pay.revokeWarning.test.tsx",
-        "docs/engineering/SECURITY_FINDINGS.md (rows C5R2-PAY-1, C5-NET-3)"
+        "docs/engineering/SECURITY_FINDINGS.md (rows C5R2-PAY-1, C5-NET-3)",
+        "apps/web/src/views/Pay.consentRetry.test.tsx"
       ],
       "claimed_at": "2026-12-31T08:36:50Z",
-      "heartbeat_at": "2026-12-31T08:36:50Z"
+      "heartbeat_at": "2026-12-31T09:01:26Z"
     },
     {
       "id": "GP-1231-S2-NEWERLINK",
