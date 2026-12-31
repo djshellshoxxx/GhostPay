@@ -164,4 +164,6 @@ controls (`Cf`), private-use characters, noncharacters and U+2800 (blank Braille
 U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD stay allowed: they are visible and used in ordinary Arabic,
 Syriac and Kaithi text. The invoice functions throw `ForbiddenCharacterError`, `signMerchantProfile` throws
 `SigningError`. Reading (parsing, signature checks, digests, `verifyMerchantProfile`) does not apply this rule, so a
-link or profile signed earlier still opens. So text that reaches a reader can still hold these characters.
+link or profile signed earlier still opens. So text that reaches a reader can still hold these characters. The issue
+rule does not cover every character that draws nothing: variation selectors, Hangul fillers, U+034F and other
+default-ignorable characters that are not `Cf` can still be issued.

@@ -2,12 +2,12 @@ import { isMixedScriptToken } from '@ghostpay/address-safety';
 
 /**
  * Display sanitiser for untrusted text (S3-12). Bidirectional controls, zero-width and tag characters can reorder or
- * hide text on a screen. This replaces every such code point with a visible `⟨U+XXXX⟩` marker and reports lookalike
- * alphabets. invoice-schema rejects many of them in invoice fields at parse time; this stays as defence in depth at
- * the point of display, and covers text that never passes that schema.
+ * hide text on a screen. This replaces every such code point, U+2800 (blank Braille) and noncharacters with a visible
+ * `⟨U+XXXX⟩` marker and reports lookalike alphabets. invoice-schema rejects many of them in invoice fields at parse
+ * time; this stays as defence in depth at the point of display, and covers text that never passes that schema.
  */
 // eslint-disable-next-line no-control-regex
-const INVISIBLE = /\p{Bidi_Control}|\p{Default_Ignorable_Code_Point}|\p{Cf}|\p{Co}|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\p{Cs}|[\u{E0000}-\u{E007F}]|[\u{2028}\u{2029}\u{180E}]/gu;
+const INVISIBLE = /\p{Bidi_Control}|\p{Default_Ignorable_Code_Point}|\p{Cf}|\p{Co}|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\p{Cs}|[\u{E0000}-\u{E007F}]|[\u{2028}\u{2029}\u{180E}\u{2800}]|\p{Noncharacter_Code_Point}/gu;
 
 /**
  * Characters that are dropped before the text is cut into words: default-ignorable and format characters, and the

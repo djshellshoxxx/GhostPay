@@ -106,4 +106,19 @@ describe('generated Unicode markers and mixed-script notices', () => {
       mixedScript: false,
     });
   });
+
+  // A profile signed before the issue-time rule can still hold these, and they render as blank space or nothing.
+  it.each([
+    ['\u2800', 'U+2800'],
+    ['\uFDD0', 'U+FDD0'],
+    ['\uFFFE', 'U+FFFE'],
+    ['\u{10FFFF}', 'U+10FFFF'],
+  ])('replaces blank or noncharacter %s with a visible marker', (ch, code) => {
+    expect(sanitizeDisplayText(`a${ch}b`)).toEqual({
+      text: `a⟨${code}⟩b`,
+      replaced: 1,
+      mixedScript: false,
+    });
+    expect(sanitizeDisplayText(`pay${ch}\u0440\u0430`).mixedScript).toBe(true);
+  });
 });

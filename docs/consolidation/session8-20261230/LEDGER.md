@@ -323,13 +323,15 @@ Fixes from an independent review, each code fix with a test that failed first:
 - A wallet whose announced name had hidden or blank characters removed now carries a warning (a new security string),
   and cutting a long name no longer leaves half a surrogate pair.
 - `docs/chains/bitcoin.md` now says what the web app checks about block headers.
+- `SafeText`, which shows merchant profile and file names, now marks U+2800 and noncharacters. A profile signed earlier
+  can still hold them, and `main` did not mark them.
 
 This closes these items: the `null` fetch note in the backlog, the shorter script list in `sanitize.ts`, the missing
 markers for U+FFF9 to U+FFFB, and the newer invoice link in the QR, file and receipt inputs (#1349). From the batch 10
 follow-ups: the Web Locks note in `HANDOFF.md`, the regtest wording for silent payments, the #74 and #113 pointers in
 `bitcoin.md` and the old entry point check in `serve-pages.mjs` and the independent-beta `build.mjs`.
 
-Local checks on the branch, without Foundry: the web tests in both configurations (8310 passed and 72 skipped with
+Local checks on the branch, without Foundry: the web tests in both configurations (8314 passed and 72 skipped with
 coverage, 399 passed without), a web build, the tests, typecheck and lint of the changed workspaces and their
 dependents, the script and tool tests, the locale check, the secret and action pin scans and the package map check all
 passed, apart from two tests that need programs this machine lacks (`cast`, and a Playwright browser). The link check
@@ -343,6 +345,16 @@ Follow-ups, not done:
 - The receipt memo channel is narrower, not closed: reading still accepts the selectors, and after a pictograph the choice
   of selector still carries data. Invoices signed earlier or by another tool can still hold the characters now refused at
   issue.
+- The invoice channel is narrowed, not closed. Issuing still accepts, in descriptions, memos and profile names, the
+  default-ignorable characters that are not format controls: U+034F, U+115F, U+1160, U+17B4, U+17B5, U+180B to U+180D,
+  U+180F, U+2065, U+3164, U+FE00 to U+FE0F, U+FFA0, U+FFF0 to U+FFF8 and U+E0080 to U+E0FFF (with the variation
+  selectors U+E0100 to U+E01EF), 4005 code points under Node 22.24. So a memo that shows only `Thanks` can be signed
+  with hidden bytes in variation selectors. The web review screen flags and marks them. Widening `HIDDEN_AT_ISSUE_RE`
+  (never `FORBIDDEN_RE`) needs an allowance for the selectors that emoji, ideographic and Mongolian text use.
+- The review screen and the printed bill now show a code point marker in place of the visible prepended marks (U+0600 to
+  U+0605, U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD, U+110CD), where `main` showed the glyph on a flagged line.
+  This comes from #1346, whose tests expect it for U+0600 and U+06DD, and is not changed here. The marks can still be
+  issued, so Arabic, Syriac and Kaithi text that uses them reads differently on review.
 - The audit 24 row L2-I4 does not carry the note from #1346 about the second RPC read-back, because the report is
   generated. The read-back is on `main` (`5054ecdd`). `apps/web/src/lib/deployment.ts` is still imported only by tests,
   and `apps/web/deployments/README.md` still names `verifyDeployment`.
@@ -428,8 +440,10 @@ is the earlier summary.
     several invisible characters in memos; the web review screen flags those lines and marks most of them (no marker
     for U+FFF9 to U+FFFB, among others). The check for merchant and file names
     (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`. Narrowed in
-    [batch 12](#batch-12): the markers and the script list are fixed, the invoice characters are refused when issuing,
-    and the memo selectors are still accepted when a receipt is read.
+    [batch 12](#batch-12): the markers and the script list are fixed. Issuing now refuses format controls (except the
+    visible prepended marks), private-use characters, noncharacters and U+2800. It still accepts other invisible
+    characters, such as variation selectors, Hangul fillers and U+034F (open, see the batch 12 follow-ups). The memo
+    selectors are still accepted when a receipt is read.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
     high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
   - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
