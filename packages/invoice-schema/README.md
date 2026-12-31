@@ -102,7 +102,8 @@ the transport wrapper and must still fail at that existing boundary. Request fil
 payment or enforce global single-use, and other wallets need not support this GhostPay format.
 
 `PaymentRequestFileError` extends `InvoiceError` with a fixed message and `reason: 'format' | 'size'`;
-its codes are `FRAGMENT_FORMAT` and `FRAGMENT_TOO_LARGE`, respectively. It retains no source input.
+its codes are `FRAGMENT_FORMAT` and `FRAGMENT_TOO_LARGE`, respectively. A file that holds a `#gpi=vN.` link with N
+above 1 has reason `'format'` and code `NEWER_VERSION`. It retains no source input.
 The wrapper adds no encryption: anyone holding a bearer-key fragment can read its invoice.
 Keep passphrases separate. Download history, file synchronization and forwarded copies can persist
 the request. The file intentionally contains no source origin, trusted-seller claim or extra labels.

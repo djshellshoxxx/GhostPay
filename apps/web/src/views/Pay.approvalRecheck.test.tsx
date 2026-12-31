@@ -62,8 +62,10 @@ async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0'
   });
   setHash(fragment);
   const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };
+  // One manifest object for every load: a new object per load restarts the context refresh and races the clicks.
+  const manifest = await loaded(84532)(84532);
   renderApp(makeServices({
-    loadManifest: loaded(84532),
+    loadManifest: () => Promise.resolve(manifest),
     createRpc: () => Promise.resolve(withManifestChain(rpc)),
     discoverWallets: () => Promise.resolve([info]),
   }));

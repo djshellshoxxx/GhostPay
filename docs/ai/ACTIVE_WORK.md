@@ -4,6 +4,12 @@
 - Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,approvalRecheck}.test.tsx`, `apps/web/src/AppLean.fragment.test.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `packages/net-transport/src/{fetchTransport.ts,fetchIsolation.test.ts}`, the `RpcFailureError` note in `packages/chain-adapters/src/rpc.ts` and `docs/developer/api/chain-adapters.md`, rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`, the batch 11 part of the consolidation records and this entry.
 - Acceptance: the new and stricter tests fail before their fix and pass after.
 
+## GP-1231-S8-B12: consolidation batch 12, #1346 to #1349 with review fixes (2026-12-31)
+
+- Worker: Claude Code, consolidation coordinator and subagents. Branch `nodata/youthful-planck-j4uxic`, base `1ed6a24a0`.
+- Owned paths: the files of #1346 to #1349, the review fixes to them listed in the batch 12 part of the consolidation ledger, the session 8 records and this entry.
+- Acceptance: invoices, profiles and receipts that `main` reads are still read; every code fix has a test that failed first.
+
 ## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10`, base `a8463d2fa`.

@@ -325,6 +325,9 @@ Fixes from an independent review, each code fix with a test that failed first:
 - `docs/chains/bitcoin.md` now says what the web app checks about block headers.
 - `SafeText`, which shows merchant profile and file names, now marks U+2800 and noncharacters. A profile signed earlier
   can still hold them, and `main` did not mark them.
+- From the review of #1349: its new approval recheck test failed at random, because the manifest mock made a new object
+  on every load. One object is now handed out, and the test still fails without the reset it guards. The request file
+  fuzz oracle, the `invoice-schema` README and deviation 16 now know `NEWER_VERSION`.
 
 This closes these items: the `null` fetch note in the backlog, the shorter script list in `sanitize.ts`, the missing
 markers for U+FFF9 to U+FFFB, and the newer invoice link in the QR, file and receipt inputs (#1349). From the batch 10
