@@ -156,7 +156,8 @@ describe('backup', () => {
 
     await vault.putCache('big', new Uint8Array(2_500_000));
     await expect(exportBackup(vault, PASS)).rejects.toMatchObject({ code: 'NOT_SUPPORTED' });
-  });
+  // Megabytes through key derivation and encryption under coverage: 45 s seen on CI, too near the usual 60 s.
+  }, 180_000);
 
   it('never writes over an existing store', async () => {
     const { r } = await filled();
