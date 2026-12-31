@@ -3243,7 +3243,7 @@
     "railgun.activity.id": "Payment id",
     "railgun.activity.hash": "Transaction",
     "railgun.activity.approvalHash": "Transaction of the token approval",
-    "railgun.activity.approvalLeft": "The token approval was sent. If it went through, it stays in the token contract for exactly this amount, until tokens are shielded with it or you set it to 0 in your wallet.",
+    "railgun.activity.approvalLeft": "The token approval was sent. If it went through, it stays in the token contract until tokens are shielded with it or you set it to 0 in your wallet. The app asked for exactly this amount. If you changed the amount in your wallet, your amount counts.",
     "railgun.activity.auto": "The app checks every 15 seconds while this page is visible.",
     "railgun.activity.check": "Check the chain now",
     "railgun.activity.stop": "Stop waiting…",

@@ -3243,7 +3243,7 @@
     "railgun.activity.id": "支払い ID",
     "railgun.activity.hash": "取引",
     "railgun.activity.approvalHash": "トークン承認のトランザクション",
-    "railgun.activity.approvalLeft": "トークンの承認は送信されました。承認が通った場合、トークンのシールドに使われるか、ウォレットで 0 に設定するまで、ちょうどこの金額の承認がトークンのコントラクトに残ります。",
+    "railgun.activity.approvalLeft": "トークンの承認は送信されました。承認が通った場合、トークンのシールドに使われるか、ウォレットで 0 に設定するまで、承認はトークンのコントラクトに残ります。アプリが求めたのは、ちょうどこの金額です。ウォレットで金額を変更した場合は、変更後の金額が有効です。",
     "railgun.activity.auto": "このページが見えている間、アプリは 15 秒ごとに確認します。",
     "railgun.activity.check": "今すぐチェーンを確認",
     "railgun.activity.stop": "待つのをやめる…",

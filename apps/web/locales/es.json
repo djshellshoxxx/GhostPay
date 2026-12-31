@@ -3243,7 +3243,7 @@
     "railgun.activity.id": "Id. del pago",
     "railgun.activity.hash": "Transacción",
     "railgun.activity.approvalHash": "Transacción de la aprobación del token",
-    "railgun.activity.approvalLeft": "La aprobación del token se envió. Si se completó, queda en el contrato del token por exactamente este importe, hasta que se blinden tokens con ella o la pongas a 0 en tu cartera.",
+    "railgun.activity.approvalLeft": "La aprobación del token se envió. Si se completó, queda en el contrato del token hasta que se blinden tokens con ella o la pongas a 0 en tu cartera. La app pidió exactamente este importe. Si cambiaste el importe en tu cartera, vale el importe que pusiste.",
     "railgun.activity.auto": "La app comprueba cada 15 segundos mientras esta página está visible.",
     "railgun.activity.check": "Comprobar la cadena ahora",
     "railgun.activity.stop": "Dejar de esperar…",
