@@ -6,7 +6,10 @@ BIP-352 **Silent Payments** for GhostPay's Bitcoin tier (MULTICHAIN_SPEC section
 (it carries its own `SecretScalar`/`CompressedPoint` brands that are *not*
 assignable to core-crypto's). Evidence level: all 28 official BIP-352 test cases (28 sending + 29 receiving vectors)
 pass per the package README; BlindBit was never run against a real oracle; spending was never accepted by Bitcoin Core
-or a network.
+or a network. (Update 2026-12-31: on November 9, 2026, `scripts/regtest/e2e.mjs` and
+`apps/web/src/features/btc/regtest.e2e.test.ts` ran successfully against local Bitcoin Core 31.1 in regtest mode; see
+[scripts/regtest/README.md](../../../scripts/regtest/README.md). BlindBit against a live oracle, real wallets, the Docker
+compose stack, and public networks remain unverified.)
 
 For a standalone build, run `npm run build -w @ghostpay/btc-silent-payments`.
 [Full setup](../local-setup.md#2-install-and-build-typescript) already includes it.

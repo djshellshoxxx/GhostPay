@@ -1,5 +1,4 @@
-import { validatePolicy, validateRecord } from './disclose.js';
-import { detectSecretLikeText } from './secrets.js';
+import { isSecretLikeMemo, validatePolicy, validateRecord } from './disclose.js';
 
 export type WarningSeverity = 'info' | 'caution' | 'high';
 
@@ -24,7 +23,7 @@ export function analyzeDisclosure(recordInput: unknown, policyInput: unknown): P
   const truncated = (f: unknown): boolean => typeof f === 'object';
 
   if (pol.memo && rec.memo !== undefined) {
-    if (detectSecretLikeText(rec.memo).length > 0) add('memo_secret_like', 'high');
+    if (isSecretLikeMemo(rec.memo)) add('memo_secret_like', 'high');
     add('memo_free_text', 'caution');
   }
   if (pol.txHash) {

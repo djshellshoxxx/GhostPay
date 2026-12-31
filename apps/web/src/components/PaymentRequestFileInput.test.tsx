@@ -86,6 +86,15 @@ describe('local payment request file intake', () => {
     expect(document.body.textContent).not.toContain('secret-fragment');
   });
 
+  it('says that a file holds an invoice from a newer version, without passing it on', async () => {
+    const onText = vi.fn(() => true);
+    render(<PaymentRequestFileInput onText={onText} />);
+    select(fileFor(serializePaymentRequestFile(FRAGMENT).replace('#gpi=v1.', '#gpi=v2.')));
+    expect(await screen.findByText(/uses a newer version than this copy of GhostPay can read/)).toBeTruthy();
+    expect(screen.queryByText(INVALID)).toBeNull();
+    expect(onText).not.toHaveBeenCalled();
+  });
+
   it('checks actual bytes after a declared-small read', async () => {
     const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
     render(<PaymentRequestFileInput onText={onText} />);

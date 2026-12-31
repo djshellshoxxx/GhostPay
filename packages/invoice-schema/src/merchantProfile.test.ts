@@ -106,4 +106,11 @@ describe('merchant profile', () => {
     const emojiProfile = signMerchantProfile({ ...body, name: 'Café 😀' }, KEY);
     expect(verifyMerchantProfile(JSON.stringify(emojiProfile), NOW)).toEqual({ ok: true, profile: emojiProfile });
   });
+  it('does not sign format controls, private-use, noncharacters and blank Braille in name', () => {
+    for (const ch of ['\u2061', '\u2800', '\ue000', '\ufff9', '\ufffb', '\ufffe', '\u{13430}']) {
+      expect(() => signMerchantProfile({ ...body, name: `Shop${ch}` }, KEY)).toThrow();
+      // Reading accepts the name (issue-hygiene.test.ts), so a changed name fails on the signature.
+      expect(verifyMerchantProfile(tampered({ name: `Shop${ch}` }), NOW)).toEqual({ ok: false, reason: 'signature' });
+    }
+  });
 });

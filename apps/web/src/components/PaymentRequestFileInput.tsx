@@ -161,7 +161,7 @@ export function PaymentRequestFileInput({ onText, scopeKey, onInputChange, super
         if (current(request)) {
           const key: MessageKey = error instanceof PaymentRequestFileError && error.reason === 'size'
             ? 'error.invoice.fragmentTooLarge'
-            : 'requestFile.invalid';
+            : error instanceof PaymentRequestFileError && error.code === 'NEWER_VERSION' ? 'error.invoice.newerVersion' : 'requestFile.invalid';
           setMessage({ key, error: true });
         }
       } finally {

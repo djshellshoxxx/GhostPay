@@ -36,6 +36,11 @@
 13. **Text hygiene (S3-12) is enforced at parse time** with `ForbiddenCharacterError` (`FORBIDDEN_CHARACTER`, subclass of `SchemaError`). U+180E, U+2028 and U+2029 are rejected in
    addition to the listed set (the web display sanitiser already treated them as invisible). `memo` may contain `\n`; no other field may. This is a behaviour change: memos with a line feed
    used to be rejected, and invoices containing the listed characters that older builds accepted are now rejected.
+   A later tightening applies at issue time only, so nothing already signed stops opening: `createInvoice`, `signInvoice`
+   and `signMerchantProfile` also refuse `Cf`, private-use characters, noncharacters and U+2800, except the visible
+   prepended marks U+0600-U+0605, U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD. Parsing, signature
+   checks, digests and `verifyMerchantProfile` keep the set above. An older invoice with such a character still opens
+   but cannot be signed again or rebuilt.
 14. **Invoice v2 (`bufferPolicy`, spec 13, ADR-0024).** `Invoice.v` is now `1 | 2`; v2 adds the required public field
     `bufferPolicy {accepted, maxWei, minWei, refund: 'none'}` and v1 must not carry it. `createInvoice` emits v2 only when a
     policy is given, so v1 links, signatures and vectors are unchanged. The signature domain string stays
@@ -57,5 +62,5 @@
     under a passphrase) are `VerificationUnavailableError`. The last does not give a passphrase oracle: a wrong
     passphrase or tampering fails the GCM tag as `OperationError`, which keeps its old class. All three have static
     guidance in `packages/ux-core`.
-    The web app, CLI and SDK intake still accept only `#gpi=v1.`, so a link with a newer prefix gets their older
-    not-an-invoice message; they reach the newer-version error only for `v` above 2 inside a v1 link.
+    The web app, CLI and SDK intake still accept only `#gpi=v1.` and name a newer prefix as a newer version. So do the
+    web QR import, request file (code `NEWER_VERSION`) and receipt invoice input.

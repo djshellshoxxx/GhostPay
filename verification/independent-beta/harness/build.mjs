@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 export const REPO = resolve(HERE, '../../..');
@@ -94,7 +95,7 @@ async function main() {
   console.log(JSON.stringify(record, null, 2));
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

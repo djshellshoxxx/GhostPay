@@ -194,15 +194,26 @@ function hasLoneSurrogate(s: string): boolean {
 }
 
 /**
- * S3-12 forbidden code points: bidi controls (U+061C, U+200E/F, U+202A-202E, U+2066-2069), zero-width and invisible
- * (U+00AD, U+200B-200D, U+2060, U+FEFF, U+180E), line/paragraph separators (U+2028/9), Unicode tags (U+E0000-E007F)
- * and C0/C1 controls (U+007F-009F, and U+0000-001F).
+ * S3-12 forbidden code points, refused wherever text is read or issued: bidi controls (U+061C, U+200E/F,
+ * U+202A-202E, U+2066-2069), zero-width and invisible (U+00AD, U+200B-200D, U+2060, U+FEFF, U+180E),
+ * line/paragraph separators (U+2028/9), Unicode tags (U+E0000-E007F) and C0/C1 controls (U+007F-009F, and
+ * U+0000-001F). Widening this set stops already signed links from opening; widen HIDDEN_AT_ISSUE_RE instead.
  */
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
 /** Same, but a line feed is allowed (memo only). */
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN_EXCEPT_LF_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+/**
+ * Refused in addition when something is issued, never when it is read: format controls (`Cf`), private-use (`Co`),
+ * noncharacters and U+2800 (blank Braille). The prepended concatenation marks U+0600-0605, U+06DD, U+070F, U+0890,
+ * U+0891, U+08E2, U+110BD and U+110CD are `Cf` too, but they are visible and belong to ordinary Arabic, Syriac and
+ * Kaithi text, so they stay allowed.
+ *
+ * @internal
+ */
+export const HIDDEN_AT_ISSUE_RE =
+  /(?![\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}])\p{Cf}|[\p{Co}\p{Noncharacter_Code_Point}\u2800]/u;
 
 /** Text hygiene: well-formed UTF-16, NFC, no forbidden characters (S3-12), 1..max code points. */
 function text(v: unknown, path: string, max: number, allowLf = false): string {
@@ -423,11 +434,20 @@ export function randomBytes(length: number, rng?: RandomSource): Uint8Array<Arra
   return out;
 }
 
+/** @internal Issue-time text rule for a validated invoice: see {@link HIDDEN_AT_ISSUE_RE}. */
+export function assertIssuableText(invoice: Invoice): void {
+  invoice.lineItems.forEach(({ description }, i) => {
+    if (HIDDEN_AT_ISSUE_RE.test(description)) throw new ForbiddenCharacterError(`lineItems[${i}].description`);
+  });
+  if (invoice.memo !== undefined && HIDDEN_AT_ISSUE_RE.test(invoice.memo)) throw new ForbiddenCharacterError('memo');
+}
+
 /**
  * Creates a validated invoice with a fresh 128-bit random nonce.
  *
  * @remarks Fills `v` (1, or 2 when `bufferPolicy` is given), `schemeId: 1` and `nonce` (16 bytes from
- * `crypto.getRandomValues`, lowercase hex) and validates the result. The
+ * `crypto.getRandomValues`, lowercase hex) and validates the result. Text is also held to the issue-time rule
+ * (no format controls, private-use characters, noncharacters or U+2800 beyond what reading refuses). The
  * invoice is unsigned; call {@link signInvoice}.
  *
  * @param input All other invoice fields.
@@ -442,5 +462,7 @@ export function createInvoice(input: NewInvoice, rng?: RandomSource): Invoice {
   // same policy. Generated fields always replace any values from the caller.
   const fields = record(input, '$', INVOICE_KEYS, []);
   const nonce = bytesToHex(randomBytes(16, rng));
-  return validateInvoice({ ...fields, v: fields['bufferPolicy'] === undefined ? 1 : 2, schemeId: 1, nonce });
+  const invoice = validateInvoice({ ...fields, v: fields['bufferPolicy'] === undefined ? 1 : 2, schemeId: 1, nonce });
+  assertIssuableText(invoice);
+  return invoice;
 }

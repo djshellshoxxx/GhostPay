@@ -117,6 +117,77 @@ describe('S3-22: wallet picker', () => {
     const u2 = list.find((x) => x.id === '6963:u2');
     expect(u2).toMatchObject({ name: 'Other', conflict: true });
   });
+
+  it('warns on Armenian, Cherokee, Coptic, Lisu and Canadian Syllabics mixed with Latin and strips invisible spoof chars so duplicate names match', async () => {
+    const mixed = [
+      w({ id: 'arm', name: 'W\u0585llet' }),
+      w({ id: 'chr', name: '\u13AAlice' }),
+      w({ id: 'cop', name: '\u2C82ob' }),
+      w({ id: 'lis', name: '\uA4EEmazon' }),
+      w({ id: 'can', name: '\u1455ash' }),
+    ];
+    const m = walletWarnings(mixed);
+    for (const item of mixed) {
+      expect(m.get(item.id)?.join(' '), item.id).toMatch(/different alphabets/);
+    }
+    const listeners: ((e: Event) => void)[] = [];
+    const win: WindowLike = {
+      addEventListener: (_t, l) => { listeners.push(l); },
+      removeEventListener: () => undefined,
+      dispatchEvent: () => {
+        const provider = { request: () => Promise.resolve(null) };
+        const announce = (info: Record<string, unknown>): void => {
+          for (const l of listeners) l(new CustomEvent('eip6963:announceProvider', { detail: { info, provider } }));
+        };
+        announce({ uuid: 'u10', name: 'MetaMask', rdns: 'io.metamask' });
+        announce({ uuid: 'u11', name: 'Meta\u3164\u2800\uFE0F\u2028\uFFFE\uD800Mask', rdns: 'evil.example' });
+        return true;
+      },
+    };
+    const found = await discoverWallets(win, 0);
+    const warnings = walletWarnings(found);
+    expect(found.find((x) => x.id === '6963:u11')).toMatchObject({ name: 'MetaMask' });
+    expect(warnings.get('6963:u10')?.join(' ')).toMatch(/same name/);
+    expect(warnings.get('6963:u11')?.join(' ')).toMatch(/same name/);
+  });
+});
+
+describe('announced wallet names that had characters removed, or were cut', () => {
+  const discover = async (names: readonly string[]) => {
+    const listeners: ((e: Event) => void)[] = [];
+    const win: WindowLike = {
+      addEventListener: (_t, l) => { listeners.push(l); },
+      removeEventListener: () => undefined,
+      dispatchEvent: () => {
+        const provider = { request: () => Promise.resolve(null) };
+        names.forEach((name, i) => {
+          for (const l of listeners) l(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: `n${i}`, name, rdns: `io.n${i}` }, provider } }));
+        });
+        return true;
+      },
+    };
+    return discoverWallets(win, 0);
+  };
+
+  it('warns about a single wallet whose name had hidden or filler characters removed', async () => {
+    for (const hidden of ['\u3164', '\u2800', '\u200B', '\u115F', '\u{E0041}', '\uE000']) {
+      const found = await discover([`Meta${hidden}Mask`]);
+      expect(found[0], hidden).toMatchObject({ name: 'MetaMask', nameAltered: true });
+      expect(walletWarnings(found).get('6963:n0'), hidden).toEqual([expect.stringMatching(/were removed/)]);
+    }
+  });
+
+  it('does not warn about a clean name, or one that was only padded with spaces or cut', async () => {
+    const found = await discover(['  Plain  ', 'b'.repeat(60)]);
+    expect(found.map((x) => x.name)).toEqual(['Plain', 'b'.repeat(40)]);
+    expect(walletWarnings(found).size).toBe(0);
+  });
+
+  it('cuts a long name without leaving half of a surrogate pair', async () => {
+    const found = await discover([`${'a'.repeat(39)}\u{1F600}tail`, `${'a'.repeat(38)}\u{1F600}tail`]);
+    expect(found.map((x) => x.name)).toEqual(['a'.repeat(39), `${'a'.repeat(38)}\u{1F600}`]);
+    expect(found.every((x) => x.nameAltered === undefined)).toBe(true);
+  });
 });
 
 describe('S3-16: tag vault record binding', () => {

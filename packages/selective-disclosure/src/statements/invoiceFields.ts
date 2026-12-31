@@ -79,7 +79,12 @@ export function isValidFieldPath(path: unknown): path is string {
   return typeof path === 'string' && path.length <= MAX_PATH_CHARS && PATH_RE.test(path);
 }
 
-/** C0/C1 controls, soft hyphen, zero-width/invisible, line/para separators, bidi controls, BOM, and Unicode tags (matches invoice-schema). */
+/**
+ * C0/C1 controls, soft hyphen, zero-width/invisible, line/para separators, bidi controls, BOM and Unicode tags: the set
+ * invoice-schema refuses when it reads an invoice (a line feed is refused here in every field, the memo included). The
+ * stricter rule invoice-schema applies only when it issues is deliberately not copied, so an invoice signed earlier can
+ * still be attested.
+ */
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN_CHAR_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
 

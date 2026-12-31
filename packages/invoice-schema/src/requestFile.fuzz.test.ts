@@ -37,13 +37,19 @@ function assertPrototypeClean(): void {
   expect((Object.prototype as Record<string, unknown>)['polluted']).toBeUndefined();
 }
 
-function assertRejection(error: unknown): PaymentRequestFileError {
+function assertRejection(error: unknown, input: string): PaymentRequestFileError {
   expect(error).toBeInstanceOf(PaymentRequestFileError);
   expect(error).toBeInstanceOf(InvoiceError);
   const typed = error as PaymentRequestFileError;
   expect(typed.name).toBe('PaymentRequestFileError');
   expect(typed.reason === 'format' || typed.reason === 'size').toBe(true);
-  expect(typed.code).toBe(typed.reason === 'size' ? 'FRAGMENT_TOO_LARGE' : 'FRAGMENT_FORMAT');
+  if (typed.code === 'NEWER_VERSION') {
+    // Allowed only for a file that holds a newer link prefix.
+    expect(typed.reason).toBe('format');
+    expect(input).toMatch(/#gpi=v(?:[2-9]|[1-9][0-9]+)\./);
+  } else {
+    expect(typed.code).toBe(typed.reason === 'size' ? 'FRAGMENT_TOO_LARGE' : 'FRAGMENT_FORMAT');
+  }
   expect(typed.cause).toBeUndefined();
   expect(typed.path).toBeUndefined();
   expect(typed.message).not.toContain(SECRET_MARKER);
@@ -69,7 +75,7 @@ function assertParseFailsClosedOrValid(input: string): void {
       }),
     );
   } catch (error) {
-    assertRejection(error);
+    assertRejection(error, input);
   }
   assertPrototypeClean();
 }
@@ -82,7 +88,7 @@ function assertMustReject(input: string, expectedReason?: 'format' | 'size'): vo
     caught = error;
   }
   expect(caught, `expected rejection for ${input.slice(0, 80)}`).toBeDefined();
-  const typed = assertRejection(caught);
+  const typed = assertRejection(caught, input);
   if (expectedReason !== undefined) expect(typed.reason).toBe(expectedReason);
   assertPrototypeClean();
 }

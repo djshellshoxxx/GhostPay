@@ -22,6 +22,7 @@ import {
   isIsoInstant,
   isSafeMemo,
   isTxHash,
+  memoForIssue,
 } from './validate.js';
 
 /**
@@ -188,6 +189,14 @@ export function validatePolicy(pRaw: unknown): DisclosurePolicy {
 }
 
 /**
+ * @internal The memo is checked as held and as issued: leaving selectors out can join a key they split, and can also
+ * run a marked-off key into the text before it.
+ */
+export function isSecretLikeMemo(memo: string): boolean {
+  return [memo, memoForIssue(memo)].some((text) => detectSecretLikeText(text).length > 0);
+}
+
+/**
  * Build a shareable receipt from a private record by applying a disclosure policy.
  * Withheld values are absent from the output entirely (not masked), so they cannot be recovered.
  * @security Throws SECRET_LIKE_MEMO if a revealed memo looks like a key/seed. The digest is
@@ -213,14 +222,14 @@ export async function createReceipt(recordInput: unknown, policyInput: unknown):
 
   if (pol.memo) {
     if (rec.memo !== undefined) {
-      if (detectSecretLikeText(rec.memo).length > 0) {
+      if (isSecretLikeMemo(rec.memo)) {
         throw new ReceiptError(
           'SECRET_LIKE_MEMO',
           'memo',
           'memo looks like secret material and cannot be shared',
         );
       }
-      body['memo'] = rec.memo;
+      body['memo'] = memoForIssue(rec.memo);
     }
   } else redacted.push('memo');
 

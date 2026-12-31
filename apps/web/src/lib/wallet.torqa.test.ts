@@ -23,7 +23,7 @@ class SynthWindow implements WindowLike {
 }
 
 // eslint-disable-next-line no-control-regex
-const BAD_CHARS = /[\u0000-\u001f\u007f-\u009f]|\p{Cf}|\p{Co}|[\u{E0000}-\u{E007F}]/u;
+const BAD_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2800]|\p{Default_Ignorable_Code_Point}|\p{Cf}|\p{Co}|\p{Cs}|\p{Noncharacter_Code_Point}|[\u{E0000}-\u{E007F}]/u;
 const ICON = /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
 /** The documented discovery bounds: <= 32 wallets, unique ids, clean text, strict icons, sourced from the first 256 announcements. */

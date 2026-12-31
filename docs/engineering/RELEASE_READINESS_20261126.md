@@ -92,6 +92,12 @@ Clean worktree. `npm ci --ignore-scripts && npm run build:libs`, Node 22.23.5, F
   Update 2026-12-02 (additive): a fingerprinted registry of all 13 records seen in retained reports (including SWC-113 PC 2272 from #763 and SWC-113 PC 2978) and a
   report-only disposition checker are proposed; all entries await owner approval and the gate stays red. Options and
   the ready-to-apply gate patch: [MYTHRIL_OWNER_DECISION_PACKET](../audits/MYTHRIL_OWNER_DECISION_PACKET.md).
+  Update 2026-12-31 (additive): owner Option A is now wired on `main` (PR #819, merged via Batch 3 PR #1063 on
+  2026-12-21). `.github/workflows/nightly.yml` calls `.github/workflows/contract-analysis.yml`, where the `mythril`
+  matrix job runs `node scripts/contract-analysis/mythril-disposition-check.mjs --mode gate` against
+  `docs/audits/mythril-dispositions.json` and Forge `test/Mythril*.t.sol` evidence (`.github/workflows/release.yml`
+  runs the same checker on the collected artifact). The 2026-11-26 snapshot above is unchanged; check the latest
+  `Nightly` workflow run for current Mythril gate results.
 
 ## Unresolved security and owner decisions
 

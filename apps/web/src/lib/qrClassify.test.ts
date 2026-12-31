@@ -350,6 +350,9 @@ describe('classifyQrText: negatives', () => {
     ]) {
       expect(classifyQrText(text)).toEqual(unknown('malformed'));
     }
+    for (const ch of ['\u0600', '\u06dd', '\u2061', '\u2800', '\ue000', '\ufff9', '\ufffb', '\ufffe', '\u{13430}']) {
+      expect(classifyQrText(`ethereum:${EVM}${ch}`), ch).toEqual(unknown('malformed'));
+    }
   });
 
   it('plain text and bare addresses are not a recognised family', () => {

@@ -102,7 +102,8 @@ the transport wrapper and must still fail at that existing boundary. Request fil
 payment or enforce global single-use, and other wallets need not support this GhostPay format.
 
 `PaymentRequestFileError` extends `InvoiceError` with a fixed message and `reason: 'format' | 'size'`;
-its codes are `FRAGMENT_FORMAT` and `FRAGMENT_TOO_LARGE`, respectively. It retains no source input.
+its codes are `FRAGMENT_FORMAT` and `FRAGMENT_TOO_LARGE`, respectively. A file that holds a `#gpi=vN.` link with N
+above 1 has reason `'format'` and code `NEWER_VERSION`. It retains no source input.
 The wrapper adds no encryption: anyone holding a bearer-key fragment can read its invoice.
 Keep passphrases separate. Download history, file synchronization and forwarded copies can persist
 the request. The file intentionally contains no source origin, trusted-seller claim or extra labels.
@@ -158,3 +159,12 @@ Strict parsing (`validateInvoice`, `validatePrivatePart`, `parseFragment`) rejec
 
 Lone surrogates and non-NFC text still raise plain `SCHEMA`. The error message never echoes the offending character.
 Consumers should still render text as text; `apps/web` keeps its display sanitiser as defence in depth for already-stored data.
+
+Issuing is stricter. `createInvoice`, `signInvoice` and `signMerchantProfile` (the profile `name`) also refuse format
+controls (`Cf`), private-use characters, noncharacters and U+2800 (blank Braille). The prepended marks U+0600-U+0605,
+U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD stay allowed: they are visible and used in ordinary Arabic,
+Syriac and Kaithi text. The invoice functions throw `ForbiddenCharacterError`, `signMerchantProfile` throws
+`SigningError`. Reading (parsing, signature checks, digests, `verifyMerchantProfile`) does not apply this rule, so a
+link or profile signed earlier still opens. So text that reaches a reader can still hold these characters. The issue
+rule does not cover every character that draws nothing: variation selectors, Hangul fillers, U+034F and other
+default-ignorable characters that are not `Cf` can still be issued.

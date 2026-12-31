@@ -4,6 +4,12 @@
 - Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,approvalRecheck}.test.tsx`, `apps/web/src/AppLean.fragment.test.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `packages/net-transport/src/{fetchTransport.ts,fetchIsolation.test.ts}`, the `RpcFailureError` note in `packages/chain-adapters/src/rpc.ts` and `docs/developer/api/chain-adapters.md`, rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`, the batch 11 part of the consolidation records and this entry.
 - Acceptance: the new and stricter tests fail before their fix and pass after.
 
+## GP-1231-S8-B12: consolidation batch 12, #1346 to #1349 with review fixes (2026-12-31)
+
+- Worker: Claude Code, consolidation coordinator and subagents. Branch `nodata/youthful-planck-j4uxic`, base `1ed6a24a0`.
+- Owned paths: the files of #1346 to #1349, the review fixes to them listed in the batch 12 part of the consolidation ledger, the session 8 records and this entry.
+- Acceptance: invoices, profiles and receipts that `main` reads are still read; every code fix has a test that failed first.
+
 ## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10`, base `a8463d2fa`.
@@ -9020,3 +9026,46 @@ Acceptance: an opened or pasted `#gpi=v2.` link shows the newer-version message 
 Session 2 on `claude/s2-scan-transport-failure`. Owns the failure kinds in `packages/net-transport/src/fetchTransport.ts`, the export of `RpcFailureError` in `packages/chain-adapters/src/rpc.ts` and the tests in `fetchIsolation.test.ts` and `apps/web/src/lib/errors.test.ts`. Finishes the "private scan transport" item that `93a093152` left open.
 
 Acceptance: a timeout and a lost connection on this transport read like the same failures on the default RPC transport. Codes, messages, retries and redaction are unchanged.
+
+## GP-1231-AG-HYGIENE · Tor `.onion` null-fetch guards, display sanitization parity, symlink-safe entrypoints, stale records · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/antigravity-security-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `packages/solana-stealth/src/{rpc.ts,onionFetch.test.ts}`
+  - `packages/light-indexer/src/{rpc.ts,onionFetch.test.ts}`
+  - `packages/btc-payjoin/src/transport/{v1-http.ts,onionFetch.test.ts}`
+  - `apps/web/src/lib/{sanitize.ts,sanitize.marker-script.test.ts,displayText.ts,displayText.test.ts}`
+  - `scripts/pages/serve-pages.mjs`, `verification/independent-beta/harness/build.mjs`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `scripts/tests/symlinked-entry.test.mjs`
+  - `docs/ai/HANDOFF.md`, `docs/developer/api/btc-silent-payments.md`, `packages/btc-silent-payments/README.md`, `docs/chains/bitcoin.md`, `docs/engineering/RELEASE_READINESS_20261126.md`, `docs/audits/{03-security-review-client-relayer,17-final-security-snapshot,24-ai-assisted-security-audit-2026-10-28}.md`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: PRs #1342/#1343/#1344/#1345 (`Pay.tsx`, `net-transport/fetchTransport.ts`, `fragment.ts`, `SECURITY_FINDINGS.md`, `docs/consolidation/session8-20261230/*`), #1294 (RAILGUN), held PRs (#1134/#1135/#1137/#1138/#1139/#1121/#1124/#1125/#1127), `S-DOCS-ACCURACY` paths, and stopped/paused/frozen/canceled scopes.
+- Acceptance: explicit `fetch: null` / `fetchImpl: null` refused before `globalThis.fetch` on `.onion` in all three packages; `sanitize.ts` matches all 7 lookalike scripts via `@ghostpay/address-safety` and `displayText.ts` visibly marks `\p{Cf}` format controls; symlinked execution tests pass for all three entrypoint scripts; stale record notes match source truth while preserving historical text.
+
+## GP-1231-AG-MEMOHYGIENE · Receipt memo variation selectors and invoice-schema Cf/Co/noncharacter parity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation, Wave 2)
+- Branch: `fix/antigravity-memo-text-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `packages/ux-receipts/src/{validate.ts,hardening-20261230.test.ts}`
+  - `packages/invoice-schema/src/{schema.ts,merchantProfile.ts,text-hygiene.test.ts,merchantProfile.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PR #1346 and PRs #1342/#1343/#1344/#1345/#1294.
+- Acceptance: `ux-receipts` keeps VS15/VS16 after `\p{Emoji}` code points (including hearts, sun, white flag, keycaps) while rejecting VS15/VS16 after ordinary letters; `invoice-schema` (`schema.ts` and `merchantProfile.ts`) rejects `\p{Cf}`, `\p{Co}`, `\p{Noncharacter_Code_Point}`, and `U+2800`.
+
+## GP-1231-AG-WALLETQR · Wallet metadata and QR classifier Unicode spoofing parity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation, Wave 3)
+- Branch: `fix/antigravity-wallet-qr-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `apps/web/src/lib/{wallet.ts,wallet.torqa.test.ts,hardening.test.ts}`
+  - `apps/web/src/lib/{qrClassify.ts,qrClassify.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PRs #1346, #1347, and #1342/#1343/#1344/#1345/#1294.
+- Acceptance: `wallet.ts` strips `Default_Ignorable_Code_Point`, `U+2800`, `U+2028/2029`, `Cs`, and noncharacters from untrusted EIP-6963 metadata so duplicate-name warnings catch spoofed names, and checks all 7 lookalike scripts matching `@ghostpay/address-safety`; `qrClassify.ts` rejects `Cf`, `Co`, noncharacters, and `U+2800`.
+
+## GP-1231-S2-NEWERIMPORT · Every import names a newer invoice link · 2026-12-31
+
+Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
+
+Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.

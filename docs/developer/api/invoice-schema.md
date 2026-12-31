@@ -36,7 +36,7 @@ interface Invoice {
 type NewInvoice = Omit<Invoice, 'v' | 'schemeId' | 'nonce'>;
 type RandomSource = Pick<Crypto, 'getRandomValues'>;
 
-function createInvoice(input: NewInvoice, rng?: RandomSource): Invoice   // fills v, schemeId, nonce; validates
+function createInvoice(input: NewInvoice, rng?: RandomSource): Invoice   // fills v, schemeId, nonce; validates; issue-time text rule
 function validateInvoice(value: unknown): Invoice                        // strict, returns a clean copy
 function validatePrivatePart(value: unknown): { lineItems: readonly LineItem[]; memo?: string }
 ```
@@ -46,7 +46,9 @@ distinct on-curve keys in canonical lowercase; `quote.expiresAt >= quote.timesta
 and `quote.expiresAt` at most 253402300799 (9999-12-31T23:59:59Z, so `Date` code stays total); `maxSlippageBps` and
 `tax.rateBps` in `0..10000`; `fiat.minorUnits`/`tax.minorUnits` decimal strings (up to 30 digits); `quantity`
 `/^[1-9][0-9]{0,8}$/`; `fixed_token.tokenAmount` `1..2^256-1`; text is NFC, no C0/C1 control characters, no lone
-surrogates, length counted in code points. **Totals are not cross-checked** (items + tax vs `fiat.minorUnits`); the
+surrogates, length counted in code points (the full set is in the package README, "Text hygiene"). `createInvoice`,
+`signInvoice` and `signMerchantProfile` refuse more when issuing (format controls except the visible prepended marks,
+private-use characters, noncharacters, U+2800); reading and verifying do not. **Totals are not cross-checked** (items + tax vs `fiat.minorUnits`); the
 UI must do that (`apps/web/src/lib/invoiceCreate.ts` `computeTotals`, recomputed on the Pay page).
 Token addresses are **lowercase only**; an EIP-55 mixed-case token fails with `SchemaError` path `token` (ADR-0010).
 
@@ -74,7 +76,8 @@ function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInvoice  /
 function verifyInvoiceSignature(signed: SignedInvoice): boolean
 ```
 
-`signInvoice` refuses if `invoice.signer` is not the public key of `signingKey`. Use a **dedicated** invoice-signing
+`signInvoice` refuses if `invoice.signer` is not the public key of `signingKey`, or if the text breaks the issue-time
+rule above. Use a **dedicated** invoice-signing
 key, never the stealth spend/view keys (ADR-0002). The signature covers the complete plaintext invoice, including
 `lineItems` and `memo`, and is checked after decryption.
 

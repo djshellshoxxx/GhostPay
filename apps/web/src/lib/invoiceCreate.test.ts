@@ -38,6 +38,16 @@ afterEach(() => {
 });
 
 describe('buildInvoiceLink', () => {
+  it('refuses a hidden character in a description or the memo, and keeps Arabic number text', async () => {
+    const line = { quantity: '1', unitPrice: '1.00' };
+    for (const form of [{ memo: 'a\uF8FFb' }, { lineItems: [{ ...line, description: 'a\u2800b' }] }]) {
+      await expect(buildInvoiceLink({ ...FORM, ...form }, 'https://app.test/', NOW)).rejects.toMatchObject({ code: 'FORBIDDEN_CHARACTER' });
+    }
+    const memo = '\u0600\u0661\u0662 \u06DD\u0663';
+    const c = await buildInvoiceLink({ ...FORM, memo }, 'https://app.test/', NOW);
+    await expect(parseFragment(c.fragment)).resolves.toMatchObject({ invoice: { memo } });
+  });
+
   it('builds a signed link that parses back with a valid, unpinned signature', async () => {
     const c = await buildInvoiceLink(FORM, 'https://app.test/', NOW);
     expect(c.link.startsWith('https://app.test/#gpi=v1.')).toBe(true);

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalJson } from './canonical.js';
-import { PRESETS, validatePolicy } from './disclose.js';
+import { digestBody } from './digest.js';
+import { createReceipt, PRESETS, validatePolicy } from './disclose.js';
+import { record } from './fixtures.testutil.js';
+import { parseReceipt } from './parse.js';
+import { renderText } from './render.js';
 import { isSafeMemo, sanitizeForDisplay } from './validate.js';
+import { verifyReceipt } from './verify.js';
+import { analyzeDisclosure } from './warnings.js';
 
 describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', () => {
   it('rejects out-of-range truncation values in validatePolicy', () => {
@@ -73,13 +79,24 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
       isSafeMemo('\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}'),
     ).toBe(false);
 
-    for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', `${england}\uFE0F`]) {
+    for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', '\u2764\uFE0F\uFE0F', `${england}\uFE0F`]) {
       expect(isSafeMemo(bad)).toBe(false);
+    }
+    // Reading keeps the rule receipts were made under; only display and issuing drop these selectors.
+    for (const readable of ['a\uFE0F', 'a\uFE0E', 'p\uFE0Fa\uFE0Fy', '1\uFE0F', '1\uFE0E', '#\uFE0F']) {
+      expect(isSafeMemo(readable)).toBe(true);
     }
     expect(sanitizeForDisplay('\uFE0F')).toBe('\ufffd');
     expect(sanitizeForDisplay(' \uFE0F')).toBe(' \ufffd');
+    expect(sanitizeForDisplay('a\uFE0F')).toBe('a\ufffd');
+    expect(sanitizeForDisplay('a\uFE0E')).toBe('a\ufffd');
+    expect(sanitizeForDisplay('p\uFE0Fa\uFE0Fy')).toBe('p\ufffda\ufffdy');
+    expect(sanitizeForDisplay('1\uFE0F')).toBe('1\ufffd');
+    expect(sanitizeForDisplay('1\uFE0E')).toBe('1\ufffd');
+    expect(sanitizeForDisplay('#\uFE0F')).toBe('#\ufffd');
     expect(sanitizeForDisplay('a\u200b\uFE0F')).toBe('a\ufffd\ufffd');
-    expect(sanitizeForDisplay('a\uFE0F\uFE0F')).toBe('a\uFE0F\ufffd');
+    expect(sanitizeForDisplay('a\uFE0F\uFE0F')).toBe('a\ufffd\ufffd');
+    expect(sanitizeForDisplay('\u2764\uFE0F\uFE0F')).toBe('\u2764\uFE0F\ufffd');
     expect(sanitizeForDisplay(`${england}\uFE0F`)).toBe(`${england}\ufffd`);
   });
 
@@ -113,6 +130,31 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
     const white = `\u{1F3F3}${tags('gbeng')}\u{E007F}`;
     expect(isSafeMemo(white)).toBe(false);
     expect(sanitizeForDisplay(white)).toBe(`\u{1F3F3}${'\ufffd'.repeat(6)}`);
+  });
+
+  it('reads a receipt whose memo has a variation selector after plain text, and displays it without', async () => {
+    const memo = 'a\uFE0F item 1\uFE0F';
+    const made = await createReceipt(record({ memo: 'x' }), PRESETS.full);
+    const { digest, ...body } = { ...made, memo };
+    const receipt = { ...body, digest: { ...digest, hex: await digestBody(body) } };
+    expect(parseReceipt(JSON.stringify(receipt))).toMatchObject({ ok: true, receipt: { memo } });
+    await expect(verifyReceipt(receipt)).resolves.toMatchObject({ selfConsistent: true });
+    expect(renderText(receipt)).toContain('a\ufffd item 1\ufffd');
+  });
+
+  it('discloses such a memo, leaving the selectors that display refuses out of the receipt', async () => {
+    const receipt = await createReceipt(record({ memo: 'a\uFE0F \u2764\uFE0F 1\uFE0F 2\uFE0F\u20E3 #\uFE0E' }), PRESETS.full);
+    expect(receipt.memo).toBe('a \u2764\uFE0F 1 2\uFE0F\u20E3 #');
+    await expect(verifyReceipt(receipt)).resolves.toMatchObject({ selfConsistent: true });
+  });
+
+  it('refuses a key that only shows once the selectors are left out, or only while they are there', async () => {
+    const split = [...'0123456789abcdef'.repeat(4)].join('\uFE0F');
+    const fused = `abc\uFE0F${'ab'.repeat(32)}`;
+    for (const memo of [split, fused]) {
+      await expect(createReceipt(record({ memo }), PRESETS.full)).rejects.toMatchObject({ code: 'SECRET_LIKE_MEMO' });
+      expect(analyzeDisclosure(record({ memo }), PRESETS.full).map((w) => w.code)).toContain('memo_secret_like');
+    }
   });
 
   it('rejects circular references and DAG exponential blowups in canonicalJson', () => {

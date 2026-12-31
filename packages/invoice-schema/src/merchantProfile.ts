@@ -3,6 +3,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { SigningError } from './errors.js';
 import { canonicalize, parseStrictJson } from './json.js';
+import { HIDDEN_AT_ISSUE_RE } from './schema.js';
 import { signerPublicKeyHex } from './sign.js';
 
 /** Domain separation prefix for merchant profile signatures (ADR-0002 invoice-signing key, distinct domain). */
@@ -164,7 +165,8 @@ export function signMerchantProfile(body: MerchantProfileBody, signingKey: Uint8
   if (signerPublicKeyHex(signingKey) !== body.signer) throw new SigningError();
   const sig = bytesToHex(secp256k1.sign(profileDigest(body), signingKey, { prehash: false, lowS: true }));
   const out = parseShape({ ...body, sig });
-  if (out === undefined) throw new SigningError();
+  // Issue-time rule only: verifying keeps accepting a name that was signed before it.
+  if (out === undefined || HIDDEN_AT_ISSUE_RE.test(out.name)) throw new SigningError();
   return out;
 }
 

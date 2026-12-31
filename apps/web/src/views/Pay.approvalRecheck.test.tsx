@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
@@ -62,18 +62,24 @@ async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0'
   });
   setHash(fragment);
   const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };
+  // One manifest object for every load: a new object per load restarts the context refresh and races the clicks.
+  const manifest = await loaded(84532)(84532);
   renderApp(makeServices({
-    loadManifest: loaded(84532),
+    loadManifest: () => Promise.resolve(manifest),
     createRpc: () => Promise.resolve(withManifestChain(rpc)),
     discoverWallets: () => Promise.resolve([info]),
   }));
   const user = userEvent.setup();
+  await sendApproval(user);
+  return user;
+}
+
+async function sendApproval(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: APPROVE }, { timeout: 5000 }));
   await screen.findByRole('heading', { name: SLOW }, { timeout: 5000 });
-  return user;
 }
 
 const sends = (w: MockWallet) => w.calls.filter((c) => c.method === 'eth_sendTransaction').map((c) => (c.params as [{ to: string }])[0]);
@@ -198,6 +204,26 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(screen.getByText(differs)).toBeTruthy();
     expect(screen.getByRole('heading', { name: SLOW })).toBeTruthy();
     expect(sends(wallet)).toHaveLength(1);
+  }, 30_000);
+
+  it('does not carry that warning over to the approval of the next invoice', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; seen?: 'other' | 'none' } = { approval: undefined, allowance: 0n };
+    const user = await slowApproval(wallet, chain);
+    const differs = /differs from the preview/i;
+    chain.seen = 'other';
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findByText(differs, undefined, { timeout: 5000 });
+
+    const next = await makeParsed({ tokenAmount: '50' });
+    delete chain.seen;
+    act(() => { setHash(next.fragment); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await sendApproval(user);
+    expect(sends(wallet)).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
+    expect(screen.queryByText(differs)).toBeNull();
+    expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
   }, 30_000);
 
   it('runs one check at a time and keeps focus on the button meanwhile', async () => {

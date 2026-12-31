@@ -135,8 +135,9 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
     return fail('INVALID_INPUT');
   }
   if (url.username !== '' || url.password !== '' || rawUrl.includes('#')) return fail('INVALID_INPUT');
-  if (opts.fetch === undefined && leaksOnionName(url)) return fail('INVALID_INPUT');
-  const doFetch = opts.fetch ?? globalThis.fetch;
+  const injectedFetch: typeof fetch | null | undefined = opts.fetch;
+  if ((injectedFetch === undefined || injectedFetch === null) && leaksOnionName(url)) return fail('INVALID_INPUT');
+  const doFetch = injectedFetch ?? globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 20_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) return fail('INVALID_INPUT');
   let nextId = 1;
