@@ -1,3 +1,9 @@
+## GP-1230-B9-TOOLING: verifier, device-lab case and self-host pins from old branches (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b9-tooling`, base `b6904ba9f`.
+- Owned paths: `verification/independent-beta/{SAFETY_MODEL.md,harness/{seller-oracle,selftest.test}.mjs}`, `tools/device-compatibility/cases.csv`, `deploy/{README.md,docker-compose.yml,.env.example,selftest.sh,tor/Dockerfile}`, one line in `tools/portable-hosting-kit/docs/TOR.md`, and this entry.
+- Acceptance: the new SI8 test and the base-image pin check fail before their fix and pass after; no relayer or workflow change.
+
 ## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `2dfd24fb3`. Follow-up to #1322; closes six of the open paths that batch #1333 listed in the operator guide.
