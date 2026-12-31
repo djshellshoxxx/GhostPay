@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -50,4 +51,19 @@ test('a .onion RPC URL is refused before any request, so the name never reaches 
   for (const rpc of ['https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion', 'http://rpc.ONION.:8545/key'])
     await assert.rejects(buildManifest({ rpc }), /\.onion RPC URLs are not supported/);
   assert.equal(fetch.mock.callCount(), 0);
+});
+test('a redirect from the RPC is not followed, so a Location header cannot send a name to the local DNS', async (t) => {
+  const listen = async (handler) => {
+    const server = createServer(handler);
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    return `http://127.0.0.1:${server.address().port}`;
+  };
+  let asked = 0;
+  let followed = 0;
+  const target = await listen((_req, res) => { followed += 1; res.writeHead(500).end(); });
+  const rpc = await listen((_req, res) => { asked += 1; res.writeHead(307, { location: target }).end(); });
+  await assert.rejects(buildManifest({ rpc }), /HTTP request failed/);
+  assert.ok(asked > 0, 'the RPC was asked');
+  assert.equal(followed, 0);
 });
