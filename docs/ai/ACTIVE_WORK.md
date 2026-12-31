@@ -9020,3 +9020,9 @@ Acceptance: an opened or pasted `#gpi=v2.` link shows the newer-version message 
 Session 2 on `claude/s2-scan-transport-failure`. Owns the failure kinds in `packages/net-transport/src/fetchTransport.ts`, the export of `RpcFailureError` in `packages/chain-adapters/src/rpc.ts` and the tests in `fetchIsolation.test.ts` and `apps/web/src/lib/errors.test.ts`. Finishes the "private scan transport" item that `93a093152` left open.
 
 Acceptance: a timeout and a lost connection on this transport read like the same failures on the default RPC transport. Codes, messages, retries and redaction are unchanged.
+
+## GP-1231-S2-NEWERIMPORT · Every import names a newer invoice link · 2026-12-31
+
+Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
+
+Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.
