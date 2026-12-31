@@ -2297,7 +2297,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           {wallet === undefined ? (
             <>
               {wallets === undefined && <p>{t('pay.lookingWallets')}</p>}
-              {wallets?.length === 0 && <Notice kind="warn">{t('pay.noWallet')}</Notice>}
+              {wallets?.length === 0 && (
+                <Notice kind="warn">
+                  <p>{t('pay.noWallet')}</p>
+                  {/* Checkout only: the history lookup shares pay.noWallet and has no invoice link to move. */}
+                  <p>{t('pay.noWalletOtherBrowser')}</p>
+                </Notice>
+              )}
               <ul className="plain-list">
                 {wallets?.map((w) => (
                   <li key={w.id}>

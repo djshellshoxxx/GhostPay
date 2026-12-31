@@ -1937,6 +1937,7 @@ export const SECURITY_KEY_GROUPS = {
     'pay.waiting.left',
     'pay.sendNow',
     'pay.noWallet',
+    'pay.noWalletOtherBrowser',
     'pay.connected',
     'pay.prepare',
     'pay.sent.approvalTitle',

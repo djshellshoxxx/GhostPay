@@ -730,7 +730,10 @@ describe('Pay: sending', () => {
     await user.click(await screen.findByRole('button', { name: 'Continue' }));
     const guidance = await screen.findByText(/No browser wallet found/);
     expect(window.location.hash).toBe('');
-    expect(guidance.textContent).toBe('No browser wallet found. Unlock a wallet you trust and try again. For checkout, reopen the original private invoice link. If you open it in another browser, that browser connects on its own and can show your network address to the sites and RPC providers it contacts, unless it uses Tor or another network path you trust. The link carries the invoice, and may carry the key to its private fields, so move it only over a private channel.');
+    expect(guidance.textContent).toBe('No browser wallet found. Unlock a wallet you trust and try again. For checkout, reopen the original private invoice link.');
+    // Checkout has an invoice link to move, so its notice also says what another browser exposes.
+    const elsewhere = within(guidance.closest<HTMLElement>('.notice') ?? document.body).getByText(/If you open it in another browser/);
+    expect(elsewhere.textContent).toBe('If you open it in another browser, that browser connects on its own and can show your network address to the sites and RPC providers it contacts, unless it uses Tor or another network path you trust. The link carries the invoice, and may carry the key to its private fields, so move it only over a private channel.');
   });
 
   it('keeps a rejected wallet handoff guarded even after dismissing the visible attempt', async () => {
