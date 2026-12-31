@@ -86,6 +86,7 @@ The change went through AI-assisted adversarial review by separate agents. The f
 14. Spanish, Japanese and Arabic strings are machine drafted.
 15. No real-device testing and no independent audit.
 16. Dropdowns elsewhere in the app may trigger the same WebKit style warning under our CSP that the relayer dropdown did here. Not checked.
+17. The SDK's Node build bundles an older `ws` without the fix for GHSA-rx28-c24h-x234, out of reach of the override and `npm audit`. The web app does not contain it and GhostPay opens no WebSocket through the SDK. It goes when upstream rebuilds (package DEVIATIONS 40).
 
 ## Reproducing
 
