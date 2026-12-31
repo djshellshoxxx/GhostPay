@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { Wallet } from 'ethers';
 import { build } from '../build.mjs';
 import { startLocalStack } from '../serve/local-stack.mjs';
@@ -74,8 +74,11 @@ export async function startAll() {
     }
     const trap = await startTrap();
     undo.push(trap.close);
-    const { RG_CHROMIUM } = process.env;
-    const browser = await chromium.launch(RG_CHROMIUM ? { executablePath: RG_CHROMIUM } : {});
+    // RG_BROWSER names another engine of Playwright (scripts/railgun/engines.mjs). RG_CHROMIUM is for Chromium only.
+    const { RG_BROWSER = 'chromium', RG_CHROMIUM } = process.env;
+    const engine = { chromium, firefox, webkit }[RG_BROWSER];
+    if (engine === undefined) throw new Error(`RG_BROWSER=${RG_BROWSER}: use chromium, firefox or webkit`);
+    const browser = await engine.launch(engine === chromium && RG_CHROMIUM ? { executablePath: RG_CHROMIUM } : {});
     undo.push(() => browser.close());
     return { stack, servers, tap, trap, browser, built, runtime, web, config, dir, close };
   } catch (e) {

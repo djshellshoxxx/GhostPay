@@ -152,16 +152,16 @@ export function backupStatusView(i: BackupStatusInput): BackupStatusView {
     freeze({ status, label: say(label), tone, explanation: disclosure(summary, [WHY]), nextAction: next === null ? null : say(next), blocksSpending: status !== 'current' });
   const max: unknown = isObj(i) && i.maxBackupAgeSeconds !== undefined ? i.maxBackupAgeSeconds : DEFAULT_MAX_BACKUP_AGE_SECONDS;
   if (!isTime(max) || max > MAX_BACKUP_LIMIT) {
-    return out('unknown', 'Backup limit not valid', 'danger', 'The setting of this app for how long a backup confirmation counts is not valid, so payments are blocked. Your balance stays visible.', 'Use an app version with a valid setting.');
+    return out('unknown', 'Backup limit not valid', 'danger', 'The setting of this app for how long a backup confirmation counts is not valid, so shielded transfers and unshielding are blocked. Your balance stays visible.', 'Use an app version with a valid setting.');
   }
   const at: unknown = isObj(i) ? i.confirmedAt : undefined;
   if (!isObj(i) || !isTime(i.now) || (at !== null && (!isTime(at) || at > i.now))) {
-    return out('unknown', 'Backup status not known', 'danger', 'The time of your last confirmation could not be read, so payments are blocked. Your balance stays visible.', ASK);
+    return out('unknown', 'Backup status not known', 'danger', 'The time of your last confirmation could not be read, so shielded transfers and unshielding are blocked. Your balance stays visible.', ASK);
   }
-  if (at === null) return out('missing', 'Backup not confirmed', 'warning', 'You have not confirmed your recovery phrase for this wallet, so payments are blocked. Your balance stays visible.', ASK);
+  if (at === null) return out('missing', 'Backup not confirmed', 'warning', 'You have not confirmed your recovery phrase for this wallet, so shielded transfers and unshielding are blocked. Your balance stays visible.', ASK);
   const age = i.now - at;
   if (age > max) {
-    return out('too-old', 'Confirm your backup again', 'warning', `You confirmed your recovery phrase ${daysText(age)} ago, and the limit is ${daysText(max)}. Payments are blocked until you confirm it again; your balance stays visible.`, ASK);
+    return out('too-old', 'Confirm your backup again', 'warning', `You confirmed your recovery phrase ${daysText(age)} ago, and the limit is ${daysText(max)}. Shielded transfers and unshielding are blocked until you confirm it again; your balance stays visible.`, ASK);
   }
   return out('current', 'Backup confirmed', 'success', `You confirmed your recovery phrase. The app asks for it again in ${daysText(max - age)}.`, null);
 }

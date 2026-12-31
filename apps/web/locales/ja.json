@@ -3224,6 +3224,7 @@
     "railgun.handOff.confirming": "承認を送信しました。確認されるまで待ってから、次のステップに進みます。",
     "railgun.handOff.lock": "今ロックしても、ウォレットで開いている要求はそのまま残ります。ロック解除後、支払いは一覧に表示されます。",
     "railgun.activity.none": "このウォレットからの支払いはまだありません。",
+    "railgun.activity.noneKnown": "これまでの支払いの記録が失われたため、ここには何も表示できません。",
     "railgun.activity.open": "開く",
     "railgun.activity.id": "支払い ID",
     "railgun.activity.hash": "取引",

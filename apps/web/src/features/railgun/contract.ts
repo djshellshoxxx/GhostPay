@@ -243,7 +243,7 @@ export interface ComposeInput {
 }
 
 /** Problem of the recipient field, next to the ui-model result for asset and amount. */
-export interface ComposeCheck { readonly selection: SelectionResult; readonly recipient: 'ok' | 'missing' | 'not-0zk' | 'not-0x' | 'wrong-chain' }
+export interface ComposeCheck { readonly selection: SelectionResult; readonly recipient: 'ok' | 'missing' | 'not-0zk' | 'not-0x' | 'token-contract' | 'wrong-chain' }
 
 export interface ComposeSnapshot {
   readonly op: ComposeOperation;

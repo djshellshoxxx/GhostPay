@@ -13,7 +13,7 @@ export function PaymentList({ controller, view }: PanelProps): ReactNode {
   const id = useId();
   return (
     <Panel title={t('railgun.h.payments')}>
-      {view.activity.length === 0 ? <p>{t('railgun.activity.none')}</p> : (
+      {view.activity.length === 0 ? <p>{t(view.recovery?.viewOnly === true ? 'railgun.activity.noneKnown' : 'railgun.activity.none')}</p> : (
         <ul className="rg-ops">
           {view.activity.map((p, i) => (
             <li key={p.intentDigest}>

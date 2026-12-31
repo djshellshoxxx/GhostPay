@@ -42,7 +42,7 @@ test('RT-R02: without the app database, the words and the backup file bring back
 
   app = await person.open();
   await app.restore(file);
-  await app.at('loss');
+  await app.at('viewOnly');
   expect(await app.holds(person.words.slice(0, 3).join(' ')), 'the words are not on the page any more').toBe(false);
   await app.expectViewOnly('7.975');
   // A file has no proof of its age. So the vault counts as old until the loss is accepted, which this version does not
@@ -175,8 +175,6 @@ test('V3-ASM-F2: a restore that a lock, a reload or a crash stops is never calle
   await stopInScan(app);
   await expect(app.view).toContainText(app.x('recovery.restoreRequired'));
   await neverCalledNew();
-  // The note "a restore is running" in the vault ends after 5 minutes. E2E-RG-01 below is about the time before that.
-  await app.page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 301_000; });
   await app.restoreAgain();
   await app.expectViewOnly('9.975');
 });
@@ -204,8 +202,8 @@ test('E2E-RG-01: a restore that a lock stopped in the scan can start again at on
   const app = await device.open();
   await stopInScan(app);
   await app.restoreAgain();
-  const refused = app.view.getByText('Another restore is running, for example in another tab.');
-  await expect(refused.or(app.heading.filter({ hasText: app.h('loss') }))).toBeVisible({ timeout: 120_000 });
+  await app.expectViewOnly('9.975');
+});
   // Known defect, and the fix is not in the tests. The restore keeps a note in the vault for 300 s (`leaseSeconds` of
   // restoreRailgunWallet), and a lock gives it no time to end the note. Until then the app names another tab, although
   // this tab holds the only lock. Nothing is lost: the same restore works after 5 minutes, see V3-ASM-F2 above.

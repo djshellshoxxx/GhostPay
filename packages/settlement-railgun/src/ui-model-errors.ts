@@ -149,7 +149,7 @@ const RECOVERY_TEXT: Readonly<Record<RecoveryReason, ErrorText>> = freeze({
  */
 const DETAIL_TEXT: Readonly<Record<RecoveryDetail, ErrorText>> = freeze({
   'backup-too-old': [
-    'Confirm your backup again', 'You confirmed your recovery phrase too long ago. Payments are blocked until you confirm it again; your balance stays visible.', 'Enter your recovery phrase again to confirm the backup.', 'warning', false,
+    'Confirm your backup again', 'You confirmed your recovery phrase too long ago. Shielded transfers and unshielding are blocked until you confirm it again; your balance stays visible.', 'Enter your recovery phrase again to confirm the backup.', 'warning', false,
   ],
   'chain-not-covered': ['Network not in the recovery record', 'The recovery record does not cover this network, so nothing can be spent on it.', 'Save a new recovery record that includes this network, then try again.', 'warning', false],
   'scan-start-unknown': [

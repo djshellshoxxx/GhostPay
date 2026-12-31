@@ -734,8 +734,11 @@ Source: `licences.json`, 859 packages, committed in `533f94a0`; summary in `tool
     file.
 - **Upstream contracts.** `SPDX-License-Identifier: UNLICENSED`; no LICENSE file. They are compiled and deployed only on
   local 31337; no source is copied or redistributed (NOTICE.md:41-45).
-- **Circuit artifacts.** No licence statement was found [UNVERIFIED]. They are cached under gitignored `.cache/` and
-  never committed (NOTICE.md:46-48). `RESEARCH.md` section 0 cites the circuit repos' `License.md`: "No License is
+- **Circuit artifacts.** No licence statement was found [UNVERIFIED]. The files are cached under gitignored `.cache/`.
+  zkey and wasm files are never committed (NOTICE.md, "Circuit artifacts"). Correction (W4-GATES-1): the official 01x02
+  verification key is committed since `55d083970`, in `packages/settlement-railgun/src/verifier-kat.ts`,
+  `src/fixtures/anvil-capture.json` and `src/runtime/protocol.vectors.json`, and a web build with the RAILGUN flag holds
+  it. The key equals the public on-chain key. `RESEARCH.md` section 0 cites the circuit repos' `License.md`: "No License is
   provided for any party under any circumstances".
 - **Nothing GPL is committed or bundled.** W6S-09 (CONFIRMED, info) found that nothing GPL is committed or bundled into
   GhostPay. A scan of committed evidence and fixture JSON for bytecode and long hex blobs found 0.

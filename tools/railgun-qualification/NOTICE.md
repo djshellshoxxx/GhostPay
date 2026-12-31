@@ -45,7 +45,10 @@ BlueOak-1.0.0, (MIT OR Apache-2.0), (AFL-2.1 OR BSD-3-Clause), (MIT AND BSD-3-Cl
   derived from them is distributed.**
 - **Circuit artifacts** (zkey, wasm and vkey files that the wallet downloads from IPFS root
   QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU): no licence statement was found next to them [UNVERIFIED].
-  They are cached under `.cache/` (gitignored) and never committed.
+  The files are cached under `.cache/` (gitignored). zkey and wasm files are never committed. The content of one vkey file
+  is: the 01x02 verification key is in three files of `packages/settlement-railgun/src` (`verifier-kat.ts`,
+  `fixtures/anvil-capture.json`, `runtime/protocol.vectors.json`). The first one is production code, so a web build with
+  the RAILGUN flag holds the key too. **Owner decision needed (OD-03).**
 - **OpenZeppelin Contracts 4.9.6** (MIT): used to compile the upstream contracts, taken read-only from the
   repo's integration fixtures.
 

@@ -2757,6 +2757,7 @@ export const SECURITY_KEY_GROUPS = {
     'railgun.handOff.confirming',
     'railgun.handOff.lock',
     'railgun.activity.none',
+    'railgun.activity.noneKnown',
     'railgun.activity.open',
     'railgun.activity.id',
     'railgun.activity.hash',

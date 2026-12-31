@@ -47,11 +47,14 @@ const checksum = (address: string): boolean => isAddress(address, { strict: true
 /** The own address is the recipient of a deposit, so that field is not asked for. */
 export function checkCompose(o: Pick<Open, 'config'>, op: ComposeOperation, i: ComposeInput): ComposeCheck {
   const selection = validateSelection({ policy: o.config.policy, descriptor: railgunDescriptor(o.config.deployment), chainId: LOCAL_CHAIN, asset: i.asset, amountText: i.amountText, checksum });
-  return { selection, recipient: op === 'deposit' ? 'ok' : checkRecipient(op, (i.recipient ?? '').trim()) };
+  return { selection, recipient: op === 'deposit' ? 'ok' : checkRecipient(o, op, (i.recipient ?? '').trim()) };
 }
-function checkRecipient(op: ComposeOperation, text: string): ComposeCheck['recipient'] {
+function checkRecipient(o: Pick<Open, 'config'>, op: ComposeOperation, text: string): ComposeCheck['recipient'] {
   if (text === '') return 'missing';
-  if (op === 'withdrawal') return maybe(() => canonicalRecipientAddress(text, checksum)) === null ? 'not-0x' : 'ok';
+  if (op === 'withdrawal') {
+    const to = maybe(() => canonicalRecipientAddress(text, checksum));
+    return to === null ? 'not-0x' : assetOf(o, to) === null ? 'ok' : 'token-contract'; // W4-FUNDS-1: the tokens would stay in that contract
+  }
   const a = maybe(() => decodeRailgunAddress(text));
   if (a === null) return 'not-0zk';
   return a.chain === 'all' || (a.chain.type === 0 && a.chain.id === LOCAL_CHAIN) ? 'ok' : 'wrong-chain';

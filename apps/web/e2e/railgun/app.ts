@@ -454,7 +454,7 @@ export class App {
   }
   /** The shipped policy (OD-18 is open): a lost payment record cannot be accepted, the balance is shown, and nothing can be paid. */
   public async expectViewOnly(balance: string): Promise<void> {
-    await this.at('loss');
+    await this.at('viewOnly');
     await expect(this.view).toContainText('Spending after a lost payment record is switched off in this app. Spending stays blocked; your balance stays visible.');
     await expect(this.view.getByRole('checkbox')).toHaveCount(0);
     await this.button(this.x('recovery.viewOnly')).click();

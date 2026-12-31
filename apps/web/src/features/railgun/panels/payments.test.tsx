@@ -370,6 +370,13 @@ describe('ActivityPanel', () => {
     expect(region('h.payments').textContent).toContain(tx('activity.none'));
   });
 
+  it('says that the record was lost, and not that there were no payments, in a wallet that can only be viewed', async () => {
+    const m = await mount('ready-view-only');
+    m.patch({ activity: [] });
+    expect(region('h.payments').textContent).toContain(tx('activity.noneKnown'));
+    expect(region('h.payments').textContent).not.toContain(tx('activity.none'));
+  });
+
   it('asks the wallet again only after a tick about the first request', async () => {
     const m = await mount('not-sent');
     expect(text(m)).toContain(tx('activity.notSent', { n: 1, total: 1 }));

@@ -3224,6 +3224,7 @@
     "railgun.handOff.confirming": "La aprobación se envió. La app espera a que se confirme y después pide el siguiente paso.",
     "railgun.handOff.lock": "Si bloqueas ahora, una petición abierta en la cartera sigue abierta allí. Después de desbloquear, el pago está en la lista.",
     "railgun.activity.none": "Aún no hay pagos desde esta cartera.",
+    "railgun.activity.noneKnown": "Se perdió el registro de los pagos anteriores, por eso aquí no se puede mostrar ninguno.",
     "railgun.activity.open": "Abrir",
     "railgun.activity.id": "Id. del pago",
     "railgun.activity.hash": "Transacción",

@@ -169,6 +169,10 @@ Facts:
 - Upstream contracts: `UNLICENSED`, no LICENSE file (NOTICE.md:41-45). Circuits: "No License is provided for any party
   under any circumstances" (`RESEARCH.md` section 2; the README text was read again on 2026-12-30). Artifact licence not
   found [UNVERIFIED] (NOTICE.md:46-48).
+- The official 01x02 verification key is committed in `packages/settlement-railgun/src/verifier-kat.ts` (production code),
+  `src/fixtures/anvil-capture.json` and `src/runtime/protocol.vectors.json`, and is in the `RailgunView` chunk of a build
+  with the RAILGUN flag. Default and lean builds do not hold it. It equals the key that anyone can read from the contract.
+  No licence was found for it (W4-GATES-1).
 - GhostPay packages are `private` and `UNLICENSED` (`packages/settlement-railgun/package.json:4-5`).
 - No GPL module is a dependency of the packages (W6 W6S-09). The settlement-railgun real-snarkjs test imports snarkjs
   0.7.6 (GPL) from the root lockfile or the harness at test time and runs by default; snarkjs is not a dependency of the
@@ -191,7 +195,9 @@ in it approves a licence.
 Sub-decisions: (i) local anvil deployment of unmodified UNLICENSED contracts for tests is "outside any grant"
 (`RESEARCH.md` section 12): accept for tests, or stop; (ii) circuit artifacts: no right to host or redistribute them is
 known, so today everyone who builds the runtime fetches them from the upstream IPFS gateway and checks the SHA-256
-(`rt:README.md:36`); (iii) R1-W6S-05: confirm that the package's test-time snarkjs import is inside the D7 gate, or move
+(`rt:README.md:36`). The 01x02 verification key is the exception, because it is committed: accept the three copies, or
+replace the self-test data with a key, proof and signals of an own small Groth16 test circuit (this changes the pinned
+check W6-CRYPTO-03) and remove the key from the fixtures; (iii) R1-W6S-05: confirm that the package's test-time snarkjs import is inside the D7 gate, or move
 that test to the harness lane (`rg-dev:43`).
 
 Ids to ratify: R1-W6S-05 (`rg-dev:43`). W6S-09 stays a blocker (`rep:r1b-d.md`).

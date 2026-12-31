@@ -134,8 +134,7 @@ test('control: evidence is refused for a wrong commit, a changed tree and every 
   const spec = (id: string, projectName: string, status = 'passed', expectedStatus = 'passed', n = 0): Spec =>
     ({ title: `${id}: text${n === 0 ? '' : String(n)}`, tests: [{ projectName, expectedStatus, status: status === expectedStatus ? 'expected' : status === 'skipped' ? 'skipped' : 'unexpected', annotations, results: [{ status, duration: 1 }] }] });
   const required = REQUIRED.flatMap(({ id, tests, projects }) => projects.flatMap((p) => Array.from({ length: tests }, (_, n) => spec(id, p, 'passed', 'passed', n))));
-  const defect = spec('E2E-RG-01', 'railgun-desktop', 'failed', 'failed');
-  const all = [...required, defect];
+  const all = required;
   const problems = (specs: readonly unknown[], run = {}, changed: readonly string[] = [], allowDirty = false): string[] =>
     makeEvidence({ config: { metadata: { railgun: { commit: head, dirty: false, runtimeManifestSha256: 'b'.repeat(64), ...run } } }, suites: [{ specs }] }, { head, changed, allowDirty }).problems;
   expect(all.length).toBeGreaterThan(20);
@@ -155,13 +154,12 @@ test('control: evidence is refused for a wrong commit, a changed tree and every 
   // V4E2E-2: a required spec counts only when it passed, and at the first try.
   expect(one('failed', 'failed')).toEqual(['RT-E04: text (railgun-desktop): known-defect, and passed is needed']);
   const marked = required.map((s) => spec(s.title.split(':')[0] ?? '', s.tests[0]?.projectName ?? '', 'failed', 'failed', s.title.endsWith('1') ? 1 : 0));
-  expect(problems([...marked, defect])).toHaveLength(required.length);
+  expect(problems(marked)).toHaveLength(required.length);
   const second = required.map((s) => ({ ...s, tests: s.tests.map((t) => ({ ...t, status: 'flaky', results: [{ status: 'failed', duration: 1 }, ...t.results] })) }));
-  expect(problems([...second, defect])).toHaveLength(required.length);
-  expect(problems([...second, defect])[1]).toBe('RT-E01: text1 (railgun-desktop): flaky');
+  expect(problems(second)).toHaveLength(required.length);
+  expect(problems(second)[1]).toBe('RT-E01: text1 (railgun-desktop): flaky');
   expect(problems([...all, { ...spec('x', 'railgun-desktop', 'failed', 'failed'), title: 'control: text' }]), 'a mark on a spec without an id').toHaveLength(1);
-  // A known defect is one of the list, and the run has to show it.
-  expect(KNOWN_DEFECTS.map((d) => d.id)).toEqual(['E2E-RG-01']);
-  expect(problems(required)).toEqual(['E2E-RG-01 did not run in railgun-desktop']);
-  expect(problems([...required, spec('E2E-RG-01', 'railgun-desktop')])).toEqual(['E2E-RG-01: text (railgun-desktop): passed, and known-defect is needed']);
+  // There is no known defect now, so no spec may carry the mark, also not under a new id.
+  expect(KNOWN_DEFECTS).toEqual([]);
+  expect(problems([...all, spec('E2E-RG-99', 'railgun-desktop', 'failed', 'failed')])).toEqual(['E2E-RG-99: text (railgun-desktop): known-defect, and passed is needed']);
 });

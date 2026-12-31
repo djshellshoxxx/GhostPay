@@ -34,8 +34,7 @@ The device projects emulate the screen, touch and user agent on the Chromium eng
 device. The sizes are measured for the controls in the main part of the page and in an open dialog, not for the frame of the
 app around it.
 
-E2E-RG-01 shows a known defect, so it is marked with `test.fail`. The list reporter prints a cross next to it and counts it
-as passed. The run fails when the defect is gone, so that the mark is taken away.
+A spec that shows a known defect is marked with `test.fail` and named in `KNOWN_DEFECTS` of `evidence.mjs`. There is none now.
 
 Every spec also fails when a page asks another origin for something, or when the console has an error. The mark of a known
 defect does not cover these errors. The browser uses no proxy, so a request to another host cannot leave the computer.

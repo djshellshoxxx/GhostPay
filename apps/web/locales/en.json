@@ -3224,6 +3224,7 @@
     "railgun.handOff.confirming": "The approval was sent. The app waits until it is confirmed and then asks for the next step.",
     "railgun.handOff.lock": "If you lock now, a request that is open in the wallet stays open there. After you unlock, the payment is in the list.",
     "railgun.activity.none": "No payments from this wallet yet.",
+    "railgun.activity.noneKnown": "The record of earlier payments was lost, so none can be listed here.",
     "railgun.activity.open": "Open",
     "railgun.activity.id": "Payment id",
     "railgun.activity.hash": "Transaction",

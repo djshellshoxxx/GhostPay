@@ -757,6 +757,22 @@ describe('T18: restore', () => {
     expect(phase(c)).toEqual({ k: 'ready' });
   });
 
+  it('E2E-RG-01: a restore that a lock stopped in the scan can start again at once', async () => {
+    let hang = false;
+    const { r, c } = await ready({ on: { 'restore.scan': (_a, x) => { x.event('checkpoint', 500); if (hang) return NEVER; r.engine.scanned = 1000; return { scannedToBlock: 1000 }; } } });
+    hang = true;
+    const going = c.restore({ kind: 'again', words: WORDS });
+    await until(() => { const p = phase(c); return p.k === 'restoring' && p.block === 500; });
+    c.lock();
+    expect(await going).toEqual({ ok: false, why: 'locked' });
+    hang = false;
+    vi.setSystemTime(Date.now() + 2_000); // less than the time to unlock and to type the words
+    await c.unlock(PASS);
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'restore-required' });
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+  });
+
   it('a chain that does not answer ends the restore with an error, and it can be tried again', async () => {
     const { r, c } = await ready();
     r.chain.down.add('getBlockNumber');

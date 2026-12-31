@@ -389,7 +389,7 @@ export const ERROR_BACKUP_OLD: SettlementErrorProps = {
   reason: 'BACKUP_UNCONFIRMED',
   detail: 'backup-too-old',
   title: 'Confirm your backup again',
-  summary: 'You confirmed your recovery phrase too long ago. Payments are blocked until you confirm it again; your balance stays visible.',
+  summary: 'You confirmed your recovery phrase too long ago. Shielded transfers and unshielding are blocked until you confirm it again; your balance stays visible.',
   nextAction: 'Enter your recovery phrase again to confirm the backup.',
   tone: 'warning',
   retryable: false,
@@ -400,7 +400,7 @@ export const BACKUP_OLD: BackupStatusProps = {
   label: 'Confirm your backup again',
   tone: 'warning',
   explanation: {
-    summary: 'You confirmed your recovery phrase 91 days ago, and the limit is 90 days. Payments are blocked until you confirm it again; your balance stays visible.',
+    summary: 'You confirmed your recovery phrase 91 days ago, and the limit is 90 days. Shielded transfers and unshielding are blocked until you confirm it again; your balance stays visible.',
     details: [
       'Entering the phrase again shows that you still have it. Without it, a lost browser storage means lost funds.',
     ],
@@ -506,7 +506,7 @@ export const BACKUP_UNKNOWN: BackupStatusProps = {
   label: 'Backup status not known',
   tone: 'danger',
   explanation: {
-    summary: 'The time of your last confirmation could not be read, so payments are blocked. Your balance stays visible.',
+    summary: 'The time of your last confirmation could not be read, so shielded transfers and unshielding are blocked. Your balance stays visible.',
     details: [
       'Entering the phrase again shows that you still have it. Without it, a lost browser storage means lost funds.',
     ],

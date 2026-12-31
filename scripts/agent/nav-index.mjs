@@ -358,6 +358,9 @@ export function classifyBrowserSpec(relPath, repo) {
         commands: ['BROWSER_DEVNET_MODE=pages bash scripts/beta/browser-devnet.sh'],
       };
     }
+    if (/^e2e\/railgun[^/]*\.spec\.ts$/.test(rel)) {
+      return { kind: 'railgun', workspace: ws.location, path: normalized, rel, commands: ['npm run test:e2e:railgun -w @ghostpay/web'] };
+    }
   }
 
   return {

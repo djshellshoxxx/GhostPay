@@ -3224,6 +3224,7 @@
     "railgun.handOff.confirming": "أُرسلت الموافقة. ينتظر التطبيق حتى تأكيدها ثم يطلب الخطوة التالية.",
     "railgun.handOff.lock": "إن قفلت الآن، يبقى الطلب المفتوح في المحفظة مفتوحًا هناك. بعد فتح القفل تجد الدفعة في القائمة.",
     "railgun.activity.none": "لا توجد دفعات من هذه المحفظة بعد.",
+    "railgun.activity.noneKnown": "فُقد سجل الدفعات السابقة، لذلك لا يمكن عرض أي منها هنا.",
     "railgun.activity.open": "فتح",
     "railgun.activity.id": "معرّف الدفعة",
     "railgun.activity.hash": "المعاملة",

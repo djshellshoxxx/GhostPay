@@ -24,7 +24,7 @@ Limits, please read them first:
 | Upstream contract source and test token | `node scripts/integration/prepare-external-fixtures.mjs` in the repository root. `RG_FIXTURES` names another folder. |
 | Dependencies of the qualification harness | `npm ci --ignore-scripts` in `tools/railgun-qualification`. `RG_HARNESS` names another copy. |
 | Built packages | `npm run build:libs` in the repository root |
-| Chromium | The default is the build that Playwright 1.64.1 pins (156.0.8078.4). `RG_CHROMIUM` names another executable. The recorded runs used Chrome for Testing 159.0.8154.112 through `RG_CHROMIUM`. The pinned build and other browsers were not run. |
+| Chromium | The default is the build that Playwright 1.64.1 pins (156.0.8078.4). `RG_CHROMIUM` names another executable. The recorded runs used Chrome for Testing 159.0.8154.112 through `RG_CHROMIUM`. `RG_BROWSER=firefox` or `webkit` starts another engine of Playwright; `node scripts/railgun/engines.mjs firefox` in the repository root uses it. |
 
 Nothing is skipped when one of these is missing. The command fails and says what is missing.
 
@@ -78,7 +78,7 @@ npm run test:e2e             # deposit, transfer, withdrawal with real proofs, i
      wallet to switch to this network, but it does not add it.
    - Connect the account that got the test tokens in step 3 and open the RAILGUN entry.
    - Make the RAILGUN wallet, write down its recovery words, and make a deposit.
-   - A payment request needs an invoice for chain 31337, which the app cannot make. The section "RAILGUN view" of
+   - A payment request needs an invoice for chain 31337. The invoice form of the app does not offer that chain. The section "RAILGUN view" of
      [the web app notes](../../apps/web/DEVIATIONS.md) says how to make one with the CLI.
 
 `--headers none` sends no policy header, like GitHub Pages. `--headers hosting` sends the `_headers` file of the web

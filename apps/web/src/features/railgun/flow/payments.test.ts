@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Hex } from 'viem';
+import { getAddress, type Hex } from 'viem';
 import { encodeRailgunRequest, matchRequestToInvoice, decodeRailgunRequest, signRailgunRequest, type InvoiceFacts } from '@ghostpay/settlement-railgun';
 import { bech32m } from '@scure/base';
 import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, spendReceipt, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
@@ -201,6 +201,15 @@ describe('compose', () => {
     c.back();
     expect(phase(c).k).toBe('ready');
     expect(c.getSnapshot().compose).toBeNull();
+  });
+  it('W4-FUNDS-1: the form refuses a token contract as recipient of a withdrawal, in any letter case', async () => {
+    const { c } = await ready();
+    c.startCompose('withdrawal');
+    for (const asset of c.getSnapshot().assets) {
+      for (const recipient of [asset.address, getAddress(asset.address)]) expect(c.checkInput({ ...INPUT.withdrawal, recipient })?.recipient).toBe('token-contract');
+    }
+    expect(await c.quote({ ...INPUT.withdrawal, recipient: getAddress(TOKEN) })).toEqual(refused('fields-invalid'));
+    expect(c.checkInput(INPUT.withdrawal)?.recipient).toBe('ok');
   });
 
   it('a chain that does not answer ends the quote in the form, with the error', async () => {

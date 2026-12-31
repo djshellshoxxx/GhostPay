@@ -585,6 +585,8 @@ export function createSetup(core: Core): Setup {
         const inputs = { inventory, ...(vault.freshness === 'ok' ? { journal } : {}) };
         const start = o.scanHead = Number(await r.of(o.reader.getBlockNumber().catch(() => 0n)));
         const attempt = (): Promise<RestoreReport> => r.of(restoreRailgunWallet({
+          // The Web Lock allows one tab only, and a restore that a lock stopped cannot write any more. So its note must not hold up the next one (E2E-RG-01).
+          leaseSeconds: 1,
           ...inputs, ...answers, sessions: vault.sessions, now: clock.now, minConfirmations, railgunProxies, deploymentBlocks: { [LOCAL_CHAIN]: o.config.deploymentBlock }, port: shown(o, createRuntimeRestorePort({ client: o.client, reader: o.reader, proxy: o.config.deployment.proxy, mnemonic: copy })),
         }));
         const report = await attempt().catch(async (e: unknown) => {

@@ -114,11 +114,12 @@ export const BUCKET_TEXT: Readonly<Record<BalanceLine['bucket'], MessageKey>> = 
   Spent: 'railgun.bucket.spent',
 };
 
-// i18n-use: railgun.recipient.missing railgun.recipient.not0zk railgun.recipient.not0x railgun.recipient.wrongChain
+// i18n-use: railgun.recipient.missing railgun.recipient.not0zk railgun.recipient.not0x error.sweep.theDestinationMustNotBeATokenContract railgun.recipient.wrongChain
 export const RECIPIENT_TEXT: Readonly<Record<Exclude<ComposeCheck['recipient'], 'ok'>, MessageKey>> = {
   missing: 'railgun.recipient.missing',
   'not-0zk': 'railgun.recipient.not0zk',
   'not-0x': 'railgun.recipient.not0x',
+  'token-contract': 'error.sweep.theDestinationMustNotBeATokenContract', // the same words as the sweep
   'wrong-chain': 'railgun.recipient.wrongChain',
 };
 
