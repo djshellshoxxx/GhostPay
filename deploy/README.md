@@ -17,12 +17,14 @@ State: the `api-state` named volume holds the relayer's durable state (`/var/lib
 
 You still must: terminate TLS in front of `127.0.0.1:${GHOSTPAY_HTTP_PORT}` (Caddy, Cloudflare Tunnel, host nginx); fund and limit the relayer hot key conservatively; set `allowedOrigins` to your origin; consider egress filtering for the api container (allow only your RPC hosts).
 
+The bundled nginx sends no HSTS header. Set it where TLS ends: `Strict-Transport-Security: max-age=63072000`. Add `; includeSubDomains`, as [`infra/proxy`](../infra/proxy) does, only if every subdomain is served over HTTPS.
+
 Behind the onion service the proxy sees only the Tor container's IP, so per-IP rate limits in the relayer collapse into one bucket; that is a known trade-off, not a bug.
 
-## Pin images
-`.env.example` uses tags. Before production, resolve them to digests (`docker buildx imagetools inspect`) and pin `name@sha256:...`. Not done here (no network).
+## Base images
+The nginx and Debian base images are pinned by digest in `docker-compose.yml`, `tor/Dockerfile` and `.env.example`; `selftest.sh` fails if one is unpinned or the files disagree. A pin picks up no fixes by itself: resolve the new digest (`docker buildx imagetools inspect <name>:<tag>`) and change every place. An existing `deploy/.env` keeps its own values. The `nginx-unprivileged:1.27-alpine` tag was last built on 2025-06-23, so moving to a newer nginx line is still open.
 
 ## Validation status
-`bash deploy/selftest.sh` (also run in CI) covers archive validation (valid bundle, symlink and traversal archives) and the release gate: `--tarball` is refused without `--manifest` or an authenticity check, with a wrong `--expect-sha256`, a commit the manifest does not record or that is not a full lower-case SHA, or a failing `gh attestation verify` (called with exactly `--signer-workflow` release.yml, `--source-ref` the tag, `--source-digest` the commit and `--deny-self-hosted-runners`), and nothing is extracted or started; a verified bundle is installed and nothing starts until `start` is typed or the script is re-run (the printed re-run command keeps `--onion` and a non-default `--env-file`). `bash -n` passes. Docker Compose is unavailable in this environment, so compose config, image builds, container startup, and live mount permissions were not tested. `shellcheck` is unavailable; shell syntax was checked with `bash -n`.
+`bash deploy/selftest.sh` (also run in CI) covers the base-image digest pins, archive validation (valid bundle, symlink and traversal archives) and the release gate: `--tarball` is refused without `--manifest` or an authenticity check, with a wrong `--expect-sha256`, a commit the manifest does not record or that is not a full lower-case SHA, or a failing `gh attestation verify` (called with exactly `--signer-workflow` release.yml, `--source-ref` the tag, `--source-digest` the commit and `--deny-self-hosted-runners`), and nothing is extracted or started; a verified bundle is installed and nothing starts until `start` is typed or the script is re-run (the printed re-run command keeps `--onion` and a non-default `--env-file`). `bash -n` passes. Docker Compose is unavailable in this environment, so compose config, image builds, container startup, and live mount permissions were not tested. `shellcheck` is unavailable; shell syntax was checked with `bash -n`.
 
 Spec: `docs/remote/usability/specs/self-host-one-command.md`. Tor notes: `TOR.md`. Bundle notes: `BUILD-WEB.md`.
