@@ -4,6 +4,7 @@ import {
   FragmentFormatError, FragmentTooLargeError, SchemaError, DecryptionError,
   MissingSignatureError, NewerVersionError, VerificationUnavailableError,
 } from '@ghostpay/invoice-schema';
+import { createFetchTransport } from '@ghostpay/net-transport/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ar from '../../locales/ar.json';
 import en from '../../locales/en.json';
@@ -71,6 +72,13 @@ describe('transport failures', () => {
       expect(text).toMatch(expected);
       expect(text).not.toMatch(/safety check|key-12345|rpc\.example|node text|try|again|\bpay|send|Nothing was sent/i);
     }
+  });
+
+  it('says the same for the transport of the private scan', async () => {
+    const unreachable = await failed({ transport: createFetchTransport({ fetchImpl: () => Promise.reject(new TypeError(`connect failed ${url}`)) }) });
+    const timedOut = await failed({ timeoutMs: 1, transport: createFetchTransport({ fetchImpl: () => new Promise(() => undefined) }) });
+    expect(userMessage(unreachable)).toMatch(/could not be reached/);
+    expect(userMessage(timedOut)).toBe('The RPC endpoint did not answer in time.');
   });
 
   it('keeps every other RPC_FAILURE as a safety block', async () => {

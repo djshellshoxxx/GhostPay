@@ -154,6 +154,8 @@ interface ClientOptions extends UrlOptions {
 interface UrlOptions { allowInsecureLocalhost?: boolean; allowOnionHttp?: boolean }
 interface RpcTransport { send(url: string, body: string, init: { timeoutMs: number; maxBytes: number; signal?: AbortSignal }): Promise<string> }
 class RpcHttpError extends Error { status: number; get retryable(): boolean }   // 429 and 5xx
+class RpcFailureError extends ChainAdapterError { failure: RpcFailure }          // RPC_FAILURE with a reason; a custom transport can throw it
+function rpcFailure(error: unknown): RpcFailure | undefined                      // kind: timeout | network | unusable | rate-limited | http
 
 function validateRpcUrl(raw: string, opts?: UrlOptions): string
 const fetchTransport: RpcTransport
