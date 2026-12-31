@@ -39,7 +39,7 @@ npm run check                # syntax, exact pins, no console output
 npm test                     # Node tests, includes two equal builds
 npm run test:coverage
 npm run test:browser         # isolation, failures and restarts in Chromium
-npm run test:e2e             # deposit, transfer, withdrawal with real proofs, in both header modes
+npm run test:e2e             # deposit, transfer, withdrawal with real proofs, in both header modes, and a full note tree
 ```
 
 `npm test` needs the shared protocol cases of `packages/settlement-railgun/src/runtime/protocol.vectors.json`.
@@ -132,14 +132,14 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 
 ## Latest full run
 
-2026-12-30, commit `16b151ee330968ec88919056f2ba5d815d02abfe`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
+2026-12-31, commit `b902e741c4170af8f7dfc26ea47ff6bec41494bb`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
 159.0.8154.112 through `RG_CHROMIUM` (the Chromium of Playwright 1.64.1 is 156.0.8078.4), 4 vCPU at 2.10 GHz:
 
 | Command | Result |
 |---|---|
-| `npm test` | 133 passed, 0 failed, 0 skipped. Line coverage of all files 99.63 % |
+| `npm run test:coverage` (the tests of `npm test`) | 133 passed, 0 failed, 0 skipped. Line coverage of all files 99.63 % |
 | `npm run test:browser` | 27 passed, 0 failed, 0 skipped |
-| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.4 to 4.7 seconds |
-| `npm run build`, twice | equal files, manifest SHA-256 `d559332b2c60ce09ea6793c80ccd126d0f9c489ec18498ecc820a9512700cac4` |
+| `npm run test:e2e` | 6 passed, 0 failed, 0 skipped. The four proofs of RT-W03 took 3.2 to 4.2 seconds in the browser |
+| `npm run build`, twice | equal files, manifest SHA-256 `c537987f0910529e5395c8c764d008d636ccb972d0b00e597073174126d43ad4` |
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).

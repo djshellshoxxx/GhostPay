@@ -131,6 +131,15 @@ Tests: `src/remediation-w4.test.ts`.
 | W4-GATES-1 | The official 01x02 verification key is in three files of this package, one of them production code. | The self-test of the proof checker and the fixtures need it. | **Owner decision** OD-03: no licence was found for it. The alternative is a key, proof and signals of an own small test circuit for the self-test, which changes a pinned security check. |
 | W4-COMPLETE-08 | `probeRuntimeSupport` belongs in the page that runs the prover. `ZERO_BYTES32` and the export `addressToField` are removed. `proofProgressView`, `readTreeNumber`, `deploymentFor`, `looksLikeRailgunAddress` and `shortAddress` have no caller in the app and stay as tested public helpers. | The comments told callers to gate proving on the probe, and in the app page it always answers unsupported. | None at runtime. |
 
+### Wave 5 review
+
+Tests: `src/remediation-w5.test.ts`.
+
+| ID | Decision / residual | Why | Effect |
+|---|---|---|---|
+| W5-REQUEST-4 | `reconcile` names the transaction that made a payment (`transactionHash`), once it is on chain. | A wallet can replace a transaction or name a wrong one, and the app showed the hash that the wallet named. | Before the payment is found on chain the app has only the hash of the wallet. A real speed-up in a wallet was not tested. |
+| W5-LEADS-2 | A deposit quote reads `tokenBlocklist(token)` and refuses with `TOKEN_BLOCKED`. | A shield behind an approval is not estimated on chain, so the user paid for an approval in vain. | One more read for each deposit quote. A deployment without this view gives no deposit quote. ACCEPTED-RESIDUAL: a token that the contract owner blocks between the approval and the shield still costs the fee of the approval. |
+
 ## UI model
 
 Decisions of the view functions in `src/ui-model*.ts`. The header of `src/ui-model.ts` holds the same list, and
