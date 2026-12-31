@@ -160,7 +160,8 @@ describe('languages', () => {
   it('V3-ASM-F7: says in the chosen language that the safety texts are in English, and says nothing of it in English', async () => {
     const m = await mount('no-vault', inArabic);
     const note = await screen.findByText(ar.messages['railgun.englishOnly'], {}, CATALOG);
-    expect([note.textContent, near(note, 'dir')]).toEqual([expect.stringMatching(/[\u0600-\u06ff]/), 'rtl']);
+    // The provider sets the direction of the page in an effect, which can run after the text is there (V5-FIX-4).
+    await waitFor(() => { expect([note.textContent, near(note, 'dir')]).toEqual([expect.stringMatching(/[\u0600-\u06ff]/), 'rtl']); });
     m.unmount();
     const en = await mount('no-vault');
     expect(en.container.textContent).not.toContain(tx('englishOnly'));
