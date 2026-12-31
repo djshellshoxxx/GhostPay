@@ -2,7 +2,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { createRuntimeClient, runtimeSupportView, signRailgunRequest } from '@ghostpay/settlement-railgun';
-import type { Hex } from 'viem';
+import { decodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { expect, vi } from 'vitest';
 import { CAPTURE } from '../../../../../../packages/settlement-railgun/src/fixtures.testutil';
 import { FakeRuntime, Refusal, SEED_TEXT, seed, type FakeRuntimeOptions } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
@@ -53,6 +53,10 @@ export class FakeProvider implements Eip1193Provider {
   /** Answers one `eth_sendTransaction`. Default: the hash of the capture, or the approval hash for the token. */
   public answer: (tx: { readonly to: string; readonly data: string }, n: number) => Promise<string> = (tx) =>
     Promise.resolve(tx.to.toLowerCase() === TOKEN ? APPROVAL_HASH : tx.data === CAPTURE.shield.transaction.data ? SHIELD_HASH : TRANSFER_HASH);
+  /** What the user makes of the amount of an approval in the wallet. Default: nothing. */
+  public approves: (amount: bigint) => bigint = (amount) => amount;
+  /** The rig listens here: it puts the approved amount on the chain once the approval has a receipt. */
+  public approved: (amount: bigint) => void = () => undefined;
   private readonly listeners = new Map<string, Set<(...a: never[]) => void>>();
   public on(event: string, f: (...a: never[]) => void): void {
     this.listeners.set(event, (this.listeners.get(event) ?? new Set()).add(f));
@@ -73,6 +77,7 @@ export class FakeProvider implements Eip1193Provider {
       case 'eth_sendTransaction': {
         const tx = (params as [{ to: string; data: string; value: string }])[0];
         this.asked.push(tx);
+        if (tx.to.toLowerCase() === TOKEN) this.approved(this.approves(decodeFunctionData({ abi: erc20Abi, data: tx.data as Hex }).args[1] as bigint));
         return this.answer(tx, this.asked.length);
       }
       default: return Promise.reject(new Error(`unexpected ${method}`));
@@ -225,6 +230,10 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
 
   const timers = new Set<{ readonly due: number; readonly run: () => void }>();
   const provider = new FakeProvider();
+  /** Like on a chain: a successful approval sets the allowance, once the wallet had it and it has a receipt. */
+  const approval: { amount: bigint | null; landed: boolean } = { amount: null, landed: false };
+  const grant = (): void => { if (approval.landed && approval.amount !== null) chain.allowance = approval.amount; };
+  provider.approved = (amount) => { approval.amount = amount; grant(); };
   const attempts = new Map<string, string>();
   const journal = { storage: { getItem: (k: string) => attempts.get(k) ?? null, setItem: (k: string, v: string) => { attempts.set(k, v); } }, lockManager: createTestLocks() } as NonNullable<Parameters<typeof clearAttemptLocked>[2]>;
   let raw: AppVault | null = null;
@@ -299,6 +308,7 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
       const mined = captured ?? { transactionHash: hash, status, blockNumber: chain.block, to: TOKEN, logs: [] };
       chain.receipts.set(hash, { ...mined, blockNumber: block ?? chain.block, logs: status === 'success' ? mined.logs : [] });
       if (captured === undefined) chain.txs.set(hash, { hash, from: DEPOSITOR.toLowerCase(), to: TOKEN, input: '0x' });
+      if (hash === APPROVAL_HASH && status === 'success') { approval.landed = true; grant(); }
     },
   };
   const files = installedRuntime();

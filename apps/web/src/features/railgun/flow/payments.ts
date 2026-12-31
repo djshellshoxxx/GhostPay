@@ -30,6 +30,12 @@ const APPROVAL_REVERTED: SettlementErrorView = Object.freeze({
   code: 'CAPABILITY_BLOCKED', reason: null, detail: null, title: 'Token approval failed', summary: 'The token approval failed on the chain, so no deposit was sent. Only the network fee of the approval was spent.',
   nextAction: 'Check the status, then stop waiting for this deposit. After that you can start a new one.', tone: 'warning', retryable: false,
 });
+/** The wallet lets the user change the amount of an approval (W6-APPROVAL-1). */
+const APPROVAL_TOO_LOW: SettlementErrorView = Object.freeze({
+  code: 'CAPABILITY_BLOCKED', reason: null, detail: null, title: 'Token approval too low', summary: 'The token approval on the chain is for less than this deposit needs, so no deposit was sent. Only the network fee of the approval was spent.',
+  nextAction: 'Check the status, then stop waiting for this deposit. After that you can start a new one. Leave the approved amount in the wallet as it is.', tone: 'warning', retryable: true,
+});
+const APPROVAL_ERRORS = Object.freeze({ reverted: APPROVAL_REVERTED, 'too-low': APPROVAL_TOO_LOW });
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const fault = (code: ConstructorParameters<typeof SettlementError>[0], message: string): never => { throw new SettlementError(code, message); };
@@ -421,7 +427,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         if (approval !== 'confirmed') {
           index += 1;
           core.send({ t: 'wallet-step', index, step: 'settlement', stage: 'ask' });
-          return notSent(o, s.intentDigest, index, false, approval === 'reverted' ? new ShownError(APPROVAL_REVERTED) : null);
+          return notSent(o, s.intentDigest, index, false, approval === 'unknown' ? null : new ShownError(APPROVAL_ERRORS[approval]));
         }
       }
       o.unsent = null;
@@ -467,7 +473,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const s = await r.of(prepareSend(o));
     const earlier = o.submissions.get(id)?.hashes[unsent.index - 1] ?? null;
     const approval = unsent.index === 0 ? 'confirmed' : earlier === null ? 'unknown' : await r.of(approvalOf(o, s, unsent.index - 1, earlier, 1));
-    if (approval === 'reverted') throw new ShownError(APPROVAL_REVERTED);
+    if (approval === 'reverted' || approval === 'too-low') throw new ShownError(APPROVAL_ERRORS[approval]);
     if (approval !== 'confirmed') fault('RECONCILIATION_REQUIRED', 'the approval is not confirmed');
     // The attempt record keeps a second request away. It is cleared for the one step that the user refused in the wallet.
     if (unsent.refused) await r.of(wallet.clearAttempt(attemptKeyOf(wallet, id, unsent.index), true));

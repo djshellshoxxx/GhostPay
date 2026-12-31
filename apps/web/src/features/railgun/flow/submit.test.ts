@@ -99,17 +99,25 @@ describe('approval', () => {
     request: vi.fn<(m: string, params: readonly unknown[]) => Promise<unknown>>((m) => Promise.resolve(m === 'eth_getTransactionReceipt' ? r : m === 'eth_call' ? allowance : { hash: `0x${'77'.repeat(32)}`, number: '0x10' })),
   });
   const word = (n: bigint): Hex => toHex(n, { size: 32 });
+  const ALL = word(2n ** 256n - 1n);
   const sleep = (): Promise<void> => Promise.resolve();
   const ask = (chain: ReturnType<typeof rpc>): Promise<string> => approvalState(pollReceipt, chain, HASH, s, sleep);
 
   it('RT-F05: counts as confirmed only with a successful receipt of this account and token', async () => {
-    const state = (r: unknown): Promise<string> => ask(rpc(r));
-    expect(await state(receipt())).toBe('confirmed');
+    const state = (r: unknown, allowance?: Hex): Promise<string> => ask(rpc(r, allowance));
+    expect(await state(receipt(), ALL)).toBe('confirmed');
     expect(await state(receipt({ status: '0x0' }))).toBe('reverted');
     expect(await state(null)).toBe('unknown');
     expect(await state(receipt({ to: PROXY }))).toBe('unknown');
     expect(await state(receipt({ from: `0x${'66'.repeat(20)}` }))).toBe('unknown');
     expect(await approvalState(pollReceipt, { request: () => Promise.reject(new Error('down')) }, HASH, s, sleep)).toBe('unknown');
+  });
+
+  it('W6-APPROVAL-1: an approval on the chain counts only when the allowance covers the amount', async () => {
+    const read = (allowance: unknown): Promise<string> => ask(rpc(receipt(), allowance));
+    for (const enough of [1_000n, 1_001n, 2n ** 256n - 1n]) expect(await read(word(enough))).toBe('confirmed');
+    for (const less of [0n, 1n, 999n]) expect(await read(word(less)), String(less)).toBe('too-low'); // lowered in the wallet, or taken back since
+    for (const bad of ['0x', '0x01', null, 7]) expect(await read(bad), String(bad)).toBe('unknown');
   });
 
   it('V5-FIX-1: without a receipt of its own, only an allowance of this account for the proxy that covers the amount counts', async () => {
@@ -124,10 +132,9 @@ describe('approval', () => {
   });
 
   it('V5-FIX-1: an approval that failed, a node that is down and a lock are not covered up by an allowance', async () => {
-    const all = word(2n ** 256n - 1n);
-    expect(await ask(rpc(receipt({ status: '0x0' }), all))).toBe('reverted');
-    expect(await ask(rpc({ ...receipt(), blockNumber: 'x' }, all))).toBe('unknown');
-    const locked = rpc(null, all);
+    expect(await ask(rpc(receipt({ status: '0x0' }), ALL))).toBe('reverted');
+    expect(await ask(rpc({ ...receipt(), blockNumber: 'x' }, ALL))).toBe('unknown');
+    const locked = rpc(null, ALL);
     expect(await approvalState(pollReceipt, locked, HASH, s, () => Promise.reject(new Error('locked')))).toBe('unknown');
     expect(locked.request.mock.calls.map(([m]) => m)).toEqual(['eth_getTransactionReceipt']);
   });

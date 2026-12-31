@@ -98,20 +98,22 @@ export async function sendStep(wallet: Pick<WalletDeps, 'send'>, session: Wallet
  * Whether the approval of `s` is on the chain. The shield is sent only after `confirmed`.
  *
  * The wallet can replace the approval that it named (a speed-up), or name the hash of another transaction. The named hash then never
- * gets a receipt of this approval. So without one the token is asked: an allowance that covers the amount is all that the shield needs
- * (V5-FIX-1). `unknown`: neither of the two in time, or the chain could not be read.
+ * gets a receipt of this approval. So the token is always asked: an allowance that covers the amount is all that the shield needs
+ * (V5-FIX-1). The wallet also lets the user lower the amount. Then the approval is on the chain, and the shield would fail there and
+ * cost its fee: `too-low` (W6-APPROVAL-1). `unknown`: neither of the two in time, or the chain could not be read.
  */
 export async function approvalState(
   poll: WalletDeps['pollReceipt'], rpc: Pick<JsonRpc, 'request'>, hash: string, s: Pick<Sendable, 'token' | 'from' | 'proxy' | 'amount'>, sleep: (ms: number) => Promise<void>, attempts?: number,
-): Promise<'confirmed' | 'reverted' | 'unknown'> {
+): Promise<'confirmed' | 'reverted' | 'too-low' | 'unknown'> {
   const from = s.from as Hex;
   try {
     const r = await poll(rpc, hash as Hex, s.token, sleep, attempts, { standardApproval: true, expectedFrom: from }).catch((e: unknown) => {
       if (e instanceof SubmissionMismatchError) return undefined;
       throw e;
     });
-    if (r !== undefined) return r.status === 'success' ? 'confirmed' : 'reverted';
-    return (await readAllowance(createChainReader(rpc), s.token, from, s.proxy)) >= s.amount ? 'confirmed' : 'unknown';
+    if (r !== undefined && r.status !== 'success') return 'reverted';
+    if ((await readAllowance(createChainReader(rpc), s.token, from, s.proxy)) >= s.amount) return 'confirmed';
+    return r === undefined ? 'unknown' : 'too-low';
   } catch {
     return 'unknown';
   }

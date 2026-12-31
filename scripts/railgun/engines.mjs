@@ -18,8 +18,8 @@ const REPO = resolve(import.meta.dirname, '../..');
 const TESTS = join(REPO, 'tools/railgun-runtime/test');
 /**
  * The engines with the result that each must have. A fault of ours in the self-check looks the same as a browser that does
- * not enforce the policy, so a change from one to the other needs a reviewed edit here. Firefox and WebKit had no run yet:
- * when the first one ends with "unsupported browser", look for the reason before you change the line.
+ * not enforce the policy, so a change from one to the other needs a reviewed edit here. The runtime starts in Firefox 157.0
+ * and WebKit 27.2. When one of them ends with "unsupported browser", look for the reason before you change the line.
  * Chromium has the whole suite in its own job. It is here to try this script.
  */
 export const EXPECTED = Object.freeze({ firefox: 'supported', webkit: 'supported', chromium: 'supported' });

@@ -413,6 +413,50 @@ describe('payments', () => {
     expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
   });
 
+  it('W6-APPROVAL-1: an approval that the user lowered in the wallet sends no deposit, and the page says why', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    r.provider.approves = (amount) => amount - 1n;
+    r.mine(APPROVAL_HASH);
+    await go(c);
+    await at(c, 'not-sent');
+    expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN]);
+    expect(c.getSnapshot()).toMatchObject({
+      phase: { k: 'not-sent', index: 1, total: 2, step: 'settlement' }, payment: { txHashes: [APPROVAL_HASH, null], canRetrySend: true }, error: { title: 'Token approval too low', tone: 'warning', retryable: true },
+    });
+    expect(c.getSnapshot().error?.summary).toContain('no deposit was sent');
+    // A press on the button reads the chain again. It asks for nothing while the allowance is short.
+    expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval too low' } });
+    expect(r.provider.asked).toHaveLength(1);
+    r.chain.allowance = DEPOSITED; // raised in the wallet
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'submitted');
+    expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
+  });
+
+  it('W6-APPROVAL-1: after a lowered approval the attempt can be closed, and the next deposit asks for a new approval', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    r.provider.approves = () => 1n;
+    r.mine(APPROVAL_HASH);
+    await go(c);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot().error?.nextAction).toContain('stop waiting');
+    r.chain.block += 50n;
+    expect(await c.reconcile()).toEqual(OK);
+    expect(c.openAbandon()).toEqual(OK);
+    const { abandon } = c.getSnapshot();
+    expect(abandon).toMatchObject({ allowed: true });
+    expect(await c.confirmAbandon({ intentDigest: abandon?.payment?.intentDigest ?? '', consent: abandon?.consent ?? { userAcknowledged: true } })).toEqual(OK);
+    c.back();
+    await idle(c);
+    r.provider.approves = (amount) => amount;
+    await review(c, 'deposit');
+    await go(c);
+    await at(c, 'submitted');
+    expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, TOKEN, PROXY]);
+  });
+
   it.each([
     ['right after the wallet answered', (r: Rig) => r.provider.asked.length === 1],
     ['while the approval is awaited', (_r: Rig, c: RailgunController) => isConfirming(c)],
