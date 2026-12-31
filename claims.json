@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T00:37:33Z",
+  "updated_at": "2026-12-31T00:37:36Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3755,8 +3755,8 @@
         "docs/ai/ACTIVE_WORK.md (merge conflict only)"
       ],
       "claimed_at": "2026-12-30T20:01:18Z",
-      "heartbeat_at": "2026-12-30T22:05:58Z",
-      "integration": "CI green on all five heads (1137 1139 1103 1234 1249), held for the owner"
+      "heartbeat_at": "2026-12-31T00:37:36Z",
+      "integration": "1137 1139 1234 1249 held for the owner, CI was green; 1103 is refreshed by its own session again (4c9f9cd7d)"
     },
     {
       "id": "GP-1230-AG-RECON-MAXTIME",
