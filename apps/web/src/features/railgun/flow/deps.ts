@@ -1,5 +1,5 @@
 import { createClient, type ChainConfig, type RpcClient } from '@ghostpay/chain-adapters';
-import { VerificationUnavailableError, WrongPassphraseError, invoiceDigest, openFragment } from '@ghostpay/invoice-schema';
+import { PassphrasePolicyError, VerificationUnavailableError, WrongPassphraseError, invoiceDigest, openFragment } from '@ghostpay/invoice-schema';
 import { detectRuntime } from '@ghostpay/settlement-provider';
 import { createRuntimeClient, runtimeSupportView, signRailgunRequest, type RuntimeSupportView } from '@ghostpay/settlement-railgun';
 import { toHex } from 'viem';
@@ -79,7 +79,9 @@ const openInvoice = (side: () => AppSide): InvoiceDeps['open'] => async (text, p
       facts: { digest: toHex(invoiceDigest(parsed.invoice)), signatureValid: parsed.verification.signatureValid, signer, chainId, token, amountPolicy, expiresAt },
     };
   } catch (e) {
-    return { status: e instanceof WrongPassphraseError ? 'wrong-passphrase' : e instanceof VerificationUnavailableError ? 'unavailable' : 'invalid' };
+    // No invoice is locked with a passphrase that the policy refuses, so such a one is only wrong.
+    if (e instanceof WrongPassphraseError || e instanceof PassphrasePolicyError) return { status: 'wrong-passphrase' };
+    return { status: e instanceof VerificationUnavailableError ? 'unavailable' : 'invalid' };
   }
 };
 

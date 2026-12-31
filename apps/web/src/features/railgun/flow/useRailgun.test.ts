@@ -92,6 +92,8 @@ describe('T10: what the RAILGUN flow learns about an invoice', () => {
     const { open } = depsOf(side()).invoice;
     expect(await open(locked, null)).toEqual({ status: 'needs-passphrase' });
     expect(await open(locked, 'wrong horse battery')).toEqual({ status: 'wrong-passphrase' });
+    // No link can be made with these, so they are wrong and say nothing about the invoice.
+    for (const pass of ['hunter2', ' ', 'x'.repeat(1025)]) expect(await open(locked, pass)).toEqual({ status: 'wrong-passphrase' });
     expect(await open(locked, 'correct horse battery')).toMatchObject({ status: 'ok' });
     expect(await open(await link(), 'correct horse battery')).toMatchObject({ status: 'ok' });
   });
