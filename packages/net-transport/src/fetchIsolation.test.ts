@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChainAdapterError, RpcHttpError } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcHttpError, rpcFailure } from '@ghostpay/chain-adapters';
 import { NetTransportError } from './errors.js';
 import { createFetchTransport, type FetchLike } from './fetchTransport.js';
 
@@ -115,6 +115,23 @@ describe('fetch transport isolation and bounded failures', () => {
     const fetchImpl = vi.fn<FetchLike>().mockRejectedValue(error);
     const pending = createFetchTransport({ fetchImpl }).send(ENDPOINT, BODY, LIMITS);
     await expect(pending).rejects.toMatchObject({ code: 'RPC_FAILURE', message: 'RPC_FAILURE: transport error or timeout' });
+  });
+
+  it('tells a missing answer from a lost connection, in the fetch and in the body', async () => {
+    const reasonOf = async (fetchImpl: FetchLike): Promise<unknown> =>
+      createFetchTransport({ fetchImpl }).send(ENDPOINT, BODY, LIMITS).then(() => 'answered', (error: unknown) => rpcFailure(error));
+    const untilAbort = (signal: AbortSignal | null | undefined): Promise<never> => new Promise((_resolve, reject) => {
+      signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')); });
+    });
+    const lost = (): ReadableStream<Uint8Array> => new ReadableStream({ start(controller) { controller.error(new Error(BODY)); } });
+    const silent = (): ReadableStream<Uint8Array> => new ReadableStream({ pull: () => new Promise(() => undefined) });
+
+    expect(await reasonOf((_url, init) => untilAbort(init.signal))).toEqual({ kind: 'timeout' });
+    expect(await reasonOf(() => new Promise(() => undefined))).toEqual({ kind: 'timeout' });
+    expect(await reasonOf(() => Promise.resolve(response(silent())))).toEqual({ kind: 'timeout' });
+    expect(await reasonOf(() => Promise.reject(new TypeError(ENDPOINT)))).toEqual({ kind: 'network' });
+    expect(await reasonOf(() => Promise.resolve(response(lost())))).toEqual({ kind: 'network' });
+    expect(await reasonOf(() => Promise.resolve(response(null)))).toEqual({ kind: 'unusable' });
   });
 
   it('redacts errors from body readers as well as fetch failures', async () => {

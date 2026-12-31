@@ -9008,3 +9008,9 @@ Acceptance: after a payment request with an unknown outcome, the warning stays o
 Session 2 on `claude/s2-newer-link-message`. Owns `isNewerInvoiceFragment` in `packages/invoice-schema/src/envelope.ts`, `extractInvoiceFragment` in `packages/sdk/src/builder.ts`, the link input of `packages/cli/src/commands/invoice.ts`, `apps/web/src/lib/fragment.ts` and the tests beside them. Finishes the "`#gpi=v2.` link" item left over from batch 9.
 
 Acceptance: an opened or pasted `#gpi=v2.` link shows the newer-version message in Pay and is cleared from the address bar like a v1 link; the SDK and the CLI report `NEWER_VERSION`; the page rules for links are unchanged.
+
+## GP-1231-S2-SCANTIMEOUT · The private scan transport says why a request failed · 2026-12-31
+
+Session 2 on `claude/s2-scan-transport-failure`. Owns the failure kinds in `packages/net-transport/src/fetchTransport.ts`, the export of `RpcFailureError` in `packages/chain-adapters/src/rpc.ts` and the tests in `fetchIsolation.test.ts` and `apps/web/src/lib/errors.test.ts`. Finishes the "private scan transport" item that `93a093152` left open.
+
+Acceptance: a timeout and a lost connection on this transport read like the same failures on the default RPC transport. Codes, messages, retries and redaction are unchanged.
