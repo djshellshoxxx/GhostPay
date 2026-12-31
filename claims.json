@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T18:05:32Z",
+  "updated_at": "2026-12-31T20:17:36.285Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3981,6 +3981,42 @@
         "docs/user/privacy-limits.md",
         "docs/consolidation/session8-20261230/LEDGER.md"
       ]
+    },
+    {
+      "id": "GP-1231-AG-PPV1-RESTORE",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/ppv1-restore-scrypt-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "494c6daa",
+      "pr": 1356,
+      "status": "ready_for_review",
+      "scope": "Skip redundant scratch Vault.importBundle on empty-vault restore in Privacy Pools V1 (6x -> 3x scryptAsync, COMPLETION_REPORT:91 item 18).",
+      "paths": [
+        "apps/web/src/features/privacypools/vaultStorage.ts",
+        "apps/web/src/features/privacypools/vaultStorage.test.ts"
+      ],
+      "claimed_at": "2026-12-31T20:17:36.285Z",
+      "heartbeat_at": "2026-12-31T20:17:36.285Z"
+    },
+    {
+      "id": "GP-1231-AG-INVOICE-HYGIENE",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/invoice-hidden-at-issue-defaults-20261231",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "453ba882",
+      "pr": 1357,
+      "status": "ready_for_review",
+      "scope": "Widen HIDDEN_AT_ISSUE_RE (issue-time only; FORBIDDEN_RE untouched) to reject 3,743 non-variation Default_Ignorable_Code_Points across 8 ranges; keep variation selectors, Khmer vowels, and visible prepended marks issuable.",
+      "paths": [
+        "packages/invoice-schema/src/schema.ts",
+        "packages/invoice-schema/src/issue-hygiene.test.ts",
+        "packages/invoice-schema/README.md",
+        "packages/invoice-schema/DEVIATIONS.md"
+      ],
+      "claimed_at": "2026-12-31T20:17:36.285Z",
+      "heartbeat_at": "2026-12-31T20:17:36.285Z"
     }
   ],
   "observed_external": [
