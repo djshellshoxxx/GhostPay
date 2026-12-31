@@ -186,10 +186,10 @@ view's reads, one more limit test and its report. The coordinator merged it unde
 `3cfe06f9b` on 2026-12-31 at 04:14 UTC. All 29 jobs of the CI run on that `main` commit (52899716579) passed. So did
 the hosting kit and Privacy Pools qualification runs.
 
-## Batch 9 (this change)
+## Batch 9 (#1340)
 
-Small ports of improvements that existed only on unmerged branches, on top of `main` `3cfe06f9b`. No pull request yet,
-and no full CI run on this head.
+Small ports of improvements that existed only on unmerged branches, on top of `main` `3cfe06f9b`. Draft pull request #1340; no CI run had finished
+when this was written.
 
 - Content Security Policy: `wss:` is gone from `connect-src` in every header source. `GHOSTPAY_CONNECT_ORIGINS` is now
   applied at build (`apps/web/scripts/apply-csp.mjs`, run after the bundle scan). The default policy still allows any

@@ -18,7 +18,7 @@ Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has
   #1336. `e751d7f61` (#1293) and `b6904ba9f` (batch 8, run 52890523347) failed on Privacy Pools test timing, and #1338
   changed the waits. One green run does not prove the timing race is gone.
 - The latest scheduled Nightly is still red (RR-18).
-- Batch 9 has no pull request and no full CI run.
+- Batch 9 (#1340) had no finished CI run when this was written.
 
 ## Testnet beta blockers, in priority order
 
