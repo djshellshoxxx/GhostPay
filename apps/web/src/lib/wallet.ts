@@ -54,9 +54,10 @@ function isProvider(v: unknown): v is Eip1193Provider {
 
 function cleanText(v: unknown, max: number): string | undefined {
   if (typeof v !== 'string' || v.length > MAX_METADATA_TEXT) return undefined;
-  // Control, format (bidi, zero-width), private-use and tag characters are removed: a wallet name must render as it reads.
+  // Control, format (bidi, zero-width), default-ignorable (incl. Hangul fillers/variation selectors), blank Braille,
+  // line/paragraph separators, lone surrogates, private-use, noncharacters and tag characters are removed: a wallet name must render as it reads.
   // eslint-disable-next-line no-control-regex
-  const t = v.replace(/[\u0000-\u001f\u007f-\u009f]|\p{Cf}|\p{Co}|[\u{E0000}-\u{E007F}]/gu, '').trim();
+  const t = v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2800]|\p{Default_Ignorable_Code_Point}|\p{Cf}|\p{Co}|\p{Cs}|\p{Noncharacter_Code_Point}|[\u{E0000}-\u{E007F}]/gu, '').trim();
   return t.length === 0 ? undefined : t.slice(0, max);
 }
 
@@ -131,6 +132,11 @@ const SCRIPTS: readonly (readonly [string, RegExp])[] = [
   ['Latin', /\p{Script=Latin}/u],
   ['Cyrillic', /\p{Script=Cyrillic}/u],
   ['Greek', /\p{Script=Greek}/u],
+  ['Armenian', /\p{Script=Armenian}/u],
+  ['Cherokee', /\p{Script=Cherokee}/u],
+  ['Coptic', /\p{Script=Coptic}/u],
+  ['Lisu', /\p{Script=Lisu}/u],
+  ['Canadian_Aboriginal', /\p{Script=Canadian_Aboriginal}/u],
 ];
 
 /**

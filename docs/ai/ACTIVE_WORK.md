@@ -8996,3 +8996,14 @@ Acceptance: the sweep record file tests and the other listed key derivation test
 Session on `s8/relayer-redirect` from `50091ccbd` (#1322 head). Owns `apps/relayer/src/{runtime,ops}.ts`, `apps/relayer/src/ccipRead.test.ts`, `docs/operators/tor-compatibility.md` section 4 and the superseded note in `docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`.
 
 Acceptance: an RPC answering 307 gets no request through to the `Location` URL from either relayer viem transport (test red before, green after). The `.onion` gap list matches the source. `packages/pool-relayer` is not touched.
+
+## GP-1231-AG-WALLETQR · Wallet metadata and QR classifier Unicode spoofing parity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation, Wave 3)
+- Branch: `fix/antigravity-wallet-qr-hygiene-20261231` (base `origin/main` `bad4b682df989e883d951a1286b85044ea2db416`)
+- Owned paths:
+  - `apps/web/src/lib/{wallet.ts,wallet.torqa.test.ts,hardening.test.ts}`
+  - `apps/web/src/lib/{qrClassify.ts,qrClassify.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PRs #1346, #1347, and #1342/#1343/#1344/#1345/#1294.
+- Acceptance: `wallet.ts` strips `Default_Ignorable_Code_Point`, `U+2800`, `U+2028/2029`, `Cs`, and noncharacters from untrusted EIP-6963 metadata so duplicate-name warnings catch spoofed names, and checks all 7 lookalike scripts matching `@ghostpay/address-safety`; `qrClassify.ts` rejects `Cf`, `Co`, noncharacters, and `U+2800`.
