@@ -20,8 +20,8 @@
 | `confidential-contracts` | GhostPay CT-1 proof of concept: confidential checkout router for ERC-7984 tokens on the Zama fhEVM. Testnet only (31337, 11155111). Hardhat + fhEVM mock; not Foundry (see DEVIATIONS.md). | - | - | compile, test:quick, lint:sol, abi |
 | `core-crypto` | ERC-5564 scheme-1 stealth address engine for GhostPay (ADR-0001). | - | apps/web, chain-adapters, chain-tron, cli, hops, hygiene, metadata-hardening, policy-scheme, pool-sdk, qr-exchange, selective-disclosure, tron-adapter, ux-vault | - |
 | `donation` | Optional, itemised developer donation: rate validation, amount computation, review view-model, post-payment transfer builders. | - | - | - |
-| `external-pools` | External private pool adapter interface, encrypted note vault, planner, linter and mock pool for GhostPay sweep exits (testnet only). | secret-box | external-pools-privacypools, external-pools-railgun | - |
-| `external-pools-privacypools` | Privacy Pools (0xbow) adapter for @ghostpay/external-pools (testnet only). | external-pools | - | - |
+| `external-pools` | External private pool adapter interface, encrypted note vault, planner, linter and mock pool for GhostPay sweep exits (testnet only). | secret-box | apps/web, external-pools-privacypools, external-pools-railgun | - |
+| `external-pools-privacypools` | Privacy Pools (0xbow) adapter for @ghostpay/external-pools (testnet only). | external-pools, secret-box | apps/web | - |
 | `external-pools-railgun` | Railgun adapter for @ghostpay/external-pools (testnet only). | external-pools | - | - |
 | `hops` | Delayed multi-hop forwarding HOP-0/HOP-N, labelled Weak (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `hygiene` | Own-leak hygiene options HY-DST/CON/VER/BUF/FUND (testnet PoC). | chain-adapters, core-crypto | - | - |
@@ -53,7 +53,7 @@
 | `sandbox` | GhostPay sandbox / test mode: deterministic in-memory mock chain, faucet, clock and fault injection. | - | cli, ux-sandbox | - |
 | `scan-source` | Scan source abstraction: range, indexer, pir2, light-client (testnet PoC). | pir-two-server | apps/web, light-indexer | pretypecheck, pretest |
 | `sdk` | GhostPay typed SDK: client, invoice builder and verification, typed events, React hook factories. | invoice-schema | - | emit:schema |
-| `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, payer-sponsor, pool-sdk, selective-disclosure | - |
+| `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, external-pools-privacypools, payer-sponsor, pool-sdk, selective-disclosure | - |
 | `selective-disclosure` | GhostPay P12 (experimental, dormant): typed selective-disclosure statements and a local verifier. Not mounted in any app. | core-crypto, invoice-schema, secret-box | - | - |
 | `solana-stealth` | Proof of concept: dual-key ed25519 stealth payments (SOL + SPL) and Solana ChainAdapter for GhostPay (ADR-0017). Not audited. | - | apps/web | vectors |
 | `tron-adapter` | Proof of concept: TRON (TRX + TRC-20) stealth payments and ChainAdapter for GhostPay, reusing ERC-5564 scheme-1 secp256k1 derivation (ADR-0019). Not audited. Nile testnet only. | core-crypto | apps/web | vectors |
@@ -76,7 +76,7 @@
 | `ux-schedule` | GhostPay usability: schedule (pure logic, no UI, no network). | - | - | - |
 | `ux-vault` | GhostPay usability: vault (pure logic, no UI, no network). | chain-adapters, core-crypto, invoice-schema | apps/web, cli | - |
 | `apps/relayer` | GhostPay gas-sponsorship relay service (node:http, viem). | chain-adapters, relayer-guard | - | start, ops, smoke:container |
-| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, preview, validate:deployments, test:e2e, e2e:devnet |
+| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, external-pools, external-pools-privacypools, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, build:privacy-pools, preview, validate:deployments, test:e2e, test:e2e:privacy-pools, e2e:devnet |
 
 ## Foundry projects (no package.json; run `forge` inside the directory)
 

@@ -43,6 +43,7 @@ const PAUSED_SAMPLES = {
     '../../node_modules/@railgun-community/wallet/dist/index.js',
   ],
   'PRIVACY-POOLS': [
+    'src/features/privacypools/PrivacyPoolsView.tsx',
     '../../packages/external-pools/dist/index.js',
     '../../node_modules/@ghostpay/external-pools/dist/index.js',
     '../../packages/external-pools-privacypools/dist/index.js',

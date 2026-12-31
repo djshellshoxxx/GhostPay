@@ -144,3 +144,18 @@ test('the tracked lists are non-empty objects', () => {
   assert.ok(Object.keys(ALLOWLIST).length > 0);
   assert.ok(Object.keys(KNOWN_UNGUARDED).length > 0);
 });
+
+test('synthetic: a local-review sender must check the reviewed bytes with its review module before signing', () => {
+  const lists = { allowlist: { 'apps/x/s.ts': { kind: 'local-review', reason: 'test' } }, knownUnguarded: {} };
+  const check = (source) => checkSendGuard([{ path: 'apps/x/s.ts', source }], lists).violations;
+  const imported = "import { assertSameTx } from './review';\n";
+  const send = "  const sig = await signDigest(digest, key);\n  return rpc.request('eth_sendRawTransaction', [sig]);\n";
+  assert.deepEqual(check(`${imported}export async function go(tx, ok) {\n  assertSameTx(tx, ok);\n${send}}\n`), []);
+  for (const bad of [
+    `export async function go(tx, ok) {\n  assertSameTx(tx, ok);\n${send}}\n`,
+    `${imported}export async function go(tx, ok) {\n${send}  assertSameTx(tx, ok);\n}\n`,
+    `${imported}export async function go() {\n  // assertSameTx(tx, ok);\n${send}}\n`,
+  ]) {
+    assert.match(check(bad)[0] ?? '', /listed as local-review/, bad);
+  }
+});

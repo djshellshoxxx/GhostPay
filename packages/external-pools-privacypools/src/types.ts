@@ -1,4 +1,5 @@
-import type { Hex } from 'viem';
+import type { ChainReader, LogLike } from '@ghostpay/external-pools';
+import type { Address, Hex } from 'viem';
 
 /** Groth16 proof in snarkjs JSON layout (`pi_a`, `pi_b`, `pi_c` as decimal strings, projective coordinates). */
 export interface Groth16Json {
@@ -53,8 +54,18 @@ export interface PrivacyPoolsCrypto {
   proveWithdrawal(input: WithdrawProofInput): Promise<ProofBundle>;
   verifyWithdrawal(p: ProofBundle): Promise<boolean>;
   proveRagequit(input: CommitmentSecrets): Promise<ProofBundle>;
-  /** SHA-256 hex of each circuit artifact actually loaded, keyed `commitment.wasm`, `withdraw.zkey`, ... */
-  artifactDigests(): Promise<Readonly<Record<string, string>>>;
+  /** Local verification of a ragequit (commitment circuit) proof. */
+  verifyRagequit(p: ProofBundle): Promise<boolean>;
+  /** Poseidon(nullifier, secret), the value the ASP and `usedPrecommitments` are keyed by. */
+  precommitment(nullifier: bigint, secret: bigint): bigint;
+  /** Lean incremental Merkle tree root of `leaves`, to compare a leaf list with a root read from chain. */
+  merkleRoot(leaves: readonly bigint[]): bigint;
+  /**
+   * SHA-256 hex of each circuit artifact loaded, keyed `commitment.wasm`, `withdraw.zkey`, ...
+   *
+   * @param circuits Load only these (default both). Ragequit asks for `commitment` alone.
+   */
+  artifactDigests(circuits?: readonly ('commitment' | 'withdraw')[]): Promise<Readonly<Record<string, string>>>;
 }
 
 /** Association set published by the ASP for one pool scope. The adapter checks its root against `Entrypoint.latestRoot()`. */
@@ -63,12 +74,43 @@ export interface AspSet {
 }
 
 /**
- * ASP data source. The official endpoint and format are not documented in the sources read for this package
- * [UNVERIFIED, spec open question Q3], so the application supplies an implementation; the adapter trusts nothing
- * from it that it cannot compare with chain state.
+ * ASP data source (`OxbowAsp` is the implementation for the 0xbow test ASP). The adapter trusts nothing from it that it
+ * cannot compare with chain state.
  */
 export interface AspSource {
   getAssociationSet(chainId: number, scope: bigint): Promise<AspSet>;
+}
+
+/** State-tree leaves from an indexer. Used only when their root is one the pool still accepts. */
+export interface PpStateSource {
+  getStateLeaves(chainId: number, scope: bigint): Promise<readonly bigint[]>;
+}
+
+/** The ASP's review of one deposit. Only `approved` deposits are in the association set; the others can ragequit. */
+export type DepositReview = 'approved' | 'pending' | 'declined' | 'poi_required';
+
+/** One deposit as the ASP lists it. Only a locator and a hint: recovery takes nothing from it that the chain cannot confirm. */
+export interface AspDeposit {
+  readonly precommitment: bigint;
+  /** Committed amount as the list reports it. Believed only when the commitment it implies is in the state tree. */
+  readonly value?: bigint;
+  readonly txHash: Hex;
+  /** `unrecognised` is a status this version does not know; it is never reported as any of the known ones. */
+  readonly reviewStatus: DepositReview | 'unrecognised';
+}
+
+/** Deposit list of a pool. Implementations must fetch all of it: asking for one deposit would reveal which is ours. */
+export interface PpDepositHistory {
+  getDeposits(chainId: number, scope: bigint): Promise<readonly AspDeposit[]>;
+}
+
+/** Chain access of the adapter: {@link ChainReader} plus what the implementation pin, ragequit and recovery need. */
+export interface PpChainReader extends ChainReader {
+  getStorageAt(chainId: number, address: Address, slot: Hex): Promise<Hex>;
+  /** `eth_call` with a sender, to simulate a ragequit before it is signed. Rejects when the call reverts. */
+  callFrom(chainId: number, from: Address, to: Address, data: Hex): Promise<Hex>;
+  /** Logs of one successful transaction; used by recovery from an ASP deposit list. */
+  getTransactionLogs(chainId: number, txHash: Hex): Promise<readonly LogLike[]>;
 }
 
 /** Decoded `PoolNote.adapterData` for Privacy Pools (version 1). Secret-bearing. */

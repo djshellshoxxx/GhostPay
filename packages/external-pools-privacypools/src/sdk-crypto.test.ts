@@ -7,9 +7,9 @@ import { wordlist } from '@scure/bip39/wordlists/english';
 import { TESTNET_MANIFEST, assertArtifactHashes, findEntry, makeSeed, D1, S1, MemoryVaultStorage, Vault } from '@ghostpay/external-pools';
 import { groth16 } from 'snarkjs';
 import { PrivacyPoolsAdapter, decodeNoteData } from './adapter.js';
-import { createSdkCrypto, poseidon1, type ArtifactProvider } from './sdk-crypto.js';
+import { createSdkCrypto, poseidon1, treeDepth, type ArtifactProvider } from './sdk-crypto.js';
 import { withEntropy } from './derive.js';
-import { PoolEnv, POOL, ENTRYPOINT, FEE_RECEIVER, relayerHandler } from './fakes.testutil.js';
+import { FIELD, PoolEnv, POOL, ENTRYPOINT, FEE_RECEIVER, relayerHandler } from './fakes.testutil.js';
 import { manifestFor } from './harness.testutil.js';
 import { stubTransport, makeRequest } from '@ghostpay/external-pools';
 import { keccak256 } from 'viem';
@@ -68,6 +68,47 @@ describe('real SDK derivations (offline, no artifacts)', () => {
   it('rejects unsupported circuits and surfaces artifact errors', async () => {
     const c = await createSdkCrypto(offline);
     await expect(c.artifactDigests()).rejects.toThrow(/no artifacts/);
+  });
+
+  it('enforces treeDepth bounds (1..2^32) and BN254 scalar field bounds (< r)', async () => {
+    expect(treeDepth(1)).toBe(0n);
+    expect(treeDepth(2 ** 32)).toBe(32n);
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 32 + 1]) {
+      expect(() => treeDepth(bad)).toThrow(/depth|leaves|integer|INVALID_INPUT/i);
+    }
+    expect(() => poseidon1(-1n)).toThrow();
+    expect(() => poseidon1(FIELD)).toThrow();
+
+    const c = await createSdkCrypto(offline);
+    const ent = new Uint8Array(16).fill(3);
+    expect(() => c.depositSecrets(ent, -1n, 0n)).toThrow();
+    expect(() => c.depositSecrets(ent, FIELD, 0n)).toThrow();
+    expect(() => c.depositSecrets(ent, 1n, -1n)).toThrow();
+    expect(() => c.depositSecrets(ent, 1n, FIELD)).toThrow();
+    expect(() => c.withdrawalSecrets(ent, 0n, 0n)).toThrow();
+    expect(() => c.withdrawalSecrets(ent, FIELD, 0n)).toThrow();
+    expect(() => c.commitment(100n, 0n, 1n, 2n)).toThrow();
+    expect(() => c.commitment(100n, 1n, 0n, 2n)).toThrow();
+    expect(() => c.commitment(100n, 1n, 1n, 0n)).toThrow();
+    expect(() => c.commitment(FIELD, 1n, 1n, 2n)).toThrow();
+    expect(() => c.calculateContext({ processooor: ENTRYPOINT, data: '0x12' }, -1n)).toThrow();
+    expect(() => c.calculateContext({ processooor: ENTRYPOINT, data: '0x12' }, FIELD)).toThrow();
+  });
+
+  it('rejects SharedArrayBuffer / wrong-length entropy and clones artifact bytes against TOCTOU mutation', async () => {
+    const c = await createSdkCrypto(offline);
+    const sab = new SharedArrayBuffer(16);
+    const sabEnt = new Uint8Array(sab).fill(1);
+    expect(() => c.depositSecrets(sabEnt, 1n, 0n)).toThrow(/SharedArrayBuffer/i);
+    expect(() => c.withdrawalSecrets(sabEnt, 1n, 0n)).toThrow(/SharedArrayBuffer/i);
+    expect(() => c.depositSecrets(new Uint8Array(8), 1n, 0n)).toThrow();
+    expect(() => c.depositSecrets('nope' as unknown as Uint8Array, 1n, 0n)).toThrow();
+
+    // Artifact provider returning SharedArrayBuffer or empty bytes must be rejected
+    const sabArt = await createSdkCrypto(() => Promise.resolve(new Uint8Array(new SharedArrayBuffer(4))));
+    await expect(sabArt.artifactDigests()).rejects.toThrow(/SharedArrayBuffer/i);
+    const emptyArt = await createSdkCrypto(() => Promise.resolve(new Uint8Array(0)));
+    await expect(emptyArt.artifactDigests()).rejects.toThrow();
   });
 });
 
