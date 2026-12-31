@@ -1,3 +1,10 @@
+## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
+
+- Branch `claude/bold-darwin-eddkb4`, base `2dfd24fb3`. Follow-up to #1322; closes six of the open paths that batch #1333 listed in the operator guide.
+- Paths: `packages/btc-payjoin/src/transport/v1-http.ts`, `packages/{light-indexer,solana-stealth,tron-adapter}/src/rpc.ts`, `packages/chain-evm-extra/src/cli-lib.ts`, `apps/relayer/src/{config,alerts,ops}.ts` (URL checks only), matching tests, `docs/operators/tor-compatibility.md`.
+- Not touched: `packages/sdk/src/merchant.ts` (#1314), `pool-*` and `confidential-amounts` (frozen).
+- Acceptance: each new refusal test fails on the base and passes here; injected fetches and browsers are unchanged.
+
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.

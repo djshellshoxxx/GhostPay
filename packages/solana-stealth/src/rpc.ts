@@ -107,6 +107,12 @@ async function readCapped(res: Response, max: number, signal: AbortSignal): Prom
   return new TextDecoder().decode(all);
 }
 
+/** True when Node's own `fetch` would send a `.onion` name to the local DNS (RFC 7686). A browser routes its own requests. */
+function leaksOnionName(url: URL): boolean {
+  const g = globalThis as { readonly process?: { readonly versions?: { readonly node?: string } }; readonly window?: unknown };
+  return g.process?.versions?.node !== undefined && g.window === undefined && url.hostname.replace(/\.+$/, '').endsWith('.onion');
+}
+
 /**
  * JSON-RPC 2.0 client over HTTP.
  *
@@ -129,6 +135,7 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
     return fail('INVALID_INPUT');
   }
   if (url.username !== '' || url.password !== '' || rawUrl.includes('#')) return fail('INVALID_INPUT');
+  if (opts.fetch === undefined && leaksOnionName(url)) return fail('INVALID_INPUT');
   const doFetch = opts.fetch ?? globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 20_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) return fail('INVALID_INPUT');

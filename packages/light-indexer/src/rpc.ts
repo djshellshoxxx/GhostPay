@@ -130,6 +130,8 @@ export class JsonRpcChainReader implements ChainReader {
     }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new RpcError('unsupported rpc url scheme');
     if (u.username !== '' || u.password !== '') throw new RpcError('unsupported rpc url credentials');
+    // Node's own fetch would look the name up in the local DNS (RFC 7686).
+    if (o.fetchImpl === undefined && u.hostname.replace(/\.+$/, '').endsWith('.onion')) throw new RpcError('onion rpc url needs an injected fetch');
     const timeoutMs = o.timeoutMs ?? 15_000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) {
       throw new RpcError('invalid rpc timeout');
