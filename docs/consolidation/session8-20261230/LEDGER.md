@@ -168,6 +168,8 @@ batch branch (the source branches are untouched) and reviewed again by another a
   default request cap (its body still names one), and a narrowed window is tried larger again after 4 to 32 windows, so
   the tested dense stretches no longer spend a command-line scan's request budget. A contrived limit pattern still can
   (backlog below).
+- Flaky `e2e (lean)` contrast check on `main`, reported by the #1293 session: the primary button faded its fill while
+  its text colour flipped (1.10:1 mid-fade, 5.13:1 settled, reproduced in Chromium). The fill no longer fades.
 
 ## Ownership of work outside the batches
 
