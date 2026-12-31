@@ -18,6 +18,9 @@ const ONION_URLS = [
   'https://secretservice.ONION./rpc',
   'http://user:pass@secretservice.onion:8545/',
   'secretservice.onion:8545',
+  'secretservice.onion/rpc?next=http://example.com',
+  'secretservice.onion:',
+  '  secretservice.onion\\rpc  ',
 ];
 
 const tmp = mkdtempSync(join(tmpdir(), 'onion-guards-'));
@@ -74,13 +77,15 @@ test('pre-deploy-check.sh bash fallback refuses .onion when node is absent', () 
     const found = spawnSync('which', [cmd], { encoding: 'utf8' }).stdout.trim();
     if (found) spawnSync('ln', ['-s', found, join(sysBin, cmd)]);
   }
-  const res = spawnSync('bash', [PRE_DEPLOY_SH, 'router'], {
-    env: { PATH: `${bin}:${sysBin}`, RPC_URL: 'https://secretservice.ONION.:8545/x', FEE_RECIPIENT, DRY_RUN: '1' },
-    encoding: 'utf8',
-  });
-  assert.equal(res.status, 1, `${res.stdout}${res.stderr}`);
-  assert.match(res.stdout, /FAIL\s+RPC_URL must not use a \.onion host/);
-  assert.equal((res.stdout + res.stderr).includes('secretservice'), false);
+  for (const url of ONION_URLS) {
+    const res = spawnSync('bash', [PRE_DEPLOY_SH, 'router'], {
+      env: { PATH: `${bin}:${sysBin}`, RPC_URL: url, FEE_RECIPIENT, DRY_RUN: '1' },
+      encoding: 'utf8',
+    });
+    assert.equal(res.status, 1, `expected exit 1 for ${url}: ${res.stdout}${res.stderr}`);
+    assert.match(res.stdout, /FAIL\s+RPC_URL must not use a \.onion host/);
+    assert.equal((res.stdout + res.stderr).includes('secretservice'), false);
+  }
   assert.equal(spawnSync('test', ['-e', log]).status, 1);
 });
 

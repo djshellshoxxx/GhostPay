@@ -106,24 +106,27 @@ is_onion_url() {
   local raw="${1-}"
   if command -v node >/dev/null 2>&1; then
     node -e '
-      const raw = process.argv[1] || "";
+      const raw = (process.argv[1] || "").trim();
       const norm = (h) => h.replace(/\.+$/, "").toLowerCase();
       let host = "";
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) {
         try { host = new URL(raw).hostname; } catch {
-          const auth = raw.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "").split(/[/?#]/)[0] || "";
-          host = auth.split("@").pop().replace(/:\d+$/, "");
+          const auth = raw.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "").split(/[/?#\\]/)[0] || "";
+          host = auth.split("@").pop().replace(/:\d*$/, "");
         }
       } else {
-        const auth = raw.split(/[/?#]/)[0] || "";
-        host = auth.split("@").pop().replace(/:\d+$/, "");
+        const auth = raw.split(/[/?#\\]/)[0] || "";
+        host = auth.split("@").pop().replace(/:\d*$/, "");
       }
       process.exit(norm(host).endsWith(".onion") ? 0 : 1);
     ' "$raw"
     return $?
   fi
-  local auth="${raw#*://}"
-  auth="${auth%%[/?#]*}"
+  local auth="$raw"
+  auth="${auth#"${auth%%[![:space:]]*}"}"
+  auth="${auth%"${auth##*[![:space:]]}"}"
+  if [[ "$auth" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*:// ]]; then auth="${auth#*://}"; fi
+  auth="${auth%%[/?#\\]*}"
   local host="${auth##*@}"
   host="${host%%:*}"
   host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"

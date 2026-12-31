@@ -33,19 +33,19 @@ async function ready(url, child) {
 }
 
 function isOnionUrl(raw) {
-  const text = String(raw ?? '');
+  const text = String(raw ?? '').trim();
   const norm = (host) => host.replace(/\.+$/, '').toLowerCase();
   let host = '';
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) {
     try {
       host = new URL(text).hostname;
     } catch {
-      const auth = text.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '').split(/[/?#]/)[0] ?? '';
-      host = auth.split('@').pop().replace(/:\d+$/, '');
+      const auth = text.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '').split(/[/?#\\]/)[0] ?? '';
+      host = auth.split('@').pop().replace(/:\d*$/, '');
     }
   } else {
-    const auth = text.split(/[/?#]/)[0] ?? '';
-    host = auth.split('@').pop().replace(/:\d+$/, '');
+    const auth = text.split(/[/?#\\]/)[0] ?? '';
+    host = auth.split('@').pop().replace(/:\d*$/, '');
   }
   return norm(host).endsWith('.onion');
 }
