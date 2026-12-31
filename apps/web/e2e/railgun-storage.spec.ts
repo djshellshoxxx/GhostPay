@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { CONFIRMED, expect, test, type App, type Site } from './railgun/app';
 import { APP_DB, dumpApp, tryWrite } from './railgun/storage';
 
@@ -105,4 +106,127 @@ test('RT-S09: with no space left the wallet stays readable, and nothing reaches 
   await devtools.send('Storage.overrideQuotaForOrigin', { origin: site.url });
   await expect.poll(() => tryWrite(app.page), { timeout: 90_000 }).toBe('ok');
   await expectWorksAgain(app, exit);
+});
+
+/**
+ * The page stands still at the `nth` write from now on that can change payment records: with its first row put and nothing
+ * committed (`inside`), or committed and before any code after it runs, so before the anchor moves too (`after`).
+ */
+async function standStill(page: Page, nth: number, where: 'inside' | 'after'): Promise<void> {
+  await page.evaluate(([name, at, point]) => {
+    let seen = 0;
+    let target: IDBTransaction | null = null;
+    const hold = (): void => { console.log('STANDS STILL'); for (const end = Date.now() + 120_000; Date.now() < end;) { /* killed here */ } };
+    const transaction = Reflect.get<IDBDatabase, 'transaction'>(IDBDatabase.prototype, 'transaction');
+    const put = Reflect.get<IDBObjectStore, 'put'>(IDBObjectStore.prototype, 'put');
+    IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...a: Parameters<IDBDatabase['transaction']>) {
+      const tx = transaction.apply(this, a);
+      if (this.name === name && a[1] === 'readwrite' && [a[0]].flat().includes('journal') && ++seen === at) {
+        target = tx;
+        if (point === 'after') tx.addEventListener('complete', hold);
+      }
+      return tx;
+    };
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<IDBObjectStore['put']>) {
+      const request = put.apply(this, a);
+      if (point === 'inside' && this.transaction === target) hold();
+      return request;
+    };
+  }, [APP_DB, nth, where] as const);
+}
+/** SIGKILL for every renderer of the browser once this page stands still. Nothing in the page runs after that. */
+async function killAtWrite(app: App): Promise<void> {
+  await app.page.waitForEvent('console', { predicate: (m) => m.text() === 'STANDS STILL', timeout: 90_000 });
+  const crashed = app.page.waitForEvent('crash');
+  const devtools = await app.person.context.browser()!.newBrowserCDPSession();
+  const { processInfo } = await devtools.send('SystemInfo.getProcessInfo');
+  for (const { id } of processInfo.filter((p) => p.type === 'renderer')) process.kill(id, 'SIGKILL');
+  await Promise.all([crashed, devtools.detach()]);
+  await app.page.close();
+}
+
+test('RT-S13: a page that is killed at a write of a payment opens with the old or the new state, and nothing is paid twice', async ({ site }) => {
+  test.setTimeout(600_000);
+  const { chain } = site;
+  const user = await site.person('payer');
+  let app = await user.open();
+  await app.create();
+  await app.connect();
+  await app.deposit('10');
+  let left = 9.975;
+  // The first four writes come before the wallet is asked, the fifth and the sixth after it.
+  for (const [nth, where, asks, stop] of [[1, 'inside', 0, null], [2, 'inside', 0, 'Cancel attempt'], [4, 'after', 0, 'Stop waiting'], [5, 'inside', 1, null], [6, 'after', 1, null]] as const) {
+    const exit = (await chain.account()).address;
+    const before = user.wallet.asked.length;
+    await app.compose('withdrawal', '1', exit);
+    await app.tickAll();
+    await standStill(app.page, nth, where);
+    const killed = killAtWrite(app);
+    // These clicks end with the page, so nobody waits for them.
+    void app.button('Continue').click().catch(() => undefined);
+    void app.disclosure.locator('button.primary').click({ timeout: 90_000 }).catch(() => undefined);
+    await killed;
+    expect(user.wallet.asked.length - before, `${where} ${String(nth)}`).toBe(asks);
+
+    // A record that is half written, or that does not fit the others, would not open at all.
+    app = await user.open();
+    await app.unlock();
+    await app.at('wallet');
+    await app.connect();
+    if (asks === 1) {
+      await app.openNewest();
+      await app.expectResult(CONFIRMED);
+      left -= 1;
+      await app.toWallet();
+    } else if (stop !== null) {
+      await expect(app.start('withdrawal'), 'no second payment while this one is open').toBeDisabled();
+      await app.openNewest();
+      if (stop === 'Stop waiting') { // the record says that the wallet may have it, so the chain is asked first
+        await chain.mine(40);
+        await app.button(app.x('activity.check')).click();
+        await expect(app.button(app.x('activity.check'))).toBeEnabled();
+      }
+      await app.stopWaiting(stop);
+      await app.toWallet();
+    }
+    await app.expectBalance(String(left));
+    await expect(app.start('withdrawal')).toBeEnabled();
+    expect(await chain.tokensOf(exit)).toBe(asks === 1 ? chain.units('0.9975') : 0n);
+  }
+});
+
+test('RT-S14: a page that is killed while a backup file is imported opens without a payment, and the import can be made again', async ({ site }) => {
+  test.setTimeout(400_000);
+  const { chain } = site;
+  const first = await (await site.person('payer')).open();
+  await first.create();
+  await first.connect();
+  await first.deposit('10');
+  const file = await first.backup();
+  await first.compose('withdrawal', '2', (await chain.account()).address);
+  await first.authorize();
+  await first.handOff();
+  await first.expectResult(CONFIRMED); // a payment that the file does not know
+  await first.page.close();
+
+  for (const where of ['inside', 'after'] as const) {
+    const device = await site.person(`device ${where}`);
+    device.words = first.person.words;
+    let app = await device.open();
+    await app.at('noVault');
+    await standStill(app.page, 1, where); // the rows of the file
+    const killed = killAtWrite(app);
+    void app.restore(file).catch(() => undefined);
+    await killed;
+
+    app = await device.open();
+    await app.unlock();
+    await app.at('needsRecovery');
+    await expect(app.view).toContainText(app.x('recovery.importUnfinished'));
+    await expect(app.view.getByRole('button', { name: app.h('withdrawal'), exact: true })).toHaveCount(0);
+    await app.button(app.x('recovery.startOver')).click();
+    await app.restore(file);
+    await app.expectViewOnly('7.975');
+    await app.page.close();
+  }
 });
