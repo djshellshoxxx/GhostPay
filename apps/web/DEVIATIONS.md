@@ -137,7 +137,9 @@ Keep original files and browser data until the restored identity and history hav
     **Opt-in narrowing (S3-11).** `npm run build` ends with `scripts/apply-csp.mjs`. Only when `GHOSTPAY_CONNECT_ORIGINS` is set, it
     replaces that directive in `dist/index.html` and `dist/_headers` with `'self'` plus the listed origins (`scripts/csp.mjs`), and fails if
     there is nothing to replace. It runs after the bundle scan, which would report those origins as unexpected hosts. The Pages build refuses
-    the variable, and the header files under `deploy/` and `infra/` are not rewritten. The origin parser is strict (PR #836 salvage): it
+    the variable, and the header files under `deploy/` and `infra/` are not rewritten. The meta policy does not reach network-loaded
+    workers (the scanners): they follow their own response headers, so those files must be narrowed by hand, and a host that sends no
+    policy header leaves workers unrestricted. The origin parser is strict (PR #836 salvage): it
     refuses wildcards, quotes, `;`, whitespace and credentials, and its error never echoes the rejected value. The default stays broad.
     **Still open: audit S3-10.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI value, immutable
     `_headers` rule) is unit-tested (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK

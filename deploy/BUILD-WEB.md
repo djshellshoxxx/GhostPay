@@ -29,8 +29,9 @@ GHOSTPAY_CONNECT_ORIGINS=https://rpc.example.org,https://relayer.example.org npm
 
 The last build step then rewrites the policy in `dist/index.html` and `dist/_headers` to `'self'` plus exactly those origins (bare `https://` origins, no paths) and fails if there is nothing to rewrite.
 
-- The browser blocks any other endpoint typed into Settings until you rebuild. Editing only the host's headers is not enough, because the meta policy binds too. For the same reason the nginx and Caddy headers can stay as they are.
-- `scripts/pages/build-pages.sh` refuses the variable, and the Docker images do not pass it in.
+- The browser blocks any other endpoint typed into Settings until you rebuild. Editing only the host's headers is not enough, because the meta policy binds too.
+- The nginx and Caddy headers are not rewritten. The meta policy limits the page, but background workers (the scanners) take their policy from their own response headers, so narrow `connect-src` in the header config you serve as well. A host that sends no policy header leaves the workers unrestricted.
+- `scripts/pages/build-pages.sh` refuses the variable, the Docker images do not pass it in, and `npm run build:privacy-pools` ignores it (that local-only build has no post-build step).
 - Published tarballs are built without it, so a build with it set has different hashes. `scripts/release-build.sh` inherits your environment: unset it to reproduce a release.
 - It limits which hosts the page can connect to. It does not stop tampered code from navigating elsewhere, or a host from serving different files.
 
