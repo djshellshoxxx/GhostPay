@@ -4,6 +4,7 @@
 - Paths: `packages/sdk/src/merchant.ts`, `packages/sdk/src/merchant.onionFetch.test.ts`, `scripts/testnet/make-manifest.mjs` and its test, `docs/operators/tor-compatibility.md`.
 - Not touched: the Privacy Pools scripts (active session), the deployment shell scripts, `pool-*` and `confidential-amounts` (frozen).
 - Acceptance: each refusal test fails on the base and passes here; an injected `fetch` and browsers are unchanged.
+- For the red `ts-test-web (1)` job: the three test files of `c6d7b617d` from #1338, unchanged. #1338 owns them.
 
 ## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
 

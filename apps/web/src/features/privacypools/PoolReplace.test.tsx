@@ -4,7 +4,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setup } from './view.testutil';
-import { PASS, button, createVault, deposit, enabled, fileText, find, installBrowser, passBackup, removeBrowser } from './viewSteps.testutil';
+import { PASS, button, createVault, deposit, enabled, fileText, find, installBrowser, passBackup, removeBrowser, afterRestore } from './viewSteps.testutil';
 
 beforeEach(installBrowser);
 afterEach(removeBrowser);
@@ -29,7 +29,7 @@ describe('a browser that already has a pool vault', () => {
     expect((replace as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('checkbox', { name: /Move the current vault aside/ }));
     await user.click(await enabled('Replace with backup'));
-    await find('Pool notes');
+    await afterRestore('Pool notes');
     expect(await s.aside.get('hdr')).toBe('damaged');
     expect(await s.storage.get('hdr')).not.toBe('damaged');
   }, 60_000);
@@ -55,7 +55,7 @@ describe('a browser that already has a pool vault', () => {
     await user.type(screen.getByLabelText('Backup password'), PASS);
     await user.click(screen.getByRole('checkbox', { name: /Move the current vault aside/ }));
     await user.click(await enabled('Replace with backup'));
-    await find('In the pool');
+    await afterRestore('In the pool');
     expect(screen.getByText(s.owner).closest('li')!.textContent).toMatch(/^0\.\d+ ETH/);
     const restored = await Vault.open(s.storage, PASS);
     expect((await restored.listNotes()).map((n) => [n.depositor, n.state])).toEqual([[s.owner, 'confirmed']]);
