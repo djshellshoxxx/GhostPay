@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T05:16:04Z",
+  "updated_at": "2026-12-31T08:36:26Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3740,8 +3740,8 @@
         "apps/web/src/styles/tokens.contrast.test.ts"
       ],
       "claimed_at": "2026-12-30T17:34:50Z",
-      "heartbeat_at": "2026-12-30T22:37:43Z",
-      "integration": "PR 1326 merged with batch 6, main 2dfd24fb3"
+      "heartbeat_at": "2026-12-31T08:36:26Z",
+      "integration": "in main with batch 6"
     },
     {
       "id": "GP-1230-S2-HELDREST",
