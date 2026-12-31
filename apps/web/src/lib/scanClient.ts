@@ -77,7 +77,29 @@ export interface ScanProgress {
   readonly revalidating?: boolean;
 }
 
-/** The second RPC reported a head more than `finalityDepth` blocks below the scan RPC's: scans stop at its head. */
+/** Wall-clock ceiling (3 minutes) for tolerated secondary-RPC tip lag, decoupled from multi-thousand-block L2 finalityDepth. */
+const SECONDARY_LAG_BUDGET_MS = 180_000;
+/** Fallback tip-lag ceiling in blocks when nominal chain block time is unavailable or invalid. */
+const DEFAULT_SECONDARY_LAG_BLOCKS = 120;
+/** Hard block ceiling so very fast or misconfigured block times cannot restore multi-thousand-block lag tolerance. */
+const HARD_MAX_SECONDARY_LAG_BLOCKS = 1_000;
+
+/**
+ * Maximum tolerated secondary-RPC head lag (in blocks) before flagging {@link SecondaryLag}.
+ *
+ * Decoupled from multi-thousand-block L2 `finalityDepth` (which can span 26–60+ minutes) so a stalled secondary
+ * provider is surfaced within a bounded ~3-minute window, while never weakening chains whose `finalityDepth` is
+ * already smaller than that window.
+ */
+export function maxSecondaryLagBlocks(chain: Pick<ChainConfig, 'finalityDepth' | 'blockTimeMs'>): number {
+  const finality = Number.isSafeInteger(chain.finalityDepth) && chain.finalityDepth >= 1 ? chain.finalityDepth : 1;
+  const timeBound = Number.isFinite(chain.blockTimeMs) && chain.blockTimeMs > 0
+    ? Math.max(1, Math.min(HARD_MAX_SECONDARY_LAG_BLOCKS, Math.floor(SECONDARY_LAG_BUDGET_MS / chain.blockTimeMs)))
+    : DEFAULT_SECONDARY_LAG_BLOCKS;
+  return Math.min(finality, timeBound);
+}
+
+/** The second RPC reported a head more than {@link maxSecondaryLagBlocks} blocks below the scan RPC's: scans stop at its head. */
 export interface SecondaryLag {
   readonly secondaryHead: bigint;
   readonly head: bigint;
@@ -459,7 +481,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         break;
       }
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
-      secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(p.chain.finalityDepth) ? { secondaryHead, head: res.head } : undefined;
+      secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(maxSecondaryLagBlocks(p.chain)) ? { secondaryHead, head: res.head } : undefined;
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
       const pageHead = secondaryHead !== undefined && secondaryHead < res.head ? secondaryHead : res.head;
       // An absent/unreachable historical block is not proof its saved observations vanished. Keep the old journal.
