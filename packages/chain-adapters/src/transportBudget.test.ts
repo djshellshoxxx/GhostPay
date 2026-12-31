@@ -346,15 +346,63 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
     });
     expect(res.discrepancies).toEqual([]);
     expect(next).toBe(totalBlocks);
-    // The window left by the dense stretch is 12 blocks: kept for the whole page it would take over 3000 calls.
-    expect(logCalls).toBeLessThan(500);
+    // The window left by the dense stretch is 15 blocks: kept for the whole page it would take over 3000 calls, and with
+    // a first try only after 256 windows it took over 300. Doubling after every success, as on main, takes 83.
+    expect(logCalls).toBeLessThan(100);
   });
 
+  it('tries a larger window after 4 kept windows, then waits twice as long, up to 32, and starts again after a served try', async () => {
+    // Two stretches where a request may hold at most 10 dense blocks: 1000 blocks, then 400 blocks.
+    const stretches = [
+      [0n, 999n],
+      [20_000n, 20_399n],
+    ] as const;
+    let served = 0;
+    let lastSpan = 0n;
+    // For each refused try (a request twice the size just served), the windows served since the refusal before it.
+    const waits: { from: bigint; served: number }[] = [];
+    const sec = await createClient(SEPOLIA, RPC_URL, {
+      retries: 0,
+      sleep: noSleep,
+      transport: fakeTransport((method, params) => {
+        if (method === 'eth_chainId') return '0xaa36a7';
+        if (method === 'eth_blockNumber') return '0x9c40';
+        const f = params[0] as { fromBlock: string; toBlock: string };
+        const from = BigInt(f.fromBlock);
+        const to = BigInt(f.toBlock);
+        if (stretches.some(([first, last]) => (to < last ? to : last) - (from > first ? from : first) + 1n > 10n)) {
+          if (to - from + 1n === 2n * lastSpan) waits.push({ from, served });
+          served = 0;
+          throw new FakeRpcError(-32602);
+        }
+        served++;
+        lastSpan = to - from + 1n;
+        return [];
+      }),
+    });
+    const res = await compareProviders({
+      chain: SEPOLIA,
+      secondary: sec,
+      announcer: FAKE.announcer,
+      fromBlock: 0n,
+      toBlock: 29_999n,
+      primaryAnnouncements: [],
+      primarySkipped: 0,
+    });
+    expect(res.discrepancies).toEqual([]);
+    expect(waits.filter((w) => w.from < 10_000n).map((w) => w.served)).toEqual([4, 8, 16, 32, 32, 32]);
+    // The last three in the second stretch: after the served try that ended the first, the wait is 4 again, not 32. (One
+    // earlier refused doubling on the way in comes from the rule shared with fetchAnnouncements, not from a try.)
+    expect(waits.filter((w) => w.from >= 10_000n).map((w) => w.served).slice(-3)).toEqual([4, 8, 16]);
+  });
+
+  // A fixed limit costs the halvings at the start plus one refused try after 4, 12, 28, 60 and then every 32 kept
+  // windows: 5 tries in 100 windows and 8 in 200. Doubling after every success, as on main, takes 100, 199, 199 and 400.
   it.each([
     { label: '500/500 (50k blocks, cap 500)', cap: 500, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 100 },
-    { label: '500/500 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 101 },
-    { label: '1000/999 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 999n, maxExpectedCalls: 101 },
-    { label: '2000/800 (100k blocks, cap 2000)', cap: 2000, totalBlocks: 100_000n, limit: 800n, maxExpectedCalls: 202 },
+    { label: '500/500 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 106 },
+    { label: '1000/999 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 999n, maxExpectedCalls: 106 },
+    { label: '2000/800 (100k blocks, cap 2000)', cap: 2000, totalBlocks: 100_000n, limit: 800n, maxExpectedCalls: 210 },
   ])('completes a full page against a secondary with fixed range limit $label', async ({ cap, totalBlocks, limit, maxExpectedCalls }) => {
     let logCalls = 0;
     const sec = await createClient({ ...SEPOLIA, getLogsMaxRange: cap }, RPC_URL, {
