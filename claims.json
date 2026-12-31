@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T20:19:59.231Z",
+  "updated_at": "2026-12-31T20:23:55.042Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3957,11 +3957,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/hd12-recovery-matrix-and-stale-records-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "122a387b",
+      "head_sha": "1a4195ee",
       "pr": 1355,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:12:53.815Z",
+      "heartbeat_at": "2026-12-31T20:23:55.042Z",
       "scope": "HD-12 alert hint + deleteUnreadable guidance, E4/T2b/HD-12 recovery-matrix assertions, 7 P13 broken links fixed, stale records reconciled.",
       "paths": [
         "apps/web/src/views/Sweep.tsx",
