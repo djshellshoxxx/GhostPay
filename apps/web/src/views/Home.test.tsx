@@ -104,9 +104,9 @@ describe('Home task hub', () => {
     vi.spyOn(store, 'get').mockReturnValue(saved);
     setKeyVaultStoreForTests(store);
     onTestFinished(() => { setKeyVaultStoreForTests(undefined); });
-    return () => act(async () => { answer(); await saved; });
+    return async () => { await act(async () => { answer(); await saved; }); };
   };
-  const settle = (): Promise<void> => act(() => new Promise((resolve) => { setTimeout(resolve, 10); }));
+  const settle = (): Promise<void> => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 10); }));
 
   it('focuses the file input only once the saved-vault panel above it is in place', async () => {
     const answerVaultCheck = slowSavedVault();
