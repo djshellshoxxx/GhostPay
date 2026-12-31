@@ -14,7 +14,7 @@ import type { Sha256Port } from './artifacts.js';
 import { checkShieldTx, checkTransact, type TransactRules } from './calldata.js';
 import {
   MAX_LOG_RANGE_BLOCKS, NULLIFIED_TOPIC, SHIELD_TOPIC, decodeNullifiedLog, decodeShieldLog, decodeTransactLog, decodeUnshieldLog, estimateGasFrom, readAllowance,
-  readLogs, readNullifierSpent, readReceipt, readTokenBalance, readTransaction, rpc, type LogRead,
+  readLogs, readNullifierSpent, readReceipt, readTokenBalance, readTokenBlocked, readTransaction, rpc, type LogRead,
 } from './chain.js';
 import { railgunDeploymentDigest, validateDeployment, verifyDeployment, type DeploymentCheck, type RailgunDeployment } from './deployment.js';
 import { TXT, guaranteeFor, spendParties } from './disclosures.js';
@@ -205,6 +205,11 @@ export interface ReconcileResult {
    * `acknowledgePossiblyPaid: true`. Also present on the result of that abandon, and on later ones.
    */
   readonly possiblyPaidIn?: string;
+  /**
+   * W5-REQUEST-4: hash of the transaction that made this payment, once it is on chain (`included`, `confirmed` or
+   * `fee-discrepancy`). It can differ from the hash that the wallet named, for example after a speed-up. Show this one.
+   */
+  readonly transactionHash?: string;
   readonly feeCheck: FeeCheck;
 }
 
@@ -586,6 +591,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (!offered(op, intent.submission)) fail('CAPABILITY_UNSUPPORTED', `${op} with ${intent.submission} is not offered`);
     recipientOf(intent);
     const check = await verifyDeployment(o.reader, d, tokenRef(asset));
+    // W5-LEADS-2: a shield behind an approval is not estimated on chain, so without this the user pays for an approval in vain.
+    if (op === 'deposit' && (await readTokenBlocked(o.reader, d.proxy, asset.address as Hex))) rgFail('TOKEN_BLOCKED', 'the RAILGUN contract refuses new shields of this token');
     const relayed = intent.submission === 'relayed-submission';
     const gas = checkGas(await timed(() => o.port.estimateGas({
       operation: op === 'deposit' ? 'shield' : op === 'withdrawal' ? 'unshield' : 'transfer', chainId: d.chainId, token: asset.address as Hex,
@@ -1309,6 +1316,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
   const result = (intentDigestValue: string, status: ReconcileStatus, r: JournalRecord, evidence: ReconcileEvidence = 'none', abandonable = false, feeCheck: FeeCheck = 'not-applicable', matching = false): ReconcileResult =>
     Object.freeze({ intentDigest: intentDigestValue, status, state: r.state, journalVersion: r.version, evidence, abandonable, feeCheck, ...(matching ? { matchingDeposit: true as const } : {}) });
 
+  const named = (r: ReconcileResult, hash: Hex | null | undefined): ReconcileResult => (typeof hash === 'string' ? Object.freeze({ ...r, transactionHash: hash }) : r);
+
   const depthOf = (head: bigint, block: bigint): bigint => head - block + 1n;
   const watchedState = (r: JournalRecord): boolean => r.state === 'submitted' || r.state === 'included' || (r.state === 'abandoned' && r.everSubmitted);
 
@@ -1327,8 +1336,9 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     let cur: JournalRecord = found;
     if (!watchedState(cur)) {
       if (cur.state === 'confirmed') {
-        const fc = (await openPayload(cur)).feeCheck ?? 'not-applicable';
-        return result(id, fc === 'discrepancy' ? 'fee-discrepancy' : 'confirmed', cur, 'receipt', false, fc);
+        const { feeCheck, txHash } = await openPayload(cur);
+        const fc = feeCheck ?? 'not-applicable';
+        return named(result(id, fc === 'discrepancy' ? 'fee-discrepancy' : 'confirmed', cur, 'receipt', false, fc), txHash);
       }
       return result(id, cur.state === 'failed' ? 'failed' : cur.state === 'abandoned' ? 'abandoned' : 'not-submitted', cur);
     }
@@ -1351,8 +1361,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
       if (cur.state !== 'included') await advanceTo('included', withFee);
       else if (p.txHash !== withFee.txHash || p.includedBlock !== withFee.includedBlock) cur = await rewrite(cur, withFee); // mined again elsewhere (REG-05)
       const flagged = fc === 'discrepancy';
-      if (isFinal(rc.blockNumber)) return result(id, flagged ? 'fee-discrepancy' : 'confirmed', await advanceTo('confirmed', withFee), 'receipt', false, fc);
-      return result(id, flagged ? 'fee-discrepancy' : 'included', cur, 'receipt', false, fc);
+      if (isFinal(rc.blockNumber)) return named(result(id, flagged ? 'fee-discrepancy' : 'confirmed', await advanceTo('confirmed', withFee), 'receipt', false, fc), rc.transactionHash);
+      return named(result(id, flagged ? 'fee-discrepancy' : 'included', cur, 'receipt', false, fc), rc.transactionHash);
     };
     /** A note of this spend is used up and its own transaction did not do it (R2, REG-03). */
     const spentElsewhere = async (): Promise<ReconcileResult> => {

@@ -143,9 +143,12 @@ test('ASMV-F1: a wallet that names the hash of another transaction does not clos
   await app.compose('deposit', '10');
   await app.authorize();
   await app.handOff();
-  wallet.answer = async (tx, send) => { await send(tx); return unrelated(); };
+  let landed = '';
+  wallet.answer = async (tx, send) => { landed = await send(tx); return unrelated(); };
   await app.handOff();
   await app.expectResult(CONFIRMED);
+  expect(landed).not.toBe('');
+  await expect(app.view, 'W5-REQUEST-4: the page names the transaction of the deposit').toContainText(landed);
   await app.toWallet();
   await app.expectBalance('9.975');
 

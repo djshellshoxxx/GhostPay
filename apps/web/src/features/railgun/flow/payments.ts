@@ -491,10 +491,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
     // The wallet can name the hash of another transaction. The provider then answers about that one and does not search. Without the
     // hash it searches the logs and the notes: the payment is found, or it is clear that it is not on the chain (ASMV-F1). Such a hash
     // is not kept here. The attempt record of the app still has it, so it is asked for again each time: a node can also be wrong once.
+    // W5-REQUEST-4: once the payment is on the chain, its own hash is kept, also when the wallet replaced the transaction that it named.
     const misnamed = hash !== null && result.evidence === 'receipt-not-bound' && result.matchingDeposit !== true;
     if (misnamed) result = await ask(null);
     if (!core.alive(o)) return result;
-    if (last >= 0) await saveHash(o, id, last, misnamed ? null : hash);
+    if (last >= 0) await saveHash(o, id, last, result.transactionHash ?? (misnamed ? null : hash));
     if (recordOf(o, id)?.state !== result.state && result.state !== 'submitted') o.stale = true;
     o.checks.set(id, result);
     await setup.follow(o);

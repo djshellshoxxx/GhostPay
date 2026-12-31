@@ -20,13 +20,14 @@ const commitmentCiphertext = {
 /**
  * View functions and events of `RailgunSmartWallet` used for chain checks, transcribed from Railgun-Privacy/contract
  * @36bcf5ed (`Commitments.sol` public mappings `rootHistory`, `nullifiers`, `treeNumber`; `Verifier.sol`
- * `getVerificationKey`; `RailgunLogic.sol` events). Selectors and topics are pinned in `chain.test.ts` against the
+ * `getVerificationKey`; `TokenBlocklist.sol` public mapping `tokenBlocklist`; `RailgunLogic.sol` events). Selectors and topics are pinned in `chain.test.ts` against the
  * solc 0.8.17 build of that commit and the captured anvil receipts.
  */
 export const railgunViewAbi = [
   { type: 'function', name: 'rootHistory', stateMutability: 'view', inputs: [u256, { type: 'bytes32' }], outputs: [{ type: 'bool' }] },
   { type: 'function', name: 'nullifiers', stateMutability: 'view', inputs: [u256, { type: 'bytes32' }], outputs: [{ type: 'bool' }] },
   { type: 'function', name: 'treeNumber', stateMutability: 'view', inputs: [], outputs: [u256] },
+  { type: 'function', name: 'tokenBlocklist', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'bool' }] },
   { type: 'function', name: 'shieldFee', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint120' }] },
   { type: 'function', name: 'unshieldFee', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint120' }] },
   {
@@ -73,7 +74,7 @@ export async function rpc<T>(f: () => Promise<T>, reason: RailgunErrorReason = '
   }
 }
 
-type ViewName = 'rootHistory' | 'nullifiers' | 'treeNumber' | 'shieldFee' | 'unshieldFee' | 'getVerificationKey';
+type ViewName = 'rootHistory' | 'nullifiers' | 'treeNumber' | 'tokenBlocklist' | 'shieldFee' | 'unshieldFee' | 'getVerificationKey';
 
 /** Untyped view of the same ABI for name-dispatched calls (results are type-checked by the callers below). */
 const VIEW_ABI: Abi = railgunViewAbi;
@@ -94,6 +95,8 @@ const n = (v: unknown): bigint => (typeof v === 'bigint' ? v : rgFail('RPC_UNAVA
 export const readRootKnown = async (r: ChainReader, proxy: Hex, tree: bigint, root: Hex): Promise<boolean> => bool(await view(r, proxy, 'rootHistory', [tree, root]));
 export const readNullifierSpent = async (r: ChainReader, proxy: Hex, tree: bigint, nullifier: Hex): Promise<boolean> => bool(await view(r, proxy, 'nullifiers', [tree, nullifier]));
 export const readTreeNumber = async (r: ChainReader, proxy: Hex): Promise<bigint> => n(await view(r, proxy, 'treeNumber', []));
+/** W5-LEADS-2: whether the contract refuses new shields of `token` (`RailgunSmartWallet.sol` @36bcf5ed L61). */
+export const readTokenBlocked = async (r: ChainReader, proxy: Hex, token: Hex): Promise<boolean> => bool(await view(r, proxy, 'tokenBlocklist', [token]));
 export const readFeeBps = async (r: ChainReader, proxy: Hex, which: 'shieldFee' | 'unshieldFee'): Promise<bigint> => n(await view(r, proxy, which, []));
 
 export async function readVerificationKey(r: ChainReader, proxy: Hex, nullifiers: number, commitments: number): Promise<OnChainVerifyingKey> {

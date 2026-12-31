@@ -973,12 +973,12 @@ describe('ASMV-F1: a wallet that answers with the hash of another transaction', 
     return { r, c, id: c.getSnapshot().payment?.intentDigest ?? '' };
   }
 
-  it('finds a deposit that landed by itself, and does not show the hash of the other transaction', async () => {
+  it('W5-REQUEST-4: finds a deposit that landed by itself, and shows its hash and not the one of the other transaction', async () => {
     const { r, c } = await lied('deposit');
     r.mine(SHIELD_HASH);
     expect(await c.reconcile()).toEqual(OK);
     expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
-    expect(c.getSnapshot().payment?.txHashes).toEqual([APPROVAL_HASH, null]);
+    expect(c.getSnapshot().payment?.txHashes).toEqual([APPROVAL_HASH, SHIELD_HASH]);
   });
 
   it('finds it in the next look too, without a click, and after a reload', async () => {
@@ -1032,6 +1032,7 @@ describe('ASMV-F1: a wallet that answers with the hash of another transaction', 
     for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
     expect(await c.reconcile()).toEqual(OK);
     expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+    expect(c.getSnapshot().payment?.txHashes).toEqual([TRANSFER_HASH]); // W5-REQUEST-4
   });
 
   it('finds a transfer that landed under another hash than the mined one that the wallet named', async () => {
@@ -1040,6 +1041,7 @@ describe('ASMV-F1: a wallet that answers with the hash of another transaction', 
     for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
     expect(await c.reconcile()).toEqual(OK);
     expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+    expect(c.getSnapshot().payment?.txHashes).toEqual([TRANSFER_HASH]); // W5-REQUEST-4
   });
 });
 
