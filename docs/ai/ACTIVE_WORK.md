@@ -1,3 +1,9 @@
+## GP-1231-B10-1339: the manifest script follows no URL chosen by the RPC (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10-1339`, base `c0877c475` with PR 1339 head `845a2075d` merged.
+- Owned paths: `scripts/testnet/make-manifest.mjs` and its test, and this entry.
+- Acceptance: the redirect and CCIP-Read tests fail without their option and pass with it; `docs/operators/tor-compatibility.md` needs no edit.
+
 ## GP-1230-S8-BATCH9: improvements found only on unmerged branches (2026-12-31)
 
 - Worker: Claude Code consolidation coordinator (session 8). Branch `nodata/youthful-planck-j4uxic`, base `b6904ba9f`, then `3cfe06f9b` (#1338).

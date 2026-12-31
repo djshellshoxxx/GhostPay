@@ -68,8 +68,8 @@ function pickTx(broadcast, contractName) {
 export async function buildManifest({ rpc, broadcastPath, policyBroadcastPath, commit }) {
   const { isUnroutableOnionFetch } = await import('@ghostpay/chain-adapters');
   if (isUnroutableOnionFetch(rpc)) throw new Error('.onion RPC URLs are not supported: Node would look the name up in the local DNS');
-  // A followed redirect would skip the check above: a Location header can name a .onion host.
-  const pub = createPublicClient({ transport: http(rpc, { fetchOptions: { redirect: 'error' } }) });
+  // Both would skip the check above: the RPC could name a .onion host in a Location header or a CCIP-Read revert.
+  const pub = createPublicClient({ transport: http(rpc, { fetchOptions: { redirect: 'error' } }), ccipRead: false });
   const chainId = await pub.getChainId();
   const bPath = broadcastPath ?? resolve(ROOT, `packages/contracts/broadcast/Deploy.s.sol/${chainId}/run-latest.json`);
   if (!existsSync(bPath)) throw new Error(`broadcast file not found: ${bPath}`);

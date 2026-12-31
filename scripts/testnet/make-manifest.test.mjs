@@ -1,11 +1,13 @@
 // node --test scripts/testnet/make-manifest.test.mjs   (needs `npm run build:libs`; no network, no anvil)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { encodeErrorResult, parseAbi } from 'viem';
 import { buildManifest, validateAgainstSchema, validateAll } from './make-manifest.mjs';
 
 const schema = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../deployments/schema.json'), 'utf8'));
@@ -52,18 +54,46 @@ test('a .onion RPC URL is refused before any request, so the name never reaches 
     await assert.rejects(buildManifest({ rpc }), /\.onion RPC URLs are not supported/);
   assert.equal(fetch.mock.callCount(), 0);
 });
+const listen = async (t, handler) => {
+  const server = createServer(handler);
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return `http://127.0.0.1:${server.address().port}`;
+};
 test('a redirect from the RPC is not followed, so a Location header cannot send a name to the local DNS', async (t) => {
-  const listen = async (handler) => {
-    const server = createServer(handler);
-    await new Promise((done) => server.listen(0, '127.0.0.1', done));
-    t.after(() => { server.closeAllConnections(); server.close(); });
-    return `http://127.0.0.1:${server.address().port}`;
-  };
   let asked = 0;
   let followed = 0;
-  const target = await listen((_req, res) => { followed += 1; res.writeHead(500).end(); });
-  const rpc = await listen((_req, res) => { asked += 1; res.writeHead(307, { location: target }).end(); });
+  const target = await listen(t, (_req, res) => { followed += 1; res.writeHead(500).end(); });
+  const rpc = await listen(t, (_req, res) => { asked += 1; res.writeHead(307, { location: target }).end(); });
   await assert.rejects(buildManifest({ rpc }), /HTTP request failed/);
   assert.ok(asked > 0, 'the RPC was asked');
+  assert.equal(followed, 0);
+});
+test('a CCIP-Read revert from the RPC is not followed, so its URL list cannot send a name to the local DNS', async (t) => {
+  let followed = 0;
+  const target = await listen(t, (_req, res) => { followed += 1; res.writeHead(500).end(); });
+  const data = encodeErrorResult({
+    abi: parseAbi(['error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)']),
+    errorName: 'OffchainLookup',
+    args: [a(2), [`${target}/{sender}/{data}`], '0x', '0x00000000', '0x'],
+  });
+  const calls = [];
+  const rpc = await listen(t, (req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      const { id, method } = JSON.parse(body);
+      calls.push(method);
+      const reply = method === 'eth_chainId' ? { result: '0x14a34' } : { error: { code: 3, message: 'execution reverted', data } };
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, ...reply }));
+    });
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'make-manifest-'));
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+  const broadcastPath = join(dir, 'run-latest.json');
+  const create = (contractName, address) => ({ contractName, transactionType: 'CREATE', contractAddress: address, hash: h(1) });
+  writeFileSync(broadcastPath, JSON.stringify({ transactions: [create('GhostPayRouter', a(2)), create('GhostPaySweepRelayer', a(3))] }));
+  await assert.rejects(buildManifest({ rpc, broadcastPath }));
+  assert.ok(calls.includes('eth_call'), 'the contract read was answered with the revert');
   assert.equal(followed, 0);
 });
