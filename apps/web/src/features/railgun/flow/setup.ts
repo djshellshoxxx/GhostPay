@@ -1,7 +1,7 @@
 import { DEFAULT_ACTIVATION, SettlementError, SettlementGuard, type ActivationDecision } from '@ghostpay/settlement-provider';
 import {
   RailgunRuntimeError, SEPOLIA_CANDIDATE, applyReconciliation, confirmRailgunBackup, createChainReader, createRailgunSettlementProvider, createRuntimeRestorePort, decodeBackupConfirmation, decodeInventory, encodeBackupConfirmation, encodeInventory,
-  isRecoveryError, providerSelectionEntries, readRestorePhase, restoreRailgunWallet, type RailgunRestorePort, type RestoreReport, type VerifiedBackupConfirmation,
+  isRailgunError, isRecoveryError, providerSelectionEntries, readRestorePhase, restoreRailgunWallet, type RailgunRestorePort, type RestoreReport, type VerifiedBackupConfirmation,
 } from '@ghostpay/settlement-railgun';
 import { activationOf } from '../config/activation';
 import { railgunDescriptor } from '../config/descriptor';
@@ -659,9 +659,14 @@ export function createSetup(core: Core): Setup {
       }
     }
     o.local = await r.of(o.client.localState(LOCAL_CHAIN));
-    await r.of(o.serial(() => follow(o)));
+    // Everything is stored. One payment record that could not be opened now undoes nothing of it: the scan in `ready` follows again (END-1).
+    const problem = await r.of(o.serial(() => follow(o)).then(() => null, (e: unknown) => {
+      if (isRailgunError(e) && e.reason === 'WALLET_UNAVAILABLE') return { e };
+      throw e;
+    }));
     if (next === null) needs('unresolved');
     else core.send({ t: 'restored' });
+    if (problem !== null) core.show(problem.e);
   }
 
   const restore: RailgunController['restore'] = (input) => {

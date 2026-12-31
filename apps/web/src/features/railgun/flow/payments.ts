@@ -606,15 +606,16 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const paidIn = o.checks.get(id)?.possiblyPaidIn;
     const known = view.kind === 'possibly-paid' ? [paidIn] : view.kind === 'no-receipt' || view.kind === 'reverted-replayable' ? [hash] : [];
     const txHashes = known.filter((h): h is string => typeof h === 'string');
-    const result = await r.of(o.serial(async () => {
+    const { result, problem } = await r.of(o.serial(async () => {
       const x = await providerOf(o).abandon({ ...view.consent as NonNullable<typeof view.consent>, intentDigest: id, ...(txHashes.length === 0 ? {} : { txHashes }) });
       o.checks.set(id, x);
       if (o.authorized?.signed.intentDigest === id) Object.assign(o, { authorized: null, sendable: null });
       if (o.unsent?.id === id) o.unsent = null;
-      await setup.follow(o);
-      return x;
+      // The payment is given up, whatever happens here. So an error is shown next to the result and not in its place (END-2).
+      return { result: x, problem: await setup.follow(o).then(() => null, (e: unknown) => ({ e })) };
     }));
     core.send({ t: 'reconciled', status: result.status, final: true });
+    if (problem !== null) core.show(problem.e);
     return null;
   });
 

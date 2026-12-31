@@ -1750,6 +1750,82 @@ describe('records and backup', () => {
     expect(c.getSnapshot().recovery?.unreadable).toBeNull();
   });
 
+  describe('END-1 END-2: one read of a good record that was not finished does not call finished work a failure', () => {
+    /** Runs `work` again and again. Each time another read of `payload` fails once, until there is none left to fail. */
+    async function eachRead(r: Rig, payload: string, work: (at: number) => Promise<void>): Promise<number> {
+      for (let at = 1; ; at += 1) {
+        let n = 0;
+        r.tap.open = (_digest, bytes) => { if (String(bytes) === payload && ++n === at) throw new RailgunVaultError('unavailable'); };
+        await work(at);
+        r.tap.open = () => undefined;
+        if (n < at) return at - 1;
+      }
+    }
+    it('a restore', async () => {
+      const { r, c, id } = await sent();
+      r.mine(TRANSFER_HASH);
+      expect(await c.reconcile()).toEqual(OK);
+      expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+      c.back();
+      await idle(c);
+      const refusedAt: number[] = [];
+      const reads = await eachRead(r, String((await r.vault?.journal.get(id))?.payload), async (at) => {
+        r.chain.block += 20n;
+        vi.setSystemTime(Date.now() + 2_000); // the note of a restore that failed holds up the next one for a second
+        const answer = await c.restore({ kind: 'again', words: WORDS });
+        if (answer.ok) expect(phase(c), `read ${String(at)}`).toEqual({ k: 'ready' });
+        else {
+          refusedAt.push(at);
+          expect(answer).toMatchObject({ why: 'error', view: { reason: 'WALLET_UNAVAILABLE', retryable: true } });
+          expect(c.getSnapshot()).toMatchObject({ phase: { k: 'needs-recovery', why: 'restore-required' }, recovery: { report: null } });
+        }
+        await idle(c);
+      });
+      expect(reads).toBeGreaterThan(1);
+      expect(refusedAt).toEqual([1]); // before anything was done
+      expect(c.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, recovery: { unreadable: null, report: { journal: 'complete' } } });
+    });
+    it('but a restore still fails when the runtime gives no answer at its end', async () => {
+      let broken = false;
+      const { r, c } = await sent({ on: { 'engine.activity': () => { if (broken) throw new Refusal('rpc'); return { firstBlock: 5, lastBlock: 9, scannedFromBlock: 0 }; } } });
+      r.mine(TRANSFER_HASH);
+      expect(await c.reconcile()).toEqual(OK);
+      c.back();
+      await idle(c);
+      broken = true;
+      expect(await c.restore({ kind: 'again', words: WORDS })).toMatchObject({ ok: false });
+      expect(phase(c)).toMatchObject({ k: 'needs-recovery', why: 'restore-required' });
+    });
+    it('giving up a payment', async () => {
+      let reads = 0;
+      const refusedAt: number[] = [];
+      for (let at = 1; reads >= at - 1; at += 1) {
+        const { r, c, id } = await sent();
+        r.chain.block += 50n;
+        expect(await c.reconcile()).toEqual(OK);
+        expect(c.openAbandon()).toEqual(OK);
+        const consent = c.getSnapshot().abandon?.consent ?? { userAcknowledged: true as const };
+        let n = 0;
+        r.tap.open = (digest) => { if (digest === id && ++n === at) throw new RailgunVaultError('unavailable'); };
+        const answer = await c.confirmAbandon({ intentDigest: id, consent });
+        r.tap.open = () => undefined;
+        const state = (await r.vault?.journal.get(id))?.state;
+        if (answer.ok) expect([state, phase(c)], `read ${String(at)}`).toEqual(['abandoned', { k: 'result', status: 'abandoned' }]);
+        else {
+          refusedAt.push(at);
+          expect([state, phase(c)], `read ${String(at)}`).toEqual(['submitted', { k: 'abandon-review' }]);
+          expect(await c.confirmAbandon({ intentDigest: id, consent })).toEqual(OK);
+        }
+        if (answer.ok && n >= at) expect(c.getSnapshot().error).toMatchObject({ reason: 'WALLET_UNAVAILABLE' });
+        reads = Math.min(n, at);
+        await tearDown();
+        setUp();
+      }
+      expect(reads).toBeGreaterThan(1);
+      expect(refusedAt).toEqual([1]);
+    });
+  });
+
   it('closes an attempt that never left the device, also when its record cannot be read', async () => {
     const { r, c } = await funded({ on: { 'engine.proveTransfer': () => NEVER } });
     await review(c, 'private-transfer');
