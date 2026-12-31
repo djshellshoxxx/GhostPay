@@ -10,7 +10,7 @@
 | `SUPERSEDED` | Newer work replaces it. `replacement` names that work. | Closed. |
 | `OUT_OF_SCOPE` | A recorded owner decision leaves it out of the beta. | Closed. |
 | `STILL_NEEDED` | Something specific is missing from `main`. `ports` lists it. | Closed after the missing part is merged. |
-| `OWNER_DECISION` | It needs the owner's answer. | `owner_decision` gives the answer. #1065 and #1066 are still open. #957 was closed before its branch received new code. |
+| `OWNER_DECISION` | It needs the owner's answer. | `owner_decision` gives the answer. #1065 and #1066 were still open when the answer was recorded. #957 was closed before its branch received new code. |
 | `LIVE` | Another worker is still changing it. | Not touched. |
 
 No branch was deleted. To bring back a closed pull request, reopen it, or start from the commit in `head`.
@@ -31,6 +31,8 @@ No branch was deleted. To bring back a closed pull request, reopen it, or start 
 | `head_after_close`, `note` | Present when a branch received new commits after its pull request was closed. |
 
 "You" in a reason means the repository owner. Decision numbers such as D4a refer to the owner's answers of December 3, 2026.
+
+The owner's answer in `owner_decision` was copied from the unmerged branch `integration/c1-batch3` (commit `78371eb94`) on 2026-12-31 and was not re-confirmed with the owner.
 
 ## How rows were decided
 
