@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { FIXTURES, FORGE_BIN, RG_SOURCE, UPSTREAM_OPTIMIZER_RUNS, UPSTREAM_SOLC } from './contracts.mjs';
 import { repoState } from './repo-state.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
@@ -252,7 +253,7 @@ export async function runProvenance({ out, maxBuilds = MAX_BUILDS } = {}) {
   return ev;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string' }, 'max-builds': { type: 'string' } } });
   const ev = await runProvenance({ out: values.out, maxBuilds: values['max-builds'] ? Number(values['max-builds']) : MAX_BUILDS });
   console.log(JSON.stringify({ verdict: ev.verdict, matchingCommit: ev.matchingCommit, builds: ev.builds.map((b) => ({ commit: b.commit.slice(0, 7), verdict: b.compare?.verdict, diff: b.compare?.differingCodeBytes, lengthDelta: b.compare?.lengthDelta, error: b.error })), poseidon: ev.poseidonT3KnownAnswer?.equal }, null, 1));

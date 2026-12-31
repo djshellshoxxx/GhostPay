@@ -28,6 +28,7 @@ const TRIGGERS = `
     paths:
       - '.github/workflows/railgun-qualification.yml'
       - 'scripts/railgun/**'
+      - 'scripts/lib/is-main.mjs'
       - 'scripts/tests/railgun-qualification-workflow.test.mjs'
       - 'scripts/integration/prepare-external-fixtures.mjs'
       - 'scripts/integration/external-fixtures.pins.json'
@@ -41,6 +42,7 @@ const TRIGGERS = `
       - 'apps/web/package.json'
       - 'apps/web/src/App.tsx'
       - 'apps/web/scripts/scan-bundle.mjs'
+      - 'apps/web/scripts/isMain.mjs'
       - 'apps/web/scripts/localBuildProfile.mjs'
       - 'apps/web/e2e/devnet/scan-dist.mjs'
       - 'packages/settlement-*/**'
@@ -379,6 +381,8 @@ function engineRun(t, { engine = 'firefox', page = '', tests = '', edit = (x) =>
   for (const d of ['scripts/railgun', 'tools/railgun-runtime/test']) mkdirSync(join(dir, d), { recursive: true });
   const source = readFileSync(join(SCRIPTS, 'engines.mjs'), 'utf8');
   writeFileSync(join(dir, 'scripts/railgun/engines.mjs'), edit(source));
+  mkdirSync(join(dir, 'scripts/lib'));
+  copyFileSync(join(SCRIPTS, '../lib/is-main.mjs'), join(dir, 'scripts/lib/is-main.mjs'));
   writeFileSync(join(dir, 'tools/railgun-runtime/test/browser.testutil.mjs'), `
     export const HEADER_MODES = ['none', 'hosting'];
     export const newKey = () => '00';

@@ -12,6 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zc, gzipSync } from 'node:zlib';
 import * as esbuild from 'esbuild';
+import { isMain } from '../../../../scripts/lib/is-main.mjs';
 
 export const BROWSER_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const HARNESS_ROOT = resolve(BROWSER_ROOT, '..');
@@ -163,7 +164,7 @@ export async function build({ minify = true } = {}) {
   return report;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   build({ minify: !process.argv.includes('--no-minify') }).then((r) => {
     console.log(JSON.stringify({ buildMs: r.buildMs, files: r.files, sdkBundleTotal: r.sdkBundleTotal, warnings: r.warnings.length }, null, 2));
   }, (err) => {

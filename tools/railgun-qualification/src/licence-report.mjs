@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FLAG = /GPL|AGPL|LGPL|SSPL|BUSL|UNLICENSED|NONE|UNKNOWN/i;
@@ -38,8 +39,7 @@ export function collectLicences(root = ROOT) {
   return { packages: rows.length, byLicence, direct: rows.filter((r) => r.direct), flagged: rows.filter((r) => r.flagged), installScripts: rows.filter((r) => r.hasInstallScript).map((r) => `${r.name}@${r.version}`), rows };
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string', default: join(ROOT, 'evidence/licences.json') } } });
   const r = collectLicences();
   mkdirSync(dirname(resolve(values.out)), { recursive: true });

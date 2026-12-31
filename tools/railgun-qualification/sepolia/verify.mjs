@@ -30,6 +30,7 @@ import { brotliDecompressSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoState } from '../src/repo-state.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 const pexec = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -321,6 +322,6 @@ async function main(argv = process.argv.slice(2)) {
 
 const rel = (p) => (p.startsWith(`${ROOT}/`) ? p.slice(ROOT.length + 1) : p);
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { console.error(e); process.exit(1); });
 }

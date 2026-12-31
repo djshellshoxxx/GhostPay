@@ -15,7 +15,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Interface } from 'ethers';
 import * as C from './contracts.mjs';
@@ -24,6 +23,7 @@ import * as P from './port.mjs';
 import { failGetLogsFrom } from './port-faults.mjs';
 import * as K from './port-testkit.mjs';
 import { repoState } from './repo-state.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 const { RG, SP } = K;
 const AMOUNTS = { mint: 10_000_000n, shield: 1_000_000n, t1: 250_000n, shield2: 10_000n, t2: 50_000n, t3: 20_000n, approveOnly: 5_000n };
@@ -452,7 +452,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
   return ev;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string' }, label: { type: 'string' } } });
   const ev = await runRecoveryE2E({ out: values.out ? resolve(values.out) : undefined, label: values.label ?? 'cli' });
   console.log(JSON.stringify(ev.summary));

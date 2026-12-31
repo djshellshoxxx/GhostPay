@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import { Contract, JsonRpcProvider, Wallet, isAddress } from 'ethers';
 import { CACHE, HARNESS } from '../fetch-artifacts.mjs';
 import { ARTIFACTS } from '../src/pins.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const REPO = join(ROOT, '..', '..');
@@ -93,7 +94,7 @@ export function parseMint(text) {
   return [address, BigInt(amount)];
 }
 
-if (process.argv[1] === import.meta.filename) {
+if (isMain(import.meta.url)) {
   try {
     const { values } = parseArgs({ options: { config: { type: 'string', default: 'railgun-local.json' }, mint: { type: 'string', multiple: true, default: [] } } });
     const stack = await startLocalStack({ mints: values.mint.map(parseMint), log: console.log });

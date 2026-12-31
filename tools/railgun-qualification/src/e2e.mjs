@@ -20,6 +20,7 @@ import * as C from './contracts.mjs';
 import * as E from './engine.mjs';
 import * as A from './artifacts.mjs';
 import { repoState } from './repo-state.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
@@ -462,8 +463,7 @@ export async function runE2E({ out, label = 'run', cleanCache = false, sepoliaVk
   return safe;
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string' }, label: { type: 'string' }, 'clean-cache': { type: 'boolean' }, 'sepolia-vkey-check': { type: 'boolean' }, debug: { type: 'boolean' } } });
   const ev = await runE2E({ out: values.out, label: values.label, cleanCache: values['clean-cache'], sepoliaVkeyCheck: values['sepolia-vkey-check'], debug: values.debug });
   console.log(JSON.stringify({ result: ev.result, summary: ev.summary, metrics: ev.metrics, proofs: ev.proofs, scans: ev.scans, artifactBytesDownloaded: ev.egress?.artifactBytesDownloaded }, null, 2));

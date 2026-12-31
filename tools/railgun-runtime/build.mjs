@@ -15,6 +15,7 @@ import * as esbuild from 'esbuild';
 import { CACHE } from './fetch-artifacts.mjs';
 import { FORMAT, serializeManifest } from './src/manifest.mjs';
 import { ARTIFACTS, RUNTIME_VERSION, SDK_PACKAGES } from './src/pins.mjs';
+import { isMain } from '../../scripts/lib/is-main.mjs';
 
 export const ROOT = import.meta.dirname;
 export const DIST = join(ROOT, 'dist', 'railgun-runtime');
@@ -166,7 +167,7 @@ export async function build({ out = DIST, cache = CACHE } = {}) {
   return { out, manifestSha256: sha256(manifest), workerSha256: sha256(workerJs), workerBytes: workerJs.length, modules: inputs.length };
 }
 
-if (process.argv[1] === import.meta.filename) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string' } } });
   const r = await build(values.out === undefined ? {} : { out: values.out });
   console.log(`${r.out}\nmanifest sha256 ${r.manifestSha256}\nworker sha256   ${r.workerSha256} (${r.workerBytes} bytes, ${r.modules} modules)`);

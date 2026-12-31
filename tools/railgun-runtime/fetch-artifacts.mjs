@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join, resolve } from 'node:path';
 import { brotliDecompressSync } from 'node:zlib';
 import { ARTIFACTS } from './src/pins.mjs';
+import { isMain } from '../../scripts/lib/is-main.mjs';
 
 export const CACHE = join(import.meta.dirname, '.cache', 'artifacts');
 export const HARNESS = resolve(process.env.RG_HARNESS ?? join(import.meta.dirname, '..', 'railgun-qualification'));
@@ -43,4 +44,4 @@ export async function fetchArtifacts({ log = () => {}, cache = CACHE, harness = 
   }
 }
 
-if (process.argv[1] === import.meta.filename) await fetchArtifacts({ log: console.log });
+if (isMain(import.meta.url)) await fetchArtifacts({ log: console.log });

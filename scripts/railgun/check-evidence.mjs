@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { EXPECTED } from './engines.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 /**
  * The kinds of harness evidence with the residuals that each may name. A residual is a limit that the run cannot show,
@@ -63,6 +64,6 @@ function main([folder, ...files]) {
   console.log(`${files.length} evidence file(s) of ${head} in ${folder}`);
 }
 
-if (process.argv[1] === import.meta.filename) {
+if (isMain(import.meta.url)) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(`::error::${e.message}`); process.exitCode = 1; }
 }

@@ -16,7 +16,6 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { cpus, totalmem } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { brotliDecompressSync } from 'node:zlib';
 import { Contract, JsonRpcProvider, getAddress } from 'ethers';
@@ -25,6 +24,7 @@ import * as C from '../../src/contracts.mjs';
 import * as A from '../../src/artifacts.mjs';
 import { walletArtifactHashTable } from '../../src/engine.mjs';
 import { BROWSER_ROOT, DIST, HARNESS_ROOT, build } from './build.mjs';
+import { isMain } from '../../../../scripts/lib/is-main.mjs';
 
 const require = createRequire(import.meta.url);
 /**
@@ -540,7 +540,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     console.error(err);
     process.exitCode = 1;

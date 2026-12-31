@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { RUNTIME_CSP } from '../src/csp.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 export { RUNTIME_CSP };
 export const RPC_METHODS = Object.freeze(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_call', 'eth_getLogs', 'eth_getBlockByNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas',
@@ -154,7 +155,7 @@ export async function startServer({ web, runtime, rpc, config, headers = 'none',
 }
 
 const USAGE = 'usage: node serve/server.mjs --web <dist> --runtime <dist> --rpc <anvil url> --config <file> [--headers none|hosting] [--port <n>]';
-if (process.argv[1] === import.meta.filename) {
+if (isMain(import.meta.url)) {
   try {
     const text = { type: 'string' };
     const { values: v } = parseArgs({ options: { web: text, runtime: text, rpc: text, config: text, headers: text, port: text } });

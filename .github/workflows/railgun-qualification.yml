@@ -13,6 +13,7 @@ on:
     paths:
       - '.github/workflows/railgun-qualification.yml'
       - 'scripts/railgun/**'
+      - 'scripts/lib/is-main.mjs'
       - 'scripts/tests/railgun-qualification-workflow.test.mjs'
       - 'scripts/integration/prepare-external-fixtures.mjs'
       - 'scripts/integration/external-fixtures.pins.json'
@@ -27,6 +28,7 @@ on:
       - 'apps/web/package.json'
       - 'apps/web/src/App.tsx'
       - 'apps/web/scripts/scan-bundle.mjs'
+      - 'apps/web/scripts/isMain.mjs'
       - 'apps/web/scripts/localBuildProfile.mjs'
       - 'apps/web/e2e/devnet/scan-dist.mjs'
       - 'packages/settlement-*/**'

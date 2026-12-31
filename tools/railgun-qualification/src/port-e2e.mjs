@@ -14,7 +14,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Interface, Wallet, toBeHex } from 'ethers';
@@ -25,6 +24,7 @@ import * as P from './port.mjs';
 import { failAllGetLogs } from './port-faults.mjs';
 import * as K from './port-testkit.mjs';
 import { repoState } from './repo-state.mjs';
+import { isMain } from '../../../scripts/lib/is-main.mjs';
 
 const { RG, SP } = K;
 const AMOUNTS = { mint: 10_000_000n, shield: 1_000_000n, transfer: 250_000n, unshield: 100_000n, small: 10_000n };
@@ -511,7 +511,7 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
   return ev;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string' }, label: { type: 'string' } } });
   const ev = await runPortE2E({ out: values.out ? resolve(values.out) : undefined, label: values.label ?? 'cli' });
   console.log(JSON.stringify(ev.summary));

@@ -13,6 +13,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
+import { isMain } from '../lib/is-main.mjs';
 
 const REPO = resolve(import.meta.dirname, '../..');
 const TESTS = join(REPO, 'tools/railgun-runtime/test');
@@ -147,7 +148,7 @@ async function main([engine, flag, out]) {
   }
 }
 
-if (process.argv[1] === import.meta.filename) {
+if (isMain(import.meta.url)) {
   // Exits by itself: a handle that a failed start left open must not keep the job alive.
   main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(e); process.exit(1); });
 }
