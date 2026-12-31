@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { MemoryVaultStorage, Vault, type VaultStorage } from '@ghostpay/external-pools';
 import { PrivacyPoolsSession } from '@ghostpay/external-pools-privacypools';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { poolVaultExists, poolVaultStorage, replaceFromBackup } from './vaultStorage';
 
 const KDF = { N: 1 << 14, r: 8, p: 1 };
@@ -92,5 +92,26 @@ describe('restoring a backup where a vault already is', () => {
   it('keeps the two databases apart in the browser', async () => {
     await poolVaultStorage(globalThis.indexedDB, 'first').set('hdr', 'x');
     expect(await poolVaultStorage(globalThis.indexedDB, 'second').get('hdr')).toBeUndefined();
+  });
+
+  it('derives the vault key once per required pass (3, not 6) when restoring into an empty vault', async () => {
+    const { backup } = await twoVaults();
+    const storage = new MemoryVaultStorage();
+    const aside = new MemoryVaultStorage();
+    const spy = vi.spyOn(Vault, 'importBundle');
+    try {
+      await expect(replaceFromBackup(storage, aside, backup, 'not the password')).rejects.toThrow();
+      expect(await storage.keys()).toEqual([]);
+      expect(await aside.keys()).toEqual([]);
+
+      spy.mockClear();
+      const restored = await replaceFromBackup(storage, aside, backup, PASSWORD);
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect([...(await restored.getCache('theirs'))!]).toEqual([9]);
+      expect(await aside.keys()).toEqual([]);
+      restored.lock();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
