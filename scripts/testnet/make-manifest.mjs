@@ -4,6 +4,7 @@
 //
 // Usage: node scripts/testnet/make-manifest.mjs --rpc <url> [--broadcast <run-latest.json>]
 //          [--policy-broadcast <run-latest.json>] [--out <file>] [--commit <40hex>] [--dry]
+//        node scripts/testnet/make-manifest.mjs --rpc <url> --check-rpc   (chain id only; deploy.sh, before it broadcasts)
 //   env fallback: RPC_URL. Default broadcast: packages/contracts/broadcast/Deploy.s.sol/<chainId>/run-latest.json
 // Exit codes: 0 ok, 1 usage/validation failure.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -65,11 +66,15 @@ function pickTx(broadcast, contractName) {
   return txs[0];
 }
 
-export async function buildManifest({ rpc, broadcastPath, policyBroadcastPath, commit }) {
+async function rpcClient(rpc) {
   const { isUnroutableOnionFetch } = await import('@ghostpay/chain-adapters');
   if (isUnroutableOnionFetch(rpc)) throw new Error('.onion RPC URLs are not supported: Node would look the name up in the local DNS');
   // Both would skip the check above: the RPC could name a .onion host in a Location header or a CCIP-Read revert.
-  const pub = createPublicClient({ transport: http(rpc, { fetchOptions: { redirect: 'error' } }), ccipRead: false });
+  return createPublicClient({ transport: http(rpc, { fetchOptions: { redirect: 'error' } }), ccipRead: false });
+}
+
+export async function buildManifest({ rpc, broadcastPath, policyBroadcastPath, commit }) {
+  const pub = await rpcClient(rpc);
   const chainId = await pub.getChainId();
   const bPath = broadcastPath ?? resolve(ROOT, `packages/contracts/broadcast/Deploy.s.sol/${chainId}/run-latest.json`);
   if (!existsSync(bPath)) throw new Error(`broadcast file not found: ${bPath}`);
@@ -156,8 +161,12 @@ async function main() {
   }
   const rpc = arg('rpc', argv) ?? process.env.RPC_URL;
   if (rpc === undefined) {
-    console.error('usage: make-manifest.mjs --rpc <url> [--broadcast f] [--policy-broadcast f] [--out f] [--commit sha] [--dry]');
+    console.error('usage: make-manifest.mjs --rpc <url> [--broadcast f] [--policy-broadcast f] [--out f] [--commit sha] [--dry] [--check-rpc]');
     process.exit(1);
+  }
+  if (argv.includes('--check-rpc')) {
+    await (await rpcClient(rpc)).getChainId();
+    return;
   }
   const m = await buildManifest({
     rpc,
@@ -177,9 +186,16 @@ async function main() {
   console.error(`wrote ${out}`);
 }
 
+// fetch reports a refused redirect only as the innermost cause.
+function refusedRedirect(e) {
+  for (let c = e; c instanceof Error; c = c.cause) if (c.message === 'unexpected redirect') return true;
+  return false;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((e) => {
     console.error(`make-manifest: ${e instanceof Error ? e.message : String(e)}`);
+    if (refusedRedirect(e)) console.error('make-manifest: redirects are not followed. Pass the final RPC URL and run make-manifest again.');
     process.exit(1);
   });
 }

@@ -98,6 +98,8 @@ for each broadcast. No step in this guide enables payments on the Pages demo.
    ```sh
    CONFIRM_BROADCAST=1 KEYSTORE_ACCOUNT=ghostpay-testnet bash scripts/testnet/deploy.sh sepolia broadcast
    ```
+   Before it sends anything, the driver checks that `make-manifest.mjs` can read `RPC_URL`. Give the final URL:
+   that script follows no redirect and takes no `.onion` name.
    After a successful broadcast, `make-manifest.mjs` writes an unsigned `deployments/11155111.json`.
    `SmokeSepolia.s.sol` checks the deployment with read-only calls. The driver finishes with
    `DEPLOYED sepolia (11155111)`. It leaves the web bundle unchanged.

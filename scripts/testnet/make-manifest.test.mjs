@@ -1,12 +1,13 @@
 // node --test scripts/testnet/make-manifest.test.mjs   (needs `npm run build:libs`; no network, no anvil)
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { encodeErrorResult, parseAbi } from 'viem';
 import { buildManifest, validateAgainstSchema, validateAll } from './make-manifest.mjs';
 
@@ -68,6 +69,37 @@ test('a redirect from the RPC is not followed, so a Location header cannot send 
   await assert.rejects(buildManifest({ rpc }), /HTTP request failed/);
   assert.ok(asked > 0, 'the RPC was asked');
   assert.equal(followed, 0);
+});
+// Not spawnSync: the local RPC above has to keep answering while the script runs.
+const cli = (args) => promisify(execFile)(process.execPath, [resolve(dirname(fileURLToPath(import.meta.url)), 'make-manifest.mjs'), ...args])
+  .then((r) => ({ code: 0, ...r }), (e) => e);
+test('the command line says that a redirect is not followed and what to do', async (t) => {
+  const rpc = await listen(t, (_req, res) => { res.writeHead(308, { location: 'http://127.0.0.1:1/' }).end(); });
+  for (const args of [['--rpc', rpc, '--dry'], ['--rpc', rpc, '--check-rpc']]) {
+    const r = await cli(args);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /HTTP request failed/);
+    assert.match(r.stderr, /redirects are not followed\. Pass the final RPC URL and run make-manifest again\./);
+  }
+});
+test('--check-rpc asks for the chain id only and writes no manifest', async (t) => {
+  const calls = [];
+  const rpc = await listen(t, (req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      const { id, method } = JSON.parse(body);
+      calls.push(method);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result: '0x14a34' }));
+    });
+  });
+  const r = await cli(['--rpc', rpc, '--check-rpc']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout, '');
+  assert.deepEqual(calls, ['eth_chainId']);
+  const onion = await cli(['--rpc', 'http://rpc.onion', '--check-rpc']);
+  assert.equal(onion.code, 1);
+  assert.match(onion.stderr, /\.onion RPC URLs are not supported/);
 });
 test('a CCIP-Read revert from the RPC is not followed, so its URL list cannot send a name to the local DNS', async (t) => {
   let followed = 0;

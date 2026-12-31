@@ -57,6 +57,7 @@ function runDeploy(args, env = {}, opts = {}) {
   const pathsLog = join(root, 'foundry-paths.log');
   const castLog = join(root, 'cast.log');
   const precheckLog = join(root, 'precheck.log');
+  const rpcCheckLog = join(root, 'rpc-check.log');
   const chainIdAnswer = String(opts.chainId ?? '11155111');
   for (const [path, contents] of Object.entries(opts.existing ?? {})) {
     const file = join(contractsDir, path);
@@ -78,8 +79,12 @@ exit ${opts.precheckExit ?? 0}
   // The manifest must consume the deployment just written by the forge shim.
   writeFileSync(
     join(scriptsTestnet, 'make-manifest.mjs'),
-    `import { readFileSync, writeFileSync } from 'node:fs';
+    `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args.includes('--check-rpc')) {
+  appendFileSync(${JSON.stringify(rpcCheckLog)}, args.join(' ') + '\\n');
+  process.exit(${opts.checkRpcExit ?? 0});
+}
 const outIdx = args.indexOf('--out');
 if (outIdx === -1 || !args[outIdx + 1]) process.exit(2);
 const input = args.indexOf('--broadcast');
@@ -157,6 +162,7 @@ exec sleep 30
     forgeCalls: readLines(forgeLog),
     castCalls: readLines(castLog),
     precheckCalls: readLines(precheckLog),
+    rpcChecks: readLines(rpcCheckLog),
   };
 }
 
@@ -251,6 +257,18 @@ test('broadcast forwards valid GAS_MULTIPLIER and preserves EXPECTED_ANNOUNCER_C
   assert.match(r.forgeCalls[0], /script\/Deploy\.s\.sol .*--broadcast --slow --account testnet-deployer --gas-estimate-multiplier 800/);
   assert.match(r.forgeCalls[0], new RegExp(`EXPECTED_ANNOUNCER_CODEHASH=${PINNED_HASH}$`));
   assert.match(r.forgeCalls[1], /script\/SmokeSepolia\.s\.sol/);
+});
+
+test('broadcast sends nothing when make-manifest.mjs could not read RPC_URL afterwards', () => {
+  const env = { FEE_RECIPIENT, RPC_URL: 'https://rpc.example', CONFIRM_BROADCAST: '1', KEYSTORE_ACCOUNT: 'testnet-deployer' };
+  const refused = runDeploy(['sepolia', 'broadcast'], env, { checkRpcExit: 1 });
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(refused.stderr, /REFUSED:.*make-manifest\.mjs.*[Nn]othing was broadcast/);
+  assert.deepEqual(refused.forgeCalls, []);
+  const passed = runDeploy(['sepolia', 'broadcast'], env);
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.deepEqual(passed.rpcChecks, ['--check-rpc --rpc https://rpc.example']);
+  assert.equal(passed.forgeCalls.length, 2);
 });
 
 test('simulate never bypasses EXPECTED_ANNOUNCER_CODEHASH', () => {
