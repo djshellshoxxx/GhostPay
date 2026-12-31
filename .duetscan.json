@@ -1,14 +1,14 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "scanned": {
-    "main": "43937dc76735df3cb885709c0c7af08d5081ff92",
+    "main": "bad4b682df989e883d951a1286b85044ea2db416",
     "prs": {
       "1187": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
       "1165": "919c883876c5af34bb25622bdf44cda10c74f605",
-      "1135": "1393cfb0c8b2752f4a726a68039af6d62291c6e6",
-      "1134": "ff8813c24412c48113db4aad60f59d0cc6d77c77",
+      "1135": "84d38f710bd661fddb5ce1c3b372b0fa102c514f",
+      "1134": "c58b7c34a068a8570c989a7f01e565e16db606ed",
       "1125": "59380fab44c9a419da85b998eb5416be7913c753",
       "1191": "f65e40c0b718b8c41d5d39305d008fba41029793",
       "1190": "a6276a5fb252657114f8e883d93246d5aaa07080",
@@ -28,9 +28,12 @@
       "1297": "aed7640a7b6e91f5e7d6eaf6586bb4dd79b22584",
       "1298": "a9811732eb95fc6e83425989429d0f9161f67746",
       "1299": "94238e8578806519d335b671eb0aee960ab00937",
-      "1295": "4b97729993f4020325531d4ef42501accfc4ac25"
+      "1295": "4b97729993f4020325531d4ef42501accfc4ac25",
+      "1344": "515107006700065198534754c89a412410e3f5cf",
+      "1343": "e1717b55048c442dfa84d49e3eb03426f32c96a2",
+      "1342": "21eed337e2678f1cd96db81132920c7bd7107eb3"
     },
-    "notes": "Static reading only; nothing built; tests not reviewed. Main covered: web Pay (most), Sweep, Settings, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame, scanClient, scanPrivacy (most); ux-flow, donation, light-indexer, ops-monitor, CLI receipt, CI, deploy/selfhost, i18n; net-transport (not claims, errors); chain-adapters rpc, logs, scanVerify, payments, verify, quote, adapter (most). 2026-12-29 delta b07732f0..77d31166, diffs read: Sweep view (most), sweep.ts, sweepAttemptJournal, sweepAttemptStore (most), chain-adapters, relayer service/stateStore, relayer-guard, scan-source, merchant-ledger, payment-uri (most), metadata-hardening web/invoice, invoice-schema json/schema, CLI export/reconcile (most)/i18n/bin/extras, backupInventory, appLock, ledger UI, tag archive, W4 probe, deploy.sh. Delta not read: sweepJournalSalvage, ux-fees (part), net-transport retry loop and torFactory, selective-disclosure, ux-receipts, qr-exchange, pir, ux-notify, ux-core, verify-pages-site, verify-release, scripts/agent, activity/*. PR limits: 1254 all source except SellerKeys, Settings, Home (part) and e2e; 1187 via constituents; 1168, 1165, 1164, 1190 own commits only; 1125 most; 1170 without QA scripts. Partly read: 1185, 1188, 1189. Not covered on main: chain-adapters router, fees, registry, deployments; Scan view; SellerKeys, keyVault/session, ux-connect, presets, BTC/Solana/Tron, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1193-1234 except 1205, 1244-1253, 1255-1258, 1260-1262, 1264, 1267-1282, 1130, 1121, 1082 and older, dependency bumps. Owner-archived features skipped. 2026-12-30 delta 77d31166..43937dc7 (batch #1296), diffs read: web payExec, wallet, pay, rpcTiming, attemptStatus, duplicateAttemptJournal, sweep, sweepAttemptStore, sweepJournalBackup, relayerClient, backupInventory, settings, AppShell, Pay, WalletAttempts, SellerKeys (most), most components, Registry; relayer; chain-adapters rpc/payments/verify; ux-vault; secret-box; solana-stealth scan; qr-exchange readers; CLI; deploy.sh and pre-deploy-check (most). Delta not read: SecurityKeys and locales, Scan view and Sweep-list leftovers, StealthExport*, i18n translator, verify-release-core, verify-pages-site, nav-index, offline-recovery template, docs, tests. PRs 1295, 1297, 1298, 1299, 1301, 1302, 1303, 1305: own source read (1303 Scan view and 1295 payFunds most), no tests, e2e or locales. Skipped by scope: 1284, 1293, 1294, 1252. PRs not reviewed: 1292, 1300, 1304. Still not covered: sweepJournalSalvage, ux-receipts, selective-disclosure."
+    "notes": "Static reading only; nothing built; tests, locales, e2e not reviewed. Main covered through 2026-12-30: web Pay, Sweep, Settings, AppShell, Registry, SellerPairing, SellerKeys (most), WalletAttempts, TagArchive, QR and camera import, scanClient, scanPrivacy (most), payment/sweep journals; ux-flow, donation, light-indexer, ops-monitor, CLI, CI, selfhost, i18n; net-transport (part); chain-adapters rpc/logs/scanVerify/payments/verify/quote/adapter; relayer, relayer-guard, scan-source, merchant-ledger, payment-uri, metadata-hardening, invoice-schema, ux-vault, secret-box, solana scan, deploy.sh. 2026-12-31 delta 43937dc7..bad4b682, diffs read: payFunds, payExec, Pay, sweep, Sweep, scanClient, Scan, scanStart, payment journal and backup, ledger UI and portable reconciliation (most), limiter, sdk merchant (part), chain-adapters rpc/scanVerify, net-transport (most), scan-source (part), esplora, invoice envelope, relayer onion/redirect checks, view history, Settings leave guard, CSP and build scripts; Privacy Pools V1 (in scope since the 2026-12-30 owner instruction): sessions, deposit/exit/recovery/reconcile/backup, ASP, adapter (first two thirds) and the web feature. Also read: sweepJournalSalvage, ux-receipts (validate, disclose, parse), selective-disclosure (durable stores). PRs 1342, 1343, 1344 and new commits of 1134, 1135: own source read. Delta not read: Privacy Pools relayer client, proof execution end of adapter, sdk-crypto, validate, scripts/privacy-pools; ux-receipts canonical/verify; manifest scripts, docs. Not covered on main: chain-adapters router, fees, registry, deployments; keyVault/session; ux-connect; presets; Tron, most BTC; qr-exchange part; pir; ux-notify; ux-core; verify-pages-site, verify-release, other release scripts; scripts/agent; hosting-kit; integrations; contracts; rest of selective-disclosure. PRs partly read: 1185, 1188, 1189, 1254, 1125. Not reviewed: 1105, 1121, 1124, 1127, 1130, 1132, 1133, 1137, 1138, 1139, 1148, 1152, 1156, 1159, 1229, 1232, 1233, 1234, 1249, 1252, 1284, 1300, 1304, CI-only and dependency PRs. Skipped by scope: 1294, owner-archived features."
   },
   "issues": [
     {
@@ -370,6 +373,71 @@
       "title": "A temporary wallet journal error stays on screen after the journal can be read again",
       "description": "The view rechecks the payment journal on window focus and pageshow, but it clears journalError only when the refresh source is 'journal'. A successful 'resume' check that finds nothing to repair changes nothing in storage, so no journal event follows and the error from an earlier temporary failure (for example a failed migrateBrowserAttempts at line 326) stays. The page keeps showing the journal error, and for some errors the 'blocked' panel, until the view is opened again or some other journal change happens.",
       "suggested_fix": "After a 'resume' diagnosis that is complete and still current, clear journalError. Keep not clearing it on wallet connect or wallet change, as the comment requires."
+    },
+    {
+      "id": "duet-1e78ecb607",
+      "type": "bug",
+      "severity": "medium",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-31",
+      "file": "packages/external-pools-privacypools/src/tx.ts",
+      "line": 41,
+      "title": "Privacy Pools: an approval with an unknown result blocks new deposits as if the deposit had been sent",
+      "description": "sendJournalled sends the USDC approval under the same 'deposit' attempt as the deposit itself. When the sender throws anything except TxNotSentError after the approval was broadcast (receipt wait timed out, or one failed RPC read), the attempt stays open although the deposit transaction was never sent. reconcile cannot settle it, because usedPrecommitments stays false, so pendingDeposits keeps listing it and requireReady in deposit-flow.ts refuses every further deposit of that asset, while the page says 'You can review the deposit again'. The user must press 'Stop tracking it', and the abandoned attempt then still counts in mayHaveBeenSent (journal.ts), so publishedByOthers also makes other addresses skip that deposit index for no reason.",
+      "suggested_fix": "In sendJournalled, when tx.kind is 'approve', close the attempt as failed on any error after broadcast, since nothing of the note was published and the pending-nonce check in the web sender already stops a second transaction. Add a test where the approval's sender throws an unknown outcome and a new deposit can be prepared afterwards."
+    },
+    {
+      "id": "duet-a1f1a9c033",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-31",
+      "file": "apps/web/src/features/privacypools/sender.ts",
+      "line": 139,
+      "title": "Privacy Pools: one failed block number read ends the wait for a mined transaction",
+      "description": "receiptFor polls up to 75 times and ignores errors from eth_getTransactionReceipt, but the eth_blockNumber read right after a found receipt has no catch. If that single read fails, the whole wait stops although the receipt was already found. A deposit or ragequit that was mined is then left as an open attempt with a generic error until the next chain check, a USDC deposit stops after its approval, and the allowance reset shows an error although it worked.",
+      "suggested_fix": "Catch the eth_blockNumber failure inside the loop and treat it as 'not enough confirmations yet', so the next poll tries again. Add a test where the first block number read rejects and the second succeeds."
+    },
+    {
+      "id": "duet-8ee5e001d0",
+      "type": "missing_wiring",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-31",
+      "file": "apps/web/src/features/privacypools/RecoverSection.tsx",
+      "line": 29,
+      "title": "Privacy Pools: note recovery does not say why it is incomplete or what to do",
+      "description": "The recovery summary carries `unverified` (deposits the chain shows but that could not be rebuilt) and `failures` with messages, but RecoverSection reads only notes.length and complete. In every incomplete case it says 'The search did not finish. Deposits stay off until a search completes.' When the cause is a deposit paid from a one-time address that is not among the loaded scan results, the search did finish, and running it again gives the same answer. The user needs to load the seller keys and scan Sepolia first, and nothing says so while deposits stay blocked.",
+      "suggested_fix": "Show a separate message with the count when result.unverified is above 0, telling the user to load the seller keys, scan and search again. Keep the current text for result.failures."
+    },
+    {
+      "id": "duet-9aa54e6ca8",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-31",
+      "file": "apps/web/src/features/privacypools/VaultGate.tsx",
+      "line": 46,
+      "title": "Privacy Pools: a failed browser storage open leaves the vault screen stuck with wrong advice",
+      "description": "If the first IndexedDB open fails, poolVaultExists rejects and VaultGate shows only 'The pool vault could not be read. Restore a backup.' That branch returns before the restore form and offers no retry button, so the advice cannot be followed there. poolVaultStorage (vaultStorage.ts) also keeps the rejected open promise in `db`, so every later call on the same storage object fails too, even when the problem was temporary. Only leaving the view and opening it again helps, and the message suggests lost data although the vault may be fine.",
+      "suggested_fix": "Clear the cached promise when the open fails, and when the connection closes, as IdbReconciliationVaultStore does. Show a storage-unavailable message with a Try again button in this branch."
+    },
+    {
+      "id": "duet-f2705e1151",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-31",
+      "file": "packages/net-transport/src/fetchTransport.ts",
+      "line": 121,
+      "title": "Private scan transport ignores the wait time a rate-limited RPC asks for",
+      "description": "fetchTransport in packages/chain-adapters/src/rpc.ts reads the Retry-After header on HTTP 429 and 503 and passes it to RpcHttpError, and createClient waits that long before retrying. createFetchTransport builds RpcHttpError with the status only. The web app uses it for scans that go through a configured private endpoint (openScanClients in apps/web/src/lib/scanPrivacy.ts), so those scans retry after the short back-off and can use up their retries while still limited. Open PR #1344 changes the error reasons in this file but not this line.",
+      "suggested_fix": "Export parseRetryAfter from chain-adapters and pass its result for status 429 and 503, as the default transport does. Add a test with a 429 response that has a Retry-After header."
     }
   ]
 }
