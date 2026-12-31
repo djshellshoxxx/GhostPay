@@ -475,3 +475,11 @@ test('every Privacy Pools address and code hash in the app manifest is covered b
     [],
   );
 });
+
+test('verify-sepolia-deployment rejects .onion RPC URLs without echoing the host', async () => {
+  const onion = 'https://secretpoolservice.ONION./rpc';
+  await assert.rejects(
+    () => main([], { PP_SEPOLIA_RPC_A: onion, PP_SEPOLIA_RPC_B: 'https://rpc.example' }),
+    (err) => /must not use a \.onion host/.test(err.message) && !err.message.includes('secretpoolservice'),
+  );
+});

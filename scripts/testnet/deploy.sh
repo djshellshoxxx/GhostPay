@@ -123,7 +123,37 @@ if [[ "$mode" == rehearse ]]; then
 fi
 
 # ---------------------------------------------------------------- simulate / broadcast against RPC_URL
+is_onion_url() {
+  local raw="${1-}"
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+      const raw = process.argv[1] || "";
+      const norm = (h) => h.replace(/\.+$/, "").toLowerCase();
+      let host = "";
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) {
+        try { host = new URL(raw).hostname; } catch {
+          const auth = raw.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "").split(/[/?#]/)[0] || "";
+          host = auth.split("@").pop().replace(/:\d+$/, "");
+        }
+      } else {
+        const auth = raw.split(/[/?#]/)[0] || "";
+        host = auth.split("@").pop().replace(/:\d+$/, "");
+      }
+      process.exit(norm(host).endsWith(".onion") ? 0 : 1);
+    ' "$raw"
+    return $?
+  fi
+  local auth="${raw#*://}"
+  auth="${auth%%[/?#]*}"
+  local host="${auth##*@}"
+  host="${host%%:*}"
+  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+  while [[ "$host" == *. ]]; do host="${host%.}"; done
+  [[ "$host" == *.onion ]]
+}
+
 [[ -n "${RPC_URL:-}" ]] || die "RPC_URL is required"
+if is_onion_url "$RPC_URL"; then die "RPC_URL must not use a .onion host (Foundry would look it up in local DNS)"; fi
 actual="$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)"
 [[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '$(show "${actual:-unreachable}")', expected $chain_id for $network"
 

@@ -301,7 +301,8 @@ export async function runCli(argv: readonly string[], env: Readonly<Record<strin
     return fail(e instanceof Error ? e.message : 'bad arguments');
   }
   // The CLI has no Tor transport: Node's fetch would look the name up in the local DNS (RFC 7686).
-  if (isOnionUrl(args.rpcUrl)) return fail('onion RPC URLs are not supported', 2, args.rpcUrl);
+  // Allow .onion only when a caller injects a non-global fetch (for example, routed through Tor); createFetchRpc still requires https:.
+  if (isOnionUrl(args.rpcUrl) && (fetchImpl == null || fetchImpl === globalThis.fetch)) return fail('onion RPC URLs are not supported', 2, args.rpcUrl);
   const manifest = findExtraChain(args.chainId);
   if (manifest === undefined) return fail('chain not in manifest', 2, args.rpcUrl);
   const issues = validateManifests(EXTRA_CHAINS);
