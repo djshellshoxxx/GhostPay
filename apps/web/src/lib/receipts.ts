@@ -2,7 +2,7 @@ import { LocalizedTypeError } from './errors';
 import type { MessageKey } from '../i18n/catalog';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, verifyInvoiceSignature,
+  FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, isNewerInvoiceFragment, verifyInvoiceSignature,
   JsonParseError, SignedReceiptError, type SignedReceiptErrorCode, type ParsedInvoice, type ReceiptInvoiceBinding,
   validateReceiptPayload as sharedValidateReceiptPayload,
   canonicalReceiptPayload as sharedCanonicalReceiptPayload,
@@ -80,13 +80,14 @@ export function receiptInvoiceFragment(text: string): string {
   if (text.length > MAX_RECEIPT_INVOICE_BYTES || new TextEncoder().encode(text).byteLength > MAX_RECEIPT_INVOICE_BYTES) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceLarge' });
   const input = text.trim();
   let fragment = input;
-  if (!input.startsWith(FRAGMENT_PREFIX)) {
+  if (!input.startsWith(FRAGMENT_PREFIX) && !isNewerInvoiceFragment(input)) {
     let url: URL;
     try { url = new URL(input); } catch { throw new LocalizedTypeError({ key: 'receipt.validation.invoiceLink' }); }
     if (!['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '') throw new LocalizedTypeError({ key: 'receipt.validation.invoiceLink' });
     fragment = url.hash;
   }
-  if (!fragment.startsWith(FRAGMENT_PREFIX) || /\s/.test(fragment)) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceLink' });
+  // A newer link passes: `openFragment` refuses it by name.
+  if (!(fragment.startsWith(FRAGMENT_PREFIX) || isNewerInvoiceFragment(fragment)) || /\s/.test(fragment)) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceLink' });
   return fragment;
 }
 

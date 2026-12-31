@@ -9057,3 +9057,9 @@ Acceptance: a timeout and a lost connection on this transport read like the same
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately disjoint from PRs #1346, #1347, and #1342/#1343/#1344/#1345/#1294.
 - Acceptance: `wallet.ts` strips `Default_Ignorable_Code_Point`, `U+2800`, `U+2028/2029`, `Cs`, and noncharacters from untrusted EIP-6963 metadata so duplicate-name warnings catch spoofed names, and checks all 7 lookalike scripts matching `@ghostpay/address-safety`; `qrClassify.ts` rejects `Cf`, `Co`, noncharacters, and `U+2800`.
+
+## GP-1231-S2-NEWERIMPORT · Every import names a newer invoice link · 2026-12-31
+
+Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
+
+Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.

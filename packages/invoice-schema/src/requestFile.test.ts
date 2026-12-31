@@ -140,6 +140,15 @@ describe('request-file wrapper rejection', () => {
     expect(failure(() => serializePaymentRequestFile(value)).reason).toBe('format');
   });
 
+  it('names a file that holds a newer invoice link, and still refuses it', () => {
+    for (const value of ['#gpi=v2.e30', '#gpi=v10.!!not-base64']) {
+      expect(failure(() => parsePaymentRequestFile(wrapper(value))).code).toBe('NEWER_VERSION');
+      expect(failure(() => serializePaymentRequestFile(value)).code).toBe('NEWER_VERSION');
+    }
+    for (const value of ['#gpi=v0.e30', '#gpi=v2', 'gpi=v2.e30', 'https://example.test/#gpi=v2.e30'])
+      expect(failure(() => parsePaymentRequestFile(wrapper(value))).code).toBe('FRAGMENT_FORMAT');
+  });
+
   it('rejects unpaired UTF-16 surrogates as format errors even when U+FFFD replacement would exceed the byte cap', () => {
     for (const bad of ['\ud800'.repeat(9_000), '\udc00'.repeat(9_000), `${wrapper(fragment)}\ud800`, `${wrapper(fragment)}\udc00`]) {
       const error = failure(() => parsePaymentRequestFile(bad));

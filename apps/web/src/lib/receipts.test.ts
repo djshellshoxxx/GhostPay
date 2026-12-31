@@ -1,4 +1,4 @@
-import { canonicalize, invoiceDigest } from '@ghostpay/invoice-schema';
+import { canonicalize, invoiceDigest, openFragment } from '@ghostpay/invoice-schema';
 import { buildErc20Metadata, deriveStealthPayment, parseMetadata } from '@ghostpay/core-crypto';
 import { grossForNet, routerSplit } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -109,6 +109,13 @@ describe('invoice-bound receipt creation', () => {
     expect(() => receiptInvoiceFragment(`javascript:alert(1)${fragment}`)).toThrow(/link or fragment/);
     expect(() => receiptInvoiceFragment(`https://name:password@app.test/${fragment}`)).toThrow(/link or fragment/);
     expect(() => receiptInvoiceFragment('x'.repeat(200_000))).toThrow(/too large/);
+  });
+
+  it('says that an invoice link needs a newer version, under the same link rules', async () => {
+    for (const text of ['#gpi=v2.abc', ' https://app.test/#gpi=v2.abc '])
+      await expect((async () => openFragment(receiptInvoiceFragment(text)))()).rejects.toMatchObject({ code: 'NEWER_VERSION' });
+    for (const text of ['javascript:alert(1)#gpi=v2.abc', 'https://name:password@app.test/#gpi=v2.abc', '#gpi=v2.ab c', '#gpi=v0.abc', '#gpi=v2'])
+      expect(() => receiptInvoiceFragment(text)).toThrow(/link or fragment/);
   });
 
   it('refuses late-settled or tampered invoices even if a caller supplies an optimistic verification flag', async () => {

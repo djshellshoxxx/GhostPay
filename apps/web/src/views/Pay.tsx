@@ -1,4 +1,4 @@
-import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
+import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, isNewerInvoiceFragment, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { grossForNet, routerSplit, type BuiltPayment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -98,11 +98,12 @@ function otherQrFamily(text: string): string | undefined {
   }
 }
 
+/** A newer link passes under the same page rules, so that `openFragment` refuses it by name. */
 function invoiceQrFragment(text: string, baseUrl: string): string | undefined {
   const encodedLimit = Math.ceil(MAX_DECODED_BYTES * 4 / 3);
   if (text.length > encodedLimit + 512 || /[^\x21-\x7e]/.test(text)) return undefined;
-  if (!text.startsWith(FRAGMENT_PREFIX)) {
-    const match = /^https:\/\/([a-z0-9.-]+)(\/[^?#]{0,511})(#gpi=v1\.[A-Za-z0-9_-]+)$/.exec(text);
+  if (!text.startsWith(FRAGMENT_PREFIX) && !isNewerInvoiceFragment(text)) {
+    const match = /^https:\/\/([a-z0-9.-]+)(\/[^?#]{0,511})(#gpi=v[0-9]+\.[\x21-\x7e]+)$/.exec(text);
     let base: URL;
     try { base = new URL(baseUrl); } catch { return undefined; }
     if (match === null || base.protocol !== 'https:' || base.port !== '' || match[1] !== base.hostname || match[2] !== base.pathname) return undefined;
@@ -117,7 +118,7 @@ function invoiceQrFragment(text: string, baseUrl: string): string | undefined {
     })) return undefined;
   }
   const fragment = extractFragment(text);
-  if (fragment === undefined || !/^#gpi=v1\.[A-Za-z0-9_-]+$/.test(fragment) || fragment.length > FRAGMENT_PREFIX.length + encodedLimit) return undefined;
+  if (fragment === undefined || !(/^#gpi=v1\.[A-Za-z0-9_-]+$/.test(fragment) || isNewerInvoiceFragment(fragment)) || fragment.length > FRAGMENT_PREFIX.length + encodedLimit) return undefined;
   return fragment;
 }
 // i18n-use: pay.direct.warning pay.direct.warningSecond pay.direct.button pay.direct.buttonSecond pay.direct.blocked pay.direct.routeChanged

@@ -102,6 +102,21 @@ describe('Pay invoice QR intake', () => {
     expect(screen.queryByRole('button', { name: 'Open scanned invoice' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Review payment' })).toBeNull();
   });
+  it.each(['#gpi=v2.abc', 'https://app.test/#gpi=v2.abc'])('says that a scanned invoice needs a newer version: %s', async (text) => {
+    const { user } = await openInput();
+    const location = window.location.href;
+    await scanText(text, user);
+    expect(await screen.findByText(/uses a newer version than this copy of GhostPay can read/)).toBeTruthy();
+    expect(screen.getByText('Invoice QR not accepted')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open scanned invoice' })).toBeNull();
+    expect(window.location.href).toBe(location);
+  });
+  it.each(['https://app.test.evil/', 'http://app.test/', 'https://app.test/?secret=1', 'https://app.test/%2e%2e/', 'prefix'])('does not read the version of a link to another page: %s', async (prefix) => {
+    const { user } = await openInput();
+    await scanText(`${prefix}#gpi=v2.abc`, user);
+    expect(await screen.findByText('Invoice QR not accepted')).toBeTruthy();
+    expect(screen.queryByText(/uses a newer version/)).toBeNull();
+  });
   it('discards the previous preview before new oversized input is rejected', async () => {
     const { fragment } = await makeParsed();
     const { user } = await openInput();

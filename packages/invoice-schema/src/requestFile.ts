@@ -1,5 +1,5 @@
 import { decodeBase64Url } from './base64url.js';
-import { FRAGMENT_PREFIX, MAX_DECODED_BYTES } from './envelope.js';
+import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, isNewerInvoiceFragment } from './envelope.js';
 import { InvoiceError } from './errors.js';
 import { parseStrictJson } from './json.js';
 
@@ -22,10 +22,11 @@ export interface PaymentRequestFile {
 export class PaymentRequestFileError extends InvoiceError {
   public readonly reason: 'format' | 'size';
 
-  public constructor(reason: 'format' | 'size' = 'format') {
+  /** @param newer The file holds an invoice link of a newer version. The code is then `NEWER_VERSION`. */
+  public constructor(reason: 'format' | 'size' = 'format', newer = false) {
     super(
-      reason === 'size' ? 'FRAGMENT_TOO_LARGE' : 'FRAGMENT_FORMAT',
-      reason === 'size' ? 'payment request file exceeds the size limit' : 'invalid payment request file',
+      reason === 'size' ? 'FRAGMENT_TOO_LARGE' : newer ? 'NEWER_VERSION' : 'FRAGMENT_FORMAT',
+      reason === 'size' ? 'payment request file exceeds the size limit' : newer ? 'payment request file holds a newer invoice link' : 'invalid payment request file',
     );
     this.reason = reason;
   }
@@ -50,7 +51,7 @@ function hasLoneSurrogate(text: string): boolean {
 /** Transport-only validation. Never decode JSON, decrypt or verify an invoice here. */
 function validateFragment(fragment: unknown): asserts fragment is string {
   if (typeof fragment !== 'string') throw new PaymentRequestFileError();
-  if (!fragment.startsWith(FRAGMENT_PREFIX)) throw new PaymentRequestFileError();
+  if (!fragment.startsWith(FRAGMENT_PREFIX)) throw new PaymentRequestFileError('format', isNewerInvoiceFragment(fragment));
   const encoded = fragment.slice(FRAGMENT_PREFIX.length);
   if (encoded.length === 0) throw new PaymentRequestFileError();
   if (encoded.length > MAX_ENCODED_CHARS) throw new PaymentRequestFileError('size');
