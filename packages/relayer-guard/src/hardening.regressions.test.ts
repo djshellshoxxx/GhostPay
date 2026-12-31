@@ -1098,7 +1098,7 @@ describe('limiter.ts hardening regressions', () => {
     try {
       const tb = new TokenBucketLimiter({ ratePerSecond: 1, burst: 1, maxKeys: 1 }, () => 0);
       expect(tb.take('4:198.51.100.1/32').ok).toBe(true);
-      // Overflow bucket must default to burst=1 (not polluted 100) and maxOverflowGroups=0
+      // The group's overflow bucket must default to burst=1 (not polluted 100)
       expect(tb.take('4:198.51.100.2/32')).toEqual({ ok: true, retryAfterMs: 0, overflow: true });
       expect(tb.take('4:198.51.100.3/32').ok).toBe(false);
 

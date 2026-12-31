@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserFacingError } from '../lib/errors';
 import { clearSession, generateSession } from '../lib/session';
 import { verifyReceipt } from '../lib/receipts';
 import type { ScanMatch } from '../lib/scanClient';
@@ -113,5 +114,30 @@ describe('ReceiptPanel archive ownership across receipt regeneration', () => {
     expect(archiveReceipt).toHaveBeenLastCalledWith(expect.objectContaining({ signature: second.signature }));
     await screen.findByRole('button', { name: 'Receipt archived' });
     expect(vault.lock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retires a rejected archive of A without reporting an error for newly signed B', async () => {
+    let rejectArchiveA!: (error: unknown) => void;
+    const archiveReceipt = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectArchiveA = reject; }))
+      .mockResolvedValue(undefined);
+    const vault = { readState: vi.fn().mockResolvedValue({ records: [] }), archiveReceipt, lock: vi.fn() };
+    vaultFactory.create.mockResolvedValue(vault);
+    const { user } = await startWithReceiptA();
+    await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
+    await waitFor(() => expect(archiveReceipt).toHaveBeenCalledTimes(1));
+
+    const second = await regenerateReceiptB(user);
+    vault.lock.mockClear();
+    await act(async () => { rejectArchiveA(new UserFacingError('The first receipt archive failed.')); await Promise.resolve(); });
+    await waitFor(() => expect(vault.lock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Receipt archived' })).toBeNull();
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Archive in encrypted vault' });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    await user.click(button);
+    await screen.findByRole('button', { name: 'Receipt archived' });
+    expect(archiveReceipt).toHaveBeenCalledTimes(2);
+    expect(archiveReceipt).toHaveBeenLastCalledWith(expect.objectContaining({ signature: second.signature }));
   });
 });

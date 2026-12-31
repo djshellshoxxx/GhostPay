@@ -22,6 +22,7 @@ are defined locally; no other method package's internals are imported. `pir2` us
 ## What each mode does NOT protect
 
 - `range`: not your IP, the (coarse) scan range and timing, nor that you scan GhostPay announcements; a lying RPC can hide payments.
+- Every raw source (`range`, `indexer-tor`, `pir2`) keeps the first copy of a log and reports a different second copy, or a record it cannot read or place, in `rejected`. A caller must not move its checkpoint past an answer with `rejected` above zero. This finds contradictions inside one answer; it does not find a record that was left out.
 - `indexer-tor`: this package cannot check your transport; the IP is hidden only if you pass a non-direct profile, and then only from the server, not what you send. The indexer sees the padded range and can still omit records.
 - `pir2`: see `@ghostpay/pir-two-server` README: needs two non-colluding operators; not IP, not "you use PIR", not timing.
 - `light-client`: verifies answers, does NOT hide queries; log completeness is not proven.

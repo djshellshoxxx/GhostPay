@@ -164,7 +164,7 @@ for (const target of [0, 1]) {
     await expect.poll(() => attempts, { timeout: 48_000 }).toBe(4);
     await expect(scan).toBeEnabled();
     expect(trace.map((r) => r.endpoint)).toEqual(target === 0 ? [0, 0, 0, 0] : [0, 1, 1, 1, 1]);
-    await expect(page.getByRole('alert').filter({ hasText: target === 0 ? 'RPC_FAILURE' : 'the second RPC configured' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: target === 0 ? 'answered with an error (HTTP 503)' : 'the second RPC configured' })).toBeVisible();
     const requested = await timers.jsonValue();
     // Ignore unrelated UI timers, but require the exact retry and timeout schedule in order.
     let next = 0;
