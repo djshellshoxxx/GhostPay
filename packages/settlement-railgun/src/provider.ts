@@ -14,7 +14,7 @@ import type { Sha256Port } from './artifacts.js';
 import { checkShieldTx, checkTransact, type TransactRules } from './calldata.js';
 import {
   MAX_LOG_RANGE_BLOCKS, NULLIFIED_TOPIC, SHIELD_TOPIC, decodeNullifiedLog, decodeShieldLog, decodeTransactLog, decodeUnshieldLog, estimateGasFrom, readAllowance,
-  readLogs, readNullifierSpent, readReceipt, readTransaction, rpc, type LogRead,
+  readLogs, readNullifierSpent, readReceipt, readTokenBalance, readTransaction, rpc, type LogRead,
 } from './chain.js';
 import { railgunDeploymentDigest, validateDeployment, verifyDeployment, type DeploymentCheck, type RailgunDeployment } from './deployment.js';
 import { TXT, guaranteeFor, spendParties } from './disclosures.js';
@@ -39,6 +39,8 @@ export const APPROVAL_GAS_BOUND = 100_000n;
 const QUOTE_TTL_SECONDS = 300;
 /** Most transactions looked up to attribute the `Shield` logs of one deposit (R2, REG-06). */
 const MAX_ATTRIBUTION_LOOKUPS = 256;
+/** Search windows after the first one in which the spender of used notes is looked for (about 8 weeks at 12 s, W4-FUNDS-2). */
+const MAX_LATE_WINDOWS = 4;
 const NATIVE: FeeAsset = Object.freeze({ id: 'native', symbol: 'tETH', decimals: 18 });
 
 /** Context bound to every sealed journal payload (R1, RG-INFO-01): seal it as associated data and check it on open. */
@@ -275,7 +277,9 @@ export interface RailgunSettlementProvider extends SettlementProvider {
   /**
    * Reads chain evidence bound to this intent and advances the journal. Required before any retry. R2: without a usable
    * `txHash` it reads the recorded one, then searches the logs from the submission block, or from `searchFromBlock`, over
-   * at most `MAX_LOG_RANGE_BLOCKS` (a deposit's own `Shield`, a spent note's `Nullified`).
+   * at most `MAX_LOG_RANGE_BLOCKS` (a deposit's own `Shield`, a spent note's `Nullified`). W4-FUNDS-2: unless `searchFromBlock` is
+   * above the submission block, the `minConfirmations` blocks below that block are searched too. For a spent note without
+   * `searchFromBlock`, so are the blocks after that range, in a few more windows of the same size.
    *
    * AB2-NEW-03: with `previous` (the last verified inventory of this wallet), a record that may be on chain and whose journal
    * payload does not open any more gets its evidence back from there, and is then reconciled as usual. The submission
@@ -551,7 +555,10 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (asset.address === 'native') rgFail('UNSUPPORTED_ASSET_TYPE', 'only ERC-20 assets are supported');
     return asset;
   };
-  /** Withdrawal: canonical 0x address, EIP-55 checked when mixed case (R1, W6-06). Others: the 0zk master public key. */
+  /**
+   * Withdrawal: canonical 0x address, EIP-55 checked when mixed case (R1, W6-06). Not a token of the policy: its contract would
+   * keep the tokens for ever (W4-FUNDS-1). Others: the 0zk master public key.
+   */
   const recipientOf = (intent: SettlementIntent): bigint | Hex => {
     if (intent.operation === 'withdrawal') {
       let to: string;
@@ -561,6 +568,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
         return rgFail('RECIPIENT_INVALID', 'withdrawal recipient must be a lowercase or correctly checksummed 0x address, not zero');
       }
       if (to === d.proxy) rgFail('RECIPIENT_INVALID', 'withdrawal recipient must not be the RAILGUN proxy');
+      if (o.policy.assets.some((a) => a.chainId === d.chainId && a.address.toLowerCase() === to)) rgFail('RECIPIENT_INVALID', 'withdrawal recipient must not be a token contract');
       return to as Hex;
     }
     return decodeRailgunAddressFor(intent.recipient, intent.chainId).masterPublicKey;
@@ -979,6 +987,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     const op = intent.operation;
     const token = q.asset.address as Hex;
     const recipientMpk = recipientOf(intent) as bigint;
+    // W4-FUNDS-3: a shield behind an approval is not estimated on chain, so without this the user pays for an approval in vain.
+    if ((await readTokenBalance(o.reader, token, from)) < intent.amount) rgFail('INSUFFICIENT_BALANCE', 'the public wallet holds fewer tokens than the amount');
     const rec = await guard.acquire(digest, await seal(stub(op), ctxOf(digest, 1, 'authorized')), dup);
     let attempted = false;
     try {
@@ -1150,23 +1160,28 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
    * rebuilt from the inventory is searched from the newest block back, unless the caller named the first one.
    */
   async function searchLogs(p: JournalPayload, head: bigint, from: bigint | undefined, topic: Hex, keep: (l: ChainLog) => boolean): Promise<LogRead & { readonly whole: boolean }> {
-    const { start, whole } = searchStart(p, head, from);
+    const { first, start, whole } = searchStart(p, head, from);
     const last = start + MAX_LOG_RANGE_BLOCKS - 1n;
-    const { logs, complete } = await readLogs(o.reader, d.proxy, start, last < head ? last : head, topic, keep, from === undefined && p.searchFrom !== undefined);
-    return { logs, complete: complete && last >= head, whole };
+    const read = (a: bigint, b: bigint): Promise<LogRead> => readLogs(o.reader, d.proxy, a, b < head ? b : head, topic, keep, from === undefined && p.searchFrom !== undefined);
+    const main = await read(start, last);
+    // Read on their own, so that the window keeps its length and its end (V4P-1).
+    const below = whole ? await read(first, start - 1n).catch(nothingRead) : { logs: [], complete: true };
+    return { logs: [...below.logs, ...main.logs], complete: main.complete && below.complete && last >= head, whole };
   }
 
   /**
-   * Where the log search of `p` starts: at `from`, else at the submission block. A payload rebuilt from the inventory
-   * does not know that block (AB2-NEW-03): the newest window is searched, back to the wallet creation block at most.
-   * `whole` is false when the transaction may be in an earlier block.
+   * Where the log search of `p` starts: at `from`, else at the submission block. A payload rebuilt from the inventory does not know
+   * that block (AB2-NEW-03): the newest window is searched, back to the wallet creation block at most. `whole` is false when the
+   * transaction may be in an earlier block. When it is true, the blocks from `first` up to `start` are searched too: a
+   * reorganisation can put the transaction up to `minConfirmations` blocks below the submission block (W4-FUNDS-2).
    */
-  function searchStart(p: JournalPayload, head: bigint, from?: bigint): { readonly start: bigint; readonly whole: boolean } {
+  function searchStart(p: JournalPayload, head: bigint, from?: bigint): { readonly first: bigint; readonly start: bigint; readonly whole: boolean } {
     const known = p.searchFrom === undefined ? p.submittedAtBlock : p.searchFrom;
-    const first = known === null ? 0n : BigInt(known);
+    const block = known === null ? 0n : BigInt(known);
+    const margin = p.searchFrom === undefined ? BigInt(d.minConfirmations) : 0n;
     const newest = head >= MAX_LOG_RANGE_BLOCKS ? head - MAX_LOG_RANGE_BLOCKS + 1n : 0n;
-    const start = from ?? (p.searchFrom === undefined || first > newest ? first : newest);
-    return { start, whole: start <= first };
+    const start = from ?? (p.searchFrom === undefined || block > newest ? block : newest);
+    return { first: block > margin ? block - margin : 0n, start, whole: start <= block };
   }
 
   /**
@@ -1189,10 +1204,15 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     return { own: null, matching: exact.length > 0, complete: complete && whole && !unknown };
   }
 
+  /** For `readLogs(..).catch`: an RPC that serves no logs has read nothing. Any other failure stays one. */
+  function nothingRead(e: unknown): LogRead {
+    if (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE') return { logs: [], complete: false };
+    throw e;
+  }
+
   /** For `findShieldTx(..).catch`: an RPC that serves no logs has searched nothing. Any other failure stays one. */
   function notSearched(e: unknown): ShieldSearch {
-    if (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE') return { own: null, matching: false, complete: false };
-    throw e;
+    return { own: null, matching: false, complete: nothingRead(e).complete };
   }
 
   /** Payloads of the other submitted records of this journal (unreadable ones are skipped). */
@@ -1244,7 +1264,9 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
 
   /**
    * R2 (REG-03): the transaction that spent the notes of `p`, from the given or recorded hash, from the other payments in this
-   * journal, or from the proxy's `Nullified` logs. Null when none of them can be classified.
+   * journal, or from the proxy's `Nullified` logs. Null when none of them can be classified. W4-FUNDS-2: a wallet can send the
+   * transaction long after the first search window. The notes are spent, so the event is on the chain: the blocks after that window
+   * are searched too, the newest first, in at most {@link MAX_LATE_WINDOWS} windows.
    */
   async function findSpender(id: string, p: JournalPayload, head: bigint, named: readonly Hex[], from: bigint | undefined): Promise<Spender | null> {
     const others = await otherPayloads(id);
@@ -1262,9 +1284,19 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     const own = others.filter((x) => usesNotesOf(x, p)).flatMap((x) => (x.txHash === undefined || x.txHash === null ? [] : [x.txHash]));
     const known = await judge([...named, ...own]);
     if (known !== null) return known;
-    const { logs } = await searchLogs(p, head, from, NULLIFIED_TOPIC, (l) => usesNotesOf(decodeNullifiedLog(l), p)).catch((e: unknown) =>
-      (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? { logs: [] } : Promise.reject(e as Error)));
-    return judge(logs.map((l) => l.transactionHash));
+    const keep = (l: ChainLog): boolean => usesNotesOf(decodeNullifiedLog(l), p);
+    const first = await judge((await searchLogs(p, head, from, NULLIFIED_TOPIC, keep).catch(nothingRead)).logs.map((l) => l.transactionHash));
+    if (first !== null || from !== undefined) return first;
+    // A payload rebuilt from the inventory has no late window: its first one ends at the head.
+    const low = searchStart(p, head).start + MAX_LOG_RANGE_BLOCKS;
+    for (let end = head, i = 0; end >= low && i < MAX_LATE_WINDOWS; i++) {
+      const begin = end - low >= MAX_LOG_RANGE_BLOCKS ? end - MAX_LOG_RANGE_BLOCKS + 1n : low;
+      const { logs, complete } = await readLogs(o.reader, d.proxy, begin, end, NULLIFIED_TOPIC, keep, true).catch(nothingRead);
+      const late = await judge(logs.map((l) => l.transactionHash));
+      if (late !== null || !complete) return late; // an RPC that does not serve one window is not asked for the next
+      end = begin - 1n;
+    }
+    return null;
   }
 
   /** A receipt, refused when the RPC answers with another transaction's. */

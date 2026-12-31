@@ -18,7 +18,7 @@
  *   the guarantees' `visibleTo` (the RPC provider included), in a fixed order.
  * - R1-F-AUTH: off the local chain a provider is selectable only with `activation.authenticated === true`.
  * - R1-F-RUNTIME: a synchronous runtime report is a hint; WebAssembly and workers count as supported only after the
- *   active probe (`probeRuntimeSupport`).
+ *   active probe, which runs in the page that runs the prover (`probeRuntimeSupport`).
  * - R1-F-WATCHED: `abandoned` with unknown `everSubmitted` is shown as still watched.
  * - R1-F-FEE-BLOCK: without a valid fee block the fee reads "when quoted"; the governance caveat is shown either way.
  * - R1-F-ERRORS: error views never show or copy the error message.
@@ -110,7 +110,9 @@ export interface ProviderOption {
   readonly activation: ActivationDecision;
   /**
    * Output of `detectRuntime()` (a hint) or `detectRuntimeAsync()`; omit when not yet detected. A hint cannot see a
-   * Content-Security-Policy that blocks WebAssembly or blob: workers: gate proving on {@link probeRuntimeSupport}.
+   * Content-Security-Policy that blocks WebAssembly or blob: workers. {@link probeRuntimeSupport} can, but only for the page it
+   * runs in: use it in the frame that runs the prover. On an app page whose policy forbids both it always answers
+   * unsupported, also when the prover works in its own frame (W4-COMPLETE-08). There, ask the runtime itself.
    */
   readonly runtime?: RuntimeReport;
   readonly availability?: ProviderAvailability;

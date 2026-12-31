@@ -119,6 +119,18 @@ AB2-R3-05 is UI text and is not handled here.
 | R3SR-V2-03 (found by the longer runs of that model) | A restore does not call a reverted deposit `failed` when the adapter has no `findShieldTransaction`; it stays `unresolved` with `shield-search-missing`. | The same calldata can be sent twice. A copy that landed was reported as failed. | Four R1 tests now use a port with the lookup; what they expect did not change. ACCEPTED-RESIDUAL: without the lookup and without the journal such a deposit has no end, like C2V2-05. An adapter has to have the lookup. |
 | R3SR-V2-06 | The restore counts the recorded transaction as this payment when the inventory holds it with its block and calldata digests and it still carries the effect, whatever its target. The provider has the same rule after a repair. | A payment in a wrapper contract that the wallet had seen included became a conflict without a way out once the journal was lost. | A record without `txKeccak` stays `spender-unbindable` (REG-1). |
 
+### Wave 4 review
+
+Tests: `src/remediation-w4.test.ts`.
+
+| ID | Decision / residual | Why | Effect |
+|---|---|---|---|
+| W4-FUNDS-1 | A withdrawal to a token of the network policy is `RECIPIENT_INVALID`. | The tokens would stay in the token contract. | ACCEPTED-RESIDUAL: a token contract that is not in the policy is not known here and is not refused. |
+| W4-FUNDS-2 | Log searches also read the `minConfirmations` blocks below the submission block, next to the 100,000 blocks from it. The spender of used notes is also looked for in up to four windows after the first one. | A payment without a hash that a reorganisation moved down, or that the wallet sent late, was not found. Such a deposit could be abandoned although it was on chain. | ACCEPTED-RESIDUAL: a spend outside these windows needs its hash, `searchFromBlock` or a restore; the next step names the restore. A reorganisation deeper than `minConfirmations` (1 block on 31337) is not covered: a deposit that it moved further down counts as not found and can be abandoned. A deposit sent after the first window keeps `log-range-too-large` and its acknowledged way out (REG-08). |
+| W4-FUNDS-3 | `authorize` reads `balanceOf` of the public wallet before a deposit. | A shield behind an approval is not estimated on chain, so the user paid for an approval in vain. | The quote does not know the public address and does not check it. The balance can still change until the wallet sends. |
+| W4-GATES-1 | The official 01x02 verification key is in three files of this package, one of them production code. | The self-test of the proof checker and the fixtures need it. | **Owner decision** OD-03: no licence was found for it. The alternative is a key, proof and signals of an own small test circuit for the self-test, which changes a pinned security check. |
+| W4-COMPLETE-08 | `probeRuntimeSupport` belongs in the page that runs the prover. `ZERO_BYTES32` and the export `addressToField` are removed. `proofProgressView`, `readTreeNumber`, `deploymentFor`, `looksLikeRailgunAddress` and `shortAddress` have no caller in the app and stay as tested public helpers. | The comments told callers to gate proving on the probe, and in the app page it always answers unsupported. | None at runtime. |
+
 ## UI model
 
 Decisions of the view functions in `src/ui-model*.ts`. The header of `src/ui-model.ts` holds the same list, and
@@ -131,7 +143,7 @@ may change.
 | R1-F-DEVICE-ACK | The `device-storage` item is always required. | A provider that states no `atRest` may still store something. | Such a provider is shown as "does not say what it keeps", never as storing nothing. |
 | R1-F-CONSENT | The services consent names every external party of the capability and of `visibleTo`, the RPC provider included, in a fixed order. | A consent has to name what is contacted. | One item, `external-services`, lists them. |
 | R1-F-AUTH | Off the local chain a provider can be selected only with `activation.authenticated === true`. | An approval that nobody authenticated is not an approval. | The entry is shown and cannot be selected. |
-| R1-F-RUNTIME | A synchronous runtime report is a hint. WebAssembly and workers count only after the active probe. | A Content-Security-Policy can block them without a sign. | The notice says "Not checked in this browser yet". |
+| R1-F-RUNTIME | A synchronous runtime report is a hint. WebAssembly and workers count only after the active probe in the page that runs the prover. | A Content-Security-Policy can block them without a sign. | The notice says "Not checked in this browser yet". |
 | R1-F-WATCHED | `abandoned` with unknown `everSubmitted` is shown as still watched. | It may still be included. | The text says that a signed transaction can still be included much later. |
 | R1-F-FEE-BLOCK | Without a valid fee block the fee reads "when quoted". The governance caveat is shown either way. | The contract fee can change after the quote. | None for a quote with a block. |
 | R1-F-ERRORS | Error views never show or copy the error message. | A message can hold data of another party. | Fixed text for each code, reason and detail. |

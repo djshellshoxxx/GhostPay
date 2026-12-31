@@ -10,7 +10,6 @@ export { SNARK_SCALAR_FIELD };
 export const BN254_BASE_FIELD = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-export const ZERO_BYTES32 = `0x${'0'.repeat(64)}` as const;
 
 export type Hex = `0x${string}`;
 
@@ -51,9 +50,6 @@ export function uint(v: unknown, bound: bigint, reason: RailgunErrorReason, what
 }
 
 export const toBytes32 = (v: bigint): Hex => `0x${v.toString(16).padStart(64, '0')}`;
-
-/** Address as the 32-byte field element upstream uses for an unshield `npk` (`bytes32(uint256(uint160(to)))`). */
-export const addressToField = (a: string): bigint => BigInt(a);
 
 export const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 

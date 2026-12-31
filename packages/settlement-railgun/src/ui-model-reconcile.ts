@@ -149,6 +149,11 @@ const COMBINED_TEXT: Readonly<Partial<Record<`${ReconcileStatus}/${ReconcileEvid
     'Rescan needed', 'warning', 'The chain evidence cannot be matched to this attempt yet, so your balance must be scanned again.',
     'Check the status again without a transaction hash. If it stays like this, rescan your balance and check again.',
   ]],
+  // W4-FUNDS-2: a check does not find a spender outside the blocks it searches, however often it runs. The restore reads them all.
+  'needs-scan/nullifier-spent': [[
+    'Rescan needed', 'warning', 'The chain evidence cannot be matched to this attempt yet, so your balance must be scanned again.',
+    'Rescan your balance, then check the status again. If it stays like this, use "Restore from the chain" with your 12 words.',
+  ]],
   'failed/receipt': [['Failed', 'danger', 'The transaction failed on the chain, and that is final. A retry starts a new attempt.', 'You can start a new attempt.']],
   'failed/nullifier-spent': [[
     'Replaced by another payment', 'danger', 'Another transaction spent the same funds, and that is final. This attempt can never go through.', 'Check the payment that spent these funds before you pay again.',

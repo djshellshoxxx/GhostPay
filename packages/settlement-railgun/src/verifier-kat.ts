@@ -6,7 +6,9 @@ import type { ProofVerifier, SnarkjsProof } from './port.js';
  * Known-answer test data for the injected Groth16 verifier (R1, W6-CRYPTO-03): the official RAILGUN V2 01x02 key
  * (canonical digest equals `OFFICIAL_V2_ARTIFACTS['01x02']`), and the private-transfer proof and public signals of the
  * committed anvil capture (`src/fixtures/anvil-capture.json`, `transfer.snarkjs`, verified true by snarkjs 0.7.6 at
- * capture time). `verifier-kat.test.ts` pins that this copy equals the fixture. Public data only: no keys or notes.
+ * capture time). `remediation-r1.test.ts` (W6-CRYPTO-03) pins that this copy equals the fixture. Public data only: no secret keys or notes.
+ * W4-GATES-1: the verification key is upstream data. No licence was found for the RAILGUN circuit files, and this module is in every
+ * build that holds the provider. The package keeps it in three files (README "Upstream verification key"); the owner decides (OD-03).
  */
 export const VERIFIER_KAT = Object.freeze({
   vkey: {
