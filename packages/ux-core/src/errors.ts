@@ -26,6 +26,9 @@ export const INVOICE_CODES = [
   'UNSUPPORTED',
   'UNTRUSTED_SIGNER',
   'INVALID_SIGNATURE',
+  'MISSING_SIGNATURE',
+  'NEWER_VERSION',
+  'VERIFICATION_UNAVAILABLE',
 ] as const;
 
 /** Codes of `ChainAdapterError` (packages/chain-adapters). */
@@ -374,6 +377,30 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
     'error',
     'pre',
     'invoice-link',
+  ),
+  MISSING_SIGNATURE: E(
+    'The invoice has no signature.',
+    'Without a signature it cannot be checked, so it was rejected.',
+    ['newInvoice', 'docs'],
+    'error',
+    'pre',
+    'invoice-link',
+  ),
+  NEWER_VERSION: E(
+    'The invoice uses a newer version.',
+    'This copy of GhostPay cannot read that version.',
+    ['update', 'docs'],
+    'error',
+    'pre',
+    'invoice-link',
+  ),
+  VERIFICATION_UNAVAILABLE: E(
+    'The invoice could not be encrypted or decrypted here.',
+    'The browser cryptography needed is unavailable or was interrupted. The link was not judged.',
+    ['reload', 'update', 'docs'],
+    'error',
+    'pre',
+    'browser',
   ),
   // Chain adapter
   INVALID_INPUT: E(
