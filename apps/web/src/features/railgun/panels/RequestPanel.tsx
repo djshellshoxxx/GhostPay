@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { downloadText } from '../../../components/Common';
 import type { MadeRequest } from '../contract';
-import { Alert, Copy, English, Panel, Refused, TextField, onSubmit, t, timeText, useAction, useInvoice, type PanelProps } from './shared';
+import { Alert, BusyButton, Copy, English, Panel, Refused, TextField, onSubmit, t, timeText, useAction, useInvoice, type PanelProps } from './shared';
 
 /** Payee side: a signed request for an own invoice. What it gives away stands above the text, open to read (T19). */
 export function RequestPanel({ controller, view }: PanelProps): ReactNode {
@@ -33,7 +33,7 @@ export function RequestPanel({ controller, view }: PanelProps): ReactNode {
       <form className="stack" autoComplete="off" onSubmit={onSubmit(() => { void make(); })}>
         {invoice.fields}
         <Refused of={invoice} />
-        <button type="submit" className="btn btn-primary" disabled={off || view.busy !== null}>{t('railgun.request.make')}</button>
+        <BusyButton type="submit" className="btn btn-primary" disabled={off} busy={view.busy !== null}>{t('railgun.request.make')}</BusyButton>
       </form>
       {made !== null && (
         <>

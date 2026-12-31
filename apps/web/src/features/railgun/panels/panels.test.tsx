@@ -145,6 +145,8 @@ describe('keyboard', () => {
 });
 
 describe('languages', () => {
+  /** The Arabic catalog is a file that is loaded and checked first. On a busy machine that takes longer than the default of one second (V4-FIXAPP-6). */
+  const CATALOG = { timeout: 20_000 };
   const inArabic = (ui: React.ReactNode): React.ReactNode => <I18nProvider initialPreference="ar" onIssue={() => undefined} target={document.documentElement}>{ui}</I18nProvider>;
   /** Nearest direction and language of a node. */
   const near = (n: Node, a: 'dir' | 'lang'): string | null => (n instanceof Element ? n : n.parentElement)?.closest(`[${a}]`)?.getAttribute(a) ?? null;
@@ -157,7 +159,7 @@ describe('languages', () => {
 
   it('V3-ASM-F7: says in the chosen language that the safety texts are in English, and says nothing of it in English', async () => {
     const m = await mount('no-vault', inArabic);
-    const note = await screen.findByText(ar.messages['railgun.englishOnly']);
+    const note = await screen.findByText(ar.messages['railgun.englishOnly'], {}, CATALOG);
     expect([note.textContent, near(note, 'dir')]).toEqual([expect.stringMatching(/[\u0600-\u06ff]/), 'rtl']);
     m.unmount();
     const en = await mount('no-vault');
@@ -166,7 +168,7 @@ describe('languages', () => {
 
   it.each(EVERY_SNAPSHOT)('RT-U06 Arabic, %s: translated text runs right to left, English text and addresses left to right', async (name) => {
     const m = await mount(name, inArabic);
-    await screen.findAllByText(ar.messages['railgun.nav']);
+    await screen.findAllByText(ar.messages['railgun.nav'], {}, CATALOG);
     await waitFor(() => { expect(document.documentElement.dir).toBe('rtl'); });
     for (const n of texts(m.container)) {
       const text = n.textContent ?? '';

@@ -117,7 +117,8 @@ export function createRailgunDeps(side: () => AppSide): RailgunControllerDeps {
       },
     },
     // Owner decision OD-18 is open. Until then a wallet whose payment records are lost can be looked at, and it cannot spend.
-    // `railgun.restore.viewOnly`, `railgun.backup.text`, `railgun.backup.rollback` and `railgun.danger.understood` tell the user so: change them with this value.
+    // `railgun.restore.viewOnly`, `railgun.block.journalLost`, `railgun.backup.text`, `railgun.backup.rollback`, `railgun.backup.browser` and
+    // `railgun.danger.understood` tell the user so without a condition: change them with this value (V4-FIXAPP-4).
     policy: { allowAcceptedJournalLoss: false },
   };
 }

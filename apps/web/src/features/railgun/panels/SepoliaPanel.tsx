@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Mono } from '../../../components/Common';
 import { SettlementErrorNotice } from '../ui/SettlementErrorNotice';
-import { English, Panel, Refused, t, useAction, useOwnError, type PanelProps } from './shared';
+import { BusyButton, English, Panel, Refused, t, useAction, useOwnError, type PanelProps } from './shared';
 
 /** Read-only look at the public test network. It asks only after a press, and the button names who sees the request. */
 export function SepoliaPanel({ controller, view }: PanelProps): ReactNode {
@@ -16,7 +16,7 @@ export function SepoliaPanel({ controller, view }: PanelProps): ReactNode {
     <Panel title={t('railgun.h.sepolia')}>
       <p>{t('railgun.sepolia.text')}</p>
       <div className="actions">
-        <button type="button" className="btn" disabled={view.busy !== null || s.status === 'checking'} onClick={() => { void act.run(controller.checkSepolia()); }}>{t('railgun.sepolia.button')}</button>
+        <BusyButton busy={view.busy !== null || s.status === 'checking'} onClick={() => { void act.run(controller.checkSepolia()); }}>{t('railgun.sepolia.button')}</BusyButton>
       </div>
       <Refused of={act} />
       {s.status !== 'idle' && (

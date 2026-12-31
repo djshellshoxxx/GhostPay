@@ -6,7 +6,7 @@ import { isAddress, type Hex } from 'viem';
 import { UserFacingError } from '../../../lib/errors';
 import type { WalletSession } from '../../../lib/wallet';
 import { LOCAL_CHAIN } from '../config/local-config';
-import type { ActionResult, ComposeOperation, InputProblem, InvoiceInput, MadeRequest, OpenedInvoice, Phase, RailgunController, ReviewSnapshot, ViewSnapshot } from '../contract';
+import type { ActionResult, AssetView, ComposeOperation, InputProblem, InvoiceInput, MadeRequest, OpenedInvoice, Phase, RailgunController, ReviewSnapshot, ViewSnapshot } from '../contract';
 import { Refused, ShownError, badInput, hasCode, refuse, type Core, type Draft, type Open, type OpenedRequest, type Run } from './core';
 import { decodeInvoiceLink, encodeInvoiceLink, encodeSubmission, type InvoiceAttempt, type SubmissionRecord } from './records';
 import type { Setup } from './setup';
@@ -125,7 +125,8 @@ export function createPayments(core: Core, setup: Setup): Payments {
     }));
     return {
       intentDigest: prepared.intentDigest, op: d.op, from: d.from, eligibility, expiresAt: Math.min(prepared.fees.expiresAt, intent.expiresAt), canContinue: false, blocked: null,
-      fees: feeDisclosureView(prepared.fees, { requiredKinds: descriptor.requiredFeeKinds[d.op], nowSeconds: clock.now(), asOfBlock: Number(prepared.providerData['feeAsOfBlock']) }),
+      // Without the text of the time that is left: the review is made once, so that text would not count down. `expiresAt` is shown instead.
+      fees: { ...feeDisclosureView(prepared.fees, { requiredKinds: descriptor.requiredFeeKinds[d.op], nowSeconds: clock.now(), asOfBlock: Number(prepared.providerData['feeAsOfBlock']) }), expiresText: null },
       authorization: d.request === null ? summary : { ...summary, acknowledgements: [...summary.acknowledgements, INVOICE_NOTE] },
     };
   }
@@ -198,6 +199,8 @@ export function createPayments(core: Core, setup: Setup): Payments {
     if (x.status !== 'ok') return badInput(INVOICE_PROBLEM[x.status]);
     return x.trust === 'invalid' ? badInput('invoice-invalid') : { facts: x.facts, trust: x.trust };
   }
+  /** The token of the invoice. The network first: on another one the same address can be another token. */
+  const invoiceAsset = (o: Open, i: InvoiceFacts): AssetView => (i.chainId === LOCAL_CHAIN ? assetOf(o, i.token) ?? badInput('invoice-wrong-token') : badInput('invoice-wrong-chain'));
   /**
    * An invoice is paid once. Every earlier payment for it is looked at, not only the last one:
    * - one that was never sent, or that can never land any more, is out of the way;
@@ -230,7 +233,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const { facts, trust } = await openInvoice(r, invoice);
     const signed = await r.of(decodeRailgunRequest(requestText.trim())); // the codec takes no space around the text
     const match = matchRequestToInvoice(signed, facts, clock.now());
-    const asset = assetOf(o, match.token) ?? badInput('fields-invalid');
+    const asset = invoiceAsset(o, facts);
     await assertUnpaid(r, o, facts.digest, match.recipient);
     const input = { asset: asset.address, amountText: formatAmount(match.amount, asset.decimals), recipient: match.recipient };
     const check = checkCompose(o, 'private-transfer', input);
@@ -248,7 +251,8 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const { facts } = await openInvoice(r, invoice);
     if (facts.signer !== signer) badInput('signer-mismatch');
     if (clock.now() >= facts.expiresAt) return refuse({ ok: false, why: 'error', view: railgunRequestErrorView(new RailgunRequestError('expired', 'the invoice has expired'), 'seller') as RailgunRequestErrorView });
-    const asset = assetOf(o, facts.token) ?? badInput('fields-invalid');
+    if (facts.token === 'native') return refuse({ ok: false, why: 'error', view: railgunRequestErrorView(new RailgunRequestError('native-token', 'the invoice asks for the coin of the network'), 'seller') as RailgunRequestErrorView });
+    const asset = invoiceAsset(o, facts);
     try {
       const { digest: invoiceDigest, chainId, expiresAt, amountPolicy } = facts;
       const now = clock.now();

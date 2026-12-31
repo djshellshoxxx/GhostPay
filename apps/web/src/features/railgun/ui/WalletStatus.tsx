@@ -9,7 +9,7 @@ export function BackupStatus({ backup: b, onConfirmBackup }: { readonly backup: 
     <section aria-labelledby={headingId} className="panel">
       <h3 id={headingId}>Recovery phrase backup <StatusBadge label={b.label} tone={b.tone} /></h3>
       <p>{b.explanation.summary}</p>
-      <p className="hint">{b.blocksSpending ? 'Payments are blocked by this check.' : 'This check does not block payments. Other checks still apply.'}</p>
+      <p className="hint">{b.blocksSpending ? 'Shielded transfers and unshielding are blocked by this check. Shielding is not blocked, but do not shield more tokens if you no longer have the phrase.' : 'This check does not block payments. Other checks still apply.'}</p>
       {b.nextAction !== null && <p><strong>Next:</strong> {b.nextAction}</p>}
       <MoreDetails items={b.explanation.details} />
       {b.blocksSpending && onConfirmBackup !== undefined && (

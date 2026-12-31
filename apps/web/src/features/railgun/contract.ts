@@ -82,7 +82,7 @@ export type OperationBlock = (typeof OPERATION_BLOCKS)[number];
 /** Problems with what the user gave to one action. Storage problems use {@link VaultError}, payment and request problems a ui-model view. */
 export const INPUT_PROBLEMS = Object.freeze([
   'words-malformed', 'words-wrong', 'fields-invalid', 'invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong',
-  'invoice-already-used', 'session-missing', 'signer-mismatch', 'wallet-not-connected', 'wallet-refused', 'wallet-wrong-chain', 'operation-blocked', 'no-sepolia-rpc',
+  'invoice-wrong-chain', 'invoice-wrong-token', 'invoice-already-used', 'session-missing', 'signer-mismatch', 'wallet-not-connected', 'wallet-refused', 'wallet-wrong-chain', 'operation-blocked', 'no-sepolia-rpc',
 ] as const);
 export type InputProblem = (typeof INPUT_PROBLEMS)[number];
 
@@ -290,6 +290,8 @@ export interface PaymentSnapshot {
   readonly amountText: string | null;
   /** Hashes that the wallet returned, in step order. Null for a step without a known hash. */
   readonly txHashes: readonly (string | null)[];
+  /** What each entry of `txHashes` was for. Empty while the transactions are not known. Comes from the record, so it is there after a reload too. */
+  readonly txSteps: readonly ('approval' | 'settlement')[];
   readonly status: TransactionStatusView;
   /** Null until the first check in this session. */
   readonly reconcile: ReconcileView | null;
@@ -310,6 +312,8 @@ export interface RecoverySnapshot {
   readonly local: LocalStateView | null;
   /** Of the last restore in this session. */
   readonly report: RestoreReportView | null;
+  /** The payment record is lost, and this version does not let anybody accept that: the wallet can only be viewed. Also after a reload, when `loss` and `report` are null. */
+  readonly viewOnly: boolean;
   readonly loss: { readonly review: JournalLossReviewView; readonly blocksSinceFound: number | null; readonly blocksNeeded: number } | null;
   /** Set in `possibly-paid-review` only. */
   readonly possiblyPaid: PossiblyPaidReviewView | null;
@@ -363,6 +367,8 @@ export interface ViewSnapshot {
   /** Null while locked. Also set in `needs-recovery`, `restoring` and the two recovery reviews. */
   readonly recovery: RecoverySnapshot | null;
   readonly sepolia: SepoliaSnapshot;
+  /** In `unsupported` and `unavailable`: a RAILGUN wallet is in this browser all the same. False in every other phase, and when the storage cannot be read. */
+  readonly stored: boolean;
 }
 
 // ---------------------------------------------------------------- actions
@@ -459,7 +465,8 @@ export interface RailgunController {
   readonly exportBackup: (passphrase: string) => Promise<ActionResult<BackupDownload>>;
   /**
    * Deletes the RAILGUN wallet of this browser: runtime store, vault, payment record. Leads to `wiping`, then `no-vault` or
-   * `wipe-failed`. The panel asks first and says that funds can be reached only with the words.
+   * `wipe-failed`. When a start check had stopped the view, the start checks run again after it, so a closed gate stays closed.
+   * The panel asks first and says that funds can be reached only with the words.
    */
   readonly wipeAll: (consent: { readonly understood: true }) => Promise<ActionResult>;
 
@@ -535,7 +542,8 @@ export const ACTION_PHASES: Readonly<Record<ActionName, readonly PhaseKey[]>> = 
   repairRecord: Object.freeze(['ready', 'needs-recovery'] as const),
   cancelRecord: Object.freeze(['ready', 'needs-recovery'] as const),
   exportBackup: Object.freeze(['ready'] as const),
-  wipeAll: Object.freeze(['locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed'] as const),
+  /** In `unsupported` and `unavailable` the panel offers it only while `snapshot.stored`. */
+  wipeAll: Object.freeze(['unsupported', 'unavailable', 'locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed'] as const),
   findWallets: OPEN_FOR_WALLET,
   connectWallet: OPEN_FOR_WALLET,
   disconnectWallet: OPEN_FOR_WALLET,

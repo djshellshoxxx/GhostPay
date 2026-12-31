@@ -253,7 +253,8 @@ describe('FV-01 / RG-REC-04: backup confirmation and wallet data', () => {
     const { container, rerender } = render(<BackupStatus backup={BACKUP_OLD} onConfirmBackup={onConfirm} />);
     expect(badge('Confirm your backup again')).toBe('warning');
     expect(screen.getByText(/your balance stays visible/)).toBeTruthy();
-    expect(screen.getByText('Payments are blocked by this check.')).toBeTruthy();
+    // W4-PEOPLE-06: the check blocks what takes tokens out. What goes in is not blocked, so the text must not say that everything is.
+    expect(screen.getByText('Shielded transfers and unshielding are blocked by this check. Shielding is not blocked, but do not shield more tokens if you no longer have the phrase.')).toBeTruthy();
     await userEvent.setup().click(button('Confirm backup…'));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     await expectAccessible(container);

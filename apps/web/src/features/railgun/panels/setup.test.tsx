@@ -59,6 +59,26 @@ describe('SetupPanel', () => {
   });
 });
 
+describe('W4-KEYS-2: a wallet behind a closed start check', () => {
+  it('can be deleted there, and only while there is one', async () => {
+    const m = await mount('unavailable-with-wallet');
+    await m.user.click(button(tx('danger.button')));
+    await m.user.click(screen.getByRole('checkbox', { name: tx('danger.understood') }));
+    await m.user.click(button(tx('danger.confirm')));
+    expect(last(m)).toMatchObject({ name: 'wipeAll', args: [{ understood: true }], allowed: true });
+    for (const k of ['unavailable', 'unsupported', 'elsewhere', 'checking'] as const) {
+      m.show(k);
+      expect(screen.queryByRole('region', { name: tx('h.danger') }), k).toBeNull();
+    }
+    m.show('unsupported');
+    m.patch({ stored: true });
+    expect(button(tx('danger.button'))).toBeTruthy();
+    m.show('elsewhere');
+    m.patch({ stored: true });
+    expect(screen.queryByRole('region', { name: tx('h.danger') })).toBeNull();
+  });
+});
+
 describe('UnlockPanel', () => {
   it('makes a wallet only with two equal passphrases, and empties both fields before the answer', async () => {
     const m = await mount('no-vault');
@@ -93,6 +113,10 @@ describe('UnlockPanel', () => {
     expect(tx('restore.viewOnly')).toMatch(/In this version a restored wallet can only be viewed, with or without a backup file.*does not send payments from it.*another RAILGUN wallet app/);
     expect(tx('danger.understood')).toMatch(/this version cannot pay from a restored wallet/);
     expect(tx('backup.text')).toMatch(/does not bring back the ability to pay/);
+    // V4-FIXAPP-4: these say it without a condition too.
+    expect(tx('block.journalLost')).toMatch(/so this wallet can only be viewed/);
+    expect(tx('backup.browser')).toMatch(/in this version a restored wallet can only be viewed/);
+    expect(tx('backup.rollback')).toMatch(/That wallet can then only be viewed/);
     const m = await mount('no-vault');
     const form = region('h.restore');
     for (const how of ['restore.fromFile', 'restore.fromWords']) {
@@ -345,6 +369,6 @@ describe('SepoliaPanel', () => {
     expect(region('h.sepolia').textContent).toContain(m.controller.getSnapshot().sepolia.error?.nextAction);
     m.patch({ sepolia: { ...s, status: 'checking' } });
     expect(region('h.sepolia').textContent).toContain(tx('sepolia.checking'));
-    expect(button(tx('sepolia.button')).disabled).toBe(true);
+    expect(button(tx('sepolia.button')).getAttribute('aria-disabled')).toBe('true'); // W4-PEOPLE-04: it keeps the focus
   });
 });

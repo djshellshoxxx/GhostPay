@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { MainPanel, Refused, WordsField, onSubmit, t, useAction, useSecret, type PanelProps } from './shared';
+import { BusyButton, MainPanel, Refused, WordsField, onSubmit, t, useAction, useSecret, type PanelProps } from './shared';
 
 /** Shows the recovery words on request, then checks that the user has them on paper. */
 export function SeedPanel({ controller, view }: PanelProps): ReactNode {
@@ -59,7 +59,7 @@ function SeedConfirm({ controller, view }: PanelProps): ReactNode {
         <Refused of={act} />
         <p className="hint">{t('railgun.seed.attempts', { count: phase.attemptsLeft })}</p>
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={view.busy !== null}>{t('railgun.seed.confirm')}</button>
+          <BusyButton type="submit" className="btn btn-primary" busy={view.busy !== null}>{t('railgun.seed.confirm')}</BusyButton>
           {phase.canShowAgain && <button type="button" className="btn" disabled={view.busy !== null} onClick={() => { void act.run(controller.showSeedAgain()); }}>{t('railgun.seed.again')}</button>}
           {!first && <button type="button" className="btn" disabled={view.busy !== null} onClick={() => { void act.run(controller.back()); }}>{t('railgun.back')}</button>}
         </div>

@@ -15,7 +15,7 @@ import {
   type ActionName, type ActionResult, type AssetView, type BackupDownload, type ComposeCheck, type ComposeInput, type ComposeOperation, type MadeRequest, type PaymentSnapshot, type Phase, type PhaseKey, type RailgunController, type RecoverySnapshot,
   type ReviewSnapshot, type ShieldedWalletSnapshot, type ViewSnapshot,
 } from './contract';
-import { RECOVERY_ITEMS, reviewForThisApp } from './flow/this-app';
+import { RECOVERY_ITEMS, reportForThisApp, reviewForThisApp } from './flow/this-app';
 
 export const FAKE_NOW = SYNTHETIC_NOW;
 /** Not from the BIP39 list and no valid phrase. No fixture snapshot may hold one of them. */
@@ -87,7 +87,7 @@ export async function fakeReview(op: ComposeOperation, over: { readonly from?: '
     : summary;
   const blocked = over.feesUnknown === true ? 'fees-blocked' : connected ? null : 'wallet-not-connected';
   return {
-    intentDigest: prepared.intentDigest, op, from: over.from ?? 'form', fees: feeDisclosureView(fees, { requiredKinds: DESCRIPTOR.requiredFeeKinds[op], nowSeconds: FAKE_NOW, asOfBlock: 1000 }), authorization,
+    intentDigest: prepared.intentDigest, op, from: over.from ?? 'form', fees: { ...feeDisclosureView(fees, { requiredKinds: DESCRIPTOR.requiredFeeKinds[op], nowSeconds: FAKE_NOW, asOfBlock: 1000 }), expiresText: null }, authorization,
     eligibility: op === 'deposit' ? null : eligibilityView(undefined, 'not-required', FAKE_NOW, 600), expiresAt: prepared.fees.expiresAt, canContinue: blocked === null, blocked,
   };
 }
@@ -95,7 +95,7 @@ export async function fakeReview(op: ComposeOperation, over: { readonly from?: '
 export function fakePayment(intent: string, state: SettlementState, status: ReconcileStatus | null, over: Partial<PaymentSnapshot> = {}): PaymentSnapshot {
   const everSubmitted = !['authorized', 'proving', 'proved'].includes(state);
   return {
-    intentDigest: intent, op: 'private-transfer', asset: ASSET, amountText: AMOUNT_TEXT, txHashes: [hash('c1')],
+    intentDigest: intent, op: 'private-transfer', asset: ASSET, amountText: AMOUNT_TEXT, txHashes: [hash('c1')], txSteps: ['settlement'],
     status: transactionStatusView({ state, everSubmitted, ...(state === 'included' ? { confirmations: 3, requiredConfirmations: 12 } : {}) }),
     reconcile: status === null ? null : reconcileView({ status, state, evidence: status === 'confirmed' ? 'receipt' : 'no-receipt', abandonable: status === 'pending', feeCheck: status === 'confirmed' ? 'match' : 'not-applicable', everSubmitted, intentDigest: intent }),
     notSent: false, canRetrySend: false, ...over,
@@ -129,7 +129,7 @@ export async function fakeLoss(kind: 'ready' | 'waiting' | 'switched-off'): Prom
 const recovery = (over: Partial<RecoverySnapshot> = {}): RecoverySnapshot => ({
   checklist: recoveryChecklistView(RECOVERY_ITEMS, Object.fromEntries(RECOVERY_ITEMS.map(({ id }) => [id, 'verified' as const]))),
   backup: backupStatusView({ confirmedAt: FAKE_NOW - 86_400, now: FAKE_NOW }), file: { currentSequence: 4, exportedSequence: 3, behind: true },
-  local: localStateView({ chainId: 31337, status: 'consistent' }), report: null, loss: null, possiblyPaid: null, unreadable: null, ...over,
+  local: localStateView({ chainId: 31337, status: 'consistent' }), report: null, viewOnly: false, loss: null, possiblyPaid: null, unreadable: null, ...over,
 });
 
 const NO_BLOCKS: ShieldedWalletSnapshot['blocks'] = { deposit: null, 'private-transfer': null, withdrawal: null };
@@ -159,7 +159,7 @@ const base = (): ViewSnapshot => ({
   sepolia: {
     status: 'idle', block: null, shieldFeeBps: null, unshieldFeeBps: null, proxy: SEPOLIA_CANDIDATE.proxy, proxyCodeHash: SEPOLIA_CANDIDATE.proxyCodeHash, implementation: SEPOLIA_CANDIDATE.implementation ?? null,
     implementationCodeHash: SEPOLIA_CANDIDATE.implementationCodeHash ?? null, error: null,
-  },
+  }, stored: false,
 });
 
 export interface FakeSnapshots {
@@ -167,7 +167,7 @@ export interface FakeSnapshots {
   readonly phases: Readonly<Record<PhaseKey, ViewSnapshot>>;
   /** Other states of the same phases that a panel has to show. */
   readonly variants: Readonly<Record<
-    | 'unavailable-not-approved' | 'locked-wrong-passphrase' | 'locked-corrupt' | 'seed-confirm-lost' | 'seed-recheck' | 'recovery-wallet-unseen' | 'recovery-import-unfinished' | 'recovery-unresolved' | 'loss-waiting' | 'loss-switched-off'
+    | 'unavailable-not-approved' | 'unavailable-with-wallet' | 'locked-wrong-passphrase' | 'locked-corrupt' | 'seed-confirm-lost' | 'seed-recheck' | 'recovery-wallet-unseen' | 'recovery-import-unfinished' | 'recovery-unresolved' | 'loss-waiting' | 'loss-switched-off'
     | 'possibly-paid-loss-accepted' | 'ready-view-only' | 'ready-backup-old' | 'ready-storage-full' | 'ready-unreadable' | 'compose-deposit' | 'compose-withdrawal' | 'compose-invalid' | 'compose-request' | 'compose-error' | 'review-deposit' | 'review-withdrawal' | 'review-request'
     | 'review-repeat' | 'review-fees-blocked' | 'review-no-wallet' | 'authorizing-prepare' | 'wallet-approval-confirming' | 'submitted-pending' | 'result-failed' | 'result-abandoned' | 'abandon-blocked' | 'sepolia-matches' | 'sepolia-failed', ViewSnapshot>>;
 }
@@ -202,7 +202,7 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
   const inventory = await inventoryOf('complete');
   const inputs = { inventory, journal: [{ intentDigest: OTHER_PAYMENT, state: 'submitted' as const, everSubmitted: true }] };
   const unresolvedReport = restoreReportView(await reportOf({ phase: 'reconciling', reconciliations: [UNRESOLVED], unresolved: [OTHER_PAYMENT] }), inputs);
-  const lossAt = async (kind: 'ready' | 'waiting' | 'switched-off'): Promise<ViewSnapshot> => at({ k: 'loss-review' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost') }, activity: [], recovery: recovery({ report: lossReport, loss: await fakeLoss(kind) }) });
+  const lossAt = async (kind: 'ready' | 'waiting' | 'switched-off'): Promise<ViewSnapshot> => at({ k: 'loss-review' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost') }, activity: [], recovery: recovery({ report: reportForThisApp(lossReport, { viewOnly: kind === 'switched-off', listed: false }), viewOnly: kind === 'switched-off', loss: await fakeLoss(kind) }) });
   const pending = fakePayment(id, 'submitted', 'pending');
   const abandonInput = { payment: { intentDigest: id, chainId: 31337, amount: { value: AMOUNT, asset: { id: ASSET.address, symbol: ASSET.symbol, decimals: ASSET.decimals } } }, operation: 'private-transfer' as const, everSubmitted: true };
   const fatal = settlementErrorView(new RailgunSettlementError('SYNC_FAILED', 'synthetic'));
@@ -241,9 +241,10 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
   };
 
   const badInput: ComposeInput = { asset: ASSET.address, amountText: '1.23456789', recipient: 'nobody' };
-  const approval = { op: 'deposit' as const, txHashes: [hash('a1'), null] };
+  const approval = { op: 'deposit' as const, txHashes: [hash('a1'), null], txSteps: ['approval', 'settlement'] as const };
   const variants: FakeSnapshots['variants'] = {
     'unavailable-not-approved': closed({ k: 'unavailable', why: 'not-approved' }, { providers: providerSelectionEntries([{ descriptor: DESCRIPTOR, activation: { enabled: false, reason: 'no owner approval' }, runtime: REPORT }], 31337) }),
+    'unavailable-with-wallet': closed({ k: 'unavailable', why: 'not-approved' }, { stored: true }),
     'locked-wrong-passphrase': closed({ k: 'locked', error: 'wrong-passphrase' }),
     'locked-corrupt': closed({ k: 'locked', error: 'corrupt' }),
     'seed-confirm-lost': early({ k: 'seed-confirm', purpose: 'first', attemptsLeft: 4, canShowAgain: false }),
@@ -254,7 +255,7 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
     'loss-waiting': await lossAt('waiting'),
     'loss-switched-off': await lossAt('switched-off'),
     'possibly-paid-loss-accepted': await maybePaid('loss-accepted'),
-    'ready-view-only': at({ k: 'ready' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost'), canRequest: false }, activity: [], recovery: recovery({ report: lossReport }) }),
+    'ready-view-only': at({ k: 'ready' }, { wallet: { ...WALLET, blocks: allBlocked('journal-lost'), canRequest: false }, recovery: recovery({ report: reportForThisApp(lossReport, { viewOnly: true, listed: true }), viewOnly: true }) }),
     'ready-backup-old': at({ k: 'ready' }, {
       wallet: { ...WALLET, blocks: { deposit: null, 'private-transfer': 'backup-not-current', withdrawal: 'backup-not-current' } }, recovery: recovery({ backup: backupStatusView({ confirmedAt: FAKE_NOW - 100 * 86_400, now: FAKE_NOW }) }),
     }),

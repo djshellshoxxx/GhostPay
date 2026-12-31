@@ -56,7 +56,7 @@ const open = { lock: LOCKED, fatal: FAILED } as const;
 /** The whole table. A pair that is not here must change nothing. */
 const NEXT: Readonly<Record<PhaseKey, Readonly<Record<string, Phase>>>> = {
   checking: { 'probed bad': { k: 'unsupported', view: VIEW }, gate: { k: 'unavailable', why: 'not-approved' }, 'lock elsewhere': { k: 'elsewhere' }, 'no vault': { k: 'no-vault', error: null }, 'vault there': { k: 'locked', error: null } },
-  unsupported: { recheck: { k: 'checking' } }, unavailable: { recheck: { k: 'checking' } }, elsewhere: { recheck: { k: 'checking' } },
+  unsupported: { recheck: { k: 'checking' }, 'wipe-start': WIPING }, unavailable: { recheck: { k: 'checking' }, 'wipe-start': WIPING }, elsewhere: { recheck: { k: 'checking' } },
   'no-vault': { 'start create': { k: 'unlocking', doing: 'create' }, 'start import': { k: 'unlocking', doing: 'import' }, 'lock elsewhere': { k: 'elsewhere' } },
   locked: { 'start open': { k: 'unlocking', doing: 'open' }, 'wipe-start': WIPING, 'lock elsewhere': { k: 'elsewhere' } },
   unlocking: {
@@ -89,7 +89,8 @@ const NEXT: Readonly<Record<PhaseKey, Readonly<Record<string, Phase>>>> = {
   reconciling: { ...open, 'reconciled final': DONE, 'reconciled pending': { k: 'submitted' } },
   result: { ...open, reconcile: { k: 'reconciling' }, abandon: { k: 'abandon-review' }, 'back to ready': READY },
   'abandon-review': { ...open, 'reconciled final': DONE, 'back to not-sent': NOT_SENT },
-  wiping: { wiped: { k: 'no-vault', error: null }, 'wipe-failed': { k: 'wipe-failed' } },
+  // W4-KEYS-2: a wipe behind a closed gate ends with the start checks and not with `no-vault`.
+  wiping: { recheck: { k: 'checking' }, wiped: { k: 'no-vault', error: null }, 'wipe-failed': { k: 'wipe-failed' } },
   'wipe-failed': { 'wipe-start': WIPING, 'lock elsewhere': { k: 'elsewhere' } },
   failed: { lock: LOCKED, 'back to locked': { k: 'locked', error: null } },
 };

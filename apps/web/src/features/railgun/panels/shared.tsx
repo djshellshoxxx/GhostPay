@@ -58,15 +58,33 @@ export interface Answers {
 }
 export const AnswersContext = createContext<Answers>({ key: '', now: () => '', late: null, setLate: () => undefined, error: null, placed: null, place: () => () => undefined });
 
+/**
+ * A button of an action after which the same page is still there. A button that gets `disabled` loses the focus, and the keyboard then starts
+ * at the top of the page. So while an action runs it is only marked as disabled, and it ignores the press (W4-PEOPLE-04). `disabled` is for a
+ * reason that is not over in a moment. In a form the ignored press also stops Enter in a field.
+ */
+export function BusyButton({ busy, disabled = false, type = 'button', className = 'btn', describedBy, onClick, children }: {
+  readonly busy: boolean; readonly disabled?: boolean; readonly type?: 'button' | 'submit'; readonly className?: string; readonly describedBy?: string | undefined; readonly onClick?: () => void; readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <button
+      type={type} className={className} disabled={disabled} aria-disabled={busy || undefined} aria-describedby={describedBy}
+      onClick={(e) => { if (busy) e.preventDefault(); else onClick?.(); }}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Only what the user can correct. A stop or a lock was the user's own step, and the phase shows it. */
 const LATE: ReadonlySet<Refusal['why']> = new Set(['input', 'vault', 'stale']);
 
-/** `flat`: no border of its own, because the content brings its own panels. */
-export function Panel({ title, flat = false, children }: { readonly title: ReactNode; readonly flat?: boolean; readonly children: ReactNode }): ReactNode {
+/** `focus`: for a panel that takes the focus when one of its own buttons goes away. The heading of the main panel is another one, see {@link MainPanel}. */
+export function Panel({ title, focus, children }: { readonly title: ReactNode; readonly focus?: RefObject<HTMLSpanElement | null>; readonly children: ReactNode }): ReactNode {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={flat ? 'rg-flat' : 'panel'}>
-      <h3 id={id}>{title}</h3>
+    <section aria-labelledby={id} className="panel">
+      <h3 id={id}>{focus === undefined ? title : <span ref={focus} tabIndex={-1}>{title}</span>}</h3>
       {children}
     </section>
   );
@@ -272,7 +290,7 @@ export function useInvoice({ refusal }: Action): InvoiceFields {
     ),
   };
 }
-const ABOUT_LINK: ReadonlySet<InputProblem> = new Set(['invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong', 'invoice-already-used']);
+const ABOUT_LINK: ReadonlySet<InputProblem> = new Set(['invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong', 'invoice-wrong-chain', 'invoice-wrong-token', 'invoice-already-used']);
 
 /** One tick. The button next to it stays disabled without it. */
 export function Tick({ checked, onChange, children }: { readonly checked: boolean; readonly onChange: (v: boolean) => void; readonly children: ReactNode }): ReactNode {

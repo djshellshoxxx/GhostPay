@@ -15,7 +15,7 @@ const SUBMITTED: Phase = { k: 'submitted' };
 export const reduce: Reduce = (p, e) => {
   const at = (...keys: readonly PhaseKey[]): boolean => keys.includes(p.k);
   switch (e.t) {
-    case 'recheck': return at('unsupported', 'unavailable', 'elsewhere') ? { k: 'checking' } : p;
+    case 'recheck': return at('unsupported', 'unavailable', 'elsewhere', 'wiping') ? { k: 'checking' } : p;
     case 'probed': return p.k === 'checking' && !e.view.supported ? { k: 'unsupported', view: e.view } : p;
     case 'gate': return p.k === 'checking' ? { k: 'unavailable', why: e.why } : p;
     case 'lock-state':
@@ -71,7 +71,7 @@ export const reduce: Reduce = (p, e) => {
       if (e.final || e.status === 'not-submitted') return { k: 'result', status: e.status };
       return p.k === 'reconciling' ? SUBMITTED : p;
     case 'abandon': return at('not-sent', 'submitted', 'result') ? { k: 'abandon-review' } : p;
-    case 'wipe-start': return at('locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed') ? { k: 'wiping' } : p;
+    case 'wipe-start': return at('unsupported', 'unavailable', 'locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed') ? { k: 'wiping' } : p;
     case 'wipe-failed': return p.k === 'wiping' ? { k: 'wipe-failed' } : p;
     case 'wiped': return p.k === 'wiping' ? { k: 'no-vault', error: null } : p;
     case 'fatal': return p.k === 'failed' || CLOSED.includes(p.k) ? p : { k: 'failed', view: e.view };

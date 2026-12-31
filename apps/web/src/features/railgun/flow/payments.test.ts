@@ -66,6 +66,14 @@ const go = (c: RailgunController) => {
   const x = c.getSnapshot().review;
   return c.authorize({ intentDigest: x?.intentDigest ?? '', consent: x?.authorization.consent ?? {} });
 };
+/**
+ * The time of the page goes on in steps of 2 s until `test` holds, and only when the flow waits for such a step. So a busy machine takes
+ * longer, and the quote does not end meanwhile (V4-FIXAPP-6).
+ */
+async function advanceUntil(r: Rig, test: () => boolean): Promise<void> {
+  const end = performance.now() + 20_000;
+  while (!test() && performance.now() < end) await (r.waiting(2_000) > 0 ? r.advance(2_000) : new Promise((done) => { setTimeout(done, 1); }));
+}
 /** A transfer that the wallet has. */
 async function sent(o: RigOptions = {}): Promise<{ readonly r: Rig; readonly c: RailgunController; readonly id: string }> {
   const x = await funded(o);
@@ -279,12 +287,39 @@ describe('payments', () => {
     expect(r.provider.asked).toHaveLength(1);
   });
 
+  it('W4-PEOPLE-03: which hash is the approval comes from the record, so it is known after a reload too', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    const { answer } = r.provider;
+    r.provider.answer = (tx, n) => (n === 1 ? answer(tx, n) : rejects());
+    r.mine(APPROVAL_HASH);
+    await go(c);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, payment: { txSteps: ['approval', 'settlement'], txHashes: [APPROVAL_HASH, null] } });
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    await idle(d);
+    const [p] = d.getSnapshot().activity;
+    expect(p).toMatchObject({ op: 'deposit', txSteps: ['approval', 'settlement'], txHashes: [APPROVAL_HASH, null] });
+    expect(d.openPayment(p?.intentDigest ?? '')).toEqual(OK);
+    expect(d.getSnapshot().payment).toMatchObject({ txSteps: ['approval', 'settlement'], txHashes: [APPROVAL_HASH, null] });
+  });
+
+  it('W4-PEOPLE-03: an approval that the wallet refused leaves no hash', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    r.provider.answer = rejects;
+    await go(c);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 0 }, payment: { txSteps: ['approval', 'settlement'], txHashes: [null, null] } });
+  });
+
   it('V3-FLOW-11: an approval that turns out to be reverted at the retry says the same', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
     await go(c);
     await until(() => r.provider.asked.length === 1);
-    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    await advanceUntil(r, () => phase(c).k !== 'wallet');
     expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, error: null });
     r.mine(APPROVAL_HASH, { status: 'reverted' });
     expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval failed' } });
@@ -297,7 +332,7 @@ describe('payments', () => {
     await review(c, 'deposit');
     await go(c);
     await until(() => r.provider.asked.length === 1);
-    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    await advanceUntil(r, () => phase(c).k !== 'wallet');
     expect(phase(c)).toEqual({ k: 'not-sent', index: 1, total: 2, step: 'settlement' });
     expect(c.getSnapshot().payment?.canRetrySend).toBe(true);
     r.mine(APPROVAL_HASH);
@@ -546,6 +581,18 @@ describe('review', () => {
     expect(r.provider.asked).toHaveLength(0);
   });
 
+  it('W4-PEOPLE-02: a review gives no remaining time, because it would stand still. The time of its end is there', async () => {
+    const { c } = await funded();
+    for (const op of ['deposit', 'withdrawal'] as const) {
+      await review(c, op);
+      const shown = c.getSnapshot().review;
+      expect(shown?.fees, op).toMatchObject({ status: 'ready', expiresText: null });
+      expect(shown?.expiresAt).toBeGreaterThan(NOW);
+      c.back();
+      c.back();
+    }
+  });
+
   it('a review ends by itself at the end of its quote', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
@@ -759,12 +806,12 @@ describe('T9: what the wallet did', () => {
     await review(c, 'deposit');
     await go(c);
     await until(() => r.provider.asked.length === 1);
-    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    await advanceUntil(r, () => phase(c).k !== 'wallet');
     expect(phase(c)).toMatchObject({ k: 'not-sent', index: 1 });
     const retry = c.retrySend({ understood: true });
     const over = vi.fn();
     void retry.then(over);
-    for (let i = 0; i < 25 && over.mock.calls.length === 0; i += 1) await r.advance(2_000);
+    await advanceUntil(r, () => over.mock.calls.length > 0);
     expect(await retry).toMatchObject({ ok: false, why: 'error', view: { code: 'RECONCILIATION_REQUIRED' } });
     expect(phase(c)).toMatchObject({ k: 'not-sent', index: 1 });
     expect(r.provider.asked).toHaveLength(1);
@@ -1103,7 +1150,7 @@ describe('T10: a request to pay an invoice', () => {
     r.invoice = await opened({}, 'invalid');
     expect(await c.makeRequest(NONE)).toEqual(refused('invoice-invalid'));
     r.invoice = await opened({ token: EXIT });
-    expect(await c.makeRequest(NONE)).toEqual(refused('fields-invalid'));
+    expect(await c.makeRequest(NONE)).toEqual(refused('invoice-wrong-token'));
     r.invoice = await opened({ amountPolicy: { mode: 'open' } });
     expect(await c.makeRequest(NONE)).toMatchObject({ ok: false, why: 'error', view: { reason: 'amount-not-fixed' } });
     r.invoice = await opened({ expiresAt: NOW });
@@ -1165,11 +1212,41 @@ describe('T10: a request to pay an invoice', () => {
     expect(await why({ digest: `0x${'2e'.repeat(32)}` })).toBe('invoice-mismatch');
     expect(await why({ amountPolicy: { mode: 'fixed_token', tokenAmount: '250001' } })).toBe('amount-mismatch');
     expect(await why({ token: EXIT })).toBe('token-mismatch');
-    expect(await why({ token: EXIT }, { token: EXIT })).toEqual(refused('fields-invalid'));
+    expect(await why({ token: EXIT }, { token: EXIT })).toEqual(refused('invoice-wrong-token'));
     expect(await why({ signer: `02${'11'.repeat(32)}` })).toBe('signer-mismatch');
     expect(await why({ chainId: 11155111 })).toBe('chain-mismatch');
     expect(await why({ expiresAt: NOW + 3000 })).toBe('invoice-mismatch');
     expect(await why({}, { issuedAt: NOW - 10, expiresAt: NOW })).toBe('expired');
+  });
+
+  it('W4-COMPLETE-02: an invoice for another network, another token or the coin of the network is named as that, on both sides', async () => {
+    const cases: readonly (readonly [Partial<InvoiceFacts>, object])[] = [
+      [{ chainId: 84532, token: EXIT }, refused('invoice-wrong-chain')],
+      [{ chainId: 84532 }, refused('invoice-wrong-chain')], // the same address can be another token there
+      [{ chainId: 1 }, refused('invoice-wrong-chain')],
+      [{ token: EXIT }, refused('invoice-wrong-token')],
+      [{ token: 'native' }, { ok: false, why: 'error', view: { reason: 'native-token' } }],
+      [{ token: 'native', chainId: 84532 }, { ok: false, why: 'error', view: { reason: 'native-token' } }],
+    ];
+    const { r, c } = await funded();
+    const { sign } = r.deps.seller;
+    let signed = 0;
+    Object.assign(r.deps.seller, { sign: (body: Parameters<typeof sign>[0]) => { signed += 1; return sign(body); } });
+    for (const [over, want] of cases) {
+      const name = JSON.stringify(over);
+      r.invoice = await opened(over);
+      const made = await c.makeRequest(NONE);
+      expect(made, `payee ${name}`).toMatchObject(want);
+      // The payer has a request that fits the invoice, so only the network and the token are left to refuse. No request exists for the coin of a
+      // network or for a public main network, so that invoice comes with a request that names the local test chain.
+      const { chainId = 31337, token = TOKEN } = over as { readonly chainId?: number; readonly token?: Hex | 'native' };
+      const fits = token !== 'native' && chainId !== 1;
+      const opens = await c.openRequest({ requestText: await requestText(fits ? { chainId, token } : {}), invoice: NONE });
+      expect(opens, `payer ${name}`).toMatchObject(!fits && chainId !== 31337 ? { ok: false, why: 'error', view: { reason: 'chain-mismatch' } } : want);
+      expect(phase(c), name).toEqual({ k: 'ready' });
+    }
+    expect(signed, 'nothing was signed').toBe(0);
+    expect(c.getSnapshot().compose).toBeNull();
   });
 
   it('matches again with a fresh clock before authorize and before the wallet is asked', async () => {
@@ -1817,5 +1894,80 @@ describe('T13: the public test network', () => {
     expect(await going).toMatchObject({ ok: false, why: 'error' });
     expect(c.getSnapshot().error).toBe(error);
     expect(c.getSnapshot().sepolia).toMatchObject({ status: 'failed' });
+  });
+});
+
+describe('V4-FIXAPP-1: what a wallet that can only be viewed says about its earlier payments', () => {
+  const FOUND_ONLY = /can only be found on the chain/;
+  const KNOWN = /payments that are still known are in this report or in the list "Payments" of the open wallet\. Later ones may be missing/;
+  /** The words and the newest file, with the policy of this version. */
+  async function fromFile(x: { readonly r: Rig; readonly c: RailgunController }): Promise<void> {
+    const made = await x.c.exportBackup(FILE_PASS);
+    if (!made.ok) throw new Error('no file');
+    expect(await x.c.wipeAll({ understood: true })).toEqual(OK);
+    expect(await x.c.restore({ kind: 'file', words: WORDS, passphrase: PASS, file: { text: made.value.text, passphrase: FILE_PASS } })).toEqual(OK);
+    expect(phase(x.c)).toEqual({ k: 'loss-review' });
+  }
+  const warning = (c: RailgunController): string => c.getSnapshot().recovery?.report?.journalWarning ?? '';
+
+  it('a file whose payments are all settled brought them back, so the report does not send the reader to the chain', async () => {
+    const x = await sent();
+    x.r.mine(TRANSFER_HASH);
+    expect(await x.c.reconcile()).toEqual(OK);
+    expect(x.c.back()).toEqual(OK);
+    await idle(x.c);
+    await fromFile(x);
+    expect(x.c.getSnapshot()).toMatchObject({ activity: [{ intentDigest: x.id }], recovery: { viewOnly: true, report: { items: [] } } });
+    expect(warning(x.c)).toMatch(KNOWN);
+    expect(warning(x.c)).not.toMatch(FOUND_ONLY);
+    expect(x.c.continueViewOnly()).toEqual(OK);
+    await idle(x.c);
+    expect(x.c.getSnapshot().activity).toMatchObject([{ intentDigest: x.id }]);
+    expect(warning(x.c)).toMatch(KNOWN);
+  });
+
+  it('says the same for a file with a payment that is still open', async () => {
+    const x = await sent();
+    expect(x.c.back()).toEqual(OK);
+    await idle(x.c);
+    await fromFile(x);
+    expect(x.c.getSnapshot().activity).toMatchObject([{ intentDigest: x.id }]);
+    expect(warning(x.c)).toMatch(KNOWN);
+  });
+
+  it('a restore from the words alone knows no payment, so the report still says where they are', async () => {
+    const x = await sent();
+    x.r.mine(TRANSFER_HASH);
+    await x.c.reconcile();
+    x.c.back();
+    await idle(x.c);
+    expect(await x.c.wipeAll({ understood: true })).toEqual(OK);
+    expect(await x.c.restore({ kind: 'words', words: WORDS, passphrase: PASS })).toEqual(OK);
+    expect(x.c.getSnapshot()).toMatchObject({ activity: [], recovery: { viewOnly: true } });
+    expect(warning(x.c)).toMatch(FOUND_ONLY);
+    expect(warning(x.c)).not.toMatch(KNOWN);
+  });
+
+  it('V4-FIXAPP-3: after each reload such a wallet asks for the words again and then opens for viewing', async () => {
+    const x = await sent();
+    x.r.mine(TRANSFER_HASH);
+    await x.c.reconcile();
+    x.c.back();
+    await idle(x.c);
+    await fromFile(x);
+    x.c.continueViewOnly();
+    await idle(x.c);
+    let { c } = x;
+    for (const turn of [1, 2]) {
+      c = await reload(x.r, c);
+      await c.unlock(PASS);
+      expect(c.getSnapshot(), String(turn)).toMatchObject({ phase: { k: 'needs-recovery', why: 'rolled-back' }, recovery: { viewOnly: true }, wallet: { blocks: { deposit: 'journal-lost' } } });
+      expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(OK);
+      expect(phase(c)).toEqual({ k: 'loss-review' });
+      expect(warning(c)).toMatch(KNOWN);
+      expect(c.continueViewOnly()).toEqual(OK);
+      await idle(c);
+      expect(c.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, activity: [{ intentDigest: x.id }], wallet: { blocks: { deposit: 'journal-lost', 'private-transfer': 'journal-lost', withdrawal: 'journal-lost' } } });
+    }
   });
 });
