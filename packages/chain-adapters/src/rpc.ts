@@ -213,6 +213,16 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
   return fail('RPC_URL_REJECTED', 'only https (or explicit localhost opt-in) allowed');
 }
 
+/** Best-effort stream cancellation that never blocks on an unresponsive underlying source. */
+function cancelQuietly(target: { cancel(): Promise<unknown> } | null | undefined): void {
+  if (target == null) return;
+  try {
+    void target.cancel().catch(() => undefined);
+  } catch {
+    /* Already locked, closed, or non-standard stream. */
+  }
+}
+
 /**
  * True when `url` names a `.onion` host and this process is Node.js. There the global `fetch` would look the name up with
  * the local resolver, which RFC 7686 forbids: the lookup tells the resolver which onion service is used. Refused also where
@@ -237,6 +247,15 @@ export const fetchTransport: RpcTransport = {
     if (!url.startsWith('https:') && !url.startsWith('http:')) return fail('RPC_URL_REJECTED', 'fetch transport needs http(s)');
     // Before the resolver sees the name: an onion endpoint is reachable only through a Tor transport.
     if (isUnroutableOnionFetch(url)) return fail('RPC_URL_REJECTED', 'onion endpoints need a Tor transport');
+    if (
+      !Number.isInteger(init.timeoutMs) ||
+      init.timeoutMs < 1 ||
+      init.timeoutMs > 2_147_483_647 ||
+      !Number.isSafeInteger(init.maxBytes) ||
+      init.maxBytes < 1
+    ) {
+      return fail('INVALID_INPUT', 'invalid transport limits');
+    }
     const aborted = (): boolean => init.signal?.aborted === true;
     if (aborted()) return fail('ABORTED', 'request aborted');
     const ctl = new AbortController();
@@ -248,6 +267,7 @@ export const fetchTransport: RpcTransport = {
       timer = setTimeout(() => {
         timedOut = true;
         ctl.abort();
+        reject(new RpcFailureError('transport error or timeout', { kind: 'timeout' }));
       }, init.timeoutMs);
       if (init.signal !== undefined) {
         onAbort = (): void => {
@@ -257,6 +277,10 @@ export const fetchTransport: RpcTransport = {
         init.signal.addEventListener('abort', onAbort, { once: true });
       }
     });
+    void cancelled.catch(() => undefined);
+    let completed = false;
+    let responseBody: ReadableStream<Uint8Array> | null | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const read = async (): Promise<string> => {
       const res = await fetch(url, {
         method: 'POST',
@@ -269,41 +293,59 @@ export const fetchTransport: RpcTransport = {
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       });
-      if (aborted()) {
-        if (res.body !== null) {
-          try { void res.body.cancel().catch(() => undefined); } catch { /* ignore */ }
-        }
-        throw abortErr;
+      responseBody = res.body;
+      if (aborted() || timedOut) {
+        cancelQuietly(res.body);
+        throw aborted() ? abortErr : new RpcFailureError('transport error or timeout', { kind: 'timeout' });
+      }
+      if (res.redirected === true) {
+        cancelQuietly(res.body);
+        throw new RpcFailureError('transport error or timeout', { kind: 'network' });
       }
       if (!res.ok) {
+        cancelQuietly(res.body);
         const limited = res.status === 429 || res.status === 503;
         throw new RpcHttpError(res.status, limited ? parseRetryAfter(res.headers.get('retry-after'), Date.now()) : undefined);
       }
       if (res.body === null) return unusable('empty body');
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (aborted()) {
-          try { void reader.cancel().catch(() => undefined); } catch { /* ignore */ }
-          throw abortErr;
+      const r = res.body.getReader();
+      reader = r;
+      try {
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        for (;;) {
+          const { done, value } = await r.read();
+          if (aborted() || timedOut) {
+            throw aborted() ? abortErr : new RpcFailureError('transport error or timeout', { kind: 'timeout' });
+          }
+          if (done) {
+            completed = true;
+            break;
+          }
+          if (!ArrayBuffer.isView(value) || Object.prototype.toString.call(value) !== '[object Uint8Array]') {
+            throw new RpcFailureError('transport error or timeout', { kind: 'network' });
+          }
+          total += value.byteLength;
+          if (total > init.maxBytes) {
+            return fail('RESPONSE_TOO_LARGE', 'response exceeds cap');
+          }
+          chunks.push(value);
         }
-        if (done) break;
-        total += value.length;
-        if (total > init.maxBytes) {
-          await reader.cancel();
-          return fail('RESPONSE_TOO_LARGE', 'response exceeds cap');
+        const all = new Uint8Array(total);
+        let off = 0;
+        for (const c of chunks) {
+          all.set(c, off);
+          off += c.byteLength;
         }
-        chunks.push(value);
+        return new TextDecoder().decode(all);
+      } finally {
+        if (!completed) cancelQuietly(r);
+        try {
+          r.releaseLock();
+        } catch {
+          /* Stream may already be detached. */
+        }
       }
-      const all = new Uint8Array(total);
-      let off = 0;
-      for (const c of chunks) {
-        all.set(c, off);
-        off += c.length;
-      }
-      return new TextDecoder().decode(all);
     };
     try {
       const pending = read();
@@ -317,6 +359,7 @@ export const fetchTransport: RpcTransport = {
       clearTimeout(timer);
       if (onAbort !== undefined) init.signal?.removeEventListener('abort', onAbort);
       ctl.abort();
+      if (!completed) cancelQuietly(reader ?? responseBody);
     }
   },
 };
@@ -560,7 +603,9 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
       try {
         const text = await transport.send(target, body, { timeoutMs, maxBytes, ...(signal === undefined ? {} : { signal }) });
         checkAborted(signal);
-        if (text.length > maxBytes) return fail('RESPONSE_TOO_LARGE', 'response exceeds cap');
+        if (text.length > maxBytes || (text.length * 3 > maxBytes && new TextEncoder().encode(text).byteLength > maxBytes)) {
+          return fail('RESPONSE_TOO_LARGE', 'response exceeds cap');
+        }
         return { value: parseResponse(text, id), generation };
       } catch (e) {
         checkAborted(signal);
@@ -775,11 +820,14 @@ export async function requestWithFallbackCheck(
   return ra;
 }
 
-function stableStringify(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
+const MAX_STABLE_STRINGIFY_DEPTH = 64;
+
+function stableStringify(v: unknown, depth = 0): string {
+  if (depth > MAX_STABLE_STRINGIFY_DEPTH) return fail('RPC_FAILURE', 'malformed response nesting');
+  if (Array.isArray(v)) return `[${v.map((item) => stableStringify(item, depth + 1)).join(',')}]`;
   if (typeof v === 'object' && v !== null) {
     const o = v as Record<string, unknown>;
-    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`).join(',')}}`;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(o[k], depth + 1)}`).join(',')}}`;
   }
   return JSON.stringify(v);
 }

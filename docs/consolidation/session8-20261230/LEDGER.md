@@ -142,19 +142,43 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 - `js-yaml` 4.3.2 to 4.3.3 (dev only, through hardhat) clears GHSA-2xrw-5p2q-h55j.
 - Still reported by the dev audit, none high: `elliptic`, `glob`, `minimatch`.
 - The 2026-12-30 nightly on `43937dc76` also failed `npm audit signatures` (`semver@5.7.3`, missing public key). The
-  same lockfile entry passed the nightly before, and the check passes locally; the job was re-run once.
+  same lockfile entry passed the nightly before, and the check passes locally; the job was re-run once. The re-run stopped
+  at the production audit on the new advisory, so the signature step was not re-checked in CI.
+- The same bump fixes GHSA-w7p6-25gg-jppr (same range, remote crash), published the same day.
 - #1334 (reconciliation session, `df707816b`): one test that the route guard keeps the scan cache clearer.
+- Merged 2026-12-31 00:12 UTC as `330568a85` (#1336, head `75c3a4fe3`): 41 checks passed, 3 deploy or release jobs
+  skipped, 1 neutral; the Codex review reported no findings. #1334 was closed as merged with it.
 - #1314, #1315, #1331 and #1332 follow in the next batch with fixes.
+
+## Batch 8
+
+Each source was reviewed by an agent that did not write it. Where a review found a blocker, the fix was made on the
+batch branch (the source branches are untouched) and reviewed again by another agent. The batch was then brought up to
+`e751d7f61` (#1293); the one conflict, in the security key list, keeps both sides.
+
+- #1331 (Antigravity, `3e8272ce4`): stale security records. Fixed first: the Mythril row and the five C5 rows now carry
+  what the workflow does and the closure evidence. Run 52506828377 reported 11 of the 13 recorded findings.
+- #1332 (Antigravity, `9bb91caa6`): localized mirror notice. Fixed first: the Arabic layout scrambled the English
+  warning; bold lead-ins restored; a test now ties the built text to the English catalog.
+- #1335 (#1322's session, `1f4686c06`): `.onion` guards on six more paths, and the unsaved settings question after
+  Escape. Two wordings corrected here.
+- #1315 (Antigravity, `4304103cc`): validation caps. Fixed first: two failing tests, a depth test that no longer pinned
+  the limit, script lists in the payment URI docs, and the flag rule, now limited to England, Scotland and Wales. Memos
+  with other tag sequences are refused.
+- #1314 (Antigravity, `e2855d1eb`): transport deadlines, cancels and caps. Fixed first: the second-RPC comparison has no
+  default request cap (its body still names one), and a narrowed window is tried larger again after 4 to 32 windows, so
+  the tested dense stretches no longer spend a command-line scan's request budget. A contrived limit pattern still can
+  (backlog below).
+- Flaky `e2e (lean)` contrast check on `main`, reported by the #1293 session: the primary button faded its fill while
+  its text colour flipped (1.10:1 mid-fade, 5.13:1 settled, reproduced in Chromium). The fill no longer fades.
 
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
 |---|---|---|
-| #1292 reconciliation and vault fixes | reconciliation session | Antigravity's audit: one `scanClient` hunk and two tests not yet on `main` |
-| #1314 transport hardening | Antigravity | sent back again |
-| #1315 validation and hygiene caps | Antigravity | sent back again |
+| #1292 reconciliation and vault fixes | reconciliation session | closed as superseded, proof table on the pull request |
 | #1294 RAILGUN | its own session | deferred scope, not merged |
-| #1293 Privacy Pools V1 | its own session | merges itself under the lock |
+| #1293 Privacy Pools V1 | its own session | merged 2026-12-31 as `e751d7f61`; the integration lock was free and was not taken |
 | Pay resume | Session 6 | claimed |
 
 ## Owner decisions
@@ -197,9 +221,23 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
 - After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds.
 - From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof.
-- The SDK merchant client follows redirects; give it `redirect: 'error'`.
-- The Bitcoin payjoin v1 sender resolves a payee-supplied `.onion` URL locally unless a fetch is injected.
 - `pool-relayer` (frozen) follows redirects and `OffchainLookup`.
+- From the batch 8 reviews, none blocking:
+  - With a second RPC that fails at random in 20% or more of requests, the comparison withholds more pages than before
+    #1314 and narrows more blocks to the router lane. A contrived limit pattern can still spend the CLI request budget
+    where the earlier code succeeded.
+  - A receipt memo can carry hidden data in variation selectors after ordinary letters. The invoice schema accepts
+    several invisible characters in memos; the web review screen flags those lines and marks most of them (no marker
+    for U+FFF9 to U+FFFB, among others). The check for merchant and file names
+    (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`.
+  - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
+    high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
+  - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
+    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check.
+  - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the
+    "(English)" label on the verification link.
+  - Some line references in `PRIVACY_THREAT_MODEL.md` are stale.
+  - `@0xbow/privacy-pools-core-sdk` 1.5.0 bundles its own older `ws`, out of reach of overrides and `npm audit`.
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
 - Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065

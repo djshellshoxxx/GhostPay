@@ -440,6 +440,7 @@ function compareProviders(o: {
   chain: ChainConfig; secondary: RpcClient; announcer: Address; fromBlock: bigint; toBlock: bigint;
   primaryAnnouncements: readonly ScannedAnnouncement[]; primarySkipped: number; primaryBlockHash?: Hex;
   schemeId?: bigint; router?: Address; primaryRouterOnlyBlocks?: readonly bigint[]; signal?: AbortSignal;
+  maxRequests?: number /*no cap by default; clamped to [1, 10000]*/;
 }): Promise<ProviderComparison>
 
 // deepscan.ts

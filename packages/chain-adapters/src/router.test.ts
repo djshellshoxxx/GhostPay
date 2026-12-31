@@ -307,4 +307,11 @@ describe('assertPreviewMatchesCalldata: mutate every calldata argument', () => {
     expect(() => decodePaymentCalldata({ ...b.tx, data: other }, 1)).toThrow(/not a payment|unknown/);
     void findChain;
   });
+  it('refuses calldata longer than 64 KiB before matching or decoding it', () => {
+    const b = erc20();
+    const zeroBytes = (count: number): Hex => `0x${'00'.repeat(count)}`;
+    // 65,536 bytes is the cap: it passes the length check and fails at the ABI decode instead.
+    expect(() => decodePaymentCalldata({ ...b.tx, data: zeroBytes(65_536) }, 11155111)).toThrow(/PREVIEW_MISMATCH: unknown or malformed router calldata/);
+    expect(() => decodePaymentCalldata({ ...b.tx, data: zeroBytes(65_537) }, 11155111)).toThrow(/INVALID_INPUT: tx/);
+  });
 });

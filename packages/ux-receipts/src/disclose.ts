@@ -144,15 +144,23 @@ function checkForm(raw: unknown, path: string): AddressForm {
   if (raw === 'full' || raw === 'hidden') return raw;
   const f = snapPlain(raw);
   const keys = f ? Object.keys(f) : [];
+  const head = f?.['head'];
+  const tail = f?.['tail'];
   if (
     !f ||
     keys.length !== 2 ||
-    !Number.isInteger(f['head']) ||
-    !Number.isInteger(f['tail'])
+    typeof head !== 'number' ||
+    typeof tail !== 'number' ||
+    !Number.isInteger(head) ||
+    !Number.isInteger(tail) ||
+    head < 1 ||
+    tail < 1 ||
+    head > 16 ||
+    tail > 16
   ) {
     throw new ReceiptError('INVALID_POLICY', path, 'invalid address form');
   }
-  return { head: f['head'], tail: f['tail'] } as AddressForm;
+  return { head, tail };
 }
 
 /** Validate a policy object (it may come from persisted settings). */

@@ -2583,6 +2583,14 @@ export const SECURITY_KEY_GROUPS = {
     'backupChecklist.next',
     'backupChecklist.later',
   ],
+  pagesMirror: [
+    'pagesMirror.development',
+    'pagesMirror.demo',
+    'pagesMirror.beta',
+    'pagesMirror.shared',
+    'pagesMirror.integrity',
+    'pagesMirror.verify',
+  ],
   // Opt-in Privacy Pools V1 build: consent, fees, what stays visible, fund state, resend and recovery guidance.
   privacyPoolsDisclosuresAndMoney: [
     'privacyPools.intro',
@@ -3262,6 +3270,8 @@ export const NEUTRAL_KEY_LIST = [
   'settings.scanLanes.score',
   'settings.scanLanes.transfers',
   'settings.scanLanes.errFlood',
+  'pagesMirror.title',
+  'pagesMirror.english',
   'app.nav.privacypools',
   'privacyPools.title',
   'privacyPools.review.chain',
