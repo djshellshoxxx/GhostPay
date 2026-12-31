@@ -231,9 +231,20 @@ Branch `s8/b10`, base `c0877c475`. Not in `main`, and no CI run, when this was w
 - Device lab server, from #906: a loopback Host allowlist, duplicate Host refusal, a 10 s request timeout and a deferred
   TLS handshake. The LAN mode stays out. A different `adb reverse` device port, the emulator alias `10.0.2.2` and a
   custom TLS hostname now get 421. Not tried with a real phone.
-- Fixes from the batch review: the device lab server writes a file in 64 KiB pieces, so the timeout no longer cuts off
-  a slow reader; `make-manifest.mjs` says when a redirect stopped it; and `deploy.sh broadcast` now checks that the
-  manifest script can read the RPC before it sends anything. Each has a test that failed first.
+- Fixes from the batch review: the device lab server writes a file in 64 KiB pieces, so the 10 s timeout applies to each
+  piece and no longer to the whole file. This does not protect a very slow reader: one that cannot free enough of the
+  kernel send buffer within 10 s is still cut off. `make-manifest.mjs` says when a redirect stopped it, and
+  `deploy.sh broadcast` now checks that the manifest script can read the RPC before it sends anything. Each has a test
+  that failed first.
+- A second review found that scripts which compared `process.argv[1]` with their own path as text ran nothing in a
+  checkout reached through a symlinked directory and exited 0, so `deploy.sh broadcast` skipped that check and the
+  manifest step. They now resolve both paths, `--check-rpc` prints the chain id, and `deploy.sh` requires that id before
+  it sends anything. The same fix covers the other checks, gates, verifiers and build steps under `scripts/`,
+  `apps/web/scripts` and `tools/`. `scripts/agent/search.mjs` and `scripts/pages/serve-pages.mjs` still have the old
+  comparison: a search prints nothing and the test server does not start. So do some harnesses outside
+  those folders, among them `apps/web/e2e/experience/size-budget.mjs`,
+  `packages/confidential-amounts/qualification/tfhe-verify.mjs` (run by CI) and
+  `verification/independent-beta/harness/build.mjs`. They were not changed.
 - Documentation ports: the Bitcoin regtest status (`4ee371170`), the Pages owner checklist and the release public keys
   note (#1082), recovery register row REC-P1-03 (#1105), tracker rows 9 and 10 (`fix/beta-rows-9-10-20261203`), and the
   owner's 2026-12-24 answer on 15 parked pull requests (`78371eb94`, copied, not confirmed again with the owner).

@@ -1,3 +1,9 @@
+## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10`, base `a8463d2fa`.
+- Owned paths: `scripts/lib/is-main.mjs`, `apps/web/scripts/isMain.mjs`, the run-as-program guard of each script that now imports one of them (and of `scripts/recovery/stealth-export-recover.mjs`), `scripts/testnet/{deploy.sh,make-manifest.mjs,make-manifest.test.mjs}`, `scripts/tests/{symlinked-entry,testnet-deploy}.test.mjs`, `apps/web/src/validateDeploymentsScript.test.ts`, `docs/operators/testnet-runbook.md`, `tools/device-compatibility/README.md`, the batch 10 part of the ledger and this entry.
+- Acceptance: every new test fails on `a8463d2fa` and passes here; `deploy.sh broadcast` sends nothing unless the preflight prints the expected chain id.
+
 ## GP-1231-S8-B10-REVIEW: batch 10 review findings (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10`, on top of the batch 10 records.
