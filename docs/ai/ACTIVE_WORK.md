@@ -4,6 +4,7 @@
 - Paths: `packages/btc-payjoin/src/transport/v1-http.ts`, `packages/{light-indexer,solana-stealth,tron-adapter}/src/rpc.ts`, `packages/chain-evm-extra/src/cli-lib.ts`, `apps/relayer/src/{config,alerts,ops}.ts` (URL checks only), matching tests, `docs/operators/tor-compatibility.md`.
 - Not touched: `packages/sdk/src/merchant.ts` (#1314), `pool-*` and `confidential-amounts` (frozen).
 - Acceptance: each new refusal test fails on the base and passes here; injected fetches and browsers are unchanged.
+- Added 2026-12-31, for the red `e2e (full)` job: `apps/web/src/views/SettingsDraft.tsx` and `Settings.leaveGuard.test.tsx`. Back straight after Escape on the leave question was refused unasked.
 
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
