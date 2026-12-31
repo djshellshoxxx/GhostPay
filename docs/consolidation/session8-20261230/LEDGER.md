@@ -131,6 +131,20 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
   separately.
 - Sent back, not in the batch: #1315 `d4df4f462` (two failing tests, one test that no longer pins the depth limit) and
   #1314 `64be32a06` (one web scan test fails with it).
+- Merged 22:37 UTC as `2dfd24fb3` (#1333, head `238fd2e64`): 37 checks passed, 3 deploy or release jobs skipped, 1
+  neutral; the Codex review reported no findings. #1070 and #1075 were closed as merged with it. #1073's commits are in
+  `main` too, but it stays open because its base is another branch.
+
+## Batch 7 (dependency advisory)
+
+- GHSA-rx28-c24h-x234 (`ws` below 8.23.2, high) was published on 2026-12-30 and fails the gating production audit on
+  `main` and every branch. The root override moves from 8.23.0 to 8.23.4. Found by the Privacy Pools V1 session.
+- `js-yaml` 4.3.2 to 4.3.3 (dev only, through hardhat) clears GHSA-2xrw-5p2q-h55j.
+- Still reported by the dev audit, none high: `elliptic`, `glob`, `minimatch`.
+- The 2026-12-30 nightly on `43937dc76` also failed `npm audit signatures` (`semver@5.7.3`, missing public key). The
+  same lockfile entry passed the nightly before, and the check passes locally; the job was re-run once.
+- #1334 (reconciliation session, `df707816b`): one test that the route guard keeps the scan cache clearer.
+- #1314, #1315, #1331 and #1332 follow in the next batch with fixes.
 
 ## Ownership of work outside the batches
 
