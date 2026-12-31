@@ -431,22 +431,21 @@ is the earlier summary.
   Fixed by #1305 in batch 3.
 - Relayer per-client and per-peer limits, high-S signature refusal (relayer paused).
 - Follow-ups noted in batch 2 and 3 reviews, none blocking: reorg invalidation can run before the first network check
-  (#1297); no test for the saved second RPC list on a saved route (#1302); one outdated step in
-  `tools/payment-journal-reader/README.md` (#1301); a second accepted late decision can depend on record order (#1308);
+  (#1297; **fixed by #1325 / `43c1b037` + `7b7dceaf`, `assertSameNetwork` runs before `onReorg`**); no test for the saved second RPC list on a saved route (#1302); one outdated step in
+  `tools/payment-journal-reader/README.md` (#1301; updated in `GP-1231-AG-DOCS-MATRIX`); a second accepted late decision can depend on record order (#1308; **already-saved records fixed by #1328; unlinked backup imports & legacy scan promotion addressed in PR #1353**);
   wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
 - Approval recheck (#1326): a failed check replaced the "differs from the preview" warning until the next press. Fixed
-  by #1342 in batch 11, also for a warning that Approve-and-send raised. Still open: no test covers the reset of that
-  warning.
+  by #1342 in batch 11, also for a warning that Approve-and-send raised. Reset test **covered by batch 12 (`bb2c9eee`, `Pay.approvalRecheck.test.tsx:209-227`)** (Approve-and-send-seeded reset remains optional).
 - #1329: no test clears the log cache through `guardScanClient` (the reconciliation session has a follow-up ready), and
   its test only compares the `eth_getLogs` windows.
 - #1328: restoring a two-decision backup into an empty vault and then scanning still accepts both (as before); an import
-  can leave both unlinked without saying so.
+  can leave both unlinked without saying so (addressed in PR #1353).
 - One unanswered block read in the saved-record check marks a record that only a Deep scan covers as unverified and
   holds the checkpoint there until a Deep scan (since #1253).
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
   Fixed by #1344 in batch 11.
-- After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds.
-- From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof.
+- After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds (addressed in PR #1352).
+- From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof (addressed in PR #1352).
 - `pool-relayer` (frozen) follows redirects and `OffchainLookup`.
 - From the batch 8 reviews, none blocking:
   - With a second RPC that fails at random in 20% or more of requests, the comparison withholds more pages than before
@@ -461,9 +460,9 @@ is the earlier summary.
     characters, such as variation selectors, Hangul fillers and U+034F (open, see the batch 12 follow-ups). The memo
     selectors are still accepted when a receipt is read.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
-    high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost.
-  - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch; `fetch: null` from untyped code skips the
-    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (added in batch 10). The
+    high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost (addressed in PR #1353).
+  - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch (addressed in PR #1354); `fetch: null` from untyped code skips the
+    guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (**already fixed on `main` at `make-manifest.mjs:70-75`, `5bca857a`**). The
     `null` case is fixed by #1346 in batch 12, with `net-transport` too.
   - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the
     "(English)" label on the verification link.

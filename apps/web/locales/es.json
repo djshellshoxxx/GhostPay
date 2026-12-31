@@ -382,7 +382,7 @@
     "sellerKeys.deleteHolds": "Esta bóveda contiene las claves del vendedor de la meta-dirección:",
     "sellerKeys.deleteLoaded": "Estas son las claves cargadas ahora. Si esta bóveda puede ser tu única copia, cancela la operación. Introduce la frase de contraseña de esta bóveda para eliminarla. Si la bóveda está dañada y no se abre con su frase de contraseña, cancela y usa «Verificar copia de seguridad» para comprobar un archivo de keystore externo. Solo después de confirmar que puedes recuperar todas las claves, selecciona «Borrar claves de la memoria», luego «Eliminar bóveda cifrada» y sigue las instrucciones de confirmación.",
     "sellerKeys.deleteOther": "Estas no son las claves cargadas ahora.",
-    "sellerKeys.deleteUnreadable": "Este registro no es un keystore válido, por lo que no se puede mostrar su meta-dirección.",
+    "sellerKeys.deleteUnreadable": "This record is not a valid keystore, so its meta-address cannot be shown. Cancel if this vault may be your only copy, and use “Verify backup” to check an external keystore file before deleting it.",
     "sellerKeys.deletePassphrase": "Frase de contraseña de esta bóveda",
     "sellerKeys.unlockReplaces.title": "Las claves cargadas ahora no tienen copia de seguridad",
     "sellerKeys.unlockReplaces.body": "Desbloquear la bóveda guardada las sustituye y ya nunca se podrá barrer ningún pago enviado a su meta-dirección. Haz antes una copia de seguridad, salvo que tengas la certeza de que no contienen fondos.",
@@ -3207,6 +3207,7 @@
     "privacyPools.replace.title": "Restaurar una copia de seguridad sobre esta bóveda",
     "privacyPools.replace.text": "Para una bóveda que no se puede desbloquear o que no es la que necesitas. La bóveda que hay ahora se mueve a una base de datos aparte en este navegador. No se borra, pero esta página no vuelve a abrirla.",
     "privacyPools.replace.confirm": "Apartar la bóveda actual y restaurar esta copia de seguridad en su lugar.",
-    "privacyPools.replace.button": "Reemplazar con la copia"
+    "privacyPools.replace.button": "Reemplazar con la copia",
+    "sweep.vaultDamagedHint": "If the saved vault is damaged and will not open with its passphrase, use “Verify backup” in Seller keys to check an external keystore file before you remove the vault."
   }
 }

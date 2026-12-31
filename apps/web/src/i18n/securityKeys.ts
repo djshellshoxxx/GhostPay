@@ -1433,6 +1433,7 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.destination.label',
     'sweep.vaultPass.label',
     'sweep.vaultPass.hint',
+    'sweep.vaultDamagedHint',
     'sweep.vaultError',
     'sweep.feeLegend',
     'sweep.modeRelayer',

@@ -9069,3 +9069,16 @@ Acceptance: a timeout and a lost connection on this transport read like the same
 Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
 
 Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.
+
+## GP-1231-AG-DOCS-MATRIX · HD-12 damaged-vault alert hint, E4/T2b matrix assertions, stale record & P13 link reconciliation · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/hd12-recovery-matrix-and-stale-records-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `apps/web/src/views/{Sweep.tsx,Sweep.test.tsx}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json` (`sweep.vaultDamagedHint`, `sellerKeys.deleteUnreadable`)
+  - `apps/web/e2e/recovery-matrix/{expiry,tabs,storage}.matrix.ts` (E4, T2b, HD-12 assertions)
+  - `docs/handoffs/P13_TFHE_QA_20261208.md` (7 broken `../` -> `../../` links)
+  - `docs/beta/CORE_BETA_COMPLETION_TRACKER.md`, `docs/threat-model/{THREAT_MODEL,PRIVACY_THREAT_MODEL}.md`, `docs/audits/{08-completion-gates,fund-recovery-register-20261203}.md`, `tools/payment-journal-reader/README.md`, `apps/web/deployments/README.md`, `README.md`, `docs/user/privacy-limits.md`, `docs/consolidation/session8-20261230/LEDGER.md`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: `packages/pool-prover/` (missing historical target `SHIELDED_SOURCE_COMPLETION_20261201.md` does not exist on `main`), all workflows, contracts, held PRs, and stopped/paused/frozen/canceled runtime code.
+- Acceptance: `Sweep.tsx` shows `sweep.vaultDamagedHint` inside the error alert on damaged/unreadable saved vault errors; `sellerKeys.deleteUnreadable` points to `Verify backup` before deleting; E4/T2b/HD-12 matrix assertions match `main` (runtime re-run pending Foundry); `docs/tools/check-links.mjs` drops from 9 broken links to 2; stale records reconciled without erasing history.

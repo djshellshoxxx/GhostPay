@@ -382,7 +382,7 @@
     "sellerKeys.deleteHolds": "This vault holds the seller keys of meta-address:",
     "sellerKeys.deleteLoaded": "These are the keys loaded now. Cancel if this vault may be your only copy. Enter this vault’s passphrase to delete it. If the vault is damaged and won’t open with its passphrase, cancel and use “Verify backup” to check an external keystore file. Only after you verify that you can recover all the keys should you select “Wipe keys from memory”, then “Delete encrypted vault” and follow the confirmation prompt.",
     "sellerKeys.deleteOther": "These are not the keys loaded now.",
-    "sellerKeys.deleteUnreadable": "This record is not a valid keystore, so its meta-address cannot be shown.",
+    "sellerKeys.deleteUnreadable": "This record is not a valid keystore, so its meta-address cannot be shown. Cancel if this vault may be your only copy, and use “Verify backup” to check an external keystore file before deleting it.",
     "sellerKeys.deletePassphrase": "Passphrase of this vault",
     "sellerKeys.unlockReplaces.title": "The keys loaded now have no backup",
     "sellerKeys.unlockReplaces.body": "Unlocking the saved vault replaces them, and every payment sent to their meta-address can then never be swept. Back them up first unless you are sure they hold nothing.",
@@ -3207,6 +3207,7 @@
     "privacyPools.replace.title": "Restore a backup over this vault",
     "privacyPools.replace.text": "For a vault that cannot be unlocked or is not the one you need. The vault now here is moved to a separate database in this browser. It is not deleted, but this page does not open it again.",
     "privacyPools.replace.confirm": "Move the current vault aside and restore this backup in its place.",
-    "privacyPools.replace.button": "Replace with backup"
+    "privacyPools.replace.button": "Replace with backup",
+    "sweep.vaultDamagedHint": "If the saved vault is damaged and will not open with its passphrase, use “Verify backup” in Seller keys to check an external keystore file before you remove the vault."
   }
 }

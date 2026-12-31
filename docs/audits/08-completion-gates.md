@@ -1,5 +1,7 @@
 # Completion gates
 
+> **Status update (2026-12-31):** The snapshot below is historical (2026-11-09). For current release readiness, open blockers, and merged state on `main`, see [RELEASE_READINESS.md](../consolidation/session8-20261230/RELEASE_READINESS.md) (NO-GO).
+
 ## Current product snapshot — 2026-11-09
 
 The current review stack is **#84 → #88 → #89 → #90**. `main` remains
