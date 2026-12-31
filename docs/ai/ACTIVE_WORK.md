@@ -6,6 +6,12 @@
 - Acceptance: each new refusal test fails on the base and passes here; injected fetches and browsers are unchanged.
 - Added 2026-12-31, for the red `e2e (full)` job: `apps/web/src/views/SettingsDraft.tsx` and `Settings.leaveGuard.test.tsx`. Back straight after Escape on the leave question was refused unasked.
 
+## GP-1230-VALIDATION-CAPS-FIXUP: review fixes for PR 1315 (2026-12-30)
+
+Worker: Claude Code session on `s8/fix-1315`, base `238fd2e64` merged with PR 1315 head `4304103cc`.
+Owned paths: `packages/invoice-schema/src/json.ts` (node budget only) and `hardening-20261230.test.ts`, `packages/ux-receipts/src/core.test.ts`, `packages/chain-adapters/src/router.test.ts`, `apps/web/src/components/ReceiptPanel.test.tsx`, and this entry.
+Acceptance: the `invoice-schema` node budget is 100,000 (replacing `20_000` in the PR 1315 entry for that package; `ux-receipts` stays at 10,000); the settlement registry capacity test passes; the calldata, node-budget and depth tests fail when their checks are removed.
+
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.
@@ -24,6 +30,12 @@ Acceptance: regression tests that fail on the base and pass with the change; new
 Worker: Antigravity (`fix/reconciliation-cutoff-max-time-1230`). Base: `origin/main` `50d67fb93cb7fbea552dfae9eafd7bb1132161a9`.
 Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-overflow-link.test.ts`, `tools/payment-journal-reader/README.md`, and this additive claim. Not owned: `apps/web/src/lib/scanClient.ts` (PR #1327 batch 5).
 Acceptance: (1) `mergeImport`, `observeInvoicePayments`, and `invalidateFrom` clamp tombstone-overflow cutoffs (including `this.now()`) against `MAX_TIME_MS` (`8_640_000_000_000_000`) via a shared `overflowCutoffAt` helper returning `null` when `recordedAt + 1` or `now` would exceed `MAX_TIME_MS`, and reuse `MAX_TIME_MS` at lines 275/286/695/751/1964. (2) `mergeImport` refuses to auto-adopt imported `lateAcceptedAt` decisions for an invoice when `imported.records` itself contains more than one reserving record with `lateAcceptedAt` for that invoice (order-independent across `[A, B]` and `[B, A]`, preserving all `#1308` single-decision tests). (3) Regression tests cover `recordedAt === MAX_TIME_MS`, `recordedAt === MAX_TIME_MS - 1`, `now() > MAX_TIME_MS`, and dual `lateAcceptedAt` backup ordering in `reconciliation-overflow-link.test.ts`. (4) `tools/payment-journal-reader/README.md` restore instructions include the mandatory **Check this file** step matching `WalletAttemptsBackup.tsx` and `apps/web/locales/en.json`.
+
+## Calldata caps, receipt/URI Unicode hygiene, and canonicalization DAG bounds (2026-12-30)
+
+Worker: Antigravity (`GP-1230-AG-VALIDATION-CAPS`, branch `fix/validation-hygiene-calldata-caps-1230`, base `43937dc76735df3cb885709c0c7af08d5081ff92`). Claim pushed to `automation/ghostpay-work-claims` (`7851577a`).
+Owned paths: `packages/chain-adapters/src/router.ts`, `packages/tx-review/src/decode.ts`, `packages/tx-review/src/calldata-cap.test.ts`, `packages/ux-receipts/src/{disclose,validate,canonical}.ts`, `packages/ux-receipts/src/core.test.ts`, `packages/ux-receipts/src/hardening-20261230.test.ts`, `packages/payment-uri/src/text.ts`, `packages/payment-uri/src/mixed-script.test.ts`, `packages/invoice-schema/src/{receipts,json}.ts`, `packages/invoice-schema/src/hardening-20261230.test.ts`, `apps/web/src/components/ReconciliationLedger.invoices.test.tsx`, and this additive entry. Zero overlap with PR `#1314` or active Dec 28–30 claims.
+Acceptance: reject calldata longer than `131_074` hex chars (64 KiB) before regex/ABI decode in `router.ts` and `tx-review/decode.ts`; enforce `head`/`tail` `1..16` in `ux-receipts` `validatePolicy`; expand `BIDI_AND_INVISIBLE` with `\u2028\u2029\u2800\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}` using `/u`/`'gu'` while preserving valid emoji variation selectors (`\uFE0E`/`\uFE0F` after a visible non-space char), keycaps, and only the three recommended emoji tag sequences (`\u{1F3F4}`, the tag characters for `gbeng`, `gbsct` or `gbwls`, then `\u{E007F}`), rejecting every other tag character; add cycle and node budgets (`10_000`/`20_000`) to `ux-receipts` `canonicalJson` and `invoice-schema` `canonicalize`; align `payment-uri` `hasMixedScript` lookalike scripts and ASCII whitespace split with `address-safety`; enforce `253_402_300_799` (`9999-12-31T23:59:59Z`) on `issuedAt` in `signReceipt` only while keeping `validateReceiptPayload`/`verifyReceipt` accepting positive safe integers so stored external receipts remain readable and deletable (P12F-019; preserving intentional `trustedSignerPublicKey` `.trim()` behavior tested in `receipts.test.ts:82`).
 
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
