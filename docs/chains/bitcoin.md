@@ -29,7 +29,7 @@ Genesis hashes (used to refuse a server on the wrong network; mainnet's is alway
 
 ## Regtest
 
-See `scripts/regtest/README.md`. The bitcoind image could not be downloaded in the build environment (bitcoincore.org is blocked and Core releases are not on GitHub), so the compose file takes a version and SHA-256 from you. Automated tests use an in-memory mock Esplora with real BIP-352 fixtures; `scripts/regtest/e2e.mjs` has been syntax-checked and its sender transaction logic verified offline, but not run against a live bitcoind.
+See `scripts/regtest/README.md`. The bitcoind image could not be downloaded in the build environment (bitcoincore.org is blocked and Core releases are not on GitHub), so the compose file takes a version and SHA-256 from you. Automated tests use an in-memory mock Esplora with real BIP-352 fixtures. On November 9, 2026, `scripts/regtest/e2e.mjs` and the web feature's live test ran successfully against Bitcoin Core 31.1 in regtest mode. That run did not use the Docker compose stack or a public network.
 
 ## Open items
 

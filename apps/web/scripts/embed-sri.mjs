@@ -6,6 +6,7 @@ import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync }
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './isMain.mjs';
 
 function emitArtifact(distDir, aliasName, headersPath) {
   const alias = join(distDir, aliasName);
@@ -33,7 +34,7 @@ export function emitEmbedSri(distDir) {
   return record;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const r = emitEmbedSri(fileURLToPath(new URL('../dist', import.meta.url)));
   console.log(`embed SDK: ${r.file}\n  integrity="${r.integrity}" crossorigin="anonymous"`);
 }

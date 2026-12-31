@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 
 const REQUIRED = ['.nojekyll', 'build-info.json', 'index.html'];
 const SNAPSHOT_FIELDS = ['dev', 'ino', 'mode', 'nlink', 'size', 'mtimeNs', 'ctimeNs'];
@@ -138,7 +138,7 @@ export function verifyPagesArtifact(siteDir, sumsPath, { expectedCommit } = {}) 
   return { problems, verified };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   if (!(args.length === 2 || (args.length === 4 && args[2] === '--expect-commit'))) {
     console.error('usage: node verify-pages-artifact.mjs <site-dir> <trusted-SHA256SUMS> [--expect-commit <40-hex-sha>]');

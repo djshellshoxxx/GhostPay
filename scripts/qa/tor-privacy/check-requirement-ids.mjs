@@ -15,7 +15,8 @@
 // Exit 0 when every token resolves; exit 1 and list the offenders otherwise.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../../lib/is-main.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(HERE, '..', '..', '..');
@@ -174,6 +175,6 @@ function main(argv) {
   return 1;
 }
 
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

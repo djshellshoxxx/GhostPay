@@ -11,6 +11,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROFILE_ENV, parseProfile } from './localBuildProfile.mjs';
 import { parseReleaseKeys, validateDeployments } from './validate-deployments.mjs';
+import { isMain } from './isMain.mjs';
 
 /** Hosts/URLs that may appear as inert string literals. None is ever fetched; each has a reason. */
 export const ALLOWED_URLS = [
@@ -329,8 +330,7 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin, opti
   return problems;
 }
 
-const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1];
-if (isMain) {
+if (isMain(import.meta.url)) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const deploymentDir = process.env['GHOSTPAY_DEPLOYMENTS_DIR'] === undefined
     ? join(root, 'deployments')

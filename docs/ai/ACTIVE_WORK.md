@@ -1,3 +1,33 @@
+## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10`, base `a8463d2fa`.
+- Owned paths: `scripts/lib/is-main.mjs`, `apps/web/scripts/isMain.mjs`, the run-as-program guard of each script that now imports one of them (and of `scripts/recovery/stealth-export-recover.mjs`), `scripts/testnet/{deploy.sh,make-manifest.mjs,make-manifest.test.mjs}`, `scripts/tests/{symlinked-entry,testnet-deploy}.test.mjs`, `apps/web/src/validateDeploymentsScript.test.ts`, `docs/operators/testnet-runbook.md`, `tools/device-compatibility/README.md`, the batch 10 part of the ledger and this entry.
+- Acceptance: every new test fails on `a8463d2fa` and passes here; `deploy.sh broadcast` sends nothing unless the preflight prints the expected chain id.
+
+## GP-1231-S8-B10-REVIEW: batch 10 review findings (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10`, on top of the batch 10 records.
+- Owned paths: `tools/device-compatibility/{serve.py,test_serve.py,README.md}`, `scripts/testnet/{make-manifest.mjs,make-manifest.test.mjs,deploy.sh}`, `scripts/tests/testnet-deploy.test.mjs`, `docs/operators/testnet-runbook.md`, the REC-P1-03 row in `docs/audits/fund-recovery-register-20261203.md`, the four `docs/consolidation/session8-20261230/` records and this entry.
+- Acceptance: the slow-reader, redirect-hint and pre-broadcast tests fail before their fix and pass after; every open pull request row ends as merged, superseded or blocked.
+
+## GP-1231-S8-B10-RECORDS: batch 10 merge and final records (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10`, base `c0877c475`, with `s8/b10-1339`, `s8/b10-lab` and `s8/b10-docs` merged.
+- Owned paths: `docs/consolidation/session8-20261230/{DISPOSITIONS,LEDGER,RELEASE_READINESS,open-prs}.md` and this entry.
+- Acceptance: the four records agree on each pull request's state; links and anchors resolve; script, device-lab and secret checks run. No product code.
+
+## GP-1231-B10-1339: the manifest script follows no URL chosen by the RPC (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10-1339`, base `c0877c475` with PR 1339 head `845a2075d` merged.
+- Owned paths: `scripts/testnet/make-manifest.mjs` and its test, and this entry.
+- Acceptance: the redirect and CCIP-Read tests fail without their option and pass with it; `docs/operators/tor-compatibility.md` needs no edit.
+
+## GP-S8-B10-LAB: device-lab server Host checks and request timeout (2026-12-31)
+
+- Worker: Claude Code subagent. Branch `s8/b10-lab`, base `c0877c475`. Ports part of PR #906 (`d57edadaf`); its LAN mode stays out.
+- Owned paths: `tools/device-compatibility/{serve.py,test_serve.py,README.md}` and this entry.
+- Acceptance: the new Host, duplicate-Host, idle and silent-TLS tests fail on the base and pass here; `adb reverse tcp:4173 tcp:4173` requests are still served.
+
 ## GP-1230-S8-BATCH9: improvements found only on unmerged branches (2026-12-31)
 
 - Worker: Claude Code consolidation coordinator (session 8). Branch `nodata/youthful-planck-j4uxic`, base `b6904ba9f`, then `3cfe06f9b` (#1338).
@@ -17,6 +47,14 @@
 - Worker: Claude Code subagent. Branch `s8/b9-tooling`, base `b6904ba9f`.
 - Owned paths: `verification/independent-beta/{SAFETY_MODEL.md,harness/{seller-oracle,seller-run,selftest.test}.mjs}`, `tools/device-compatibility/cases.csv`, `deploy/{README.md,docker-compose.yml,.env.example,selftest.sh,tor/Dockerfile}`, one line in `tools/portable-hosting-kit/docs/TOR.md` and in its `HANDOFF.md`, the image-pin note in `docs/operators/hosting.md`, and this entry.
 - Acceptance: the new SI8 tests and the base-image pin check fail before their fix and pass after; no relayer or workflow change.
+
+## GP-1231-S9-ONION-SDK: `.onion` refusal for the SDK merchant client and the manifest script (2026-12-31)
+
+- Branch `claude/bold-darwin-eddkb4`, base `b6904ba9f`. Follow-up to #1335, after #1314 landed.
+- Paths: `packages/sdk/src/merchant.ts`, `packages/sdk/src/merchant.onionFetch.test.ts`, `scripts/testnet/make-manifest.mjs` and its test, `docs/operators/tor-compatibility.md`.
+- Not touched: the Privacy Pools scripts (active session), the deployment shell scripts, `pool-*` and `confidential-amounts` (frozen).
+- Acceptance: each refusal test fails on the base and passes here; an injected `fetch` and browsers are unchanged.
+- For the red `ts-test-web (1)` job: the three test files of `c6d7b617d` from #1338, unchanged. #1338 owns them.
 
 ## GP-1230-S9-ONION-PATHS: refuse `.onion` before local DNS on the remaining Node request paths (2026-12-30)
 

@@ -1,8 +1,9 @@
-# Release readiness, as of consolidation batch 9
+# Release readiness, as of consolidation batch 10
 
-Assessed 2026-12-31 (UTC). Basis: `main` `3cfe06f9b` plus batch 9 (this change, built on `69806b859`, not yet in
-`main`). This is an AI-assisted review of gates, records, workflows, pull requests and branches. It authorizes nothing.
-Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has the history of batches 1 to 9.
+Assessed 2026-12-31 (UTC) and re-read after batch 9 merged. Basis: `main` `c0877c475` (batch 9) plus batch 10 (this
+change, not yet in `main`). This is an AI-assisted review of gates, records, workflows, pull requests and branches. It
+authorizes nothing. Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has the history of
+batches 1 to 10, and [dispositions](DISPOSITIONS.md) has the open pull requests and owner questions.
 
 ## Verdict
 
@@ -13,12 +14,14 @@ Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has
 
 ## State of `main`
 
-- CI on `3cfe06f9b` passed all 29 jobs (run 52899716579). Hosting kit and Privacy Pools qualification passed there too.
+- `main` is `c0877c475` (batch 9, #1340). CI on it passed all 29 jobs (run 52910609752). Hosting kit and Privacy Pools
+  qualification passed there too. Its tree equals batch 9's head `ed716b510`, which passed the full CI run
+  52906905492.
 - `main` was red three times on the way. `2dfd24fb3` (batch 6) failed the audit gate on a new `ws` advisory, fixed by
   #1336. `e751d7f61` (#1293) and `b6904ba9f` (batch 8, run 52890523347) failed on Privacy Pools test timing, and #1338
   changed the waits. One green run does not prove the timing race is gone.
-- The latest scheduled Nightly is still red (RR-18).
-- Batch 9 (#1340) had no finished CI run when this was written.
+- The latest scheduled Nightly is still red, and none has run since (RR-18).
+- Batch 10 had no CI run when this was written.
 
 ## Testnet beta blockers, in priority order
 
@@ -27,10 +30,10 @@ Stopped, paused and held products were not assessed. The [ledger](LEDGER.md) has
 | 1 | RR-11 | No independent security review. AI and self review do not count | `README.md:88`, `SECURITY.md:3` | Blocker | External |
 | 2 | RR-05 | No testnet deployment of record, signed manifest or release public key. Payments stay disabled | `deployments/` has only the local `31337.json`; `apps/web/deployments/` has only a README; `apps/web/src/lib/releaseKeys.ts` | Blocker | Owner and external |
 | 3 | RR-04 | No release signing key is pinned, so `release.yml` rejects every tag | `.github/release-signers/allowed_signers` (comments only); no tags, releases or release runs | Blocker | Owner |
-| 4 | RR-15 | The `release.yml` test step should fail. It sets `REQUIRE_ANVIL=1` for every workspace, gives no `solc` and builds only `packages/contracts`, so the `solc` guard tests and the payer-sponsor, Privacy Pools and RAILGUN anvil suites fail | `.github/workflows/release.yml` job `verify`; `packages/chain-adapters/src/quote.anvil.test.ts:11,32`; `apps/web/src/features/registry/registry.anvil.test.ts:16,62`; `packages/payer-sponsor/src/e2e.anvil.test.ts:40`; `anvil.integration.test.ts` in `packages/external-pools-privacypools` (line 67) and `packages/external-pools-railgun` (line 47); `ci.yml` sets `SOLC_BIN`. Read from code, never run. Held #1156 has a patch | Blocker | Owner (workflow) |
+| 4 | RR-15 | The `release.yml` test step should fail. It sets `REQUIRE_ANVIL=1` for every workspace, gives no `solc` and builds only `packages/contracts`, so the `solc` guard tests and the payer-sponsor, Privacy Pools and RAILGUN anvil suites fail | `.github/workflows/release.yml` job `verify`; `packages/chain-adapters/src/quote.anvil.test.ts:11,32`; `apps/web/src/features/registry/registry.anvil.test.ts:16,62`; `packages/payer-sponsor/src/e2e.anvil.test.ts:40`; `anvil.integration.test.ts` in `packages/external-pools-privacypools` (line 67) and `packages/external-pools-railgun` (line 47); `ci.yml` sets `SOLC_BIN`. Read from code, never run. Held #1156 has a patch. Do not take the later form in #1159: it sets `REQUIRE_ANVIL=1` for every workspace again, which is this failure | Blocker | Owner (workflow) |
 | 5 | RR-16 | The release build never gets the release public keys, so it cannot check a signed manifest. With a manifest committed, the build fails | `release.yml` step "Deterministic release build"; `pages.yml:102` passes the variable; `apps/web/scripts/validate-deployments.mjs:25`. Held #1156 and #1091 add it | Blocker | Owner (workflow) |
 | 6 | RR-03 | `main` has no branch protection and there are no rulesets, so no required checks, reviews or `v*` tag rule | REST `branches/main` (`protected: false`), `rulesets` (`[]`) | Blocker | Owner |
-| 7 | RR-06 | 66 release matrix cells are unverified across the seven enabled testnets | `node scripts/check-chain-matrix.mjs --release` exits 1 with 66 cells | Blocker | External evidence, or owner disables chains |
+| 7 | RR-06 | 66 release matrix cells are unverified across the seven enabled testnets | `node scripts/check-chain-matrix.mjs --release` exits 1 with 66 cells. Held #1127 has evidence for most of these cells (its author reports 12 left open), not reviewed or rechecked here (Q15) | Blocker | External evidence, or owner disables chains |
 | 8 | RR-07 | No current host. A Pages run on 2026-11-28 published a build with no manifests; the URL returns 404 and Pages is off. The shared origin question (GP-PAGES-01) is open | [Pages run](https://github.com/djshellshoxxx/GhostPay/actions/runs/46140248213), `docs/engineering/SECURITY_FINDINGS.md:16`, `README.md:279` | Blocker | Owner |
 | 9 | RR-12 | ADR-0029 is still Proposed, and a release needs the owner's separate publication authorization | `docs/adr/ADR-0029-github-pages-static-beta.md:3`, `docs/pages/README.md:166`, `README.md:86` | Blocker | Owner |
 | 10 | RR-14 | Fee recipient not chosen. No custody, independent RPC arrangement or operator rehearsal on record | `docs/audits/08-completion-gates.md:58`, `README.md:284` | Blocker | Owner |
@@ -63,11 +66,15 @@ Payments and privacy:
 
 - HD-6, medium: a checkout tab left open keeps saying "included in block" after the payment is reorged out
   (`apps/web/src/views/Pay.tsx`). The fix is in held draft #1135.
+- Wallet review focus: when the control that opened the review is gone, closing it moves focus to the header's
+  `<h1>GhostPay</h1>`, not the page heading (`apps/web/src/components/WalletDisclosure.tsx`). Read, not run. The fix is
+  in held draft #1135.
 - Low, read again in the code and still open: C5-NET-1 (the same URL as first and second RPC passes as a cross check),
   C5R2-PAY-1 (a failed Revoke can replace the "outcome unknown" warning) and C5-NET-3 (consent ending mid request).
-- A few Node paths have no `.onion` guard (`docs/operators/tor-compatibility.md`). Draft #1339 closes two of them; its
-  review found that `make-manifest` still follows redirects. The frozen `pool-relayer` follows redirects and
-  `OffchainLookup`.
+- A few Node paths still have no `.onion` guard, listed in
+  [Tor compatibility](../../operators/tor-compatibility.md). Batch 10 adds it to the SDK merchant client and
+  `make-manifest.mjs`, and stops `make-manifest.mjs` following a redirect or a CCIP-Read URL. The frozen `pool-relayer`
+  follows redirects and `OffchainLookup`.
 - Receipt memos can carry hidden data in variation selectors, and the invoice schema accepts several invisible
   characters, which the web app flags.
 - On a host that sends no CSP header, such as GitHub Pages, network-loaded workers have no CSP.
@@ -76,7 +83,7 @@ Dependencies and builds:
 
 - 8 Dependabot alerts are open, all development scope, none high: `elliptic` (#3, low, no patch), `minimatch` (#51
   medium, #53 and #54 low) and `glob` (#52, #55 and #56 medium, #60 low). The production audit gate passed on
-  `3cfe06f9b`.
+  `c0877c475`.
 - The pinned nginx 1.27 image was last built on 2025-06-23, and Dependabot has no docker entry.
 - Privacy Pools V1 (#1293) is opt-in and outside the lean beta. A V1 build cannot be published as things stand (GPL-3.0
   code inside its SDK, repository `UNLICENSED`, see `docs/qualification/privacy-pools-v1/LICENCES.md`). The lean release
@@ -98,8 +105,11 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 
 ## Records that are out of date
 
-- Updated in this change: four rows of `docs/engineering/SECURITY_FINDINGS.md` (C5R2-BK-1, JRNL-L1, LATE-L1, KEYS-B1)
+- Updated in batch 9: four rows of `docs/engineering/SECURITY_FINDINGS.md` (C5R2-BK-1, JRNL-L1, LATE-L1, KEYS-B1)
   and a note on the old `README.md` status entries.
+- `docs/developer/api/btc-silent-payments.md:8` and the package README say spending was never checked against Bitcoin
+  Core. `scripts/regtest/README.md:7` records a successful regtest run.
+- `docs/ai/HANDOFF.md:108` still says the sweep journal has no Web Locks.
 - `docs/engineering/RELEASE_READINESS_20261126.md:88` still says the Nightly Mythril gate fails.
 - `docs/audits/03-security-review-client-relayer.md` still marks its findings Open, including at least one with a fix
   and a test (S3-05).
@@ -110,24 +120,26 @@ The other follow ups are in the [ledger backlog](LEDGER.md#follow-up-backlog-not
 ## What did pass
 
 - Batch heads before merge, each with 3 deploy or release jobs skipped and 1 neutral: #1296 43 passed, #1306 40,
-  #1318 41, #1323 38, #1327 36, #1333 37, #1336 41, #1337 43. One macOS Chrome job on #1306 never got a runner.
-- CI on `main`: `43937dc76`, `6a70ba65e`, `8b0e0c462` and `330568a85` 27 of 27; `50d67fb93`, `7f6b73e02` and
-  `3cfe06f9b` passed.
+  #1318 41, #1323 38, #1327 36, #1333 37, #1336 41, #1337 43, #1340 47. One macOS Chrome job on #1306 never got a runner.
+- CI on `main`: `43937dc76`, `6a70ba65e`, `8b0e0c462` and `330568a85` 27 of 27; `50d67fb93`, `7f6b73e02`,
+  `3cfe06f9b` and `c0877c475` passed.
 - Run locally for this record on `69806b859`: the ledger page cap test (5 passed), the LATE-L1 cases (3 passed) and the
   policy withdrawal journal tests (12 passed). These are targeted runs only.
-- Batch 9's authors and reviewers reported targeted tests, typecheck, lint and builds on their separate branches. Those
-  were not re-run here, and no full run exists on the combined head.
+- Batch 9's combined head `ed716b510` passed the full CI run 52906905492.
+- Batch 10, locally, without Foundry: 695 of 708 script tests passed, 12 were skipped (no `ssh-keygen`, no built web
+  app) and 1 failed for lack of `cast`; the 21 device lab tests passed; the matrix check still exits 1 with 66 cells.
 
 ## What the owner must decide or do
 
 1. Arrange an independent security review, and a professional audit before any mainnet step.
 2. Protect `main` (required checks, reviews, a `v*` tag rule) and pin a release signing key.
 3. Approve a `release.yml` fix: `solc`, `REQUIRE_ANVIL` only for the workspaces CI runs that way, release public keys,
-   time limit. #1156 covers all but the time limit.
+   time limit. #1156 covers all but the time limit. #1159's form is not a substitute.
 4. Pick chains and the fee recipient, deploy to one testnet and sign its manifest. Disable the rest.
 5. Decide ADR-0029 and a dedicated origin. Finish legal terms, the security contact and the licence.
-6. Decide the held pull requests: #1134, #1135 (has the HD-6 fix), #1137, #1139, the workflow ones (#1071, #1103,
-   #1104, #1234, #1330) and Solana and TRON (#1121, #1124, #1125).
+6. Decide the held pull requests: #1134, #1135 (has the HD-6 and focus fixes), #1137, #1139, the workflow ones (#1071,
+   #1103, #1104, #1234, #1330) and Solana and TRON (#1121, #1124, #1125). Then answer the other
+   [owner questions](DISPOSITIONS.md#owner-questions).
 7. Fix repository settings: turn on secret scanning and push protection, check CodeQL, reword the description.
 
 Then do the device, wallet, funded testnet and private window passes on one exact commit with green CI and Nightly, and
@@ -135,7 +147,10 @@ authorize publication.
 
 ## What was not checked
 
-- No full build or test run for this assessment.
+- No full local build or test run for this assessment. Batch 10 changed no file under `apps/web` or `.github`, and its
+  web, browser, Foundry and most workspace suites were not run here. The device lab change was not tried on a phone.
+- Secret scanning, push protection, CodeQL setup, the repository description and the Pages run were not read again after
+  batch 9. Branch protection, rulesets, tags, releases, release runs, Nightly runs and Dependabot alerts were.
 - `release.yml` has never run. RR-15, RR-16 and RR-17 come from reading code and CI timings.
 - The `release` environment reviewers, the Pages API, code scanning alerts and secret scanning alerts: access refused.
 - SonarCloud was not run again.

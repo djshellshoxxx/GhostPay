@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dependents, internalDeps, loadRepo } from './workspaces.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const target = join(root, '.claude/skills/ghostpay-package-map/PACKAGE_MAP.md');
@@ -55,8 +56,7 @@ export function render({ workspaces, forge }) {
   return lines.join('\n');
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-if (isMain) {
+if (isMain(import.meta.url)) {
   const text = render(loadRepo(root));
   if (process.argv.includes('--stdout')) process.stdout.write(text);
   else if (process.argv.includes('--check')) {
