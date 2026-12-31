@@ -223,6 +223,15 @@ describe('compose', () => {
     expect(await c.quote(INPUT.deposit)).toEqual(OK);
     expect(c.getSnapshot().error).toBeNull();
   });
+  it('W5-LEADS-2: a deposit of a token that the RAILGUN contract blocks ends in the form, before the wallet is asked for an approval', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    r.chain.blocked.add(TOKEN);
+    c.startCompose('deposit');
+    expect(await c.quote(INPUT.deposit)).toMatchObject({ ok: false, why: 'error' });
+    expect(phase(c)).toMatchObject({ k: 'compose', op: 'deposit' });
+    expect(c.getSnapshot().error).toMatchObject({ title: 'Token blocked', summary: 'The RAILGUN contract takes no new deposits of this token. Nothing was sent.', retryable: false });
+    expect(r.provider.asked).toEqual([]);
+  });
 });
 
 describe('payments', () => {
