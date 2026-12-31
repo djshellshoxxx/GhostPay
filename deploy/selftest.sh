@@ -50,6 +50,16 @@ with tarfile.open(sys.argv[3], "w:gz") as tf:
     add_file(tf, "web/../outside", b"unsafe")
 PY
 
+# 0. Base images: every default names a digest, and the places that name one image agree on it.
+nginx_compose="$(sed -nE 's/.*\$\{GHOSTPAY_NGINX_IMAGE:-([^}]*)\}.*/\1/p' "$here/docker-compose.yml")"
+nginx_env="$(sed -nE 's/^GHOSTPAY_NGINX_IMAGE=(.*)$/\1/p' "$here/.env.example")"
+tor_compose="$(sed -nE 's/.*\$\{GHOSTPAY_TOR_BASE_IMAGE:-([^}]*)\}.*/\1/p' "$here/docker-compose.yml")"
+tor_env="$(sed -nE 's/^GHOSTPAY_TOR_BASE_IMAGE=(.*)$/\1/p' "$here/.env.example")"
+tor_file="$(sed -nE 's/^ARG BASE_IMAGE=(.*)$/\1/p' "$here/tor/Dockerfile")"
+pinned='^[^[:space:]@]+:[^[:space:]@]+@sha256:[0-9a-f]{64}$'
+[[ "$nginx_compose" =~ $pinned && "$nginx_env" == "$nginx_compose" ]] || fail 'nginx image defaults are not one pinned digest'
+[[ "$tor_compose" =~ $pinned && "$tor_env" == "$tor_compose" && "$tor_file" == "$tor_compose" ]] || fail 'Tor base image defaults are not one pinned digest'
+
 # 1. Archive validation in --dry-run (unchanged behaviour; the gate arguments are now required with --tarball).
 : > "$tmp/SHA256SUMS"
 printf '{"commit":"%s","artifacts":[]}\n' "$commit" > "$tmp/release-manifest.json"

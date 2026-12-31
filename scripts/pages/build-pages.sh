@@ -35,6 +35,8 @@ cd "$ROOT"  # the inline node modules below import ./scripts/pages/verify-pages-
 
 out="${1:-}"
 [ "$#" -eq 1 ] && [[ "$out" = /* ]] || die "usage: build-pages.sh /absolute/new/output/dir"
+# This build does not run apps/web's postbuild, so the variable would be ignored: refuse it rather than publish a broad policy.
+[ -z "${GHOSTPAY_CONNECT_ORIGINS:-}" ] || die "GHOSTPAY_CONNECT_ORIGINS is not applied by the Pages build; unset it"
 [ ! -e "$out" ] && [ ! -L "$out" ] || die "output path already exists: $out"
 command -v node >/dev/null || die "node not found"
 resolved_out="$(node --input-type=module - "$out" "$ROOT" <<'NODE'

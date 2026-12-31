@@ -459,32 +459,36 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <dt>{t('receipt.signerKey')}</dt><dd><Mono>{receipt.signerPublicKey}</Mono></dd>
               </dl>
               <Field label={t('receipt.json')}>{(id) => <textarea spellCheck={false} id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
-              <div className="actions receipt-actions">
-                <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
-                <button
-                  type="button"
-                  id={`${controlId}-download`}
-                  aria-labelledby={named(`${controlId}-download`)}
-                  className="btn"
-                  onClick={() => {
-                    setDownloadFailed(false);
-                    try {
-                      downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json');
-                    } catch {
-                      setDownloadFailed(true);
-                    }
-                  }}
-                >
-                  {t('receipt.download')}
-                </button>
-                <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn"
-                  aria-expanded={showReceiptQr} aria-controls={`${controlId}-proof`} onClick={toggleQr}>
-                  {showReceiptQr ? t('receipt.hideQr') : t('receipt.showQr')}
-                </button>
-                <button type="button" id={`${controlId}-print`} aria-labelledby={named(`${controlId}-print`)} className="btn" onClick={() => { print(); }}>{t('receipt.print')}</button>
-                <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} aria-busy={archive === 'busy' || archivePending || undefined} className="btn" aria-live="polite" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
-                  {t(archiveLabel)}
-                </button>
+              {/* print.css hides .receipt-actions, so this note to the seller stays off the printed receipt. */}
+              <div className="receipt-actions">
+                <Notice kind="warn">{t('receipt.shareWarning')}</Notice>
+                <div className="actions">
+                  <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
+                  <button
+                    type="button"
+                    id={`${controlId}-download`}
+                    aria-labelledby={named(`${controlId}-download`)}
+                    className="btn"
+                    onClick={() => {
+                      setDownloadFailed(false);
+                      try {
+                        downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json');
+                      } catch {
+                        setDownloadFailed(true);
+                      }
+                    }}
+                  >
+                    {t('receipt.download')}
+                  </button>
+                  <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn"
+                    aria-expanded={showReceiptQr} aria-controls={`${controlId}-proof`} onClick={toggleQr}>
+                    {showReceiptQr ? t('receipt.hideQr') : t('receipt.showQr')}
+                  </button>
+                  <button type="button" id={`${controlId}-print`} aria-labelledby={named(`${controlId}-print`)} className="btn" onClick={() => { print(); }}>{t('receipt.print')}</button>
+                  <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} aria-busy={archive === 'busy' || archivePending || undefined} className="btn" aria-live="polite" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
+                    {t(archiveLabel)}
+                  </button>
+                </div>
               </div>
               {downloadFailed && <Notice kind="error">{t('receipt.downloadFailed')}</Notice>}
               <p className="hint">{t('receipt.archiveHint')}</p>

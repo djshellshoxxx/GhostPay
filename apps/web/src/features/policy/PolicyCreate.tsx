@@ -101,9 +101,10 @@ export function PolicyCreate(props: { readonly ctx: PolicyCtx }): ReactNode {
           <Field label={t('policy.create.destinationLabel')} hint={t('policy.create.destinationHint')}>
             {(id, hint) => <input id={id} aria-describedby={hint} value={destination} onChange={(e) => { setDestination(e.target.value); }} spellCheck={false} />}
           </Field>
-          <Field label={t('policy.create.delayLabel')}>
-            {(id) => (
-              <select id={id} value={delay.toString()} onChange={(e) => { setDelay(BigInt(e.target.value)); }}>
+          {/* A warning only: any minimum delay per L2 network would be an owner decision, so every preset stays selectable. */}
+          <Field label={t('policy.create.delayLabel')} hint={t('policy.create.delayHint')}>
+            {(id, hint) => (
+              <select id={id} aria-describedby={hint} value={delay.toString()} onChange={(e) => { setDelay(BigInt(e.target.value)); }}>
                 {DELAY_PRESETS.map((p) => <option key={p.label} value={p.seconds.toString()}>{p.label}</option>)}
               </select>
             )}

@@ -50,7 +50,7 @@ services:
 
   web:
     <<: *hardening
-    image: ${GHOSTPAY_NGINX_IMAGE:-nginxinc/nginx-unprivileged:1.27-alpine}
+    image: ${GHOSTPAY_NGINX_IMAGE:-nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0}
     user: "101:101"
     depends_on: [api]
     volumes:
@@ -79,7 +79,7 @@ services:
     build:
       context: ./tor
       args:
-        BASE_IMAGE: ${GHOSTPAY_TOR_BASE_IMAGE:-debian:bookworm-slim}
+        BASE_IMAGE: ${GHOSTPAY_TOR_BASE_IMAGE:-debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c}
     image: ${GHOSTPAY_TOR_IMAGE:-ghostpay-tor:local}
     depends_on: [web]
     volumes:

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -116,18 +117,18 @@ describe('Playwright-only structured manifest fixture', () => {
 });
 
 describe('connect-src tightening (S3-11)', () => {
-  const page = `connect-src 'self' https: wss:; worker-src 'self'`;
+  const page = `connect-src 'self' https:; worker-src 'self'`;
   it('leaves the broad default alone when no origins are configured', () => {
     expect(applyConnectSrc(page, [])).toBe(page);
     expect(connectSrc([])).toBe(BROAD);
   });
-  it('replaces https: wss: with exactly the configured origins', () => {
-    const o = parseOrigins('https://rpc.example.org, wss://ws.example.org:8546/ ,https://rpc.example.org');
-    expect(o).toEqual(['https://rpc.example.org', 'wss://ws.example.org:8546']);
-    expect(applyConnectSrc(page, o)).toBe(`connect-src 'self' https://rpc.example.org wss://ws.example.org:8546; worker-src 'self'`);
+  it('replaces https: with exactly the configured origins', () => {
+    const o = parseOrigins('https://rpc.example.org, https://other.example.org:8546/ ,https://rpc.example.org');
+    expect(o).toEqual(['https://rpc.example.org', 'https://other.example.org:8546']);
+    expect(applyConnectSrc(page, o)).toBe(`connect-src 'self' https://rpc.example.org https://other.example.org:8546; worker-src 'self'`);
   });
-  it('rejects anything that is not a bare https/wss origin', () => {
-    for (const bad of ['http://a.test', 'https://a.test/path', 'https://u:p@a.test', 'https://a.test/?q=1', 'ftp://a.test', 'nope', 'https://a.test/#x']) {
+  it('rejects anything that is not a bare https origin, WebSocket origins included', () => {
+    for (const bad of ['wss://a.test', 'ws://a.test', 'http://a.test', 'https://a.test/path', 'https://u:p@a.test', 'https://a.test/?q=1', 'ftp://a.test', 'nope', 'https://a.test/#x']) {
       expect(() => parseOrigins(bad)).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
     }
   });
@@ -173,11 +174,69 @@ describe('connect-src origin validation is strict and never echoes input', () =>
       const raw = (next() % 2 === 0 ? 'https://' : 'wss://') + tail;
       let out: string[] | undefined;
       try { out = parseOrigins(raw); } catch { rejected += 1; continue; }
-      for (const origin of out) { accepted += 1; expect(origin, raw).toMatch(/^(?:https|wss):\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/); }
+      for (const origin of out) { accepted += 1; expect(origin, raw).toMatch(/^https:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/); }
     }
     // A fuzz that only ever rejects (or only ever accepts) proves nothing.
     expect(accepted).toBeGreaterThan(200);
     expect(rejected).toBeGreaterThan(200);
+  });
+});
+
+describe('GHOSTPAY_CONNECT_ORIGINS is applied to the built site (apply-csp, S3-11)', () => {
+  const web = fileURLToPath(new URL('..', import.meta.url));
+  const origins = 'https://rpc.example.org, https://relay.example.org:8443';
+  const narrowed = "connect-src 'self' https://rpc.example.org https://relay.example.org:8443;";
+  // The tracked sources stand in for their built copies: Vite copies _headers and keeps the meta policy as written.
+  const shipped = {
+    'index.html': readFileSync(join(web, 'index.html'), 'utf8'),
+    _headers: readFileSync(join(web, 'public', '_headers'), 'utf8'),
+  };
+  const names = ['index.html', '_headers'] as const;
+  const site = (files: Partial<Record<(typeof names)[number], string>> = shipped): string => {
+    const dir = tmp();
+    for (const name of names) if (files[name] !== undefined) writeFileSync(join(dir, name), files[name]);
+    return dir;
+  };
+  const read = (dir: string, name: string): string => readFileSync(join(dir, name), 'utf8');
+  const apply = (dir: string, value: string | undefined): { status: number | null; stderr: string } =>
+    spawnSync(process.execPath, [join(web, 'scripts', 'apply-csp.mjs'), dir], { encoding: 'utf8', env: { ...process.env, GHOSTPAY_CONNECT_ORIGINS: value } });
+
+  it('runs in npm run build, after the bundle scan', () => {
+    const pkg = JSON.parse(readFileSync(join(web, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(pkg.scripts['postbuild']).toBe('node scripts/scan-bundle.mjs && node scripts/apply-csp.mjs');
+  });
+  it('leaves the default build byte for byte unchanged when the variable is unset or blank', () => {
+    for (const value of [undefined, '', '  ']) {
+      const dir = site();
+      expect(apply(dir, value)).toMatchObject({ status: 0, stderr: '' });
+      for (const name of names) expect(read(dir, name)).toBe(shipped[name]);
+    }
+  });
+  it('replaces the broad connect-src in the meta CSP and _headers with exactly the configured origins', () => {
+    const dir = site();
+    expect(apply(dir, origins)).toMatchObject({ status: 0, stderr: '' });
+    for (const name of names) expect(read(dir, name)).toBe(shipped[name].replace(`${BROAD};`, narrowed));
+    for (const name of names) expect(read(dir, name)).toContain(narrowed);
+  });
+  it('fails and writes nothing when either file has nothing to replace', () => {
+    for (const stale of names) {
+      for (const content of [shipped[stale].replace(`${BROAD};`, `${BROAD} data:;`), shipped[stale].replace(`${BROAD};`, narrowed), undefined]) {
+        const files = { ...shipped, [stale]: content };
+        const dir = site(files);
+        const out = apply(dir, origins);
+        expect(out.status, stale).toBe(1);
+        expect(out.stderr).toMatch(new RegExp(`apply-csp FAILED: .*${stale}`));
+        for (const name of names) if (files[name] !== undefined) expect(read(dir, name)).toBe(files[name]);
+      }
+    }
+  });
+  it('fails on an invalid origin without writing or echoing it', () => {
+    const dir = site();
+    const out = apply(dir, 'https://rpc.example.org/v2/SECRETfixture123');
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/apply-csp FAILED: GHOSTPAY_CONNECT_ORIGINS/);
+    expect(out.stderr).not.toContain('SECRETfixture123');
+    for (const name of names) expect(read(dir, name)).toBe(shipped[name]);
   });
 });
 

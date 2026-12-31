@@ -25,6 +25,8 @@ it('retries wallet discovery for history without connecting or changing the atte
   await user.click(find);
   const guidance = await screen.findByText(/No browser wallet found/);
   expect(guidance.textContent).toContain('Unlock a wallet you trust and try again. For checkout,');
+  // The history lookup has no invoice link on screen, so it says nothing about moving one to another browser.
+  expect(document.body.textContent).not.toMatch(/another browser|link carries the invoice/);
   expect(readAttempts()).toEqual(before);
 
   await user.click(find);

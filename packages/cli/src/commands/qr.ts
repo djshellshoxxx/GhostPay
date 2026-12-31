@@ -1,5 +1,5 @@
 import type { Command } from './types.js';
-import { encodeFragment, parseStrictJson, parseVerifiedReceipt, receiptJson } from '@ghostpay/invoice-schema';
+import { encodeFragment, InvoiceError, parseStrictJson, parseVerifiedReceipt, receiptJson } from '@ghostpay/invoice-schema';
 import { Assembler, encodeMultipart, exportSellerPairing, exportSettingsExchange, loadJsQrDecoder, MAX_CHUNKS, MAX_PAYLOAD_BYTES, parseChunk, parsePublicMetaQr, parseSettingsExchange, qrMatrix, qrSvgPath } from '@ghostpay/qr-exchange';
 import { createKeystoreApi } from '@ghostpay/ux-vault/portable';
 import { noPositionals, requireValue, type Parsed } from '../args.js';
@@ -54,6 +54,8 @@ async function payloadOf(kind: Kind, raw: string, ctx: Ctx, a: Parsed): Promise<
     return parsePublicMetaQr(raw);
   } catch (error) {
     if (error instanceof CliError && error.kind !== 'fail') throw error;
+    // Neither of these means the payload is invalid, so they keep their own message (see `describe` in run.ts).
+    if (error instanceof InvoiceError && (error.code === 'VERIFICATION_UNAVAILABLE' || error.code === 'NEWER_VERSION')) throw error;
     throw failError('INVALID_QR_PAYLOAD', 'input is not a valid supported exchange payload for the requested kind.');
   }
 }

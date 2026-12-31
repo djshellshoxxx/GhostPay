@@ -1559,7 +1559,7 @@
       "sensitiveData": [],
       "automatic": false,
       "authorization": "No app-owned action exists at baseline.",
-      "privatePath": "CSP connect-src allows https: and wss: for runtime endpoint selection; permission is not evidence of a WebSocket implementation. No service worker means there is no app service-worker cache/proxy to enforce policy.",
+      "privatePath": "CSP connect-src allows https: for runtime endpoint selection and no WebSocket scheme. No service worker means there is no app service-worker cache/proxy to enforce policy.",
       "failureBehavior": "Source/bundle tests should fail on new unapproved egress. Runtime-generated URLs and independent extensions still require distinct review.",
       "profile": [
         "full",

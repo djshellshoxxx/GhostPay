@@ -220,7 +220,7 @@ async function runScenario(launcher, origin, scenario) {
         if (!ok) throw new Error(`harness: step ${i} (${step.op}) did not take effect: ${JSON.stringify(rec.result ?? rec.error).slice(0, 200)}`);
       }
       const obs = await snapshot(world, step.reservation !== undefined);
-      oracle.check(i, step, before, obs, rec.result);
+      oracle.check(i, step, before, obs, rec.result, rec.error);
       // A real exact proposal for the reserved invoice is an SI11 violation, even if it replaces the manual action.
       if (step.reservation && !oracle.violations.some((v) => v.inv === 'SI11')) {
         if (rec.error !== undefined || !verifyReservation(step, world, before, obs, rec.result)) {
@@ -245,7 +245,7 @@ async function runScenario(launcher, origin, scenario) {
       trace.push(rec);
     }
     if (Object.values(world.payments).flat().length === 0) harnessError = 'harness: vacuous run (no payment reached the chain)';
-    if (harnessError === null && oracle.harnessIssues.length > 0) harnessError = `harness: ${oracle.harnessIssues[0]} (${oracle.harnessIssues.length} issue(s), audit finding 8)`;
+    if (harnessError === null && oracle.harnessIssues.length > 0) harnessError = `harness: ${oracle.harnessIssues[0]} (${oracle.harnessIssues.length} issue(s))`;
     const unknown = new Set([...rpc.unknownMethods, ...(rpc2?.unknownMethods ?? [])]);
     if (harnessError === null && unknown.size > 0) harnessError = `harness: mock RPC cannot answer ${[...unknown].join(', ')} (audit finding 13)`;
     const offOrigin = [...rpc.blockedOrigins, ...(rpc2?.blockedOrigins ?? [])];
