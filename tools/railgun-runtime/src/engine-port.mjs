@@ -16,8 +16,13 @@ const APPROVAL_GAS = 100_000n;
  * simulated here. A first shield into an empty tree used 852,687 gas. calculateGasLimit adds 20 percent.
  */
 const SHIELD_GAS_ESTIMATE = 1_000_000n;
-/** The SDK estimate differs by a few gas between calls. A review and its confirmation must see the same limit. */
+/**
+ * The SDK estimate differs by a few gas between calls. A review and its confirmation must see the same limit, so an older
+ * estimate is kept for a while. W5-LEADS-1: but only while the new one is at most 10 percent higher. Notes of other people
+ * can make a payment more expensive, and the SDK adds only 20 percent to the estimate.
+ */
 const ESTIMATE_REUSE_MS = 300_000;
+const ESTIMATE_REUSE_PERCENT = 110n;
 /** Note values are uint120 in the contract. */
 const MAX_AMOUNT = 1n << 120n;
 const BUCKETS = Object.freeze(['Spendable', 'ShieldPending', 'ProofSubmitted', 'MissingInternalPOI', 'MissingExternalPOI', 'ShieldBlocked', 'Spent']);
@@ -67,7 +72,7 @@ export function createEngineOps(engine) {
     maxFeePerGas: String(BigInt(tx.maxFeePerGas)), maxPriorityFeePerGas: String(BigInt(tx.maxPriorityFeePerGas)),
   });
 
-  /** Gas estimate of a private transfer or a withdrawal with a dummy proof. Reused for a while, see ESTIMATE_REUSE_MS. */
+  /** Gas estimate of a private transfer or a withdrawal with a dummy proof. An older one can be kept, see ESTIMATE_REUSE_MS. */
   async function estimateSpend(operation, token, amount, recipient) {
     const key = JSON.stringify([operation, token, String(amount), recipient]);
     const known = estimates.get(key);
@@ -77,7 +82,7 @@ export function createEngineOps(engine) {
     const { gasEstimate } = await sdk('estimate-failed', () => (operation === 'transfer'
       ? W.gasEstimateForUnprovenTransfer(...spendArgs(id), engine.walletKey, undefined, recipients, [], gasDetails(0n, fee), undefined, true)
       : W.gasEstimateForUnprovenUnshield(...spendArgs(id), engine.walletKey, recipients, [], gasDetails(0n, fee), undefined, true)));
-    if (known !== undefined && Date.now() - known.at <= ESTIMATE_REUSE_MS) return { gasEstimate: known.gasEstimate, fee };
+    if (known !== undefined && Date.now() - known.at <= ESTIMATE_REUSE_MS && gasEstimate * 100n <= known.gasEstimate * ESTIMATE_REUSE_PERCENT) return { gasEstimate: known.gasEstimate, fee };
     estimates.set(key, { gasEstimate, at: Date.now() });
     return { gasEstimate, fee };
   }
