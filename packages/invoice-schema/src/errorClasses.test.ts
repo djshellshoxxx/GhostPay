@@ -11,6 +11,7 @@ import {
   FRAGMENT_PREFIX,
   InvoiceError,
   SchemaError,
+  UnsupportedError,
   canonicalize,
   decodeBase64Url,
   encodeBase64Url,
@@ -21,13 +22,13 @@ import {
 import { SIGNER, sampleSigned } from './fixtures.testutil.js';
 import { buildPassphraseAad } from './passphrase.js';
 
-const kdf = vi.hoisted(() => ({ fails: false }));
+const kdf = vi.hoisted(() => ({ rejects: undefined as Error | undefined }));
 vi.mock('@noble/hashes/scrypt.js', async (load) => {
   const actual = await load<typeof import('@noble/hashes/scrypt.js')>();
   return {
     ...actual,
     scryptAsync: (...args: Parameters<typeof actual.scryptAsync>) =>
-      kdf.fails ? Promise.reject(new RangeError('Array buffer allocation failed')) : actual.scryptAsync(...args),
+      kdf.rejects === undefined ? actual.scryptAsync(...args) : Promise.reject(kdf.rejects),
   };
 });
 
@@ -89,7 +90,7 @@ async function failure(promise: Promise<unknown>): Promise<InvoiceError> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  kdf.fails = false;
+  kdf.rejects = undefined;
 });
 
 describe.each(MODES)('classified parse failures (%s)', (mode) => {
@@ -231,12 +232,13 @@ describe('local cryptography that could not run', () => {
 
   it('names a key derivation that could not run, not a wrong passphrase', async () => {
     const fragment = craft('A256GCM-PW');
-    kdf.fails = true;
+    kdf.rejects = new RangeError('Array buffer allocation failed');
     await unavailable(parseFragment(fragment, { passphrase: PASS }));
   });
 
-  it('keeps a passphrase policy failure from the derivation path as it was', async () => {
-    kdf.fails = true;
-    expect((await failure(parseFragment(craft('A256GCM-PW'), { passphrase: 'short' }))).code).toBe('PASSPHRASE_POLICY');
+  it('keeps a typed error from the derivation path as it was', async () => {
+    const fragment = craft('A256GCM-PW');
+    kdf.rejects = new UnsupportedError();
+    expect((await failure(parseFragment(fragment, { passphrase: PASS }))).code).toBe('UNSUPPORTED');
   });
 });
