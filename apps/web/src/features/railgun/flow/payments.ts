@@ -374,7 +374,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const known = o.bindings?.intents.find((i) => i.intentDigest === id);
     const doc = o.submissions.get(id) ?? null;
     if (known === undefined || doc === null) return fault('RECOVERY_SAFEGUARD_UNMET', 'the payment is not in the inventory');
-    const s = o.sendable ?? sendableOf(authorized.signed, { proxy: o.config.deployment.proxy, token: doc.asset, from: authorized.from, txKeccak: known.txKeccak ?? [] });
+    const s = o.sendable ?? sendableOf(authorized.signed, { proxy: o.config.deployment.proxy, token: doc.asset, from: authorized.from, amount: doc.amount, txKeccak: known.txKeccak ?? [] });
     if (doc.steps.length === 0) await saveSubmission(o, id, { ...doc, steps: s.steps.map((x) => x.kind), hashes: s.steps.map(() => null) });
     o.sendable = s;
     return s;
@@ -417,6 +417,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         }
         await saveHash(o, s.intentDigest, index, outcome.hash);
         const approval = kind === 'approval' ? await approvalOf(o, s, index, outcome.hash) : 'confirmed';
+        if (!core.alive(o)) return;
         if (approval !== 'confirmed') {
           index += 1;
           core.send({ t: 'wallet-step', index, step: 'settlement', stage: 'ask' });
@@ -440,10 +441,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
   async function approvalOf(o: Open, s: NonNullable<Open['sendable']>, index: number, hash: string, attempts?: number): ReturnType<typeof approvalState> {
     core.send({ t: 'wallet-step', index, step: 'approval', stage: 'confirming' });
     const sleep = (ms: number): Promise<void> => new Promise((done, stop) => {
+      if (o.life.aborted) { stop(new Error('locked')); return; } // it gives no event any more
       const cancel = core.after(ms, done);
       o.life.addEventListener('abort', () => { cancel(); stop(new Error('locked')); }, { once: true });
     });
-    const state = await approvalState(wallet.pollReceipt, deps.runtime.localRpc(o.config.rpcPath), hash, s.token, s.from as Hex, sleep, attempts);
+    const state = await approvalState(wallet.pollReceipt, deps.runtime.localRpc(o.config.rpcPath), hash, s, sleep, attempts);
     if (state === 'reverted') Object.assign(o, { authorized: null, sendable: null });
     return state;
   }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAddress, type Hex } from 'viem';
+import { decodeFunctionData, erc20Abi, getAddress, type Hex } from 'viem';
 import { encodeRailgunRequest, matchRequestToInvoice, decodeRailgunRequest, signRailgunRequest, type InvoiceFacts } from '@ghostpay/settlement-railgun';
 import { bech32m } from '@scure/base';
 import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, spendReceipt, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
@@ -357,6 +357,77 @@ describe('payments', () => {
     expect(await c.retrySend({ understood: true })).toEqual(OK);
     await at(c, 'submitted');
     expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
+  });
+
+  /** Every question about an allowance: the token, whose tokens, and for whom. */
+  const allowanceReads = (r: Rig): readonly string[][] => r.chain.calls.filter((x) => x.data.startsWith('0xdd62ed3e'))
+    .map((x) => [x.to, ...decodeFunctionData({ abi: erc20Abi, data: x.data }).args as readonly string[]].map((a) => a.toLowerCase()));
+  const isConfirming = (c: RailgunController): boolean => { const p = phase(c); return p.k === 'wallet' && p.stage === 'confirming'; };
+  /** The amount of `review(c, 'deposit')`. */
+  const DEPOSITED = 1_000_000n;
+
+  it('V5-FIX-1: an approval that the wallet replaced (a speed-up) does not stop the deposit', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    await go(c);
+    await until(() => isConfirming(c));
+    expect(r.provider.asked).toHaveLength(1);
+    // The approval is on the chain under another hash. The hash that the wallet named never gets a receipt.
+    r.chain.allowance = DEPOSITED;
+    await advanceUntil(r, () => phase(c).k !== 'wallet' || r.provider.asked.length > 1);
+    await at(c, 'submitted');
+    expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
+    expect(allowanceReads(r).at(-1)).toEqual([TOKEN, DEPOSITOR.toLowerCase(), PROXY]);
+    // The page has no better hash for the approval than the one of the wallet.
+    expect(c.getSnapshot().payment).toMatchObject({ txHashes: [APPROVAL_HASH, SHIELD_HASH] });
+    r.mine(SHIELD_HASH);
+    await r.advance(15_000);
+    await at(c, 'result');
+    expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+  });
+
+  it.each([
+    ['is one unit short', (r: Rig) => { r.chain.allowance = DEPOSITED - 1n; }],
+    ['cannot be read', (r: Rig) => { r.chain.allowance = DEPOSITED; r.chain.garbage.add('allowance'); }],
+  ])('V5-FIX-1: without a receipt, an allowance that %s sends nothing, and the retry works when it covers the amount', async (_name, spoil) => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    await go(c);
+    await until(() => r.provider.asked.length === 1);
+    spoil(r);
+    await advanceUntil(r, () => phase(c).k !== 'wallet' || r.provider.asked.length > 1);
+    expect(phase(c)).toEqual({ k: 'not-sent', index: 1, total: 2, step: 'settlement' });
+    const retry = async (): Promise<unknown> => {
+      const over = vi.fn();
+      const answer = c.retrySend({ understood: true });
+      void answer.then(over);
+      await advanceUntil(r, () => over.mock.calls.length > 0);
+      return answer;
+    };
+    expect(await retry()).toMatchObject({ ok: false, why: 'error', view: { code: 'RECONCILIATION_REQUIRED' } });
+    expect(r.provider.asked).toHaveLength(1);
+    r.chain.allowance = DEPOSITED;
+    r.chain.garbage.clear();
+    expect(await retry()).toEqual(OK);
+    await at(c, 'submitted');
+    expect(r.provider.asked.map((x) => x.to.toLowerCase())).toEqual([TOKEN, PROXY]);
+  });
+
+  it.each([
+    ['right after the wallet answered', (r: Rig) => r.provider.asked.length === 1],
+    ['while the approval is awaited', (_r: Rig, c: RailgunController) => isConfirming(c)],
+  ])('V5-FIX-1: a lock %s ends the wait: no allowance is read and nothing is asked for', async (_name, when) => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    await go(c);
+    await until(() => when(r, c));
+    r.chain.allowance = DEPOSITED;
+    const before = allowanceReads(r).length;
+    c.lock();
+    for (let i = 0; i < 30; i += 1) await r.advance(2_000);
+    expect(allowanceReads(r)).toHaveLength(before);
+    expect(r.provider.asked).toHaveLength(1);
+    expect(phase(c).k).toBe('locked');
   });
 
   it('a transfer scans and proves first; the wallet gets one call of the proxy', async () => {

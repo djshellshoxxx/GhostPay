@@ -170,6 +170,31 @@ test('ASMV-F1: a wallet that names the hash of another transaction does not clos
   expect(wallet.asked).toHaveLength(3);
 });
 
+test('V5-FIX-1: an approval that the wallet replaced with a higher fee does not stop the deposit', async ({ site }) => {
+  const { chain } = site;
+  const app = await (await site.person('payer')).open();
+  const { wallet } = app.person;
+  await app.create();
+  await app.connect();
+  let approval: Awaited<ReturnType<typeof wallet.account.speedUp>> | undefined;
+  wallet.answer = async (tx) => {
+    wallet.answer = ANSWERS.sign;
+    approval = await wallet.account.speedUp(tx);
+    return approval.named;
+  };
+  await app.compose('deposit', '10');
+  await app.authorize();
+  await app.handOff();
+  if (approval === undefined) throw new Error('the wallet has no approval');
+  expect([await chain.landed(approval.named), await chain.landed(approval.mined)], 'the wallet named the approval that never lands').toEqual([false, true]);
+  // The app first waits for the receipt of the named hash. Then it reads the allowance and asks for the deposit by itself.
+  await app.handOff();
+  await app.expectResult(CONFIRMED);
+  await app.toWallet();
+  await app.expectBalance('9.975');
+  expect(wallet.asked, 'one approval and one deposit').toHaveLength(2);
+});
+
 test('ASMV-F2: a second refusal in the wallet is never shown as sent', async ({ site }) => {
   const app = await funded(site);
   const { wallet } = app.person;

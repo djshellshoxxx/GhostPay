@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keccak256, type Address, type Hex } from 'viem';
+import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { AuthorizedSubmission } from '@ghostpay/settlement-railgun';
 import { type AttemptStorage, readAttempts } from '../../../lib/duplicateAttemptJournal';
 import { WalletBroadcastError, WalletRequestRejectedError, WalletSubmissionUnknownError, pollReceipt, sendViaWallet, walletAttemptKey, type WalletSession } from '../../../lib/wallet';
@@ -17,7 +17,7 @@ const SHIELD: Hex = '0x044a40c3';
 const tx = (to: Hex, data: Hex, over: object = {}) => ({ chainId: 31337, to, data, value: 0n, gasLimit: 1n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, ...over });
 const authorized = (txs: readonly object[] = [tx(TOKEN, APPROVE), tx(PROXY, SHIELD)]): AuthorizedSubmission => ({ intentDigest: ID, operation: 'deposit', transactions: txs, fees: { expiresAt: 500 } }) as unknown as AuthorizedSubmission;
 const FROM: Address = `0x${'55'.repeat(20)}`;
-const rules = { proxy: PROXY, token: TOKEN, from: FROM, txKeccak: [keccak256(APPROVE), keccak256(SHIELD)] };
+const rules = { proxy: PROXY, token: TOKEN, from: FROM, amount: 1_000n, txKeccak: [keccak256(APPROVE), keccak256(SHIELD)] };
 const session = (over: Partial<WalletSession> = {}): WalletSession => ({ wallet: { id: 'w', name: 'w', kind: 'injected', provider: new MockWallet({ chainId: 31337 }) }, account: FROM, chainId: 31337, ...over });
 const wallet = (send: WalletDeps['send']) => ({ send: vi.fn(send), attemptKey: walletAttemptKey });
 const live = (): void => undefined;
@@ -92,18 +92,43 @@ describe('hand-off to the wallet', () => {
 });
 
 describe('approval', () => {
-  const on = session();
-  const receipt = (over: object = {}) => ({ transactionHash: HASH, to: TOKEN, from: on.account, status: '0x1', blockNumber: '0x10', blockHash: `0x${'77'.repeat(32)}`, logs: [], ...over });
-  const rpc = (r: unknown) => ({ request: vi.fn((m: string) => Promise.resolve(m === 'eth_getTransactionReceipt' ? r : { hash: `0x${'77'.repeat(32)}`, number: '0x10' })) });
+  const s = sendableOf(authorized(), rules);
+  const receipt = (over: object = {}) => ({ transactionHash: HASH, to: TOKEN, from: FROM, status: '0x1', blockNumber: '0x10', blockHash: `0x${'77'.repeat(32)}`, logs: [], ...over });
+  /** A chain with this receipt under the hash of the wallet. The token allows `allowance`. */
+  const rpc = (r: unknown, allowance: unknown = toHex(0n, { size: 32 })) => ({
+    request: vi.fn<(m: string, params: readonly unknown[]) => Promise<unknown>>((m) => Promise.resolve(m === 'eth_getTransactionReceipt' ? r : m === 'eth_call' ? allowance : { hash: `0x${'77'.repeat(32)}`, number: '0x10' })),
+  });
+  const word = (n: bigint): Hex => toHex(n, { size: 32 });
   const sleep = (): Promise<void> => Promise.resolve();
+  const ask = (chain: ReturnType<typeof rpc>): Promise<string> => approvalState(pollReceipt, chain, HASH, s, sleep);
 
   it('RT-F05: counts as confirmed only with a successful receipt of this account and token', async () => {
-    const state = (r: unknown): Promise<string> => approvalState(pollReceipt, rpc(r), HASH, TOKEN, on.account, sleep);
+    const state = (r: unknown): Promise<string> => ask(rpc(r));
     expect(await state(receipt())).toBe('confirmed');
     expect(await state(receipt({ status: '0x0' }))).toBe('reverted');
     expect(await state(null)).toBe('unknown');
     expect(await state(receipt({ to: PROXY }))).toBe('unknown');
     expect(await state(receipt({ from: `0x${'66'.repeat(20)}` }))).toBe('unknown');
-    expect(await approvalState(pollReceipt, { request: () => Promise.reject(new Error('down')) }, HASH, TOKEN, on.account, sleep)).toBe('unknown');
+    expect(await approvalState(pollReceipt, { request: () => Promise.reject(new Error('down')) }, HASH, s, sleep)).toBe('unknown');
+  });
+
+  it('V5-FIX-1: without a receipt of its own, only an allowance of this account for the proxy that covers the amount counts', async () => {
+    for (const none of [null, receipt({ to: PROXY }), receipt({ from: `0x${'66'.repeat(20)}` })]) { // replaced, or the hash of another transaction
+      const enough = rpc(none, word(1_000n));
+      expect(await ask(enough)).toBe('confirmed');
+      const arg = (a: Hex): string => a.slice(2).padStart(64, '0');
+      expect(enough.request.mock.calls.filter(([m]) => m === 'eth_call')).toEqual([['eth_call', [{ to: TOKEN, data: `0xdd62ed3e${arg(FROM)}${arg(PROXY)}` }, 'latest']]]);
+      expect(await ask(rpc(none, word(999n)))).toBe('unknown');
+      for (const bad of ['0x', '0x01', null, 7]) expect(await ask(rpc(none, bad)), String(bad)).toBe('unknown');
+    }
+  });
+
+  it('V5-FIX-1: an approval that failed, a node that is down and a lock are not covered up by an allowance', async () => {
+    const all = word(2n ** 256n - 1n);
+    expect(await ask(rpc(receipt({ status: '0x0' }), all))).toBe('reverted');
+    expect(await ask(rpc({ ...receipt(), blockNumber: 'x' }, all))).toBe('unknown');
+    const locked = rpc(null, all);
+    expect(await approvalState(pollReceipt, locked, HASH, s, () => Promise.reject(new Error('locked')))).toBe('unknown');
+    expect(locked.request.mock.calls.map(([m]) => m)).toEqual(['eth_getTransactionReceipt']);
   });
 });

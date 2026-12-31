@@ -18,7 +18,7 @@ const EVIDENCE = 'apps/web/e2e/railgun/evidence/';
 const range = (prefix, from, to) => Array.from({ length: to - from + 1 }, (_, i) => `${prefix}${String(from + i).padStart(2, '0')}`);
 /** Every spec that a complete run has, with the projects that have to run it. `tests` is the number of its tests in a project. */
 export const REQUIRED = [
-  ...[...range('RT-E', 1, 8), ...range('RT-R', 2, 5), ...range('RT-S', 7, 9), 'RT-S13', 'RT-S14', 'ASMV-F1', 'ASMV-F2', 'ASMV-F3', 'V3-ASM-F2', 'E2E-RG-01'].map((id) => ({ id, tests: id === 'RT-E01' ? 2 : 1, projects: ['railgun-desktop'] })),
+  ...[...range('RT-E', 1, 8), ...range('RT-R', 2, 5), ...range('RT-S', 7, 9), 'RT-S13', 'RT-S14', 'ASMV-F1', 'ASMV-F2', 'ASMV-F3', 'V5-FIX-1', 'V3-ASM-F2', 'E2E-RG-01'].map((id) => ({ id, tests: id === 'RT-E01' ? 2 : 1, projects: ['railgun-desktop'] })),
   { id: 'RT-E09', tests: 1, projects: ['railgun-desktop', 'railgun-pixel-7', 'railgun-iphone-se', 'railgun-ipad-mini', 'railgun-pixel-7-arabic'] },
 ];
 /**

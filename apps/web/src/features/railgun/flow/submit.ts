@@ -1,7 +1,7 @@
-import type { AuthorizedSubmission } from '@ghostpay/settlement-railgun';
+import { createChainReader, readAllowance, type AuthorizedSubmission } from '@ghostpay/settlement-railgun';
 import { keccak256, zeroAddress, type Hex } from 'viem';
 import type { WalletAttempt } from '../../../lib/duplicateAttemptJournal';
-import { WalletBroadcastError, WalletRequestRejectedError, type TxRequest, type WalletAttemptOptions, type WalletSession } from '../../../lib/wallet';
+import { SubmissionMismatchError, WalletBroadcastError, WalletRequestRejectedError, type TxRequest, type WalletAttemptOptions, type WalletSession } from '../../../lib/wallet';
 import { LOCAL_CHAIN } from '../config/local-config';
 import type { JsonRpc, WalletDeps } from '../contract';
 import type { StepKind } from './records';
@@ -22,6 +22,8 @@ export interface Sendable {
   readonly token: Hex;
   /** The account that the payment was authorized for. Another one would make a payment that the record does not know. */
   readonly from: string;
+  /** The amount of the payment in base units. A deposit needs an allowance of this size. */
+  readonly amount: bigint;
   /** keccak256 of every calldata that the journal recorded for this payment. */
   readonly txKeccak: readonly string[];
   readonly steps: readonly SendStep[];
@@ -40,10 +42,10 @@ function check(s: Omit<Sendable, 'steps'>, step: SendStep | undefined): asserts 
  * the local chain, with calldata that the journal knows.
  * @throws SubmitError
  */
-export function sendableOf(a: AuthorizedSubmission, rules: { readonly proxy: string; readonly token: string; readonly from: string; readonly txKeccak: readonly string[] }): Sendable {
+export function sendableOf(a: AuthorizedSubmission, rules: { readonly proxy: string; readonly token: string; readonly from: string; readonly amount: bigint; readonly txKeccak: readonly string[] }): Sendable {
   const n = a.transactions.length;
   if (n < 1 || n > 2) throw new SubmitError();
-  const base = { intentDigest: a.intentDigest, proxy: rules.proxy.toLowerCase() as Hex, token: rules.token.toLowerCase() as Hex, from: rules.from.toLowerCase(), txKeccak: rules.txKeccak, expiresAt: a.fees.expiresAt };
+  const base = { intentDigest: a.intentDigest, proxy: rules.proxy.toLowerCase() as Hex, token: rules.token.toLowerCase() as Hex, from: rules.from.toLowerCase(), amount: rules.amount, txKeccak: rules.txKeccak, expiresAt: a.fees.expiresAt };
   const steps = a.transactions.map((t, i): SendStep => {
     const step: SendStep = Object.freeze({ kind: i === n - 1 ? 'settlement' : 'approval', tx: Object.freeze({ chainId: t.chainId, to: t.to, data: t.data, value: t.value }) });
     check(base, step);
@@ -92,13 +94,24 @@ export async function sendStep(wallet: Pick<WalletDeps, 'send'>, session: Wallet
   }
 }
 
-/** `unknown`: no receipt in time, or one that does not belong to this approval. The shield is sent only after `confirmed`. */
+/**
+ * Whether the approval of `s` is on the chain. The shield is sent only after `confirmed`.
+ *
+ * The wallet can replace the approval that it named (a speed-up), or name the hash of another transaction. The named hash then never
+ * gets a receipt of this approval. So without one the token is asked: an allowance that covers the amount is all that the shield needs
+ * (V5-FIX-1). `unknown`: neither of the two in time, or the chain could not be read.
+ */
 export async function approvalState(
-  poll: WalletDeps['pollReceipt'], rpc: Pick<JsonRpc, 'request'>, hash: string, token: Hex, from: Hex, sleep: (ms: number) => Promise<void>, attempts?: number,
+  poll: WalletDeps['pollReceipt'], rpc: Pick<JsonRpc, 'request'>, hash: string, s: Pick<Sendable, 'token' | 'from' | 'proxy' | 'amount'>, sleep: (ms: number) => Promise<void>, attempts?: number,
 ): Promise<'confirmed' | 'reverted' | 'unknown'> {
+  const from = s.from as Hex;
   try {
-    const r = await poll(rpc, hash as Hex, token, sleep, attempts, { standardApproval: true, expectedFrom: from });
-    return r === undefined ? 'unknown' : r.status === 'success' ? 'confirmed' : 'reverted';
+    const r = await poll(rpc, hash as Hex, s.token, sleep, attempts, { standardApproval: true, expectedFrom: from }).catch((e: unknown) => {
+      if (e instanceof SubmissionMismatchError) return undefined;
+      throw e;
+    });
+    if (r !== undefined) return r.status === 'success' ? 'confirmed' : 'reverted';
+    return (await readAllowance(createChainReader(rpc), s.token, from, s.proxy)) >= s.amount ? 'confirmed' : 'unknown';
   } catch {
     return 'unknown';
   }
