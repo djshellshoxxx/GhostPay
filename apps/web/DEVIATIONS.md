@@ -130,7 +130,10 @@ Keep original files and browser data until the restored identity and history hav
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still
     contains the key directives and that the built `index.html` has no inline script/style/handler.
-20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https.
+20. `connect-src` is `'self' https:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https (and
+    opted-in `.onion` or loopback http). The spec text says `https: wss:`; `wss:` is left out of every header source because no transport in the
+    app, the Privacy Pools V1 build included, opens a WebSocket (`scripts/tests/csp-header-parity.test.mjs` keeps the sources identical). The
+    Privacy Pools SDK bundle contains ethers' `WebSocketProvider` classes; no code calls them. `https:` still allows any HTTPS origin.
     **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and

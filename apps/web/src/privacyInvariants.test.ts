@@ -175,7 +175,8 @@ describe('privacy invariants: web app', () => {
     expect(csp).toContain("form-action 'none'");
     expect(csp).not.toMatch(/'unsafe-(?:inline|eval)'/);
     // The only network-capable directive is connect-src, which is broad by design (user-chosen RPC, relayer, Esplora).
-    expect(csp).toContain("connect-src 'self' https: wss:");
+    expect(csp).toContain("connect-src 'self' https:;");
+    expect(csp).not.toMatch(/\bwss?:/);
   });
 
   it('host _headers repeat no-referrer and the same-origin script policy', () => {

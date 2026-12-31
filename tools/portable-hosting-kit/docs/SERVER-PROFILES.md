@@ -81,7 +81,7 @@ refuse with `E_HEADERS` / `E_UNSUPPORTED`) enforces:
   `filesystem:`, `http:`, `https:`, `ws:`, `wss:`, `javascript:`, ...), a host of `*` (`https://*`),
   `'nonce-…'` (a nonce in a static file is public), `'strict-dynamic'` (a static site has no nonce for it to build
   on), `'unsafe-inline'`, `'unsafe-eval'`, `'unsafe-hashes'` and unknown keywords. Other directives are not
-  restricted (GhostPay's `connect-src 'self' https: wss:` is intended). These are errors, not warnings: the kit's
+  restricted (GhostPay's `connect-src 'self' https:` is intended). These are errors, not warnings: the kit's
   default and GhostPay's file need none of them, and a kit whose purpose is to preserve the app's script integrity
   must not ship them. With comma-joined (multiple) policies a restricting value may come from any policy (all are
   enforced), but an unsafe script source in any policy is refused. A repeated directive inside one policy is
