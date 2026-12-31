@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T08:36:50Z",
+  "updated_at": "2026-12-31T08:51:34Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3829,6 +3829,23 @@
       ],
       "claimed_at": "2026-12-31T08:36:50Z",
       "heartbeat_at": "2026-12-31T08:36:50Z"
+    },
+    {
+      "id": "GP-1231-S2-NEWERLINK",
+      "status": "in_progress",
+      "agent": "Claude Code Session 2",
+      "branch": "claude/s2-newer-link-message",
+      "scope": "Batch 9 port leftover: a #gpi=v2. link must reach the existing newer-version message in the web address bar and paste box, the SDK link helpers and the CLI, and be cleared from the address bar like a v1 link.",
+      "paths": [
+        "packages/invoice-schema/src/envelope.ts (prefix helper)",
+        "packages/invoice-schema/src/index.ts",
+        "packages/sdk/src/builder.ts (extractInvoiceFragment)",
+        "packages/cli/src/commands/invoice.ts (link input)",
+        "apps/web/src/lib/fragment.ts",
+        "tests beside them"
+      ],
+      "claimed_at": "2026-12-31T08:51:34Z",
+      "heartbeat_at": "2026-12-31T08:51:34Z"
     }
   ],
   "observed_external": [
