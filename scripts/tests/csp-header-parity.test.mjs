@@ -25,8 +25,9 @@ const APP_POLICY_SOURCES = [
   'infra/web/Caddyfile.static',
 ];
 
-/** Every `connect-src` directive written with a source list; prose that only names the directive does not match. */
-const directives = (text) => [...text.matchAll(/connect-src (?:'self'|'none')[^;"`]*/g)].map((m) => m[0].trim());
+/** Every `connect-src` in the text, whatever its source list. `#` comment lines are dropped first: they may name it in prose. */
+const directives = (text) =>
+  [...text.replace(/^\s*#.*$/gm, '').matchAll(/\bconnect-src\b[^;"`\n]*/g)].map((m) => m[0].trim());
 
 test('every application policy source carries the same connect-src, without a WebSocket scheme', () => {
   assert.equal(BROAD, EXPECTED, 'apps/web/scripts/csp.mjs BROAD');
@@ -44,6 +45,12 @@ test('no header file under deploy/, infra/ or apps/web/public/ is missing from t
       .map((entry) => `${entry.parentPath.slice(root.length).replaceAll('\\', '/')}/${entry.name}`)
       .filter((file) => directives(read(file)).length > 0 && !APP_POLICY_SOURCES.includes(file)));
   assert.deepEqual(unlisted, []);
+});
+
+test('the matcher sees a connect-src with any source list, and skips # comment lines', () => {
+  const nginx = 'add_header Content-Security-Policy "connect-src https: wss:" always;';
+  assert.deepEqual(directives(nginx), ['connect-src https: wss:']);
+  assert.deepEqual(directives('  # connect-src is broad for user-chosen origins\n  connect-src *\n'), ['connect-src *']);
 });
 
 test('script-free pages stay connect-src none', () => {
