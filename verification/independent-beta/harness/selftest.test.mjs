@@ -723,6 +723,21 @@ test('audit 8: a finished scan whose ledger shows fewer than both invoice cards 
   assert.equal(o.harnessIssues.length, 1);
 });
 
+test('SI8: a compareTabs that could not see both unlocked ledgers is a harness issue, not agreement', () => {
+  const shown = { closed: false, ledgerText: '', ledgerLocked: false, cards: [sellerCard('No linked observation.'), cCard('No linked observation.')] };
+  const issues = (S1, S2) => {
+    const o = sellerOracle(sellerWorld());
+    o.check(1, { op: 'compareTabs' }, {}, { S1, S2 }, { compared: true });
+    return o.harnessIssues.length;
+  };
+  assert.equal(issues(shown, shown), 0);
+  const noLedger = { ...shown, cards: [] };
+  for (const blind of [noLedger, { ...noLedger, ledgerLocked: true }, { ...shown, ledgerLocked: true }, { ...shown, cards: [shown.cards[0]] }, { closed: true }]) {
+    assert.equal(issues(blind, blind), 2);
+    assert.equal(issues(shown, blind), 1);
+  }
+});
+
 test('audit 2: a journal row claiming inclusion for a reorged hash fails after a fresh render, is A1 otherwise', () => {
   const w = fakeWorld();
   const h = '0x' + '6e'.repeat(32);

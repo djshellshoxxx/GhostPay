@@ -167,6 +167,14 @@ export class SellerOracle {
     }
     // SI8: after both seller tabs re-rendered (scenario 'compareTabs' step), they agree on what is linked.
     if (step.op === 'compareTabs') {
+      // Two tabs that show nothing agree vacuously, so each must show the unlocked ledger with every registered invoice.
+      for (const tab of ['S1', 'S2']) {
+        const o = obs[tab];
+        const shown = new Set((o?.cards ?? []).map((c) => this.intentOfCard(c)));
+        if (o?.closed !== false || o.ledgerLocked !== false || !Object.keys(this.intents).every((i) => shown.has(i))) {
+          this.harnessIssues.push(`step ${stepIndex}: ${tab} does not show the unlocked ledger with every registered invoice after compareTabs`);
+        }
+      }
       const linked = (x) => [...new Set((x?.cards ?? []).filter((c) => cardClasses(c.text).includes('linked')).map((c) => this.intentOfCard(c)))].sort().join(',');
       if (linked(obs.S1) !== linked(obs.S2)) this.violation('SI8', stepIndex, { S1: linked(obs.S1), S2: linked(obs.S2) });
     }
