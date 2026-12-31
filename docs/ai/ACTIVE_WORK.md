@@ -8996,3 +8996,9 @@ Acceptance: the sweep record file tests and the other listed key derivation test
 Session on `s8/relayer-redirect` from `50091ccbd` (#1322 head). Owns `apps/relayer/src/{runtime,ops}.ts`, `apps/relayer/src/ccipRead.test.ts`, `docs/operators/tor-compatibility.md` section 4 and the superseded note in `docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`.
 
 Acceptance: an RPC answering 307 gets no request through to the `Location` URL from either relayer viem transport (test red before, green after). The `.onion` gap list matches the source. `packages/pool-relayer` is not touched.
+
+## GP-1231-S2-REVOKEWARN · A revoke keeps the payment warning · 2026-12-31
+
+Session 2 on `claude/s2-checkout-unknown-warning`. Owns `onRevoke` and its notice and the failed check in `onRecheckApproval` in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,consentRetry,approvalRecheck}.test.tsx` and the rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`.
+
+Acceptance: after a payment request with an unknown outcome, the warning stays on screen while a revoke is asked for, after it is refused and after it worked, and never says that the approval is still in place once it is gone. A chain request is not sent again after another tab ended the consent. The warning that a sent approval differs from the preview stays when a later check of it fails.

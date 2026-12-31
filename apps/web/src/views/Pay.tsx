@@ -301,11 +301,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // stays focusable meanwhile (aria-disabled), and onRecheckApproval ignores a second press.
   const [approvalRecheck, setApprovalRecheck] = useState<number | undefined>(undefined);
   const [paymentMayHaveBeenSent, setPaymentMayHaveBeenSent] = useState(false);
+  // C5R2-PAY-1: set by a revoke that follows such a payment request. Shown beside the result of the revoke, which uses
+  // `error`, until the next Send says what holds for the payment.
+  const [paymentWarning, setPaymentWarning] = useState<MessageDescriptor | undefined>(undefined);
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
   /** A broadcast that ends checkout, including a confirmed approval whose allowance is gone. */
   const [broadcast, setBroadcast] = useState<string | undefined>(undefined);
   // The warning shown with the sent approval, before a failed check of it put its own error there.
-  const approvalWarning = useRef<{ readonly message: CheckoutError | undefined } | undefined>(undefined);
+  const approvalWarning = useRef<{ readonly message: CheckoutError | undefined; readonly differs?: true } | undefined>(undefined);
   useEffect(() => { approvalWarning.current = undefined; }, [broadcast]);
   const [broadcastKind, setBroadcastKind] = useState<'approval' | 'payment'>('payment');
   // A public reconnect reason can outlive a cleared private invoice without retaining its contents or an outcome claim.
@@ -1478,6 +1481,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
     sending.current = true;
     setError(undefined);
+    setPaymentWarning(undefined);
     setPostApprovalRpcError(undefined);
     setPhase('busy');
     let actualAllowance = granted;
@@ -1744,6 +1748,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     // advice beside it and dropped the context, so the wallet's answer was never shown.
     reviewRequest.current += 1;
     revoking.current = true;
+    // Not the message on screen: it can say that the approval is still in place.
+    setPaymentWarning((shown) => !paymentMayHaveBeenSent ? undefined : shown ?? (granted === undefined
+      ? refusedAfterEarlierRequest(undefined)
+      : { key: 'transaction.approved.paymentUnknown', values: { detail: { key: 'transaction.detail.reviewWallet' } } }));
     setError(undefined);
     setPhase('busy');
     let enteredSubmitted = false;
@@ -1873,7 +1881,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const failure = captureUserMessage(e);
         // A transaction that differs from the preview is about the approval, not about this check: the warning stays.
         if (e instanceof PostBroadcastError && e.cause instanceof UserFacingError && e.cause.translation?.key === 'transaction.submissionMismatch') {
-          approvalWarning.current = { message: failure };
+          approvalWarning.current = { message: failure, differs: true };
+        } else if (approvalWarning.current?.differs === true) {
+          // Like a pending result: the status line says how this check ended, beside that warning.
+          setStatus(failure);
+          return;
         }
         setError(failure);
       } finally {
@@ -2344,6 +2356,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
 
       {status !== '' && <TransactionStatusLine status={status} />}
+      {paymentMayHaveBeenSent && paymentWarning !== undefined && <Notice kind="error">{displayMessage(paymentWarning, t)}</Notice>}
       {error !== undefined && (
         <div ref={errorRef} tabIndex={-1}>
           {isNeedsRpcMessage(error)
