@@ -29,7 +29,8 @@ const REVOKE = 'Revoke approval';
 const USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 const NEED = 100_000_000n;
 const UNKNOWN = /payment was not confirmed/i;
-const SUBMITTED = /may already have been submitted/i;
+// Names the payment: beside the result of a revoke, a warning about "the request" reads as if the revoke failed.
+const SUBMITTED = /payment for this invoice may already have been submitted/i;
 const NO_RESEND = /do not send again/i;
 const NOTHING_SENT = /nothing was sent|no payment was sent/i;
 const REJECTED = 'You rejected the request in your wallet.';
@@ -153,5 +154,6 @@ describe('Pay: a revoke after a payment with an unknown outcome', () => {
     await user.click(screen.getByRole('button', { name: REVOKE }));
     await waitFor(() => { expect(alerts()).toContain(REJECTED); }, { timeout: 5000 });
     expect(document.body.textContent).not.toMatch(UNKNOWN);
+    expect(document.body.textContent).not.toMatch(SUBMITTED);
   }, 30_000);
 });

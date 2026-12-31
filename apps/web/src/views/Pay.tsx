@@ -1751,9 +1751,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     // advice beside it and dropped the context, so the wallet's answer was never shown.
     reviewRequest.current += 1;
     revoking.current = true;
-    // Not the message on screen: it can say that the approval is still in place. This one still says that the payment
-    // may have been submitted and must not be sent again, whether or not an approval went before it.
-    setPaymentWarning((shown) => !paymentMayHaveBeenSent ? undefined : shown ?? refusedAfterEarlierRequest(undefined));
+    // Not the message on screen: it can say that the approval is still in place. This one names the payment, so it is not
+    // read as the result of the revoke, and says that it may have been submitted and must not be sent again.
+    // i18n-use: pay.approval.revokePaymentWarning
+    setPaymentWarning(!paymentMayHaveBeenSent ? undefined : { key: 'pay.approval.revokePaymentWarning' });
     setError(undefined);
     setPhase('busy');
     let enteredSubmitted = false;

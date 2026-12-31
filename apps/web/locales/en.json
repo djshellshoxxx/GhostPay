@@ -1325,6 +1325,7 @@
     "pay.approval.recheck": "Check approval again",
     "pay.approval.recheckPending": "Your RPC has no receipt for this approval yet. It may still confirm, so do not approve again. Check again in a moment.",
     "pay.approval.recheckReverted": "Your RPC shows that this approval reverted. Nothing was paid and the allowance did not change. Before approving again, check this approval under “Wallet attempts in this browser” and clear it there.",
+    "pay.approval.revokePaymentWarning": "This is about the payment, not the revoke. The payment for this invoice may already have been submitted and its outcome is unknown. Check your wallet and the chain before doing anything else; do not send again.",
     "pay.final.sendApprove": "Approve exactly, then send payment in my wallet",
     "pay.final.send": "Send payment in my wallet",
     "camera.scan": "Scan with camera",

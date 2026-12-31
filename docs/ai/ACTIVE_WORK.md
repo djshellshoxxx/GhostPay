@@ -1,7 +1,7 @@
 ## GP-1231-S8-B11: pull requests 1342 to 1344 and their review fixes (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b11`, base `e9c8f7034`, with heads `7a1667cdd`, `e1717b550` and `38f098c0c` merged.
-- Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,approvalRecheck}.test.tsx`, `apps/web/src/AppLean.fragment.test.tsx`, `packages/net-transport/src/{fetchTransport.ts,fetchIsolation.test.ts}`, the `RpcFailureError` note in `packages/chain-adapters/src/rpc.ts` and `docs/developer/api/chain-adapters.md`, rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`, the batch 11 part of the consolidation records and this entry.
+- Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,approvalRecheck}.test.tsx`, `apps/web/src/AppLean.fragment.test.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `packages/net-transport/src/{fetchTransport.ts,fetchIsolation.test.ts}`, the `RpcFailureError` note in `packages/chain-adapters/src/rpc.ts` and `docs/developer/api/chain-adapters.md`, rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`, the batch 11 part of the consolidation records and this entry.
 - Acceptance: the new and stricter tests fail before their fix and pass after.
 
 ## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)

@@ -2002,6 +2002,7 @@ export const SECURITY_KEY_GROUPS = {
     'pay.approval.recheck',
     'pay.approval.recheckPending',
     'pay.approval.recheckReverted',
+    'pay.approval.revokePaymentWarning',
     'pay.final.sendApprove',
     'pay.final.send',
   ],

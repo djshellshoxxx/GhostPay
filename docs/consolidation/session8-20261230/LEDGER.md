@@ -277,8 +277,8 @@ Branch `s8/b11`, base `e9c8f7034`. It takes in three pull requests opened by ano
 
 Fixes from an independent review, each code fix with a test that failed first:
 
-- The warning that a revoke shows after an approval still says that the payment may already have been submitted and not
-  to send again.
+- The warning that a revoke shows after a payment request names the payment: this is not about the revoke, the payment
+  may already have been submitted, do not send again. It is a new security string (en, es, ar, ja).
 - A preview mismatch found by Approve-and-send itself stays when a later approval check fails.
 - An invalid status from an injected fetch reads as an unusable answer, not a lost connection. Message and retry are
   unchanged.
@@ -286,7 +286,8 @@ Fixes from an independent review, each code fix with a test that failed first:
 - Documentation: security findings row C5-NET-3 names more cases that do not stop a retry, and `RpcFailureError` says
   which failures are retried.
 
-This closes two items of the backlog below: the wording on the private scan transport and the `#gpi=v2.` link.
+This closes two items of the backlog below, the wording on the private scan transport and the `#gpi=v2.` link, and the
+warning half of the approval recheck item (#1326).
 
 Follow-up, not done: the QR and file importer and the receipt input do not name a newer invoice link.
 
@@ -347,8 +348,9 @@ is the earlier summary.
   (#1297); no test for the saved second RPC list on a saved route (#1302); one outdated step in
   `tools/payment-journal-reader/README.md` (#1301); a second accepted late decision can depend on record order (#1308);
   wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
-- Approval recheck (#1326): a failed check replaces the "differs from the preview" warning until the next press ("do
-  not send again" stays), and no test covers the reset of that warning.
+- Approval recheck (#1326): a failed check replaced the "differs from the preview" warning until the next press. Fixed
+  by #1342 in batch 11, also for a warning that Approve-and-send raised. Still open: no test covers the reset of that
+  warning.
 - #1329: no test clears the log cache through `guardScanClient` (the reconciliation session has a follow-up ready), and
   its test only compares the `eth_getLogs` windows.
 - #1328: restoring a two-decision backup into an empty vault and then scanning still accepts both (as before); an import
@@ -356,6 +358,7 @@ is the earlier summary.
 - One unanswered block read in the saved-record check marks a record that only a Deep scan covers as unverified and
   holds the checkpoint there until a Deep scan (since #1253).
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
+  Fixed by #1344 in batch 11.
 - After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds.
 - From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof.
 - `pool-relayer` (frozen) follows redirects and `OffchainLookup`.
@@ -411,7 +414,8 @@ is the earlier summary.
 - A network-loaded worker takes its policy from its own response headers. On a host that sends no CSP header, such as
   GitHub Pages, those workers have none.
 - A `#gpi=v2.` link does not reach the newer-version message: the web app and SDK link helpers only take v1, and the CLI
-  reports it as `bad-link`.
+  reports it as `bad-link`. Fixed by #1343 in batch 11; the QR and file importer and the receipt input still do not name
+  a newer link.
 - The es, ar and ja drafts of the new security strings are unreviewed. The app shows English for them.
 - The pinned `nginx-unprivileged:1.27-alpine` tag was last built on 2025-06-23, and Dependabot has no docker entry.
 - Seen by a reviewer and not verified: the Solana devnet scan may count a token-only payment as already swept (held
