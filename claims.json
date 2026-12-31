@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T09:50:27Z",
+  "updated_at": "2026-12-31T09:51:54Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3862,10 +3862,11 @@
         "packages/net-transport/src/fetchIsolation.test.ts",
         "packages/chain-adapters/src/rpc.ts (export of RpcFailureError only)",
         "apps/web/src/lib/errors.test.ts",
-        "docs/developer/api/chain-adapters.md"
+        "docs/developer/api/chain-adapters.md",
+        "scripts/tests/network-isolation-native.test.mjs (export list only)"
       ],
       "claimed_at": "2026-12-31T09:01:23Z",
-      "heartbeat_at": "2026-12-31T09:50:27Z",
+      "heartbeat_at": "2026-12-31T09:51:54Z",
       "integration": "#1344 at 515107006"
     }
   ],
