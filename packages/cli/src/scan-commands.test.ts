@@ -228,6 +228,41 @@ describe('bounded privacy scanning', () => {
     }
   });
 
+  it.each([
+    { where: 'at the start', dense: 100n },
+    { where: 'in the middle', dense: 5_000n },
+    { where: 'near the end', dense: 9_700n },
+  ])('advances a 10000-block page when the second provider caps a dense stretch $where', async ({ dense }) => {
+    const { io, state, calls } = paymentWorld();
+    state.logs = [];
+    state.head = '0x4e20';
+    io.files.set('view.key', KEY_HEX);
+    io.files.set('spend.pub', G2);
+    // The second provider refuses any request that holds more than 20 blocks of a 200-block dense stretch.
+    const send = io.rpcTransport.send.bind(io.rpcTransport);
+    let secondaryLogCalls = 0;
+    io.rpcTransport.send = async (url, body, init) => {
+      const request = JSON.parse(body) as { id: number; method: string; params: readonly unknown[] };
+      if (url.includes('secondary') && request.method === 'eth_getLogs') {
+        secondaryLogCalls++;
+        const { fromBlock, toBlock } = request.params[0] as { fromBlock: string; toBlock: string };
+        const first = BigInt(fromBlock) > dense ? BigInt(fromBlock) : dense;
+        const last = BigInt(toBlock) < dense + 199n ? BigInt(toBlock) : dense + 199n;
+        if (last - first + 1n > 20n)
+          return JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32602, message: 'too many results' } });
+      }
+      return send(url, body, init);
+    };
+    const args = [...RUN_ARGS.map((v) => (v === '199' ? '10099' : v)), '--secondary-rpc-file', 'secondary.txt'];
+    // One command has 256 RPC calls in total, for both providers, the deployment checks included.
+    expect(await execute('scan run', io, args)).toBe(0);
+    expect(stdoutJson(io)).toMatchObject({ ok: true, complete: true });
+    expect(parseScanReport(io.files.get('scan.json')!, Buffer.from(KEY_HEX, 'hex')).cursor.nextBlock).toBe('10100');
+    // Main's comparison, which doubles after every success, takes 43 to 51.
+    expect(secondaryLogCalls).toBeLessThanOrEqual(51);
+    expect(calls.some((call) => call.url.includes('secondary'))).toBe(true);
+  });
+
   it('reports router-only spam lanes and withholds unsupported metadata as payment proof', async () => {
     const { io, state, log, pay } = scanWorld();
     const other = { ...log, logIndex: '0x5', topics: [...log.topics.slice(0, 3), pad('0x3333333333333333333333333333333333333333')] };
