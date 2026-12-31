@@ -7,6 +7,7 @@ import { SensitiveContent } from './components/SensitiveContent';
 import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
+import { classifyQrText } from './lib/qrClassify';
 import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
 import { sameRpcEndpoints, sameRpcSelection, savedRpcSelection, settingsRpcOptions } from './lib/rpcTiming';
@@ -170,6 +171,8 @@ export function AppShell(props: AppShellProps): ReactNode {
   const session = useSyncExternalStore(subscribeSession, getSessionPublic);
   const suspended = useSyncExternalStore(subscribeSession, isSessionSuspended);
   const view = suspended ? 'seller' : profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
+  const idleFragmentRef = useRef({ view, fragment });
+  idleFragmentRef.current = { view, fragment };
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -369,7 +372,16 @@ export function AppShell(props: AppShellProps): ReactNode {
       notifyAppLock(reason);
       setMatches([]);
       selectForSweep(undefined);
-      if (reason === 'manual' || hadSession || tagsWereUnlocked) setFragment(undefined);
+      const open = idleFragmentRef.current;
+      const openKind = open.fragment === undefined ? undefined : classifyQrText(open.fragment);
+      const plainOpen = openKind?.family === 'invoice-link' && openKind.form === 'fragment' && openKind.protection === 'plain';
+      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && plainOpen;
+      if (!keepPlainInPay) {
+        if (reason === 'idle' && open.fragment !== undefined && !plainOpen && window.location.hash === open.fragment) {
+          clearFragment(window.location, window.history);
+        }
+        setFragment(undefined);
+      }
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
       if (!hasSession()) {

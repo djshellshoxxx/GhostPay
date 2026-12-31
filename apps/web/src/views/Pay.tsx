@@ -579,8 +579,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     directConsent.current = undefined;
     setWallet(undefined);
     setWallets(undefined);
-    setStatus('');
-    setError(undefined);
+    if (!preservePublicOutcome) {
+      setStatus('');
+      setError(undefined);
+    }
     setShowWalletChangeNotice(cause === 'wallet');
     app.announce('');
     setSchedule(undefined);
@@ -612,10 +614,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setReceiptFileGeneration((generation) => generation + 1);
     invalidateInvoiceQr(); // Keep the explicitly preserved QR text area; revoke its parsed preview and work.
     setPaste('');
-    if (parsed?.encrypted === true || parsed?.passphraseProtected === true) {
+    if (!preservePublicOutcome && (needsPassphrase || parsed?.encrypted === true || parsed?.passphraseProtected === true)) {
       clearAllApprovalGenerations();
       setParsed(undefined);
       setCtx(undefined);
+      setNeedsPassphrase(false);
       setInvoicePassphrase('');
       if (window.location.hash === fragment) clearFragment(window.location, window.history);
       app.setFragment(undefined);
@@ -1344,7 +1347,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       try {
         const rt = await runtime();
         guard();
-        if (needsReadback(ctx.review.invoice)) {
+        if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
