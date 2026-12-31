@@ -250,7 +250,7 @@ test('engines.mjs: "unsupported browser" comes only from the check of the runtim
   const refuses = { mode: 'none', started: 'started', code: 'csp-not-enforced', fatal: 'csp-not-enforced', rpc: 0, databases: 0 };
   assert.equal(judgeProbes([works, works]), 'supported');
   assert.equal(judgeProbes([refuses, refuses]), 'unsupported browser');
-  assert.equal(judgeProbes([works, refuses]), 'unsupported browser');
+  assert.throws(() => judgeProbes([works, refuses]), /one header mode only/);
   for (const p of [
     { ...works, code: 'store-locked', fatal: 'store-locked' }, { ...works, started: 'worker', code: 'worker' }, { ...works, started: 'csp', code: 'csp' }, { ...works, fatal: 'fatal' },
     { ...refuses, rpc: 1 }, { ...refuses, databases: 1 }, { ...refuses, fatal: null },

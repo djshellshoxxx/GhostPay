@@ -3,9 +3,10 @@
 //
 //   node scripts/railgun/engines.mjs firefox --out <file.json>
 //
-// First the unchanged runtime page starts in both header modes. When the runtime itself says `csp-not-enforced`, and it
-// asked the chain nothing and stored nothing, the result is "unsupported browser". That is the only way around the tests.
-// Everything else that is not a pass ends with exit code 1: another code, a missing browser, a skipped or missing test.
+// First the unchanged runtime page starts in both header modes. When the runtime itself says `csp-not-enforced` in both, and
+// it asked the chain nothing and stored nothing, the result is "unsupported browser". That is the only way around the
+// tests. Everything else that is not a pass ends with exit code 1: another code, one mode that works and one that does not,
+// a missing browser, a skipped or missing test.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +32,9 @@ export function judgeProbes(probes) {
     const refuses = p.started === 'started' && p.code === 'csp-not-enforced' && p.fatal === 'csp-not-enforced' && p.rpc === 0 && p.databases === 0;
     if (!works && !refuses) throw new Error(`the runtime neither started nor refused by its own check: ${JSON.stringify(p)}`);
   }
-  return probes.every((p) => p.code === 'ok') ? 'supported' : 'unsupported browser';
+  const codes = new Set(probes.map((p) => p.code));
+  if (codes.size > 1) throw new Error(`the runtime starts in one header mode only: ${JSON.stringify(probes)}`);
+  return codes.has('ok') ? 'supported' : 'unsupported browser';
 }
 
 /** @param {ReadonlyArray<{name: string, ok: boolean, skipped: boolean}>} tests @returns {string[]} Empty when every wanted test ran and passed. */
@@ -96,6 +99,7 @@ async function main([engine, flag, out]) {
     ...problems.map((p) => `- ${p}`), '',
   ];
   console.log(lines.join('\n'));
+  if (result !== 'supported') console.log(`::warning::RAILGUN runtime: ${engine} ${version} is an unsupported browser (csp-not-enforced)`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   if (out !== undefined) {
     const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8' }).trim();
