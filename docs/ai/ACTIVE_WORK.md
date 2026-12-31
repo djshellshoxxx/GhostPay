@@ -8996,3 +8996,9 @@ Acceptance: the sweep record file tests and the other listed key derivation test
 Session on `s8/relayer-redirect` from `50091ccbd` (#1322 head). Owns `apps/relayer/src/{runtime,ops}.ts`, `apps/relayer/src/ccipRead.test.ts`, `docs/operators/tor-compatibility.md` section 4 and the superseded note in `docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`.
 
 Acceptance: an RPC answering 307 gets no request through to the `Location` URL from either relayer viem transport (test red before, green after). The `.onion` gap list matches the source. `packages/pool-relayer` is not touched.
+
+## GP-1231-S2-NEWERLINK · A link from a newer version is named, not dropped · 2026-12-31
+
+Session 2 on `claude/s2-newer-link-message`. Owns `isNewerInvoiceFragment` in `packages/invoice-schema/src/envelope.ts`, `extractInvoiceFragment` in `packages/sdk/src/builder.ts`, the link input of `packages/cli/src/commands/invoice.ts`, `apps/web/src/lib/fragment.ts` and the tests beside them. Finishes the "`#gpi=v2.` link" item left over from batch 9.
+
+Acceptance: an opened or pasted `#gpi=v2.` link shows the newer-version message in Pay and is cleared from the address bar like a v1 link; the SDK and the CLI report `NEWER_VERSION`; the page rules for links are unchanged.
