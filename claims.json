@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-31T20:28:14.013Z",
+  "updated_at": "2027-01-01T12:19:51.453Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3892,11 +3892,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "7f1b12d8",
+      "head_sha": "fbd44ada",
       "pr": 1352,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:28:14.013Z",
+      "heartbeat_at": "2027-01-01T12:19:51.453Z",
       "scope": "Failed Continue Revoke retention (LEDGER:448), S3-19 exact-allowance Revoke (Pay.tsx:2470), idle lock preserving public completed/submitted outcome without seller keys/vault (LEDGER:449).",
       "paths": [
         "apps/web/src/AppShell.tsx",
@@ -3913,11 +3913,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/reconciliation-two-decision-and-scan-replay-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "62e65805",
+      "head_sha": "ffd059ce",
       "pr": 1353,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:28:14.013Z",
+      "heartbeat_at": "2027-01-01T12:19:51.453Z",
       "scope": "Order-independent two-decision late backup & scan revalidation guard + preview disclosure (LEDGER:442-443) and scanClient replayedIds Set shrinking on reorg (LEDGER:463-464).",
       "paths": [
         "packages/ux-vault/src/reconciliation-portable.ts",
@@ -3934,11 +3934,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/tor-onion-guards-and-invoice-error-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "b93c6c32",
+      "head_sha": "8ef1c2fc",
       "pr": 1354,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:28:14.013Z",
+      "heartbeat_at": "2027-01-01T12:19:51.453Z",
       "scope": "Non-frozen .onion guards (deploy.sh, pre-deploy-check.sh, verify-sepolia-deployment.mjs + redirect error, fork-e2e/anvil.mjs, chain-evm-extra custom fetch) and FORBIDDEN_CHARACTER error message.",
       "paths": [
         "packages/chain-evm-extra/src/cli-lib.ts",
@@ -3961,7 +3961,7 @@
       "pr": 1355,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2026-12-31T20:23:55.042Z",
+      "heartbeat_at": "2027-01-01T12:19:51.453Z",
       "scope": "HD-12 alert hint + deleteUnreadable guidance, E4/T2b/HD-12 recovery-matrix assertions, 7 P13 broken links fixed, stale records reconciled.",
       "paths": [
         "apps/web/src/views/Sweep.tsx",
@@ -3988,7 +3988,7 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/ppv1-restore-scrypt-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "494c6daa",
+      "head_sha": "0287d555",
       "pr": 1356,
       "status": "ready_for_review",
       "scope": "Skip redundant scratch Vault.importBundle on empty-vault restore in Privacy Pools V1 (6x -> 3x scryptAsync, COMPLETION_REPORT:91 item 18).",
@@ -3997,7 +3997,7 @@
         "apps/web/src/features/privacypools/vaultStorage.test.ts"
       ],
       "claimed_at": "2026-12-31T20:17:36.285Z",
-      "heartbeat_at": "2026-12-31T20:17:36.285Z"
+      "heartbeat_at": "2027-01-01T12:19:51.453Z"
     },
     {
       "id": "GP-1231-AG-INVOICE-HYGIENE",
@@ -4016,7 +4016,7 @@
         "packages/invoice-schema/DEVIATIONS.md"
       ],
       "claimed_at": "2026-12-31T20:17:36.285Z",
-      "heartbeat_at": "2026-12-31T20:17:36.285Z"
+      "heartbeat_at": "2027-01-01T12:19:51.453Z"
     },
     {
       "id": "GP-1231-AG-MIRROR-A11Y",
@@ -4035,7 +4035,24 @@
         "apps/web/e2e/experience/a11y.exp.ts"
       ],
       "claimed_at": "2026-12-31T20:19:59.231Z",
-      "heartbeat_at": "2026-12-31T20:19:59.231Z"
+      "heartbeat_at": "2027-01-01T12:19:51.453Z"
+    },
+    {
+      "id": "GP-0101-AG-PPV1-TOCTOU",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/ppv1-restore-toctou-20270101",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "b31a71b0",
+      "pr": 1359,
+      "status": "ready_for_review",
+      "claimed_at": "2027-01-01T12:19:51.453Z",
+      "heartbeat_at": "2027-01-01T12:19:51.453Z",
+      "scope": "Prevent restoreBackup in packages/external-pools-privacypools/src/backup.ts from wiping concurrent writers keys on TOCTOU failure.",
+      "paths": [
+        "packages/external-pools-privacypools/src/backup.ts",
+        "packages/external-pools-privacypools/src/backup.test.ts"
+      ]
     }
   ],
   "observed_external": [
