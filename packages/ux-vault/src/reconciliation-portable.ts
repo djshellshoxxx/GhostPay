@@ -925,7 +925,7 @@ function revalidated(live: VaultRecord, restored: VaultRecord, heldLateDecision 
  * observations its own vault did not hold when it was set: the local cutoff applies to imported records, the imported
  * cutoff to local imported history (to every record once tombstones are saturated). Records already invalid stay so.
  */
-function mergeImportResult(document: Document, imported: Document): { readonly merged: Document; readonly withheldLateDecisionCount: number } {
+function mergeImportResult(document: Document, imported: Document, now: number): { readonly merged: Document; readonly withheldLateDecisionCount: number } {
   const tombstones = [...new Set([...document.tombstones, ...imported.tombstones])];
   const overflowed = tombstones.length > MAX_RECONCILIATION_RECORDS;
   const saturated = document.saturated || imported.saturated || overflowed;
@@ -1020,7 +1020,7 @@ function mergeImportResult(document: Document, imported: Document): { readonly m
         const b = BigInt(rec.blockNumber);
         if (minBlock === undefined || b < minBlock) minBlock = b;
         if (at !== null) {
-          at = overflowCutoffAt(at ?? 0, rec.recordedAt);
+          at = overflowCutoffAt(at ?? now, rec.recordedAt);
         }
       }
     }
@@ -1041,8 +1041,8 @@ function mergeImportResult(document: Document, imported: Document): { readonly m
   };
 }
 
-function mergeImport(document: Document, imported: Document): Document {
-  return mergeImportResult(document, imported).merged;
+function mergeImport(document: Document, imported: Document, now: number): Document {
+  return mergeImportResult(document, imported, now).merged;
 }
 
 const exceedsArchiveLimit = (merged: Document): boolean =>
@@ -1941,7 +1941,7 @@ class ReconciliationVault {
     const current = (await this.snapshot()).document;
     this.guard(revision);
     // The same merge as activation: the count is what activation would mark invalid, not only what the backup says.
-    const { merged, withheldLateDecisionCount } = mergeImportResult(current, document);
+    const { merged, withheldLateDecisionCount } = mergeImportResult(current, document, this.now());
     const preview = Object.freeze({
       readOnly: merged.saturated,
       recordCount: document.records.length,
@@ -1968,7 +1968,7 @@ class ReconciliationVault {
     assertImportedReceipts(imported);
     await this.change((document) => {
       // Imported tombstones apply to existing records too; imports cannot reverse known invalidation.
-      const merged = mergeImport(document, imported);
+      const merged = mergeImport(document, imported, this.now());
       if (merged.saturated && !preview.readOnly)
         throw new UserFacingError(
           { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' },
