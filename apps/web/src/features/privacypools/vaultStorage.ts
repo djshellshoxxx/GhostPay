@@ -60,9 +60,10 @@ async function copy(from: VaultStorage, to: VaultStorage, keys: readonly string[
  * never cleared, so the old vault is not lost in any outcome.
  */
 export async function replaceFromBackup(storage: VaultStorage, aside: VaultStorage, text: string, passphrase: string): Promise<Vault> {
+  if ((await storage.keys()).length === 0) return restoreBackup(storage, text, passphrase);
+  (await restoreBackup(new MemoryVaultStorage(), text, passphrase)).lock();
   const keys = await storage.keys();
   if (keys.length === 0) return restoreBackup(storage, text, passphrase);
-  (await restoreBackup(new MemoryVaultStorage(), text, passphrase)).lock();
   await copy(storage, aside, keys);
   // The header goes first: an interrupted removal then reads as no vault, and restoring again moves the rest.
   for (const key of [...keys].sort((a, b) => Number(b === HEADER) - Number(a === HEADER))) await storage.delete(key);

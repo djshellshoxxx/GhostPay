@@ -114,4 +114,45 @@ describe('restoring a backup where a vault already is', () => {
       spy.mockRestore();
     }
   });
+
+  it('fails closed before deriving keys when storage.keys() throws and leaves empty storage clean on corrupt backup', async () => {
+    const { backup } = await twoVaults();
+    const broken = new MemoryVaultStorage();
+    vi.spyOn(broken, 'keys').mockRejectedValueOnce(new Error('idb unavailable'));
+    const aside = new MemoryVaultStorage();
+    const spy = vi.spyOn(Vault, 'importBundle');
+    try {
+      await expect(replaceFromBackup(broken, aside, backup, PASSWORD)).rejects.toThrow('idb unavailable');
+      expect(spy).not.toHaveBeenCalled();
+      expect(await aside.keys()).toEqual([]);
+
+      const empty = new MemoryVaultStorage();
+      await expect(replaceFromBackup(empty, aside, '{}', PASSWORD)).rejects.toThrow();
+      expect(await empty.keys()).toEqual([]);
+      expect(await aside.keys()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('re-reads storage keys after scratch restore so a key added during derivation is backed up to aside', async () => {
+    const { storage, backup } = await twoVaults();
+    const aside = new MemoryVaultStorage();
+    let injected = false;
+    const orig = Vault.importBundle.bind(Vault);
+    const spy = vi.spyOn(Vault, 'importBundle').mockImplementation(async (s, bundle, pass) => {
+      if (!injected) {
+        injected = true;
+        await storage.set('concurrent', 'keep-me');
+      }
+      return orig(s, bundle, pass);
+    });
+    try {
+      const restored = await replaceFromBackup(storage, aside, backup, PASSWORD);
+      expect(await aside.get('concurrent')).toBe('keep-me');
+      restored.lock();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
