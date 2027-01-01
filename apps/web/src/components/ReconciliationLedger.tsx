@@ -849,6 +849,9 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                   {preview.readOnly && (
                     <Notice kind="warn">{t('ledger.ui.activationWillMakeThisVaultReadOnlyThisBackupOr')}</Notice>
                   )}
+                  {(preview.withheldLateDecisionCount ?? 0) > 0 && (
+                    <Notice kind="warn">{t('ledger.import.withheldLateDecisions', { count: preview.withheldLateDecisionCount ?? 0 })}</Notice>
+                  )}
                   <p>
                     {t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}{' '}
                     {t('ledger.import.invalidated', { count: preview.invalidatedCount })}{' '}

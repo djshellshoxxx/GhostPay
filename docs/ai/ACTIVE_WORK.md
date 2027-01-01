@@ -9082,3 +9082,16 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: held PR #1135 (`Pay.tsx` finished-payment-status hunks, `Pay.attemptReorg.test.tsx`, `WalletAttempts.tsx`, `WalletDisclosure.tsx`), `Pay.tsx:2419` reverted-approval text (overlaps #1135 hunk), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: failed `Continue` (both RPC error and `checked.status !== 'loaded'`) after an expired buffer quote keeps amounts and `Revoke approval` visible and revocable while forcing read-back if `onSend` ever runs after a failed refresh; a reopened invoice with `allowance === amount due` offers `Revoke approval` (S3-19); idle timeout with no seller session and no unlocked tag vault keeps a completed/submitted public payment hash and proof while still disconnecting the wallet, revoking temporary reveals, clearing private invoices/QR/file previews, and skipping the false `app.idle.tagsLocked` announcement.
+## GP-1231-AG-RECON-REPLAY · Two-decision late backup/revalidation guard and scanClient replayedIds Set · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/reconciliation-two-decision-and-scan-replay-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/ux-vault/src/reconciliation-portable.ts` (`lateDecisionConflict`, `revalidated`, `mergeImportResult`, `priorLateConflicts` in `observeInvoicePayments`, optional `withheldLateDecisionCount` on `ReconciliationImportPreview`)
+  - `packages/ux-vault/src/reconciliation-overflow-link.test.ts`
+  - `apps/web/src/components/ReconciliationLedger.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json` (`ledger.import.withheldLateDecisions`)
+  - `apps/web/src/lib/scanClient.ts` (`replayedIds` Set replacing `replayedInAll` only; zero overlap with held PR #1134 `maxSecondaryLagBlocks` hunks)
+  - `apps/web/src/lib/scanClient.test.ts`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: held PR #1134 (`maxSecondaryLagBlocks`, lines 77-80 and 462), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: restoring a two-decision backup into an empty vault (or importing an unlinked second decision beside a local decision) strips conflicting `lateAcceptedAt` order-independently and discloses `withheldLateDecisionCount` in preview/UI; legacy conflicting `imported-history` records cannot both be promoted by `observeInvoicePayments`; `replayedIds` shrinks when a reorg drops replayed matches so `maxMatchesPerScan` is strictly enforced on subsequent pages.

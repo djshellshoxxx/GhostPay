@@ -295,6 +295,18 @@ describe('encrypted reconciliation UI', () => {
       expect(screen.queryByText(/after a reorg/)).toBeNull();
     }
   });
+  it('warns in the import preview when conflicting accepted late-payment decisions are withheld', async () => {
+    vi.spyOn(vault, 'previewImport').mockResolvedValueOnce({
+      recordCount: 2, invalidatedCount: 0, readOnly: false, invoiceCount: 1, receiptCount: 0,
+      withheldLateDecisionCount: 2, mergedRecordCount: 2, recordLimit: 2000, overRecordLimit: false,
+    });
+    const user = userEvent.setup();
+    render(panel());
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    fireEvent.change(await screen.findByLabelText('Encrypted reconciliation backup'), { target: { value: 'encrypted' } });
+    await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
+    expect(await screen.findByText(/withhold 2 accepted late-payment decisions/i)).toBeTruthy();
+  });
   it('withholds activation when merging would exceed the invoice or receipt archive limit', async () => {
     vi.spyOn(vault, 'previewImport').mockResolvedValue({
       recordCount: 0, invalidatedCount: 0, readOnly: false, invoiceCount: 1, receiptCount: 0,

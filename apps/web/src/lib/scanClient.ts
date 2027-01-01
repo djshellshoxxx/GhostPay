@@ -286,7 +286,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let openSeen = 0;
   let replayScanned = 0;
   // Matches in `all` that came from replay pages; they are not charged to the incremental match budget.
-  let replayedInAll = 0;
+  const replayedIds = new Set<string>();
   // Saved-history blocks not re-checked this run. Replay never blocks new pages: when it cannot finish, the rest of the
   // replay plan is left for the next run and the incremental pass continues with its own budgets.
   const unreplayed = new Set<bigint>();
@@ -493,6 +493,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // Hide uncertain results immediately, while retaining the caller's observations for a
         // confirmed invalidation. One provider's fork must never permanently poison the vault.
         const keep = all.filter((m) => m.announcement.blockNumber < res.reorg!.rolledBackTo);
+        for (const m of all) if (m.announcement.blockNumber >= res.reorg.rolledBackTo) replayedIds.delete(m.announcement.id);
         all.length = 0;
         all.push(...keep);
         claimLedger.clear();
@@ -616,8 +617,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // one-time address/ephemeral-key pair (F1), else the earliest non-router log; each is verified on its own.
       const uniqueClaims = dedupeClaims(claims);
       // Replayed history has its own budget (bounded by the saved journal); new pages are not charged for it.
-      const charged = replaying ? replayedInAll : Math.max(0, all.length - replayedInAll);
-      const lengthBeforePage = all.length;
+      const charged = replaying ? replayedIds.size : Math.max(0, all.length - replayedIds.size);
       if (replaying && charged + uniqueClaims.items.length > maxMatches) {
         replayStopped = true;
         unreplayed.add(replayBlock);
@@ -767,6 +767,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
               // A genuine router record outranks an earlier public replay and takes its place; a second replay
               // adds nothing. The view's onMatch handler applies the same rule.
               if (match.viaRouter) {
+                replayedIds.delete(old.announcement.id);
+                if (replaying) replayedIds.add(match.announcement.id);
                 all[previous] = match;
                 p.onMatch?.(match);
               }
@@ -776,15 +778,16 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
             // transfer (the router moves funds in the transaction that announces) and is listed in its own right:
             // dropping it let a cheap payment mined first hide the genuine one.
             if (!match.viaRouter) continue;
+            if (replaying) replayedIds.add(match.announcement.id);
             all.push(match);
             p.onMatch?.(match);
             continue;
           }
           claimLedger.set(pair, all.length);
+          if (replaying) replayedIds.add(match.announcement.id);
           all.push(match);
           p.onMatch?.(match);
         }
-        if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
       };
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
