@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T12:19:51.453Z",
+  "updated_at": "2027-01-01T12:24:47.732Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4043,11 +4043,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/ppv1-restore-toctou-20270101",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "b31a71b0",
+      "head_sha": "991719fe",
       "pr": 1359,
       "status": "ready_for_review",
       "claimed_at": "2027-01-01T12:19:51.453Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z",
+      "heartbeat_at": "2027-01-01T12:24:47.732Z",
       "scope": "Prevent restoreBackup in packages/external-pools-privacypools/src/backup.ts from wiping concurrent writers keys on TOCTOU failure.",
       "paths": [
         "packages/external-pools-privacypools/src/backup.ts",
