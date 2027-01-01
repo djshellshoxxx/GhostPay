@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T19:15:51Z",
+  "updated_at": "2027-01-01T19:34:33Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4205,15 +4205,17 @@
       "worker": "Codex B",
       "branch": "codex/standard-e4-0101",
       "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T18:38:12Z",
-      "heartbeat_at": "2027-01-01T18:44:39Z",
+      "heartbeat_at": "2027-01-01T19:34:33Z",
       "scope": "Verify E4 live revalidation through the restored payment record and single credit, not through presence of manual annotation controls.",
       "paths": [
         "apps/web/e2e/recovery-matrix/expiry.matrix.ts (E4 only)"
       ],
       "pr": 1367,
-      "head_sha": "870b5091b0c6ae6594b74cdecea0c4489263d61c"
+      "head_sha": "870b5091b0c6ae6594b74cdecea0c4489263d61c",
+      "merge_sha": "2ab60405c2a8b4d93251208e2e5e94603eb0fd98",
+      "integrated_via": 1367
     },
     {
       "id": "GP-0101-CODEX-REVIEWED",
