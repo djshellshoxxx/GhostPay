@@ -12,6 +12,7 @@ GhostPay reduces **address reuse**: customers never pay the same address twice, 
 - The invoice link's secret part (after the `#`) is not sent to the website that serves the app. The app removes it from the address bar after reading it (you can turn that off).
 - Your saved notes, labels and keys are encrypted in your browser with your passphrase or viewing key.
 - In the lean Pages build, payment labels stay in this browser profile. Clearing site data loses them. The seller keystore does not contain labels. Encrypted tag archives are available only in the full build.
+- An opt-in, default-off, testnet-only **0xbow Privacy Pools V1** integration (`#1293`, `npm run build:privacy-pools -w @ghostpay/web`) lives outside the lean beta. It is not enabled on hosted builds and has its own RPC exposure (nullifier reads can link deposits and exits), recovery limits, and licence gate; see `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md` and `LICENCES.md`.
 
 ## What stays public, forever
 

@@ -382,7 +382,7 @@
     "sellerKeys.deleteHolds": "この保管庫は、次のメタアドレスの販売者の鍵を保持しています：",
     "sellerKeys.deleteLoaded": "これは現在読み込まれている鍵です。この保管庫にしか鍵がない可能性がある場合は、操作を取り消してください。削除するには、この保管庫のパスフレーズを入力してください。保管庫が破損してパスフレーズで開けない場合は、操作を取り消し、「バックアップを検証」で外部のキーストアファイルを確認してください。すべての鍵を復元できることを確認してから、「メモリーから鍵を消去」、続いて「暗号化保管庫を削除」を選択し、確認画面の指示に従ってください。",
     "sellerKeys.deleteOther": "これは現在読み込まれている鍵ではありません。",
-    "sellerKeys.deleteUnreadable": "この記録は有効なキーストアではないため、メタアドレスを表示できません。",
+    "sellerKeys.deleteUnreadable": "This record is not a valid keystore, so its meta-address cannot be shown. Cancel if this vault may be your only copy, and use “Verify backup” to check an external keystore file before deleting it.",
     "sellerKeys.deletePassphrase": "この保管庫のパスフレーズ",
     "sellerKeys.unlockReplaces.title": "現在読み込まれている鍵にバックアップがありません",
     "sellerKeys.unlockReplaces.body": "保存済み保管庫のロックを解除すると鍵が置き換えられ、そのメタアドレスに送られた支払いは一切スイープできなくなります。資金がないと確信している場合を除き、先にバックアップしてください。",
@@ -3209,6 +3209,7 @@
     "privacyPools.replace.confirm": "現在の保管庫を別の場所に移し、このバックアップを代わりに復元します。",
     "privacyPools.replace.button": "バックアップで置き換える",
     "ledger.import.withheldLateDecisions": "{count, plural, =1 {Activating would withhold # accepted late-payment decision because another payment already holds or shares that invoice decision. Review late payments manually after import.} other {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.}}",
-    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again."
+    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again.",
+    "sweep.vaultDamagedHint": "If the saved vault is damaged and will not open with its passphrase, use “Verify backup” in Seller keys to check an external keystore file before you remove the vault."
   }
 }
