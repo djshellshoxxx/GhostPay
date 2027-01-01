@@ -3,7 +3,7 @@ import { createClient, findChain, RpcHttpError } from '@ghostpay/chain-adapters'
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPendingAppLockReason, notifyAppLock, runWithAppLockReason, type AppLockReason } from './appLock';
+import { getPendingAppLockReason, notifyAppLock, runWithAppLockReason, subscribeAppLock, type AppLockReason } from './appLock';
 import { clearSession, generateSession, subscribeSessionExpiryCheck, suspendSession } from './session';
 import { scopeWalletRpc, useWalletPrivacy } from './useWalletPrivacy';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
