@@ -105,6 +105,7 @@ export class PrivacyPoolsSession {
   public async abandon(id: string): Promise<void> {
     if (isBusy(this.ctx.vault, `note:${id}`)) return fail('NOTE_STATE', 'cannot abandon while an operation is in progress');
     const entry = await readAttempts(this.ctx.vault, id);
+    if (isBusy(this.ctx.vault, `note:${id}`)) return fail('NOTE_STATE', 'cannot abandon while an operation is in progress');
     if (
       entry.deposit !== undefined &&
       entry.attempts.some((a) => a.status === 'open' && a.kind === 'deposit') &&

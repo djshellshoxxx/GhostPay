@@ -92,7 +92,8 @@ export function createViemPpChainReader(clientFor: (chainId: number) => PpViemLi
       const denseHexTopics = (topics: readonly string[]): boolean => {
         if (!isArray(topics)) return false;
         for (let i = 0; i < topics.length; i += 1) {
-          if (!Object.hasOwn(topics, i) || typeof topics[i] !== 'string' || !HEX_HASH.test(topics[i]!)) return false;
+          const topic = topics[i];
+          if (!Object.hasOwn(topics, i) || typeof topic !== 'string' || !HEX_HASH.test(topic)) return false;
         }
         return true;
       };
