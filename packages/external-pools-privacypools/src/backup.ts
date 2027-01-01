@@ -153,22 +153,84 @@ export async function verifyBackup(vault: Vault, text: string, passphrase: strin
 }
 
 /**
- * Restores a backup into an empty store. Either the whole vault is restored and opened, or the store is left empty.
+ * Restores a backup into an empty store. Either the whole vault is restored and opened, or keys still holding a value
+ * written by this call are removed (best effort without wiping unrelated keys written concurrently). Because
+ * {@link VaultStorage} has no atomic compare-and-swap or cross-tab lock, this narrows rather than eliminates races
+ * with another context writing concurrently (including identical ciphertexts from restoring the same backup).
  *
  * @throws ExternalPoolError VAULT_CORRUPT when the store is not empty or the file is damaged; VAULT_BAD_PASSPHRASE.
  */
 export async function restoreBackup(storage: VaultStorage, text: string, passphrase: string): Promise<Vault> {
-  if ((await storage.keys()).length !== 0) return fail('VAULT_CORRUPT', 'target storage is not empty');
+  const notEmpty = (): never => fail('VAULT_CORRUPT', 'target storage is not empty');
+  const assertEmpty = async (): Promise<void> => {
+    if ((await storage.keys()).length !== 0) notEmpty();
+  };
+  await assertEmpty();
   const { bundle } = await scratchRestore(text, passphrase);
+  await assertEmpty();
+  let restoring = true;
+  const written = new Map<string, Set<string>>();
+  const latest = new Map<string, string>();
+  const record = (key: string, value: string): void => {
+    const vals = written.get(key);
+    if (vals === undefined) written.set(key, new Set([value]));
+    else vals.add(value);
+  };
+  const isOwned = async (key: string): Promise<boolean> => {
+    const vals = written.get(key);
+    if (vals === undefined) return false;
+    const current = await storage.get(key);
+    return current !== undefined && vals.has(current);
+  };
+  const tracked: VaultStorage = {
+    get: (key) => storage.get(key),
+    keys: () => storage.keys(),
+    set: async (key, value) => {
+      if (restoring) {
+        const current = await storage.get(key);
+        if (current !== undefined && written.get(key)?.has(current) !== true) notEmpty();
+        // Record before writing so a backend that persists then rejects still gets cleaned up on rollback.
+        record(key, value);
+      }
+      await storage.set(key, value);
+      if (restoring) {
+        // Once this write succeeds, drop superseded values (e.g., an older verification mark) so a replay is not deleted.
+        written.set(key, new Set([value]));
+        latest.set(key, value);
+      }
+    },
+    delete: async (key) => {
+      if (restoring) {
+        if (await isOwned(key)) {
+          await storage.delete(key);
+          written.delete(key);
+          latest.delete(key);
+        }
+        return;
+      }
+      await storage.delete(key);
+    },
+  };
   let vault: Vault | undefined;
   try {
-    vault = await Vault.importBundle(storage, headerLast(bundle), passphrase);
+    vault = await Vault.importBundle(tracked, headerLast(bundle), passphrase);
     await markVerified(vault);
+    if ((await storage.keys()).some((k) => !written.has(k))) notEmpty();
+    for (const [key, expected] of latest) {
+      if ((await storage.get(key)) !== expected) notEmpty();
+    }
     return vault;
   } catch (e) {
     vault?.lock();
-    // The store was empty, so everything in it now is ours to remove.
-    for (const key of await storage.keys()) await storage.delete(key);
+    for (const key of written.keys()) {
+      try {
+        if (await isOwned(key)) await storage.delete(key);
+      } catch { /* Best-effort rollback: keep trying remaining keys without masking the original error. */ }
+    }
     throw e;
+  } finally {
+    restoring = false;
+    written.clear();
+    latest.clear();
   }
 }
