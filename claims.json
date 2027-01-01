@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T20:14:20Z",
+  "updated_at": "2027-01-01T20:16:53.206Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4267,7 +4267,7 @@
       "base_sha": "42886c6fefa90595715ea669b83e2cc840832c6c",
       "status": "ready_for_review",
       "claimed_at": "2027-01-01T20:09:59.291Z",
-      "heartbeat_at": "2027-01-01T20:11:17.952Z",
+      "heartbeat_at": "2027-01-01T20:16:53.206Z",
       "scope": "PPV1 (OWNER_SCOPE_20261230_PPV1.md): guard headerless/late-created pool vault create and unconfirmed restore, fall back in historyLocator on bad/pruned ASP tx receipt or malformed Deposited log, bound artifactProvider response body streaming read.",
       "paths": [
         "apps/web/src/features/privacypools/vaultStorage.ts",
@@ -4281,7 +4281,7 @@
         "docs/ai/ACTIVE_WORK.md (GP-0101-AG-PPV1-HARDEN only)"
       ],
       "pr": 1369,
-      "head_sha": "d2db8ac4d91ca5348292e979103e09b48823c37a"
+      "head_sha": "5b7382aeaf02b38e7a99a34b90cff9c976de884c"
     }
   ],
   "observed_external": [
