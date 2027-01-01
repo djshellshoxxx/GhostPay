@@ -217,7 +217,7 @@ async function restoreSnapshot(storage: VaultStorage, deleted: ReadonlyMap<strin
  * non-empty slot untouched and `aside` retains the full original vault.
  */
 /** Creates a new pool vault only when storage holds no records (under the replace Web Lock). */
-export async function createPoolVault(storage: VaultStorage, passphrase: string, kdf?: VaultKdf | undefined): Promise<Vault> {
+export async function createPoolVault(storage: VaultStorage, passphrase: string, kdf?: VaultKdf): Promise<Vault> {
   return await withReplaceLock(async () => {
     if ((await storage.keys()).length > 0) throw new VaultNotEmptyError();
     return await Vault.create(storage, passphrase, kdf);
@@ -229,7 +229,7 @@ export async function replaceFromBackup(
   aside: VaultStorage,
   text: string,
   passphrase: string,
-  options?: { readonly requireEmpty?: boolean } | undefined,
+  options?: { readonly requireEmpty?: boolean },
 ): Promise<Vault> {
   return await withReplaceLock(async () => {
     if ((await storage.keys()).length === 0) return restoreBackup(storage, text, passphrase);

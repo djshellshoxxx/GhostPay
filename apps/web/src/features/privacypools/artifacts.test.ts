@@ -26,11 +26,12 @@ function streamed(chunks: readonly Uint8Array[], headers: HeadersInit = {}) {
   let reads = 0;
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
-      if (reads >= chunks.length) {
+      const chunk = chunks[reads];
+      if (chunk === undefined) {
         controller.close();
         return;
       }
-      controller.enqueue(chunks[reads]!);
+      controller.enqueue(chunk);
       reads += 1;
     },
     cancel() {

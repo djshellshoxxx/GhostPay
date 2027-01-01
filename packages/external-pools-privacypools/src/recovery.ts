@@ -175,7 +175,7 @@ function historyLocator(p: PoolScan, history: readonly AspDeposit[]): Locator {
     async find(precommitment) {
       const txHash = listed.get(precommitment);
       if (txHash !== undefined) {
-        let txLogs: readonly LogLike[] = [];
+        let txLogs: readonly LogLike[];
         try {
           txLogs = await d.chain.getTransactionLogs(scan.chainId, txHash);
         } catch {
