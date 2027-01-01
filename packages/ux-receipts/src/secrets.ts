@@ -10,6 +10,6 @@ export function detectSecretLikeText(text: string): string[] {
   if (/\bst:[a-z0-9]+:0x[0-9a-fA-F]{40,}/.test(text)) reasons.push('stealth-meta-address');
   if (/\b(?:private|secret|spending|viewing|view|scan)[ _-]?key\b/i.test(text)) reasons.push('key-word');
   if (/\b(?:seed phrase|mnemonic|recovery phrase|secret recovery)\b/i.test(text)) reasons.push('seed-word');
-  if (/^\s*(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\s*$/.test(text)) reasons.push('mnemonic-shaped');
+  if (/^\s*(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\s*$/i.test(text)) reasons.push('mnemonic-shaped');
   return reasons;
 }
