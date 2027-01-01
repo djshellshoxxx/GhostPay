@@ -1,14 +1,14 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "held",
+  "status": "released",
   "owner": "GP-0101-AG-BATCH13",
   "token": "f302347e-9027-4607-80f8-dfa03b7924e3",
   "generation": 120,
   "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
   "head_sha": "4c98d2297e60879805a20627155df2d22971e18e",
-  "merge_tree_sha": null,
+  "merge_tree_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
   "acquired_at": "2027-01-01T12:29:47.657Z",
-  "heartbeat_at": "2027-01-01T14:10:29.304Z",
+  "heartbeat_at": "2027-01-01T14:31:30.292Z",
   "expires_at": "2027-01-01T15:10:29.304Z",
-  "released_at": null
+  "released_at": "2027-01-01T14:31:30.292Z"
 }
