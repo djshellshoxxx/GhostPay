@@ -1,14 +1,14 @@
-## GP-0101-CODEX-INDEXER-COPY · Explain repeat requests on resume (2027-01-01)
-
-- Worker Codex D on `codex/standard-0101-D` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
-- Owns the indexer disclosure only in `apps/web/src/lib/scanPrivacy.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `docs/user/privacy-limits.md`, and tests in `apps/web/src/lib/scanPrivacy.test.ts` and `apps/web/src/views/Settings.disclosureRoles.test.tsx`.
-- Acceptance: the Settings preview and source-English disclosure explain what repeated requests can reveal about saved payments only for a reachable indexer. No scan, provider or routing change. Focused tests, i18n checks, independent review and exact-head CI before integration.
-
 ## GP-1231-S8-B11: pull requests 1342 to 1344 and their review fixes (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b11`, base `e9c8f7034`, with heads `7a1667cdd`, `e1717b550` and `38f098c0c` merged.
 - Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,approvalRecheck}.test.tsx`, `apps/web/src/AppLean.fragment.test.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `packages/net-transport/src/{fetchTransport.ts,fetchIsolation.test.ts}`, the `RpcFailureError` note in `packages/chain-adapters/src/rpc.ts` and `docs/developer/api/chain-adapters.md`, rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`, the batch 11 part of the consolidation records and this entry.
 - Acceptance: the new and stricter tests fail before their fix and pass after.
+
+## GP-0101-CODEX-INDEXER-COPY · Explain repeat requests on resume (2027-01-01)
+
+- Worker Codex D on `codex/standard-0101-D` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
+- Owns the indexer disclosure only in `apps/web/src/lib/scanPrivacy.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `docs/user/privacy-limits.md`, and tests in `apps/web/src/lib/scanPrivacy.test.ts` and `apps/web/src/views/Settings.disclosureRoles.test.tsx`.
+- Acceptance: the Settings preview and source-English disclosure explain what repeated requests can reveal about saved payments only for a reachable indexer. No scan, provider or routing change. Focused tests, i18n checks, independent review and exact-head CI before integration.
 
 ## GP-1231-S8-B12: consolidation batch 12, #1346 to #1349 with review fixes (2026-12-31)
 
