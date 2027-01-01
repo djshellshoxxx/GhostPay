@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Vault } from '@ghostpay/external-pools';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setup } from './view.testutil';
@@ -61,4 +61,42 @@ describe('a browser that already has a pool vault', () => {
     expect((await restored.listNotes()).map((n) => [n.depositor, n.state])).toEqual([[s.owner, 'confirmed']]);
     restored.lock();
   }, 60_000);
+
+  it('blocks double-submit and concurrent Replace while Unlock is running in VaultGate', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    await s.storage.set('hdr', 'present');
+    const asideSpy = vi.spyOn(s.runtime, 'aside');
+    let rejectUnlock: (error: Error) => void = () => undefined;
+    const openSpy = vi.spyOn(Vault, 'open').mockImplementation(() => new Promise<Vault>((_resolve, reject) => {
+      rejectUnlock = reject;
+    }));
+    try {
+      s.view();
+      await user.type(await screen.findByLabelText('Pool vault password'), PASS);
+      await user.upload(screen.getByLabelText('Backup file'), new File(['{}'], 'backup.json', { type: 'application/json' }));
+      await user.type(screen.getByLabelText('Backup password'), PASS);
+      await user.click(screen.getByRole('checkbox', { name: /Move the current vault aside/ }));
+
+      const unlockBtn = await enabled('Unlock');
+      const replaceBtn = await enabled('Replace with backup');
+      await user.click(unlockBtn);
+      await waitFor(() => { expect(openSpy).toHaveBeenCalledTimes(1); });
+      expect((unlockBtn as HTMLButtonElement).disabled).toBe(true);
+      expect((replaceBtn as HTMLButtonElement).disabled).toBe(true);
+
+      // Even a direct form submit while busy cannot start a second Unlock or invoke aside().
+      fireEvent.submit(unlockBtn.closest('form')!);
+      fireEvent.submit(replaceBtn.closest('form')!);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(asideSpy).not.toHaveBeenCalled();
+
+      rejectUnlock(new Error('unlock failed'));
+      await waitFor(() => { expect((unlockBtn as HTMLButtonElement).disabled).toBe(false); });
+      expect((replaceBtn as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      openSpy.mockRestore();
+      asideSpy.mockRestore();
+    }
+  });
 });

@@ -3,12 +3,21 @@ import { Vault, type VaultKdf, type VaultStorage } from '@ghostpay/external-pool
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field } from '../../components/Common';
 import { TaskError } from './common';
-import { usePoolText, useTask } from './hooks';
+import { BusyContext, useBusyGate, usePoolText, useTask } from './hooks';
 import { backupFileError } from './messages';
 import { poolVaultExists, replaceFromBackup } from './vaultStorage';
 
 /** The vault's own minimum; checked here so the reason can be shown. */
 const MIN_PASSWORD = 10;
+
+interface VaultGateProps {
+  readonly storage: VaultStorage;
+  /** A new store for a vault that a restore replaces. */
+  readonly aside: () => VaultStorage;
+  readonly kdf: VaultKdf | undefined;
+  /** Called when an unlock starts; the answer takes the vault once it is open. */
+  readonly opening: () => (vault: Vault) => void;
+}
 
 function Password(props: { readonly label: string; readonly value: string; readonly onChange: (v: string) => void; readonly error?: string | undefined; readonly fresh?: boolean }): ReactNode {
   return (
@@ -18,14 +27,17 @@ function Password(props: { readonly label: string; readonly value: string; reado
   );
 }
 
-export function VaultGate(props: {
-  readonly storage: VaultStorage;
-  /** A new store for a vault that a restore replaces. */
-  readonly aside: () => VaultStorage;
-  readonly kdf: VaultKdf | undefined;
-  /** Called when an unlock starts; the answer takes the vault once it is open. */
-  readonly opening: () => (vault: Vault) => void;
-}): ReactNode {
+/** Provides its own BusyGate because PrivacyPoolsView renders VaultGate outside PoolWorkspace. */
+export function VaultGate(props: VaultGateProps): ReactNode {
+  const gate = useBusyGate();
+  return (
+    <BusyContext.Provider value={gate}>
+      <VaultGateBody {...props} />
+    </BusyContext.Provider>
+  );
+}
+
+function VaultGateBody(props: VaultGateProps): ReactNode {
   const t = usePoolText();
   const task = useTask();
   const [exists, setExists] = useState<boolean | 'error'>();
@@ -47,8 +59,10 @@ export function VaultGate(props: {
 
   const open = (e: FormEvent, job: () => Promise<Vault>): void => {
     e.preventDefault();
-    const accept = props.opening();
-    void task.run(async () => { accept(await job()); });
+    void task.run(async () => {
+      const accept = props.opening();
+      accept(await job());
+    });
   };
 
   const create = (e: FormEvent): void => {
