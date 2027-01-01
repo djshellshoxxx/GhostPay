@@ -1,9 +1,9 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "scanned": {
-    "main": "bad4b682df989e883d951a1286b85044ea2db416",
+    "main": "8251266dbf7251e26bdcaec156121003e7afa4e8",
     "prs": {
       "1187": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
       "1165": "919c883876c5af34bb25622bdf44cda10c74f605",
@@ -31,9 +31,16 @@
       "1295": "4b97729993f4020325531d4ef42501accfc4ac25",
       "1344": "515107006700065198534754c89a412410e3f5cf",
       "1343": "e1717b55048c442dfa84d49e3eb03426f32c96a2",
-      "1342": "21eed337e2678f1cd96db81132920c7bd7107eb3"
+      "1342": "21eed337e2678f1cd96db81132920c7bd7107eb3",
+      "1352": "7f1b12d835cedb69b6d5854bed4481c7667a258a",
+      "1353": "62e658051a4e45d7ad84b8e8e96e3738a0dc7ebf",
+      "1354": "b93c6c321a3ba7409dee8e93cb58e821696ebaf7",
+      "1355": "1a4195eebc4ecd9ecd5c46315243a061d6d59f8e",
+      "1356": "494c6daa7b6ee3267453cc47c16a5162b5f04462",
+      "1357": "453ba882d163bdc9ff2f7fb6aacd894659a0e93f",
+      "1358": "f0ccb531c02670070f07fc1a4e61fd932b4b17b4"
     },
-    "notes": "Static reading only; nothing built; tests, locales, e2e not reviewed. Main covered through 2026-12-30: web Pay, Sweep, Settings, AppShell, Registry, SellerPairing, SellerKeys (most), WalletAttempts, TagArchive, QR and camera import, scanClient, scanPrivacy (most), payment/sweep journals; ux-flow, donation, light-indexer, ops-monitor, CLI, CI, selfhost, i18n; net-transport (part); chain-adapters rpc/logs/scanVerify/payments/verify/quote/adapter; relayer, relayer-guard, scan-source, merchant-ledger, payment-uri, metadata-hardening, invoice-schema, ux-vault, secret-box, solana scan, deploy.sh. 2026-12-31 delta 43937dc7..bad4b682, diffs read: payFunds, payExec, Pay, sweep, Sweep, scanClient, Scan, scanStart, payment journal and backup, ledger UI and portable reconciliation (most), limiter, sdk merchant (part), chain-adapters rpc/scanVerify, net-transport (most), scan-source (part), esplora, invoice envelope, relayer onion/redirect checks, view history, Settings leave guard, CSP and build scripts; Privacy Pools V1 (in scope since the 2026-12-30 owner instruction): sessions, deposit/exit/recovery/reconcile/backup, ASP, adapter (first two thirds) and the web feature. Also read: sweepJournalSalvage, ux-receipts (validate, disclose, parse), selective-disclosure (durable stores). PRs 1342, 1343, 1344 and new commits of 1134, 1135: own source read. Delta not read: Privacy Pools relayer client, proof execution end of adapter, sdk-crypto, validate, scripts/privacy-pools; ux-receipts canonical/verify; manifest scripts, docs. Not covered on main: chain-adapters router, fees, registry, deployments; keyVault/session; ux-connect; presets; Tron, most BTC; qr-exchange part; pir; ux-notify; ux-core; verify-pages-site, verify-release, other release scripts; scripts/agent; hosting-kit; integrations; contracts; rest of selective-disclosure. PRs partly read: 1185, 1188, 1189, 1254, 1125. Not reviewed: 1105, 1121, 1124, 1127, 1130, 1132, 1133, 1137, 1138, 1139, 1148, 1152, 1156, 1159, 1229, 1232, 1233, 1234, 1249, 1252, 1284, 1300, 1304, CI-only and dependency PRs. Skipped by scope: 1294, owner-archived features."
+    "notes": "Static reading only; nothing built; tests, locales, e2e not reviewed. Main covered through 2026-12-31: web Pay, Sweep, Settings, AppShell, Registry, SellerPairing, SellerKeys (most), WalletAttempts, TagArchive, QR and camera import, scanClient, scanStart, scanPrivacy (most), payment/sweep journals and backup, ledger UI, portable reconciliation (most), view history, CSP and build scripts; ux-flow, donation, light-indexer, ops-monitor, CLI, CI, selfhost, i18n; net-transport (most); chain-adapters rpc/logs/scanVerify/payments/verify/quote/adapter; relayer, relayer-guard, scan-source, esplora, merchant-ledger, payment-uri, metadata-hardening, invoice-schema, ux-vault, secret-box, solana scan, sdk merchant (part), deploy.sh; Privacy Pools V1 sessions, deposit/exit/recovery/reconcile/backup, ASP, adapter, web feature. 2027-01-01: non-test source of delta bad4b682..8251266d read in full (fragment and newer-version links, receipts, sanitize, displayText, wallet discovery, Pay revoke and recheck, invoice-schema issue rules, fetchTransport, onion guards, ux-receipts memo rules). PRs 1352-1358: own source read. Also read: Privacy Pools relayer client, http, proof execution and end of adapter, sdk-crypto, validate, exit flow; rest of ux-receipts (verify, canonical, render, secrets, address, digest); rest of selective-disclosure (dleq, encoding, envelope, verify, replay, export guard, three statements). Not covered on main: scripts/privacy-pools; manifest scripts, docs; chain-adapters router, fees, registry, deployments; keyVault/session (most); ux-connect; presets; Tron, most BTC; qr-exchange part; pir; ux-notify; ux-core; verify-pages-site, verify-release, other release scripts; scripts/agent; hosting-kit; integrations; contracts. PRs partly read: 1185, 1188, 1189, 1254, 1125. Not reviewed: 1105, 1121, 1124, 1127, 1130, 1132, 1133, 1137, 1138, 1139, 1148, 1152, 1156, 1159, 1229, 1232, 1233, 1234, 1249, 1252, 1284, 1300, 1304, CI-only and dependency PRs. Skipped by scope: 1294, owner-archived features."
   },
   "issues": [
     {
@@ -438,6 +445,58 @@
       "title": "Private scan transport ignores the wait time a rate-limited RPC asks for",
       "description": "fetchTransport in packages/chain-adapters/src/rpc.ts reads the Retry-After header on HTTP 429 and 503 and passes it to RpcHttpError, and createClient waits that long before retrying. createFetchTransport builds RpcHttpError with the status only. The web app uses it for scans that go through a configured private endpoint (openScanClients in apps/web/src/lib/scanPrivacy.ts), so those scans retry after the short back-off and can use up their retries while still limited. Open PR #1344 changes the error reasons in this file but not this line.",
       "suggested_fix": "Export parseRetryAfter from chain-adapters and pass its result for status 429 and 503, as the default transport does. Add a test with a 429 response that has a Retry-After header."
+    },
+    {
+      "id": "duet-c53c0e04a5",
+      "type": "bug",
+      "severity": "medium",
+      "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
+      "pr": 1352,
+      "date_found": "2027-01-01",
+      "file": "apps/web/src/lib/useWalletPrivacy.ts",
+      "line": 101,
+      "title": "Idle lock still erases a finished public payment result in checkout",
+      "description": "The PR wants an idle timeout without seller keys to keep a completed or submitted public payment on screen. In AppShell.tsx the lock calls suspendSession() (line 369) before notifyAppLock('idle') (line 372), and suspendSession() always notifies session listeners, even when no keys are loaded. useWalletPrivacy still has subscribeSession(() => { invalidate(); }) (line 101), so invalidateCheckout runs first without keepPublicOutcome and queues setResult(undefined), setBroadcast(undefined) and the other resets. The new idle callback then only skips its own resets, so the transaction hash and payment proof still disappear. The new tests check the kept invoice link in AppShell, but none runs an idle lock with a finished payment in Pay.",
+      "suggested_fix": "Make the session listener in useWalletPrivacy skip notifications that do not change the public session, or send the idle notice before suspendSession() and ignore the session notice that belongs to the same lock. Add a test that renders AppShell with Pay, finishes a public payment, lets the idle timer expire and expects the hash and proof to remain."
+    },
+    {
+      "id": "duet-5bcdd5fecf",
+      "type": "bug",
+      "severity": "low",
+      "branch": "fix/hd12-recovery-matrix-and-stale-records-20261231",
+      "pr": 1355,
+      "date_found": "2027-01-01",
+      "file": "apps/web/locales/es.json",
+      "line": 385,
+      "title": "Vault deletion warning loses its Spanish, Arabic and Japanese translation",
+      "description": "The PR extends sellerKeys.deleteUnreadable in en.json and pastes the new English text into es.json, ar.json and ja.json. Main has a real translation for this key in all three files, so the change replaces translated text with English. SellerKeys.tsx:717 shows it in the dialog that deletes an unreadable encrypted vault, where a user most needs to understand that it may be the only copy.",
+      "suggested_fix": "Keep the existing translated first sentence in each file and add a translation of the new sentence about cancelling and using Verify backup, using the button label each locale already uses."
+    },
+    {
+      "id": "duet-2373dc8f89",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2027-01-01",
+      "file": "apps/web/src/features/privacypools/messages.ts",
+      "line": 26,
+      "title": "Privacy Pools withdrawal: note below the relayer minimum and expired quote show the wrong message",
+      "description": "quoteExit in packages/external-pools-privacypools/src/adapter.ts:454 throws NOT_SUPPORTED when the note is smaller than the relayer's minWithdrawAmount. poolMessage maps that code to privacyPools.error.unsupported, 'The pool does not accept this request', so the user blames the pool although another relayer may accept the note. The correct text, privacyPools.error.relayerMinimum, is used only for an HTTP refusal that carries suggestedMinAmount. In the same way, a quote that expires while the proof is being made ends in RELAYER_REJECTED (executeExit and requote) and is shown as 'The relayer refused the request', although privacyPools.error.quoteExpired exists and tells the user to get a new quote.",
+      "suggested_fix": "Throw small typed errors for 'below relayer minimum' and 'quote expired or changed' in the adapter, as RelayFeeAboveCapError already does, and map them in poolMessage to relayerMinimum and quoteExpired. Add both cases to the message table in engine.test.ts."
+    },
+    {
+      "id": "duet-17ab9f1be2",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2027-01-01",
+      "file": "packages/ux-receipts/src/secrets.ts",
+      "line": 13,
+      "title": "Receipt memo check misses a recovery phrase that starts with a capital letter",
+      "description": "detectSecretLikeText looks for a recovery phrase with /^\\s*(?:[a-z]{3,8}\\s+){11,}[a-z]{3,8}\\s*$/, which accepts lower-case letters only. Phone keyboards capitalise the first word, so 'Abandon ability able ...' with 12 words is not detected. createReceipt then does not refuse the memo with SECRET_LIKE_MEMO and analyzeDisclosure gives no memo_secret_like warning. Two other patterns in the same function (key words and seed words) already ignore case.",
+      "suggested_fix": "Add the i flag to the phrase pattern, and add tests with a capitalised first word and with an all upper-case phrase."
     }
   ]
 }
