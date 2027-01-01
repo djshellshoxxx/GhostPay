@@ -7,6 +7,7 @@ import { SensitiveContent } from './components/SensitiveContent';
 import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
+import { classifyQrText } from './lib/qrClassify';
 import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
 import { sameRpcEndpoints, sameRpcSelection, savedRpcSelection, settingsRpcOptions } from './lib/rpcTiming';
@@ -31,7 +32,7 @@ import { Notice } from './components/Common';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrowserChecks } from './components/BrowserChecks';
 import { CopiedBackupNotice } from './components/SecretBackup';
-import { notifyAppLock, onAppLockRequest, type AppLockReason } from './lib/appLock';
+import { notifyAppLock, onAppLockRequest, runWithAppLockReason, type AppLockReason } from './lib/appLock';
 import { FRAME_REFUSAL, embedModeEnabled, frameRefusesView, isFramed } from './lib/frameGuard';
 import { useBrowserOnline } from './lib/browserOnline';
 
@@ -170,6 +171,8 @@ export function AppShell(props: AppShellProps): ReactNode {
   const session = useSyncExternalStore(subscribeSession, getSessionPublic);
   const suspended = useSyncExternalStore(subscribeSession, isSessionSuspended);
   const view = suspended ? 'seller' : profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
+  const idleFragmentRef = useRef({ view, fragment });
+  idleFragmentRef.current = { view, fragment };
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -360,17 +363,37 @@ export function AppShell(props: AppShellProps): ReactNode {
       current.expired = true;
       current.reason = reason;
       cancelTimer();
+      const hadSession = hasSession();
+      const tagsWereUnlocked = services.vault.unlocked;
       // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
-      suspendSession();
+      runWithAppLockReason(reason, () => {
+        suspendSession();
+      });
       services.vault.lock();
       setLockReason(reason);
       notifyAppLock(reason);
       setMatches([]);
       selectForSweep(undefined);
-      setFragment(undefined);
+      const isPlainInvoice = (value: string | undefined): boolean => {
+        if (value === undefined) return false;
+        const kind = classifyQrText(value);
+        return kind.family === 'invoice-link' && kind.form === 'fragment' && kind.protection === 'plain';
+      };
+      const open = idleFragmentRef.current;
+      const hashFragment = readInvoiceFragment(window.location);
+      if (hashFragment !== undefined && !isPlainInvoice(hashFragment)) {
+        clearFragment(window.location, window.history);
+      }
+      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
+      if (!keepPlainInPay) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
-      if (!hasSession()) { setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' }); return; }
+      if (!hasSession()) {
+        if (reason !== 'idle' || tagsWereUnlocked) {
+          setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' });
+        }
+        return;
+      }
       finishLock(expected);
     };
     const schedule = (delay: number): void => {

@@ -7,6 +7,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { subscribeAppLock } from '../lib/appLock';
 import { buildInvoiceLink } from '../lib/invoiceCreate';
 import { clearSession, generateSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
@@ -1201,6 +1202,51 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
   });
 
+  it.each(['rpc error', 'manifest unavailable'] as const)(
+    'keeps amounts and Revoke approval visible when Continue fails (%s) after an expired buffer',
+    async (failure) => {
+      let failContinue = false;
+      const t = await toPreparedBuffer(() => NOW, {
+        beforeReceipt: () => { t.setNow(NOW + 61); return Promise.resolve(); },
+        around: (client) => ({
+          ...client,
+          request: (method, params) => {
+            if (failContinue && failure === 'rpc error' && method === 'eth_getCode') {
+              return Promise.reject(new Error('timeout'));
+            }
+            if (failContinue && failure === 'manifest unavailable' && method === 'eth_getCode') {
+              return Promise.resolve('0x');
+            }
+            return client.request(method, params);
+          },
+        }),
+      });
+      await t.user.click(approveButton());
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+
+      failContinue = true;
+      await t.user.click(screen.getByRole('button', { name: 'Continue' }));
+      await screen.findByText(/can no longer be paid as reviewed/i, undefined, { timeout: 5000 });
+      expect(screen.queryByRole('button', { name: 'Prepare payment' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+      expect(document.querySelector('dl.amounts')).not.toBeNull();
+      const revokeBtn = screen.getByRole('button', { name: 'Revoke approval' });
+      expect(revokeBtn).toBeTruthy();
+
+      await t.user.click(revokeBtn);
+      await waitFor(() => {
+        expect(screen.getAllByText(/could not be read from your RPC|do not match the deployment manifest/i)).toHaveLength(2);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Revoke approval' }).disabled).toBe(false);
+      }, { timeout: 5000 });
+      expect(t.wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+
+      failContinue = false;
+      await t.user.click(screen.getByRole('button', { name: 'Revoke approval' }));
+      await waitFor(() => expect(t.wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(2), { timeout: 5000 });
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull(), { timeout: 5000 });
+    },
+  );
+
   it.each(['no payment', 'another tab requested payment', 'reconnect during journal read', 'unreadable journal', 'partial allowance'] as const)(
     're-prepares an expired buffer with a changed confirmed grant and %s', async (scenario) => {
       const external: { allowance?: bigint } = {};
@@ -1523,6 +1569,40 @@ describe('Pay: invoice expiry never hides a payment that was already handed to t
     expect(screen.queryByText('Previous invoice transaction may have been submitted')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+  }, 20000);
+
+  it('keeps the Submitted panel, receipt download and plain fragment when AppShell idle-locks without seller keys', async () => {
+    const origDateNow = Date.now.bind(Date);
+    const origPerfNow = performance.now.bind(performance);
+    let offsetMs = 0;
+    const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => origDateNow() + offsetMs);
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => origPerfNow() + offsetMs);
+    const reasons: string[] = [];
+    const stop = subscribeAppLock((reason) => { reasons.push(reason); });
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, lockTimeoutMin: 1, autoClearFragment: false }));
+      const wallet = new MockWallet();
+      const user = await toPreparedAt(() => NOW * 1000, readBackRpc(), wallet);
+      await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+      await screen.findByRole('heading', { name: 'Submitted' });
+      expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
+      const savedHash = window.location.hash;
+      expect(savedHash).toMatch(/^#gpi=/);
+
+      offsetMs = 120_000;
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await act(() => new Promise((resolve) => { setTimeout(resolve, 100); }));
+
+      expect(reasons).toEqual(['idle']);
+      expect(screen.getByRole('heading', { name: 'Submitted' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Submitted' }).parentElement?.textContent).toContain('9'.repeat(64));
+      expect(window.location.hash).toBe(savedHash);
+    } finally {
+      stop();
+      dateSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
   }, 20000);
 });
 

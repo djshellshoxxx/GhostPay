@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { withSignal, type RpcClient } from '@ghostpay/chain-adapters';
-import { subscribeAppLock } from './appLock';
+import { getPendingAppLockReason, subscribeAppLock } from './appLock';
 import { UserFacingError } from './errors';
 import { revokePrivacyReveal } from './privacyMode';
 import { captureActiveSessionVersionGuard, subscribeSession } from './session';
@@ -34,7 +34,11 @@ export function scopeWalletRpc(rpc: RpcClient, scope: WalletPrivacyScope): RpcCl
 }
 
 /** View authority only: no keys, history storage, provider requests or broadcast outcomes are erased here. */
-export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate: (cause: WalletPrivacyInvalidation) => void): {
+export function useWalletPrivacy(
+  wallet: WalletSession | undefined,
+  onInvalidate: (cause: WalletPrivacyInvalidation) => void,
+  onIdleLock?: () => void,
+): {
   readonly capture: () => WalletPrivacyScope;
   readonly begin: () => WalletPrivacyScope;
   readonly invalidate: () => void;
@@ -44,6 +48,8 @@ export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate
   const operation = useRef(new AbortController());
   const latest = useRef(onInvalidate);
   latest.current = onInvalidate;
+  const latestIdleLock = useRef(onIdleLock);
+  latestIdleLock.current = onIdleLock;
 
   const rotate = useCallback((): void => {
     revision.current++;
@@ -83,15 +89,32 @@ export function useWalletPrivacy(wallet: WalletSession | undefined, onInvalidate
   useLayoutEffect(() => {
     mounted.current = true;
     if (operation.current.signal.aborted) operation.current = new AbortController();
-    const unLock = subscribeAppLock(() => { invalidate(); });
-    const unSession = subscribeSession(() => { invalidate(); });
+    const runIdleLock = (): void => {
+      if (!mounted.current) return;
+      rotate();
+      latestIdleLock.current?.();
+    };
+    const unLock = subscribeAppLock((reason) => {
+      if (reason === 'idle' && latestIdleLock.current !== undefined) {
+        runIdleLock();
+        return;
+      }
+      invalidate();
+    });
+    const unSession = subscribeSession(() => {
+      if (getPendingAppLockReason() === 'idle' && latestIdleLock.current !== undefined) {
+        runIdleLock();
+        return;
+      }
+      invalidate();
+    });
     return () => {
       mounted.current = false;
       revision.current++;
       operation.current.abort();
       unLock(); unSession();
     };
-  }, [invalidate]);
+  }, [invalidate, rotate]);
 
   useLayoutEffect(() => {
     if (wallet === undefined) return;

@@ -59,8 +59,8 @@ import type { Translator } from '../i18n/translator';
 import { connectWallet, walletWarnings, type WalletInfo, type WalletSession } from '../lib/wallet';
 import { useApp } from '../state';
 import { notifyEmbedDone } from '../lib/embedHost';
-import { captureSessionVersionGuard } from '../lib/session';
-import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
+import { captureSessionVersionGuard, hasSession } from '../lib/session';
+import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyInvalidation, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
 import { classifyQrText } from '../lib/qrClassify';
 import { FUNDS_REFUSAL_KEYS } from '../lib/payFunds';
 import { bindReceiptToInvoice, MAX_RECEIPT_JSON_BYTES, parseVerifiedReceipt, type BoundReceipt } from '../lib/receipts';
@@ -440,6 +440,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setReceiptTrustedKey('');
     setCtx(undefined);
     setCtxError(undefined);
+    ctxRefreshFailed.current = false;
     setBuilt(undefined);
     setBuiltFor(undefined);
     setBuiltForContext(undefined);
@@ -551,7 +552,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     terminalFor.current = invoice;
     setRequestedInvoice(invoice);
   };
-  const walletPrivacy = useWalletPrivacy(wallet, (cause) => {
+  const invalidateCheckout = (cause: WalletPrivacyInvalidation, keepPublicOutcome = false): void => {
+    const publicOutcome = parsed !== undefined && !privateCheckout(parsed) &&
+      (phase === 'done' || (phase === 'submitted' && broadcastKind === 'payment'));
+    const preservePublicOutcome = keepPublicOutcome &&
+      publicOutcome &&
+      !hasSession() &&
+      latest.current.session === undefined &&
+      ((phase === 'done' && result !== undefined) || (phase === 'submitted' && broadcast !== undefined));
     // Only the payment counts. An unverified approval alone leaves the invoice payable (the journal refuses its repeat).
     if (parsed !== undefined && !privateCheckout(parsed) && (phase === 'done' || (phase === 'submitted' && broadcastKind === 'payment') ||
         paymentMayHaveBeenSent || walletRequestedFor.current === parsed.invoice)) {
@@ -571,26 +579,30 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     directConsent.current = undefined;
     setWallet(undefined);
     setWallets(undefined);
-    setStatus('');
-    setError(undefined);
+    if (!preservePublicOutcome) {
+      setStatus('');
+      setError(undefined);
+    }
     setShowWalletChangeNotice(cause === 'wallet');
     app.announce('');
     setSchedule(undefined);
-    // Outcomes are retained at the wallet/journal boundary even when a hash arrives after this view is revoked.
-    setResult(undefined);
-    pendingFocus.current = undefined;
-    setResultForContext(undefined);
-    setBroadcast(undefined);
-    setPaymentMayHaveBeenSent(false);
-    setBuilt(undefined);
-    setBuiltFor(undefined);
-    setBuiltForContext(undefined);
-    setApproval(undefined);
-    setGranted(undefined);
-    setApprovalHash(undefined);
-    setBufferQuote(undefined);
-    setUseBuffer(false);
-    setPermitDeclined(false);
+    if (!preservePublicOutcome) {
+      // Outcomes are retained at the wallet/journal boundary even when a hash arrives after this view is revoked.
+      setResult(undefined);
+      pendingFocus.current = undefined;
+      setResultForContext(undefined);
+      setBroadcast(undefined);
+      setPaymentMayHaveBeenSent(false);
+      setBuilt(undefined);
+      setBuiltFor(undefined);
+      setBuiltForContext(undefined);
+      setApproval(undefined);
+      setGranted(undefined);
+      setApprovalHash(undefined);
+      setBufferQuote(undefined);
+      setUseBuffer(false);
+      setPermitDeclined(false);
+    }
     receiptImportRevision.current++;
     receiptBusyRef.current = false;
     setReceiptBusy(false);
@@ -602,16 +614,17 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setReceiptFileGeneration((generation) => generation + 1);
     invalidateInvoiceQr(); // Keep the explicitly preserved QR text area; revoke its parsed preview and work.
     setPaste('');
-    if (parsed?.encrypted === true || parsed?.passphraseProtected === true) {
+    if (!preservePublicOutcome && (needsPassphrase || parsed?.encrypted === true || parsed?.passphraseProtected === true)) {
       clearAllApprovalGenerations();
       setParsed(undefined);
       setCtx(undefined);
+      setNeedsPassphrase(false);
       setInvoicePassphrase('');
       if (window.location.hash === fragment) clearFragment(window.location, window.history);
       app.setFragment(undefined);
       setCtxError(undefined);
       setPhase('input');
-    } else {
+    } else if (!preservePublicOutcome) {
       const open = latest.current.parsed;
       const reopenable = open !== undefined && terminalFor.current !== open.invoice;
       if (reopenable && latest.current.ctx === undefined) {
@@ -627,7 +640,12 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         setPhase(open === undefined ? 'input' : 'ready');
       }
     }
-  });
+  };
+  const walletPrivacy = useWalletPrivacy(
+    wallet,
+    (cause) => { invalidateCheckout(cause); },
+    () => { invalidateCheckout('context', true); },
+  );
   // One proof per completed result: rebuilding it on the periodic re-render changed its bytes, which closed the enlarged QR.
   const proofReceipt = useMemo(() => result === undefined || ctx === undefined || built === undefined
     ? undefined : buildReceipt(ctx, built, result, new Date(services.nowMs())), [ctx, built, result]);
@@ -739,6 +757,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const contextCheckedSecondary = useRef(false);
   // A newer check or a connection loss supersedes an in-flight chain verification.
   const reviewRequest = useRef(0);
+  const ctxRefreshFailed = useRef(false);
   // A peer can update the saved clipboard delay without changing this tab's settings.
   // Refreshing for that alone would detach the prepared payment from its verified context.
   const refreshContext = useCallback(async (): Promise<PayContext | undefined> => {
@@ -793,7 +812,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       const checked = await verifyManifestForFlow(m, rpc, secondary, { sleep: services.sleep });
       if (!current()) return undefined;
       if (checked.status !== 'loaded') {
-        setCtx(undefined);
+        if (latest.current.keepContext) ctxRefreshFailed.current = true;
+        else setCtx(undefined);
         setCtxError(checked.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
         return undefined;
       }
@@ -802,12 +822,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       contextLosses.current = connectionLosses.current;
       contextSettings.current = settingsAtStart;
       contextCheckedSecondary.current = secondary.kind === 'client';
+      ctxRefreshFailed.current = false;
       setCtx(c);
       setCtxError(undefined);
       return c;
     } catch (e) {
       if (!current()) return undefined;
-      setCtx(undefined);
+      if (latest.current.keepContext) ctxRefreshFailed.current = true;
+      else setCtx(undefined);
       setCtxError(captureUserMessage(e));
       return undefined;
     }
@@ -1325,7 +1347,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       try {
         const rt = await runtime();
         guard();
-        if (needsReadback(ctx.review.invoice)) {
+        if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
@@ -1513,7 +1535,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         preSignGuard();
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the saved RPC saved now; without one, or on a failed check, nothing is asked.
-        if (needsReadback(ctx.review.invoice)) {
+        if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
@@ -1770,7 +1792,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           if (!isCurrent()) throw new Error('The invoice changed. Review it again before continuing.');
         };
         guardRevoke();
-        if (needsReadback(ctx.review.invoice)) {
+        if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
@@ -2467,7 +2489,7 @@ function FinalPreview(props: {
   const tk = ctx.review.token;
   const dec = tk?.decimals ?? 18;
   const sym = tk?.symbol ?? '';
-  const revokePromptAmount = props.granted ?? (props.approval !== undefined && (props.mustRevoke || props.approval.have > props.approval.need) ? props.approval.have : undefined);
+  const revokePromptAmount = props.granted ?? (props.approval !== undefined && props.approval.have > 0n ? props.approval.have : undefined);
   return (
     <section className="panel" aria-labelledby="final-h">
       <h3 id="final-h" ref={props.headingRef} tabIndex={-1}>{t('pay.final.heading')}</h3>
