@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T14:43:32.933Z",
+  "updated_at": "2027-01-01T15:11:04.258Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4110,9 +4110,9 @@
       "base_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
       "head_sha": "c9b5e7ef",
       "pr": 1362,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T14:32:23.336Z",
-      "heartbeat_at": "2027-01-01T14:43:32.933Z",
+      "heartbeat_at": "2027-01-01T15:11:04.258Z",
       "scope": "Batch 13B: PPV1 vaultStorage IDB/CSPRNG/WebLock/header-last rollback, VaultGate BusyContext/confirm/aside-order guards, ux-vault overflowCutoffAt now fix.",
       "paths": [
         "apps/web/src/features/privacypools/vaultStorage.ts",
@@ -4122,7 +4122,9 @@
         "apps/web/DEVIATIONS.md",
         "packages/ux-vault/src/reconciliation-portable.ts",
         "packages/ux-vault/src/reconciliation-overflow-link.test.ts"
-      ]
+      ],
+      "merge_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
+      "integrated_via": 1362
     }
   ],
   "observed_external": [
