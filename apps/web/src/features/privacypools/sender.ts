@@ -134,6 +134,7 @@ export function depositorSender(o: SenderOptions): TxSender {
   async function receiptFor(hash: Hex): Promise<TxReceiptLike> {
     for (let poll = 0; poll < (o.maxPolls ?? POLLS); poll++) {
       const r = await o.rpc.request('eth_getTransactionReceipt', [hash]).catch(() => null) as RawReceipt | null;
+      const isLogsArray = (value: unknown): boolean => Array.isArray(value);
       if (
         r !== null &&
         typeof r.transactionHash === 'string' &&
@@ -141,7 +142,7 @@ export function depositorSender(o: SenderOptions): TxSender {
         (r.status === '0x0' || r.status === '0x1') &&
         typeof r.blockNumber === 'string' &&
         /^0x[0-9a-fA-F]+$/.test(r.blockNumber) &&
-        Array.isArray(r.logs)
+        isLogsArray(r.logs)
       ) {
         try {
           const blockNumber = BigInt(r.blockNumber);
@@ -149,9 +150,15 @@ export function depositorSender(o: SenderOptions): TxSender {
           if (head !== null) {
             const confirmations = Number(head - blockNumber) + 1;
             if (confirmations >= CONFIRMATIONS) {
+              const logs = r.logs.map((l) => {
+                if (typeof l.logIndex !== 'string' || !/^0x[0-9a-fA-F]+$/.test(l.logIndex) || typeof l.blockNumber !== 'string' || !/^0x[0-9a-fA-F]+$/.test(l.blockNumber)) {
+                  throw new Error('malformed receipt log');
+                }
+                return { ...l, logIndex: Number(l.logIndex), blockNumber: BigInt(l.blockNumber) };
+              });
               return {
                 transactionHash: hash, blockNumber, from: r.from, to: r.to, status: r.status === '0x1' ? 'success' : 'reverted', confirmations,
-                logs: r.logs.map((l) => ({ ...l, logIndex: Number(l.logIndex), blockNumber: BigInt(l.blockNumber) })),
+                logs,
               };
             }
           }

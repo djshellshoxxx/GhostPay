@@ -22,7 +22,7 @@ export function webCrypto(
   artifacts: ArtifactProvider,
   spawn: () => ProverWorker = spawnProver,
   timeoutMs = PROVE_TIMEOUT_MS,
-  getSignal?: (() => AbortSignal) | undefined,
+  getSignal?: () => AbortSignal,
 ): PrivacyPoolsCrypto {
   const run = async <T>(op: ProverOp, input: unknown): Promise<T> => {
     const signal = getSignal?.();
@@ -42,7 +42,7 @@ export function webCrypto(
           signal.addEventListener('abort', onAbort, { once: true });
           loadFiles.then(
             (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
-            (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error); },
+            (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error instanceof Error ? error : new Error('artifact load failed')); },
           );
         });
     const files = Object.fromEntries(entries);
