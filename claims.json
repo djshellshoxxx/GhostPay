@@ -4346,6 +4346,27 @@
         "apps/web/src/features/privacypools/invoices.test.ts"
       ],
       "updated_at": "2027-01-01T20:40:45.699Z"
+    },
+    {
+      "id": "GP-0101-AG-PPV1-CHAIN",
+      "worker": "Antigravity autonomous",
+      "status": "ready_for_review",
+      "branch": "fix/ppv1-chain-tx-warnings-20270101",
+      "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
+      "head_sha": "c9a3a09e811620eb9d06e91065377134f5e08d28",
+      "pr": 1374,
+      "owned_paths": [
+        "apps/web/src/features/privacypools/chain.ts",
+        "apps/web/src/features/privacypools/chain.test.ts",
+        "apps/web/src/features/privacypools/ExitWarnings.tsx",
+        "apps/web/src/features/privacypools/PoolExitWarnings.test.tsx",
+        "packages/external-pools-privacypools/src/chain.ts",
+        "packages/external-pools-privacypools/src/chain.test.ts",
+        "packages/external-pools-privacypools/src/tx.ts",
+        "packages/external-pools-privacypools/src/session.ts",
+        "packages/external-pools-privacypools/src/session.test.ts"
+      ],
+      "updated_at": "2027-01-01T20:45:50.736Z"
     }
   ],
   "observed_external": [
