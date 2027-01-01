@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T18:44:39Z",
+  "updated_at": "2027-01-01T19:04:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4214,6 +4214,22 @@
       ],
       "pr": 1367,
       "head_sha": "870b5091b0c6ae6594b74cdecea0c4489263d61c"
+    },
+    {
+      "id": "GP-0101-CODEX-REVIEWED",
+      "coordinator": "Codex standard beta",
+      "worker": "Codex D",
+      "branch": "codex/standard-0101-reviewed",
+      "base_sha": "5b065853d15d8f58344eb7f6f25382cf13e8b55b",
+      "status": "in_progress",
+      "claimed_at": "2027-01-01T19:04:02Z",
+      "heartbeat_at": "2027-01-01T19:04:02Z",
+      "scope": "Clarify lean payment label retention and matching RPC operators in the scan guide. Requalify our independently green direct PRs #1365 and #1366 on current main unchanged, with fresh review and CI. No edits to #1127 depth or lag text.",
+      "paths": [
+        "docs/user/receive-and-scan.md (How scanning works and Local client tags only)",
+        "docs/ai/ACTIVE_WORK.md (GP-0101-CODEX-REVIEWED only)",
+        "Prior exclusive claims GP-0101-CODEX-RECHECK and GP-0101-CODEX-INDEXER-COPY (integration only)"
+      ]
     }
   ],
   "observed_external": [
