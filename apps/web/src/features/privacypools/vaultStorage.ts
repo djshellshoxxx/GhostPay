@@ -159,8 +159,9 @@ async function copy(from: VaultStorage, to: VaultStorage, keys: readonly string[
 
 /**
  * Best-effort rollback restoring only absent keys (header last) that this call attempted to delete, so concurrent
- * writers' updates or deletions are not clobbered. If any non-header record fails to restore or was concurrently
- * removed, `HEADER` is left absent so `Vault.open` cannot succeed on a partial vault (`aside` retains the full copy).
+ * writers' updates or deletions are not clobbered. If any non-header record fails to restore, was concurrently
+ * removed, or holds a value other than `expected`, `HEADER` is left absent so `Vault.open` cannot succeed on a partial
+ * or mixed vault (`aside` retains the full copy).
  */
 async function restoreSnapshot(storage: VaultStorage, deleted: ReadonlyMap<string, string>, allKeys: ReadonlyMap<string, string>): Promise<void> {
   const entries = [...allKeys.entries()].sort(([a], [b]) => Number(a === HEADER) - Number(b === HEADER));
@@ -170,7 +171,7 @@ async function restoreSnapshot(storage: VaultStorage, deleted: ReadonlyMap<strin
     if (!deleted.has(key)) {
       if (key !== HEADER) {
         try {
-          if ((await storage.get(key)) === undefined) incomplete = true;
+          if ((await storage.get(key)) !== expected) incomplete = true;
         } catch {
           incomplete = true;
         }
@@ -178,7 +179,11 @@ async function restoreSnapshot(storage: VaultStorage, deleted: ReadonlyMap<strin
       continue;
     }
     try {
-      if ((await storage.get(key)) !== undefined) continue;
+      const current = await storage.get(key);
+      if (current !== undefined) {
+        if (key !== HEADER && current !== expected) incomplete = true;
+        continue;
+      }
       await storage.set(key, expected);
     } catch {
       if (key !== HEADER) incomplete = true;
@@ -191,8 +196,8 @@ async function restoreSnapshot(storage: VaultStorage, deleted: ReadonlyMap<strin
  * Restores a backup where a vault, or what is left of one, already is. The file and password are proven first, then the
  * old records are copied to `aside`, verified unchanged, and only then removed here (header first). On failure,
  * `restoreBackup` cleans only keys still holding values it wrote, and `restoreSnapshot` restores only missing keys that
- * this call deleted (header last, and only when every non-header slot is intact) without deleting foreign keys or
- * resurrecting concurrent deletions. `aside` is never cleared, so the old vault is retained in any outcome.
+ * this call deleted (header last, and only when every non-header slot matches `expected`) without deleting foreign
+ * keys or resurrecting concurrent deletions. `aside` is never cleared, so the old vault is retained in any outcome.
  *
  * Non-atomic limits: {@link VaultStorage} has no multi-key transaction or compare-and-swap, so separate `get` ->
  * `delete`/`set` checks narrow rather than eliminate races when `navigator.locks` is unavailable (e.g., Tor Browser)

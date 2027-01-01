@@ -487,7 +487,7 @@ describe('restoring a backup where a vault already is', () => {
     await expect(replaceFromBackup(v2b.storage, aside2b, v2b.backup, PASSWORD)).rejects.toThrow('target storage changed during restore');
     expect(delSpy2b).not.toHaveBeenCalled();
 
-    // Key mutated mid-delete (after hdr removed) restores hdr and keeps writer value.
+    // Key mutated mid-delete (after hdr removed) preserves writer value and withholds old hdr so Vault.open cannot mix ciphertexts.
     const v3 = await twoVaults();
     const aside3 = new MemoryVaultStorage();
     const otherKey = Object.keys(v3.before).find((k) => k !== 'hdr')!;
@@ -497,8 +497,28 @@ describe('restoring a backup where a vault already is', () => {
       if (k === 'hdr') await v3.storage.set(otherKey, 'v2');
     };
     await expect(replaceFromBackup(v3.storage, aside3, v3.backup, PASSWORD)).rejects.toThrow('target storage changed during restore');
-    expect(await v3.storage.get('hdr')).toBe(v3.before['hdr']);
+    expect(await v3.storage.get('hdr')).toBeUndefined();
     expect(await v3.storage.get(otherKey)).toBe('v2');
+    expect(await dump(aside3)).toEqual(v3.before);
+
+    // Failed backup write + failed cleanup leaving replacement ciphertext at an old non-header slot must withhold old hdr.
+    const v3c = await twoVaults();
+    const aside3c = new MemoryVaultStorage();
+    const otherKey3c = Object.keys(v3c.before).find((k) => k !== 'hdr')!;
+    const origSet3c = v3c.storage.set.bind(v3c.storage);
+    let injected3c = false;
+    v3c.storage.set = async (k, v) => {
+      if (!injected3c) {
+        injected3c = true;
+        await origSet3c(otherKey3c, 'replacement-ciphertext');
+        throw new Error('quota');
+      }
+      return origSet3c(k, v);
+    };
+    await expect(replaceFromBackup(v3c.storage, aside3c, v3c.backup, PASSWORD)).rejects.toThrow('quota');
+    expect(await v3c.storage.get(otherKey3c)).toBe('replacement-ciphertext');
+    expect(await v3c.storage.get('hdr')).toBeUndefined();
+    expect(await dump(aside3c)).toEqual(v3c.before);
 
     // Concurrently deleted non-header key (after hdr removed) is not resurrected, and hdr stays absent.
     const v3b = await twoVaults();
@@ -563,14 +583,24 @@ describe('restoring a backup where a vault already is', () => {
       expect(maxActive).toBe(1);
       expect(locks.granted('ghostpay-privacy-pools-v1:replace')).toBe(2);
 
+      const { backup } = await twoVaults();
+
       removeTestLocks();
-      await expect(replaceFromBackup(new MemoryVaultStorage(), new MemoryVaultStorage(), '{}', PASSWORD)).rejects.toThrow();
+      const targetNoLocks = new MemoryVaultStorage();
+      const restoredNoLocks = await replaceFromBackup(targetNoLocks, new MemoryVaultStorage(), backup, PASSWORD);
+      expect([...(await restoredNoLocks.getCache('theirs'))!]).toEqual([9]);
+      restoredNoLocks.lock();
+      expect(await targetNoLocks.get('hdr')).toBeDefined();
 
       Object.defineProperty(navigator, 'locks', {
         configurable: true,
         get: () => { throw new Error('locks getter denied'); },
       });
-      await expect(replaceFromBackup(new MemoryVaultStorage(), new MemoryVaultStorage(), '{}', PASSWORD)).rejects.toThrow();
+      const targetGetterThrow = new MemoryVaultStorage();
+      const restoredGetterThrow = await replaceFromBackup(targetGetterThrow, new MemoryVaultStorage(), backup, PASSWORD);
+      expect([...(await restoredGetterThrow.getCache('theirs'))!]).toEqual([9]);
+      restoredGetterThrow.lock();
+      expect(await targetGetterThrow.get('hdr')).toBeDefined();
 
       const spyKeys = vi.fn<() => Promise<string[]>>(() => Promise.resolve([]));
       const guarded = new MemoryVaultStorage();
@@ -584,5 +614,5 @@ describe('restoring a backup where a vault already is', () => {
     } finally {
       installTestLocks();
     }
-  });
+  }, 120_000);
 });
