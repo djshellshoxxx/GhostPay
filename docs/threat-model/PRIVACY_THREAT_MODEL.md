@@ -14,7 +14,7 @@ Out of scope: contract-level privacy (router, pools, payer-hiding contracts; non
 
 ### 1.1 The most important finding about mitigations
 
-The privacy packages `privacy-profiles`, `hygiene` (fresh destinations, decoy-batched reads, address-free verification), `metadata-hardening` and `pir-two-server` are **not imported by `apps/web`, `apps/relayer` or `packages/cli`**. Their READMEs describe behavior of the libraries, not of the shipped app. **Updated 2026-12-31:** `net-transport` and `scan-source` *are* now imported by `apps/web` (`apps/web/src/lib/scanPrivacy.ts`, `boundedRequest.ts`, `settings.ts`); `qr-exchange` and `relayer-guard` are wired too. Several source line citations below have drifted since this model was written; verify against current source before relying on a line number.
+The privacy packages `privacy-profiles`, `hygiene` (fresh destinations, decoy-batched reads, address-free verification), `metadata-hardening` and `pir-two-server` are **not imported by `apps/web`, `apps/relayer` or `packages/cli`**. Their READMEs describe behavior of the libraries, not of the shipped app. **Updated 2026-12-31:** `net-transport` and `scan-source` *are* now imported by `apps/web` (`apps/web/src/lib/scanPrivacy.ts`, `boundedRequest.ts`, `settings.ts`), and `net-transport` is also imported by `packages/cli` (`packages/cli/src/io.ts`, `node-io.ts`, `payment-context.ts`); `qr-exchange` and `relayer-guard` are wired too (`@ghostpay/relayer-guard` is listed in `apps/web/package.json` with no imports in `apps/web/src/`). Several source line citations below have drifted since this model was written; verify against current source before relying on a line number.
 
 ## 2. Assets
 

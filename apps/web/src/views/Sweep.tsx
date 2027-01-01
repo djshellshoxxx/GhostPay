@@ -798,7 +798,7 @@ function SweepPanel(): ReactNode {
 
       {busy && <p role="status">{t('sweep.working')}</p>}
       {busy && vaultPhase === 'authorizing' && <button type="button" className="btn" onClick={cancelVaultCheck}>{t('sweep.cancelVault')}</button>}
-      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}{typeof error !== 'string' && (error.key === 'error.keystore.invalidFile' || error.key === 'error.keystore.wrongPassphraseOrTheKeystoreWasModified' || error.key === 'error.keyVault.theSavedEncryptedVaultRecordIsInvalid') && <p>{t('sweep.vaultDamagedHint')}</p>}{reviewUsedUp && <p>{t('sweep.direct.reviewAgain')}</p>}</Notice>)}
+      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}{typeof error !== 'string' && (error.key === 'error.keystore.invalidFile' || error.key === 'error.keystore.fileTooLarge' || error.key === 'error.keystore.invalidKeys' || error.key === 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' || error.key === 'error.keystore.wrongPassphraseOrTheKeystoreWasModified' || error.key === 'error.keyVault.theSavedEncryptedVaultRecordIsInvalid') && <p>{t('sweep.vaultDamagedHint')}</p>}{reviewUsedUp && <p>{t('sweep.direct.reviewAgain')}</p>}</Notice>)}
       {dryRunSkipped && <Notice kind="warn">{t('sweep.dryRunUnavailable')}</Notice>}
       {journalBroken && (
         <Notice kind="warn" title={t('sweep.journalBroken.title')}>
