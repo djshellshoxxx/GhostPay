@@ -4310,6 +4310,22 @@
       "pr": 1371,
       "head_sha": "f3d12184f19f56ed39a87c1de591cc33fd9145b1",
       "updated_at": "2027-01-01T20:27:33.539Z"
+    },
+    {
+      "id": "GP-0101-AG-PPV1-ADAPTER",
+      "worker": "Antigravity autonomous",
+      "status": "ready_for_review",
+      "branch": "fix/ppv1-adapter-asp-recover-20270101",
+      "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
+      "head_sha": "fd86de44dfdf2b2f076fc8f70e68a71f65041a06",
+      "pr": 1372,
+      "owned_paths": [
+        "packages/external-pools-privacypools/src/adapter.ts",
+        "packages/external-pools-privacypools/src/adapter.safety.test.ts",
+        "packages/external-pools-privacypools/src/asp.ts",
+        "packages/external-pools-privacypools/src/asp.test.ts"
+      ],
+      "updated_at": "2027-01-01T20:34:22.445Z"
     }
   ],
   "observed_external": [
