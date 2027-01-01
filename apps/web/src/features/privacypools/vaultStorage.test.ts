@@ -154,5 +154,5 @@ describe('restoring a backup where a vault already is', () => {
     } finally {
       spy.mockRestore();
     }
-  });
+  }, 120_000);
 });

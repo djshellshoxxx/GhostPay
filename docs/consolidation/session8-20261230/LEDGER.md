@@ -431,21 +431,22 @@ is the earlier summary.
   Fixed by #1305 in batch 3.
 - Relayer per-client and per-peer limits, high-S signature refusal (relayer paused).
 - Follow-ups noted in batch 2 and 3 reviews, none blocking: reorg invalidation can run before the first network check
-  (#1297; **fixed by #1325 / `43c1b037` + `7b7dceaf`, `assertSameNetwork` runs before `onReorg`**); no test for the saved second RPC list on a saved route (#1302); one outdated step in
-  `tools/payment-journal-reader/README.md` (#1301; updated in `GP-1231-AG-DOCS-MATRIX`); a second accepted late decision can depend on record order (#1308; **already-saved records fixed by #1328; unlinked backup imports & legacy scan promotion addressed in PR #1353**);
-  wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
+  (#1297; **fixed by #1325 / `43c1b037` + `7b7dceaf`, `assertSameNetwork` runs before `onReorg`**); no test for the saved second RPC list on a saved route (#1302; **changed second RPC in Sweep covered by `bd9d39d0`**); one outdated step in
+  `tools/payment-journal-reader/README.md` (#1301; **fixed in batch 13A, #1355 + reader wording clarification**); a second accepted late decision can depend on record order (#1308; **already-saved records fixed by #1328; unlinked backup imports & legacy scan promotion fixed in batch 13A, #1353**);
+  wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312; **fixed in batch 13A, #1358**).
 - Approval recheck (#1326): a failed check replaced the "differs from the preview" warning until the next press. Fixed
   by #1342 in batch 11, also for a warning that Approve-and-send raised. Reset test **covered by batch 12 (`bb2c9eee`, `Pay.approvalRecheck.test.tsx:209-227`)** (Approve-and-send-seeded reset remains optional).
-- #1329: no test clears the log cache through `guardScanClient` (the reconciliation session has a follow-up ready), and
-  its test only compares the `eth_getLogs` windows.
+- #1329: `guardScanClient` cache-clear test is present at `apps/web/src/lib/scanClient.replayCache.test.ts:108-113`; the
+  window comparison test still only compares the `eth_getLogs` windows.
 - #1328: restoring a two-decision backup into an empty vault and then scanning still accepts both (as before); an import
-  can leave both unlinked without saying so (addressed in PR #1353).
+  can leave both unlinked without saying so (**fixed in batch 13A, #1353**).
 - One unanswered block read in the saved-record check marks a record that only a Deep scan covers as unverified and
-  holds the checkpoint there until a Deep scan (since #1253).
+  holds the checkpoint there until a Deep scan (since #1253; intentional fail-closed contract pinned in
+  `reconciliationVault.deepScan.test.ts:66-70`).
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
   Fixed by #1344 in batch 11.
-- After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds (addressed in PR #1352).
-- From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof (addressed in PR #1352).
+- After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds (open in PR #1352, held pending `ts-test-web (2)` log inspection).
+- From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof (open in PR #1352, held pending `ts-test-web (2)` log inspection).
 - `pool-relayer` (frozen) follows redirects and `OffchainLookup`.
 - From the batch 8 reviews, none blocking:
   - With a second RPC that fails at random in 20% or more of requests, the comparison withholds more pages than before
@@ -456,23 +457,25 @@ is the earlier summary.
     for U+FFF9 to U+FFFB, among others). The check for merchant and file names
     (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`. Narrowed in
     [batch 12](#batch-12): the markers and the script list are fixed. Issuing now refuses format controls (except the
-    visible prepended marks), private-use characters, noncharacters and U+2800. It still accepts other invisible
-    characters, such as variation selectors, Hangul fillers and U+034F (open, see the batch 12 follow-ups). The memo
-    selectors are still accepted when a receipt is read.
+    visible prepended marks), private-use characters, noncharacters and U+2800. **Batch 13A (#1357)** newly refuses 3,743
+    more non-variation `Default_Ignorable_Code_Point`s (including Hangul fillers and U+034F) at issue — 3,912 of 3,914
+    total refused (169 were already refused); Khmer inherent vowels `U+17B4`–`U+17B5` and variation selectors remain
+    issuable and accepted on read.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
-    high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost (addressed in PR #1353).
-  - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch (addressed in PR #1354); `fetch: null` from untyped code skips the
+    high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost (**fixed in batch 13A, #1353**).
+  - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch (**fixed in batch 13A, #1354, with explicit `allowOnion` opt-in**); `fetch: null` from untyped code skips the
     guard in three libraries; `scripts/testnet/make-manifest.mjs --rpc` has no `.onion` check (**already fixed on `main` at `make-manifest.mjs:70-75`, `5bca857a`**). The
     `null` case is fixed by #1346 in batch 12, with `net-transport` too.
   - Mirror notice: the Japanese shared-origin line drops its emphasis of never, and a reviewed locale would hide the
-    "(English)" label on the verification link.
-  - Some line references in `PRIVACY_THREAT_MODEL.md` are stale.
+    "(English)" label on the verification link (**fixed in batch 13A, #1358**).
+  - Some line references in `PRIVACY_THREAT_MODEL.md` are stale (**updated in batch 13A, #1355 + `packages/cli` & `apps/relayer/src/` notes**).
   - `@0xbow/privacy-pools-core-sdk` 1.5.0 bundles its own older `ws`, out of reach of overrides and `npm audit`.
+- Privacy Pools V1 (testnet-only, default-off): empty-vault restore redundant scratch scrypt derivation (**reduced 6x → 3x in batch 13A, #1356**) and `restoreBackup` TOCTOU vault-wipe (**narrowed in batch 13A, #1359**; `vaultStorage.ts` `replaceFromBackup` follow-up remains open).
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
 - Found after batch 12, on `31e91cf65`: the payment recovery matrix passes 80 of 82 cases, and no workflow runs it. E4
   and T2b fail, also when run alone, and pass when only the expectation is updated. E4 still waits for the "Add verified
   payment to ledger" click that a verified scan has made unnecessary since #1308 (batch 3, ADR-0026). T2b expects the
-  alert text from before `30c3708be` (batch 2). Open: update both cases and the 24 December qualification record.
+  alert text from before `30c3708be` (batch 2). (**Updated in batch 13A, #1355.**)
 - Not on `main`: the seeded `fuzz-r2` tests (#906 and `fix/parser-fuzz-r2-20261203`), and the slow connection sentence,
   two RPC URL hints and `computeReleaseHashOnce` (`tor/w4-network-ux`).
 - Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).

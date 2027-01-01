@@ -143,8 +143,9 @@ is_onion_url() {
         parsedHost = hostPort.replace(/:.*$/, "");
       }
       process.exit(norm(parsedHost).endsWith(".onion") ? 0 : 1);
-    ' "$raw"
-    return $?
+    ' "$raw" || { local rc=$?; [[ "$rc" -ne 1 ]]; }
+    local rc=$?
+    return "$rc"
   fi
   local LC_ALL=C
   local auth="$raw"

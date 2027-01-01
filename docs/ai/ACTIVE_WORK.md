@@ -9083,3 +9083,82 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: held PR #1134 (`maxSecondaryLagBlocks`, lines 77-80 and 462), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: restoring a two-decision backup into an empty vault (or importing an unlinked second decision beside a local decision) strips conflicting `lateAcceptedAt` order-independently and discloses `withheldLateDecisionCount` in preview/UI; legacy conflicting `imported-history` records cannot both be promoted by `observeInvoicePayments`; `replayedIds` shrinks when a reorg drops replayed matches so `maxMatchesPerScan` is strictly enforced on subsequent pages.
+
+## GP-1231-AG-TOR-INVOICEERR · Non-frozen .onion guards and FORBIDDEN_CHARACTER error clarity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/tor-onion-guards-and-invoice-error-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/chain-evm-extra/src/{cli-lib.ts,cli-lib.test.ts}`
+  - `scripts/testnet/deploy.sh`, `packages/contracts/scripts/pre-deploy-check.sh`
+  - `scripts/privacy-pools/{verify-sepolia-deployment.mjs,fork-e2e/anvil.mjs}`
+  - `scripts/tests/{onion-guards.test.mjs,privacy-pools-deployment.test.mjs}`
+  - `docs/operators/tor-compatibility.md` (section 4)
+  - `apps/web/src/lib/{errors.ts,errors.test.ts}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json` (`error.invoice.forbiddenCharacter`)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: frozen/canceled `.onion` paths (`pool-sdk`, `pool-prover`, `pool-relayer`, `confidential-amounts`), `HIDDEN_AT_ISSUE_RE`/`displayText.ts` visible prepended marks (per #1346/#1347 review decisions), all workflows, contracts, and held PRs.
+- Acceptance: `deploy.sh`, `pre-deploy-check.sh` (with and without `node`), `verify-sepolia-deployment.mjs`, and `fork-e2e/anvil.mjs` refuse `.onion` URLs before invoking Foundry/viem without echoing hostnames (`verify-sepolia-deployment.mjs` also passes `redirect: 'error'`); `chain-evm-extra` `runCli` refuses `.onion` with `globalThis.fetch` or omitted fetch while allowing injected custom `fetchImpl` for `https://*.onion`; `FORBIDDEN_CHARACTER` renders a clear fixed non-echoing message in `apps/web`.
+
+## GP-1231-AG-DOCS-MATRIX · HD-12 damaged-vault alert hint, E4/T2b matrix assertions, stale record & P13 link reconciliation · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/hd12-recovery-matrix-and-stale-records-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `apps/web/src/views/{Sweep.tsx,Sweep.test.tsx}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json` (`sweep.vaultDamagedHint`, `sellerKeys.deleteUnreadable`)
+  - `apps/web/e2e/recovery-matrix/{expiry,tabs,storage}.matrix.ts` (E4, T2b, HD-12 assertions)
+  - `docs/handoffs/P13_TFHE_QA_20261208.md` (7 broken `../` -> `../../` links)
+  - `docs/beta/CORE_BETA_COMPLETION_TRACKER.md`, `docs/threat-model/{THREAT_MODEL,PRIVACY_THREAT_MODEL}.md`, `docs/audits/{08-completion-gates,fund-recovery-register-20261203}.md`, `tools/payment-journal-reader/README.md`, `apps/web/deployments/README.md`, `README.md`, `docs/user/privacy-limits.md`, `docs/consolidation/session8-20261230/LEDGER.md`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: `packages/pool-prover/` (missing historical target `SHIELDED_SOURCE_COMPLETION_20261201.md` does not exist on `main`), all workflows, contracts, held PRs, and stopped/paused/frozen/canceled runtime code.
+- Acceptance: `Sweep.tsx` shows `sweep.vaultDamagedHint` inside the error alert on damaged/unreadable saved vault errors; `sellerKeys.deleteUnreadable` points to `Verify backup` before deleting; E4/T2b/HD-12 matrix assertions match `main` (runtime re-run pending Foundry); `docs/tools/check-links.mjs` drops from 9 broken links to 2; stale records reconciled without erasing history.
+
+## GP-1231-AG-PPV1-RESTORE · Avoid redundant scratch restore on empty Privacy Pools V1 vault (6x -> 3x scrypt) · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-restore-scrypt-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `apps/web/src/features/privacypools/{vaultStorage.ts,vaultStorage.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: held PRs #1138 and #1294 (`packages/external-pools/src/vault.ts`), `backup.ts`, non-empty replace path, and all workflows/contracts.
+- Acceptance: restoring into an empty pool vault calls `Vault.importBundle` 3 times instead of 6 (skipping the redundant discarded scratch `restoreBackup`), still writes nothing on bad passphrase/corrupt file, and still fails closed if `storage.keys()` throws; non-empty replacement behavior is unchanged.
+
+## GP-1231-AG-INVOICE-HYGIENE · Block 3,743 non-variation default-ignorable code points at issue time · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/invoice-hidden-at-issue-defaults-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/invoice-schema/src/{schema.ts,issue-hygiene.test.ts}`
+  - `packages/invoice-schema/{README.md,DEVIATIONS.md}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: `FORBIDDEN_RE` (all existing signed links stay readable), variation selectors (`U+180B..180D`, `U+180F`, `U+FE00..FE0F`, `U+E0100..E01EF`), Khmer vowels (`U+17B4..17B5`), visible prepended marks, and all other PRs.
+- Acceptance: `createInvoice`, `signInvoice`, and `signMerchantProfile` reject the 8 non-variation default-ignorable ranges (3,743 code points); reading paths accept them; variation selectors, Khmer vowels, and visible prepended marks remain issuable.
+
+## GP-1231-AG-MIRROR-A11Y · Mirror notice (English) label, Japanese never-emphasis, and unused a11y helper params · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/mirror-notice-label-ja-and-a11y-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `apps/web/src/i18n/{MirrorNoticeLanguage.tsx,MirrorNoticeLanguage.test.tsx}`
+  - `apps/web/locales/ja.json` (`pagesMirror.shared` only)
+  - `apps/web/e2e/experience/a11y.exp.ts` (`type KnownDefect` import, `press`, `announced` only)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Acceptance: `[data-mirror-language]` stays visible with `(${t('pagesMirror.english')})` for any non-English locale (including reviewed locales), matching `AppShell.tsx:177`; `ja.json` `pagesMirror.shared` restores `絶対に` ("never"); unused `held?: KnownDefect` parameters and `type KnownDefect` import are removed from `a11y.exp.ts`.
+
+## GP-0101-AG-PPV1-TOCTOU · Prevent PPV1 restoreBackup from wiping concurrent writers' keys · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-restore-toctou-20270101` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/external-pools-privacypools/src/{backup.ts,backup.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PRs #1352–#1358 (including #1356, which edits only `apps/web/src/features/privacypools/vaultStorage*`).
+- Acceptance: `restoreBackup` re-checks emptiness after `scratchRestore`, tracks values it writes via a temporary storage wrapper (dropping superseded values after successful overwrite and clearing state in `finally`), checks before returning that no foreign key appeared and every written key still matches its latest value, and on rollback makes a best-effort pass deleting only keys still holding values written by that call. Because `VaultStorage` lacks atomic CAS or cross-tab locks, this narrows rather than eliminates races (including identical-ciphertext restores of the same backup).
+
+## GP-0101-AG-BATCH13A · Consolidation Batch 13A (#1353–#1359 + review polish; #1352 isolated) · 2027-01-01
+
+- Worker: Antigravity (integration lock gen 120)
+- Branch: `integration/batch-13a-20270101` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Integrated PRs: #1353 (`ffd059ce`), #1354 (`8ef1c2fc`), #1355 (`1a4195ee`), #1356 (`0287d555`), #1357 (`453ba882`), #1358 (`f0ccb531`), #1359 (`991719fe`).
+- Held separately: PR #1352 (`d3c12b2d`) and combined Batch 13 PR #1360 (`80989867`) hit `ts-test-web (2)` exit code 1 with CI log blobs blocked from this VM. Batch 13A isolates whether the failure originates solely in #1352 while unblocking the other 7 reviewed PRs.
+- Additional polish: `Sweep.tsx:801` (3 keystore keys), `Sweep.test.tsx:1338` (`30_000` timeout), `vaultStorage.test.ts:157` (`120_000` timeout), `pre-deploy-check.sh:126` & `deploy.sh:146` (fail closed when `node` exits with code != 1), `PRIVACY_THREAT_MODEL.md:17`, `tools/payment-journal-reader/README.md:12`, `LEDGER.md`.
+- Acceptance: full hosted CI green on Batch 13A exact head before merge; all source branches preserved intact on `origin`.

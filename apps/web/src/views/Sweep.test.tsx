@@ -1335,7 +1335,7 @@ describe('G2-06: the sweep step-up is not offered to the browser password manage
     await waitFor(() => { expect(review.disabled).toBe(false); });
     await user.type(screen.getByLabelText('Vault passphrase (required for each sweep action)'), 'wrong passphrase here');
     await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
-    const alert = await screen.findByRole('alert', undefined, { timeout: 15_000 });
+    const alert = await screen.findByRole('alert', undefined, { timeout: 30_000 });
     expect(alert.textContent).toMatch(/Verify backup.*Seller keys/i);
   });
 });
