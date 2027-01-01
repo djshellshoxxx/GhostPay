@@ -84,6 +84,7 @@ async function verify({ urls, hosts, artifacts, forgeOut, pins, artifactPins, re
   const clients = urls.map((url) =>
     createPublicClient({
       transport: http(url, { retryCount, retryDelay: 1500, timeout: 60_000, fetchOptions: { redirect: 'error' } }),
+      ccipRead: false,
     }),
   );
 

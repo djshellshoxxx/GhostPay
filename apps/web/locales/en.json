@@ -3208,6 +3208,6 @@
     "privacyPools.replace.text": "For a vault that cannot be unlocked or is not the one you need. The vault now here is moved to a separate database in this browser. It is not deleted, but this page does not open it again.",
     "privacyPools.replace.confirm": "Move the current vault aside and restore this backup in its place.",
     "privacyPools.replace.button": "Replace with backup",
-    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or invisible formatting characters and try again."
+    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again."
   }
 }

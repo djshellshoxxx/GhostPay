@@ -3208,6 +3208,6 @@
     "privacyPools.replace.text": "Para una bóveda que no se puede desbloquear o que no es la que necesitas. La bóveda que hay ahora se mueve a una base de datos aparte en este navegador. No se borra, pero esta página no vuelve a abrirla.",
     "privacyPools.replace.confirm": "Apartar la bóveda actual y restaurar esta copia de seguridad en su lugar.",
     "privacyPools.replace.button": "Reemplazar con la copia",
-    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or invisible formatting characters and try again."
+    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again."
   }
 }

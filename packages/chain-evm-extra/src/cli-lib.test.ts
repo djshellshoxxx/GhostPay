@@ -79,27 +79,30 @@ describe('runCli', () => {
     expect((await runCli(['--chain', '59144', '--rpc', 'http://x.com'], {}, server())).exitCode).toBe(2);
     expect((await runCli([...base, '--announcer-hash', '0x1'], {}, server())).exitCode).toBe(2);
   });
-  it('refuses a .onion rpc url with globalThis.fetch before any request: the local DNS must not see the name', async () => {
+  it('refuses a .onion rpc url with globalThis.fetch or an unconfirmed wrapper before any request', async () => {
     const orig = globalThis.fetch;
     let calls = 0;
     const spy: typeof fetch = (...a) => { calls += 1; return orig(...a); };
     globalThis.fetch = spy;
+    const wrapped: FetchLike = (...a) => spy(...(a as Parameters<typeof fetch>));
     try {
       for (const url of ['https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/key', 'https://rpc.ONION./']) {
-        const o = await runCli(['--chain', '59144', '--rpc', url], {}, globalThis.fetch);
-        expect(o.exitCode).toBe(2);
-        expect(o.output).toContain('onion RPC URLs are not supported');
-        expect(o.output).not.toContain('duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad');
+        for (const fn of [globalThis.fetch, wrapped]) {
+          const o = await runCli(['--chain', '59144', '--rpc', url], {}, fn);
+          expect(o.exitCode).toBe(2);
+          expect(o.output).toContain('onion RPC URLs are not supported');
+          expect(o.output).not.toContain('duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad');
+        }
       }
       expect(calls).toBe(0);
     } finally {
       globalThis.fetch = orig;
     }
   });
-  it('allows an https://.onion rpc url when a caller injects a custom fetch transport', async () => {
+  it('allows an https://.onion rpc url only when a caller injects a custom fetch and sets allowOnion', async () => {
     let calls = 0;
     const f: FetchLike = (...a) => { calls += 1; return server('0xe708')(...a); };
-    const o = await runCli(['--chain', '59144', '--rpc', 'https://rpc.example.onion/key'], {}, f);
+    const o = await runCli(['--chain', '59144', '--rpc', 'https://rpc.example.onion/key'], {}, f, undefined, { allowOnion: true });
     expect(calls).toBeGreaterThan(0);
     expect(o.output).not.toContain('onion RPC URLs are not supported');
     expect(o.output).not.toContain('rpc.example.onion');

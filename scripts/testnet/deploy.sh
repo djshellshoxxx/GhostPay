@@ -129,27 +129,42 @@ is_onion_url() {
     node -e '
       const raw = (process.argv[1] || "").trim();
       const norm = (h) => h.replace(/\.+$/, "").toLowerCase();
-      let host = "";
-      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) {
-        try { host = new URL(raw).hostname; } catch {
-          const auth = raw.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "").split(/[/?#\\]/)[0] || "";
-          host = auth.split("@").pop().replace(/:\d*$/, "");
+      let parsedHost = "";
+      try { parsedHost = new URL(raw).hostname; } catch {}
+      if (!parsedHost) {
+        const stripped = raw.replace(/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:[/\\]+|(?:https?|wss?):)/i, "").replace(/^[/\\]+/, "");
+        const auth = stripped.split(/[/?#\\]/)[0] || "";
+        const hostPort = auth.split("@").pop() || "";
+        if (/%|[\s\x00-\x1f\x7f]|[^\x20-\x7e]/.test(hostPort)) process.exit(0);
+        if (hostPort.startsWith("[")) {
+          if (!/^\[[0-9a-fA-F:]+\](?::\d*)?$/.test(hostPort)) process.exit(0);
+          process.exit(1);
         }
-      } else {
-        const auth = raw.split(/[/?#\\]/)[0] || "";
-        host = auth.split("@").pop().replace(/:\d*$/, "");
+        parsedHost = hostPort.replace(/:.*$/, "");
       }
-      process.exit(norm(host).endsWith(".onion") ? 0 : 1);
+      process.exit(norm(parsedHost).endsWith(".onion") ? 0 : 1);
     ' "$raw"
     return $?
   fi
+  local LC_ALL=C
   local auth="$raw"
   auth="${auth#"${auth%%[![:space:]]*}"}"
   auth="${auth%"${auth##*[![:space:]]}"}"
-  if [[ "$auth" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*:// ]]; then auth="${auth#*://}"; fi
+  if [[ "$auth" =~ ^([a-zA-Z][a-zA-Z0-9+.-]*):[/\\]+ ]]; then
+    auth="${auth#"${BASH_REMATCH[0]}"}"
+  elif [[ "$auth" =~ ^([Hh][Tt][Tt][Pp][Ss]?|[Ww][Ss][Ss]?): ]]; then
+    auth="${auth#"${BASH_REMATCH[0]}"}"
+  fi
+  while [[ "$auth" == /* || "$auth" == \\* ]]; do auth="${auth#?}"; done
   auth="${auth%%[/?#\\]*}"
-  local host="${auth##*@}"
-  host="${host%%:*}"
+  local hostPort="${auth##*@}"
+  # Fail closed when authority holds percent-encoding, whitespace/control, or non-ASCII bytes bash cannot normalize.
+  if [[ "$hostPort" == *%* || "$hostPort" =~ [[:space:][:cntrl:]] || "$hostPort" =~ [^[:print:]] ]]; then return 0; fi
+  if [[ "$hostPort" == \[* ]]; then
+    if [[ ! "$hostPort" =~ ^\[[0-9a-fA-F:]+\](:[0-9]*)?$ ]]; then return 0; fi
+    return 1
+  fi
+  local host="${hostPort%%:*}"
   host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
   while [[ "$host" == *. ]]; do host="${host%.}"; done
   [[ "$host" == *.onion ]]

@@ -136,7 +136,7 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
   `packages/contracts/scripts/pre-deploy-check.sh`, `scripts/privacy-pools/verify-sepolia-deployment.mjs`,
   `scripts/privacy-pools/sepolia-fork-e2e.mjs` (via `fork-e2e/anvil.mjs`), and the `btc-payjoin` v1 sender, whose
   `pj=` URL comes from the payee. The libraries accept `.onion` when you inject a `fetch` that goes through Tor
-  (`solana-stealth`, `tron-adapter`, `chain-evm-extra` CLI and the `sdk` merchant client take only `https://` onion URLs).
+  (`solana-stealth`, `tron-adapter` and the `sdk` merchant client take only `https://` onion URLs; `chain-evm-extra` CLI also requires `allowOnion: true`).
 - The paths below have no such check and can send an `.onion` name to your local DNS resolver. Do not give them
   `.onion` URLs:
   - The `pool-sdk` relayer client and the `pool-prover` default artifact loader, when you inject no `fetch` or loader.

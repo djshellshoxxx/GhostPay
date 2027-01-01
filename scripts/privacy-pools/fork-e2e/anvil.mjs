@@ -35,19 +35,17 @@ async function ready(url, child) {
 function isOnionUrl(raw) {
   const text = String(raw ?? '').trim();
   const norm = (host) => host.replace(/\.+$/, '').toLowerCase();
-  let host = '';
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)) {
-    try {
-      host = new URL(text).hostname;
-    } catch {
-      const auth = text.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '').split(/[/?#\\]/)[0] ?? '';
-      host = auth.split('@').pop().replace(/:\d*$/, '');
-    }
-  } else {
-    const auth = text.split(/[/?#\\]/)[0] ?? '';
-    host = auth.split('@').pop().replace(/:\d*$/, '');
+  let parsedHost = '';
+  try { parsedHost = new URL(text).hostname; } catch {}
+  if (!parsedHost) {
+    const stripped = text.replace(/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:[/\\]+|(?:https?|wss?):)/i, '').replace(/^[/\\]+/, '');
+    const auth = stripped.split(/[/?#\\]/)[0] ?? '';
+    const hostPort = auth.split('@').pop() ?? '';
+    if (/%|[\s\x00-\x1f\x7f]|[^\x20-\x7e]/.test(hostPort)) return true;
+    if (hostPort.startsWith('[')) return !/^\[[0-9a-fA-F:]+\](?::\d*)?$/.test(hostPort);
+    parsedHost = hostPort.replace(/:.*$/, '');
   }
-  return norm(host).endsWith('.onion');
+  return norm(parsedHost).endsWith('.onion');
 }
 
 export async function startFork({ bin, forkUrl, forkBlock }) {

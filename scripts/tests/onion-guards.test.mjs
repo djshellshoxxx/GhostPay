@@ -21,6 +21,21 @@ const ONION_URLS = [
   'secretservice.onion/rpc?next=http://example.com',
   'secretservice.onion:',
   '  secretservice.onion\\rpc  ',
+  'https:/secretservice.onion/rpc',
+  'http:/secretservice.onion/rpc',
+  'HTTPS:/secretservice.onion/rpc',
+  'https:\\\\secretservice.onion/rpc',
+  'https:///secretservice.onion/rpc',
+  '//secretservice.onion/rpc',
+  'http:secretservice.onion:8545',
+  'https://secretservice.%6fnion/rpc',
+  'https://secretservice.onion%2e/rpc',
+  'https://secretservice.onion\t/rpc',
+  'https://secretservice.onion\r\n/rpc',
+  'https://secretservice.onion:badport/rpc',
+  'https://secretservice.onion\u3002/',
+  'https://secretservice.o\u200bnion/',
+  'https://[secretservice.onion]/',
 ];
 
 const tmp = mkdtempSync(join(tmpdir(), 'onion-guards-'));
