@@ -382,7 +382,7 @@
     "sellerKeys.deleteHolds": "تضم هذه الخزنة مفاتيح البائع للعنوان الوصفي:",
     "sellerKeys.deleteLoaded": "هذه هي المفاتيح المحمّلة الآن. ألغِ العملية إذا كان من المحتمل أن تكون هذه الخزنة نسختك الوحيدة. أدخل عبارة مرور هذه الخزنة لحذفها. إذا كانت الخزنة تالفة وتعذّر فتحها بعبارة مرورها، فألغِ العملية واستخدم «التحقق من النسخة الاحتياطية» لفحص ملف مخزن مفاتيح خارجي. لا تختر «محو المفاتيح من الذاكرة» إلا بعد التأكد من إمكانية استرداد جميع المفاتيح. ثم اختر «حذف الخزنة المشفّرة» واتبع تعليمات التأكيد.",
     "sellerKeys.deleteOther": "هذه ليست المفاتيح المحمّلة الآن.",
-    "sellerKeys.deleteUnreadable": "هذا السجل ليس مخزن مفاتيح صالحًا، لذا لا يمكن عرض عنوانه الوصفي.",
+    "sellerKeys.deleteUnreadable": "This record is not a valid keystore, so its meta-address cannot be shown. Cancel if this vault may be your only copy, and use “Verify backup” to check an external keystore file before deleting it.",
     "sellerKeys.deletePassphrase": "عبارة مرور هذه الخزنة",
     "sellerKeys.unlockReplaces.title": "المفاتيح المحمّلة الآن بلا نسخة احتياطية",
     "sellerKeys.unlockReplaces.body": "يستبدلها فتح الخزنة المحفوظة، وعندئذ لن يكون ممكنًا أبدًا تحويل أي دفعة أُرسلت إلى عنوانها الوصفي. انسخها احتياطيًا أولًا إلا إذا كنت متأكدًا أنها لا تتحكم بأي أموال.",
@@ -3209,6 +3209,7 @@
     "privacyPools.replace.confirm": "انقل الخزنة الحالية جانباً واستعد هذه النسخة الاحتياطية مكانها.",
     "privacyPools.replace.button": "استبدال بالنسخة الاحتياطية",
     "ledger.import.withheldLateDecisions": "{count, plural, zero {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} one {Activating would withhold # accepted late-payment decision because another payment already holds or shares that invoice decision. Review late payments manually after import.} two {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} few {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} many {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} other {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.}}",
-    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again."
+    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again.",
+    "sweep.vaultDamagedHint": "If the saved vault is damaged and will not open with its passphrase, use “Verify backup” in Seller keys to check an external keystore file before you remove the vault."
   }
 }

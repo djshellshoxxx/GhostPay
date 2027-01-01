@@ -14,7 +14,7 @@ Out of scope: contract-level privacy (router, pools, payer-hiding contracts; non
 
 ### 1.1 The most important finding about mitigations
 
-The privacy packages `net-transport` (Tor/SOCKS/OHTTP profiles), `privacy-profiles`, `hygiene` (fresh destinations, decoy-batched reads, address-free verification), `metadata-hardening`, `scan-source` (range padding, PIR) and `pir-two-server` are **not imported by `apps/web`, `apps/relayer` or `packages/cli`** (a search of those sources and `package.json` files for `@ghostpay/<name>` finds no importer; only `qr-exchange` and `relayer-guard` are wired). `packages/metadata-hardening/README.md` and `packages/hygiene/README.md` say the same. Their READMEs describe behavior of the libraries, not of the shipped app. Where this document lists Tor profiles, decoy queries or PIR as mitigations, they are **library only** and give a user of the web app **no protection today**.
+The privacy packages `privacy-profiles`, `hygiene` (fresh destinations, decoy-batched reads, address-free verification), `metadata-hardening` and `pir-two-server` are **not imported by `apps/web`, `apps/relayer` or `packages/cli`**. Their READMEs describe behavior of the libraries, not of the shipped app. **Updated 2026-12-31:** `net-transport` and `scan-source` *are* now imported by `apps/web` (`apps/web/src/lib/scanPrivacy.ts`, `boundedRequest.ts`, `settings.ts`); `qr-exchange` and `relayer-guard` are wired too. Several source line citations below have drifted since this model was written; verify against current source before relying on a line number.
 
 ## 2. Assets
 
