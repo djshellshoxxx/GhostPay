@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Vault } from '@ghostpay/external-pools';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setup } from './view.testutil';
@@ -76,10 +76,14 @@ describe('a browser that already has a pool vault', () => {
       await user.type(await screen.findByLabelText('Pool vault password'), PASS);
       await user.upload(screen.getByLabelText('Backup file'), new File(['{}'], 'backup.json', { type: 'application/json' }));
       await user.type(screen.getByLabelText('Backup password'), PASS);
-      await user.click(screen.getByRole('checkbox', { name: /Move the current vault aside/ }));
-
       const unlockBtn = await enabled('Unlock');
-      const replaceBtn = await enabled('Replace with backup');
+      const replaceBtn = await button('Replace with backup');
+      // Direct submit without confirming must not invoke aside() even when idle.
+      fireEvent.submit(replaceBtn.closest('form')!);
+      expect(asideSpy).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('checkbox', { name: /Move the current vault aside/ }));
+      await enabled('Replace with backup');
       await user.click(unlockBtn);
       await waitFor(() => { expect(openSpy).toHaveBeenCalledTimes(1); });
       expect((unlockBtn as HTMLButtonElement).disabled).toBe(true);
@@ -91,9 +95,22 @@ describe('a browser that already has a pool vault', () => {
       expect(openSpy).toHaveBeenCalledTimes(1);
       expect(asideSpy).not.toHaveBeenCalled();
 
-      rejectUnlock(new Error('unlock failed'));
+      await act(async () => {
+        rejectUnlock(new Error('unlock failed'));
+        await Promise.resolve();
+      });
       await waitFor(() => { expect((unlockBtn as HTMLButtonElement).disabled).toBe(false); });
       expect((replaceBtn as HTMLButtonElement).disabled).toBe(false);
+
+      // Unreadable file.text() must reject before allocating aside().
+      const broken = new File(['{}'], 'broken.json', { type: 'application/json' });
+      const textSpy = vi.spyOn(broken, 'text').mockRejectedValueOnce(new Error('unreadable'));
+      await user.upload(screen.getByLabelText('Backup file'), broken);
+      await user.click(await enabled('Replace with backup'));
+      await waitFor(() => { expect(textSpy).toHaveBeenCalledOnce(); });
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      await waitFor(() => { expect((replaceBtn as HTMLButtonElement).disabled).toBe(false); });
+      expect(asideSpy).not.toHaveBeenCalled();
     } finally {
       openSpy.mockRestore();
       asideSpy.mockRestore();

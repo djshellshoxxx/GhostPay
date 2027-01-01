@@ -73,8 +73,14 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
   };
 
   const restore = (e: FormEvent): void => {
-    if (file === undefined) e.preventDefault();
-    else open(e, async () => replaceFromBackup(props.storage, props.aside(), await file.text(), backupPassword).catch(backupFileError));
+    if (file === undefined || (exists && !confirmed)) {
+      e.preventDefault();
+      return;
+    }
+    open(e, async () => {
+      const text = await file.text();
+      return replaceFromBackup(props.storage, props.aside(), text, backupPassword).catch(backupFileError);
+    });
   };
   const restoreFields = (
     <>
