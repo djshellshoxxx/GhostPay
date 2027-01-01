@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AppLean } from './AppLean';
 import { AppShell, CORE_ORDER } from './AppShell';
-import { subscribeAppLock } from './lib/appLock';
+import { requestAppLock, subscribeAppLock } from './lib/appLock';
 import { MemoryKeyVaultStore, setKeyVaultStoreForTests } from './lib/keyVault';
 import * as keyVault from './lib/keyVault';
 import { captureSessionBackupGuard, captureSessionGuard, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, hasSession, importSession, verifyDownloadedBackup, withSessionSecrets, withSessionSecretsAsync } from './lib/session';
@@ -578,6 +578,31 @@ describe('GP-1231-AG-CHECKOUT-REVOKE: idle lock without seller keys or unlocked 
     await resume('focus');
 
     expect(reasons).toEqual(['idle']);
+    expect(observedApp?.fragment).toBeUndefined();
+    expect(window.location.hash).toBe('');
+  });
+
+  it('revokes an idle-preserved plain fragment and hash when a manual lock arrives before local activity', async () => {
+    clearSession();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ lockTimeoutMin: 1, autoClearFragment: false }));
+    setHash(plainFragment);
+    const reasons: string[] = [];
+    unsubscribe = subscribeAppLock((reason) => { reasons.push(reason); });
+    const services = makeServices();
+    renderWith(<AppShell order={CORE_ORDER} profile="lean" mainPrelude={<ObserveSettings />} />, services);
+
+    wall += 60_000;
+    monotonic += 60_000;
+    await resume('focus');
+    expect(reasons).toEqual(['idle']);
+    expect(observedApp?.fragment).toBe(plainFragment);
+    expect(window.location.hash).toBe(plainFragment);
+
+    await act(async () => {
+      requestAppLock();
+      await Promise.resolve();
+    });
+    expect(reasons).toEqual(['idle', 'manual']);
     expect(observedApp?.fragment).toBeUndefined();
     expect(window.location.hash).toBe('');
   });

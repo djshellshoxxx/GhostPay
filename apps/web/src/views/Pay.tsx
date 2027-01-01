@@ -558,6 +558,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const preservePublicOutcome = keepPublicOutcome &&
       publicOutcome &&
       !hasSession() &&
+      !services.vault.unlocked &&
       latest.current.session === undefined &&
       ((phase === 'done' && result !== undefined) || (phase === 'submitted' && broadcast !== undefined));
     // Only the payment counts. An unverified approval alone leaves the invoice payable (the journal refuses its repeat).

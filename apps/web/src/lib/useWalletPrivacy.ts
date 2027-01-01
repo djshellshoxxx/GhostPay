@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { withSignal, type RpcClient } from '@ghostpay/chain-adapters';
-import { getPendingAppLockReason, subscribeAppLock } from './appLock';
+import { getPendingAppLockReason, isAppLockBroadcasting, subscribeAppLock } from './appLock';
 import { UserFacingError } from './errors';
 import { revokePrivacyReveal } from './privacyMode';
 import { captureActiveSessionVersionGuard, subscribeSession } from './session';
@@ -114,7 +114,7 @@ export function useWalletPrivacy(
       invalidate();
     });
     const unSession = subscribeSession(() => {
-      if (getPendingAppLockReason() === 'idle' && latestIdleLock.current !== undefined) {
+      if (getPendingAppLockReason() === 'idle' && !isAppLockBroadcasting() && latestIdleLock.current !== undefined) {
         idleLockSeenFromSession = true;
         const token = ++resetToken;
         queueMicrotask(() => {

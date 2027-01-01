@@ -151,6 +151,29 @@ describe('view wallet privacy authority', () => {
     expect(directInvalidated).not.toHaveBeenCalled();
     expect(getPendingAppLockReason()).toBeUndefined();
 
+    // A synchronous session change triggered by another listener during notifyAppLock('idle') must fail closed to onInvalidate.
+    const broadcastInvalidated = vi.fn();
+    const broadcastLock = vi.fn();
+    let cleared = false;
+    const stopMutator = subscribeAppLock(() => {
+      if (!cleared) {
+        cleared = true;
+        clearSession();
+      }
+    });
+    try {
+      renderHook(() => useWalletPrivacy(undefined, broadcastInvalidated, broadcastLock));
+      act(() => {
+        notifyAppLock('idle');
+        notifyAppLock('idle');
+      });
+    } finally {
+      stopMutator();
+    }
+    expect(broadcastInvalidated).toHaveBeenCalledTimes(1);
+    expect(broadcastLock).toHaveBeenCalledTimes(2);
+    expect(getPendingAppLockReason()).toBeUndefined();
+
     const manualInvalidated = vi.fn();
     const manualLock = vi.fn();
     renderHook(() => useWalletPrivacy(undefined, manualInvalidated, manualLock));

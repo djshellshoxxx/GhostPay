@@ -47,6 +47,8 @@ interface IdleLease {
   expired: boolean;
   /** Why this lease's lock ran: inactivity, or a deliberate lock from this or another tab (#286 item 3). */
   reason?: AppLockReason;
+  /** True if an idle lock kept a plain public Pay fragment open; a later manual lock must still revoke it. */
+  preservedPlain?: boolean;
 }
 
 /** A clock observation is one indivisible sample. Unknown/negative clocks never establish a new lease. */
@@ -365,10 +367,28 @@ export function AppShell(props: AppShellProps): ReactNode {
     };
     // A deliberate lock (this tab's Lock now, or another tab's) takes the same path as inactivity (#286 item 3).
     const lock = (reason: AppLockReason = 'idle'): void => {
-      if (!active || current.expired) return;
+      if (!active) return;
+      if (current.expired) {
+        // An idle lock without seller keys or unlocked tags may leave a plain Pay fragment open; a deliberate lock must still revoke it.
+        if (reason === 'manual' && current.preservedPlain === true) {
+          current.preservedPlain = false;
+          current.reason = 'manual';
+          preservePlainOnIdleRef.current = false;
+          try { services.vault.lock(); } catch { /* Best effort; keep revoking the remaining surfaces. */ }
+          setLockReason('manual');
+          notifyAppLock('manual');
+          setMatches([]);
+          selectForSweep(undefined);
+          setFragment(undefined);
+          if (readInvoiceFragment(window.location) !== undefined) clearFragment(window.location, window.history);
+          if (!hasSession()) setLive({ key: 'app.lock.tagsLocked' });
+        }
+        return;
+      }
       const expected = current;
       current.expired = true;
       current.reason = reason;
+      current.preservedPlain = false;
       cancelTimer();
       const hadSession = hasSession();
       const tagsWereUnlocked = services.vault.unlocked;
@@ -389,7 +409,7 @@ export function AppShell(props: AppShellProps): ReactNode {
         runWithAppLockReason(reason, () => {
           suspendSession();
         });
-        services.vault.lock();
+        try { services.vault.lock(); } catch { /* Best effort; notifyAppLock must still run. */ }
         setLockReason(reason);
         notifyAppLock(reason);
       } finally {
@@ -398,6 +418,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       setMatches([]);
       selectForSweep(undefined);
       const stillPreserve = keepPlainInPay && current === expected && !hasSession() && !services.vault.unlocked;
+      if (current === expected) current.preservedPlain = stillPreserve;
       const postHash = readInvoiceFragment(window.location);
       if (postHash !== undefined && !(stillPreserve && isPlainInvoice(postHash))) {
         clearFragment(window.location, window.history);
