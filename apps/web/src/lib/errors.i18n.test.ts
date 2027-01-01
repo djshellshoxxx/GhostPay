@@ -40,7 +40,7 @@ describe('catalog-backed errors', () => {
 
   it('keeps every invoice code on a source catalog key, including encoding errors', () => {
     const t = vi.fn(SOURCE_TRANSLATOR.t);
-    for (const code of ['FRAGMENT_FORMAT', 'FRAGMENT_TOO_LARGE', 'BASE64URL', 'UTF8', 'JSON', 'SCHEMA', 'NON_CANONICAL', 'DECRYPT', 'SIGNING', 'RANDOMNESS', 'UNSUPPORTED', 'PASSPHRASE', 'PASSPHRASE_REQUIRED', 'PASSPHRASE_UNEXPECTED', 'PASSPHRASE_POLICY', 'MISSING_SIGNATURE', 'NEWER_VERSION', 'VERIFICATION_UNAVAILABLE'] as const) {
+    for (const code of ['FRAGMENT_FORMAT', 'FRAGMENT_TOO_LARGE', 'BASE64URL', 'UTF8', 'JSON', 'SCHEMA', 'NON_CANONICAL', 'DECRYPT', 'SIGNING', 'RANDOMNESS', 'UNSUPPORTED', 'PASSPHRASE', 'PASSPHRASE_REQUIRED', 'PASSPHRASE_UNEXPECTED', 'PASSPHRASE_POLICY', 'MISSING_SIGNATURE', 'NEWER_VERSION', 'FORBIDDEN_CHARACTER', 'VERIFICATION_UNAVAILABLE'] as const) {
       const result = userMessage(new InvoiceError(code, 'private details'), t);
       const key = t.mock.lastCall?.[0];
       expect(key).toMatch(/^error\.invoice\./);

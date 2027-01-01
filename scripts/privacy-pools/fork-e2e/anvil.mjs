@@ -32,7 +32,26 @@ async function ready(url, child) {
   throw new Error('anvil did not answer in time (is the fork block still served by the RPC?)');
 }
 
+function isOnionUrl(raw) {
+  const text = String(raw ?? '').trim();
+  const norm = (host) => host.replace(/\.+$/, '').toLowerCase();
+  let parsedHost = '';
+  try { parsedHost = new URL(text).hostname; } catch {}
+  if (!parsedHost) {
+    const stripped = text.replace(/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:[/\\]+|(?:https?|wss?):)/i, '').replace(/^[/\\]+/, '');
+    const auth = stripped.split(/[/?#\\]/)[0] ?? '';
+    const hostPort = auth.split('@').pop() ?? '';
+    if (/%|[\s\x00-\x1f\x7f]|[^\x20-\x7e]/.test(hostPort)) return true;
+    if (hostPort.startsWith('[')) return !/^\[[0-9a-fA-F:]+\](?::\d*)?$/.test(hostPort);
+    parsedHost = hostPort.replace(/:.*$/, '');
+  }
+  return norm(parsedHost).endsWith('.onion');
+}
+
 export async function startFork({ bin, forkUrl, forkBlock }) {
+  if (isOnionUrl(forkUrl)) {
+    throw new Error('fork RPC URL must not use a .onion host');
+  }
   const version = execFileSync(bin, ['--version'], { encoding: 'utf8' }).split('\n')[0].trim();
   const port = await freePort();
   const args = ['--fork-url', forkUrl, '--fork-block-number', String(forkBlock), '--host', '127.0.0.1'];

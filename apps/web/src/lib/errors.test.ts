@@ -2,7 +2,7 @@ import { ChainAdapterError, RpcHttpError, createClient, findChain, type ClientOp
 import { GhostPayCryptoError } from '@ghostpay/core-crypto';
 import {
   FragmentFormatError, FragmentTooLargeError, SchemaError, DecryptionError,
-  MissingSignatureError, NewerVersionError, VerificationUnavailableError,
+  ForbiddenCharacterError, MissingSignatureError, NewerVersionError, VerificationUnavailableError,
 } from '@ghostpay/invoice-schema';
 import { createFetchTransport } from '@ghostpay/net-transport/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,9 +22,12 @@ describe('userMessage', () => {
     expect(userMessage(new DecryptionError())).toMatch(/changed or damaged/);
     expect(userMessage(new SchemaError('fiat.minorUnits'))).toBe('The invoice is not valid and was rejected.');
   });
-  it('says why an unsigned, newer or locally unreadable invoice was not opened', () => {
+  it('says why an unsigned, newer, forbidden-character or locally unreadable invoice was not opened', () => {
     expect(userMessage(new MissingSignatureError())).toMatch(/no signature/);
     expect(userMessage(new NewerVersionError())).toMatch(/newer version/);
+    const forbidden = userMessage(new ForbiddenCharacterError('lineItems[0].description'));
+    expect(forbidden).toMatch(/hidden or unsupported character/);
+    expect(forbidden).not.toContain('lineItems');
     const unavailable = userMessage(new VerificationUnavailableError());
     expect(unavailable).toMatch(/interrupted/);
     expect(unavailable).not.toMatch(/damaged|changed|passphrase/);
