@@ -36,7 +36,7 @@ function streamed(chunks: readonly Uint8Array[], headers: HeadersInit = {}) {
     cancel() {
       cancelled = true;
     },
-  });
+  }, { highWaterMark: 0 });
   return {
     response: new Response(body, { status: 200, headers }),
     wasCancelled: () => cancelled,
