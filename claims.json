@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T20:06:04.597Z",
+  "updated_at": "2027-01-01T20:09:59.291Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4254,6 +4254,28 @@
       "paths": [
         "apps/web/e2e/recovery-matrix/storage.matrix.ts (HD-12/13 in C3a/b and C4b only)",
         "docs/ai/ACTIVE_WORK.md (GP-0101-CODEX-STORAGE-HINTS only)"
+      ]
+    },
+    {
+      "id": "GP-0101-AG-PPV1-HARDEN",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/ppv1-hardening-20270101",
+      "base_sha": "42886c6fefa90595715ea669b83e2cc840832c6c",
+      "status": "in_progress",
+      "claimed_at": "2027-01-01T20:09:59.291Z",
+      "heartbeat_at": "2027-01-01T20:09:59.291Z",
+      "scope": "PPV1 (OWNER_SCOPE_20261230_PPV1.md): guard headerless/late-created pool vault create and unconfirmed restore, fall back in historyLocator on bad/pruned ASP tx receipt or malformed Deposited log, bound artifactProvider response body streaming read.",
+      "paths": [
+        "apps/web/src/features/privacypools/vaultStorage.ts",
+        "apps/web/src/features/privacypools/vaultStorage.test.ts",
+        "apps/web/src/features/privacypools/VaultGate.tsx",
+        "apps/web/src/features/privacypools/PoolReplace.test.tsx",
+        "apps/web/src/features/privacypools/artifacts.ts",
+        "apps/web/src/features/privacypools/artifacts.test.ts",
+        "packages/external-pools-privacypools/src/recovery.ts",
+        "packages/external-pools-privacypools/src/recovery.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-0101-AG-PPV1-HARDEN only)"
       ]
     }
   ],
