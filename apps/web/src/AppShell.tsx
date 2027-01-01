@@ -368,10 +368,10 @@ export function AppShell(props: AppShellProps): ReactNode {
       // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
       runWithAppLockReason(reason, () => {
         suspendSession();
-        services.vault.lock();
-        setLockReason(reason);
-        notifyAppLock(reason);
       });
+      services.vault.lock();
+      setLockReason(reason);
+      notifyAppLock(reason);
       setMatches([]);
       selectForSweep(undefined);
       const isPlainInvoice = (value: string | undefined): boolean => {

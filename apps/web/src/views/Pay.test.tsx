@@ -1580,13 +1580,14 @@ describe('Pay: invoice expiry never hides a payment that was already handed to t
     const reasons: string[] = [];
     const stop = subscribeAppLock((reason) => { reasons.push(reason); });
     try {
-      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, lockTimeoutMin: 1 }));
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, lockTimeoutMin: 1, autoClearFragment: false }));
       const wallet = new MockWallet();
       const user = await toPreparedAt(() => NOW * 1000, readBackRpc(), wallet);
       await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
       await screen.findByRole('heading', { name: 'Submitted' });
       expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
       const savedHash = window.location.hash;
+      expect(savedHash).toMatch(/^#gpi=/);
 
       offsetMs = 120_000;
       act(() => { window.dispatchEvent(new Event('focus')); });

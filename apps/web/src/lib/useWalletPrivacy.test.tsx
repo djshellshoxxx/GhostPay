@@ -148,6 +148,15 @@ describe('view wallet privacy authority', () => {
     });
     expect(manualInvalidated).toHaveBeenCalled();
     expect(manualLock).not.toHaveBeenCalled();
+    expect(getPendingAppLockReason()).toBeUndefined();
+
+    expect(() => {
+      runWithAppLockReason('unexpected' as 'manual', () => {
+        expect(getPendingAppLockReason()).toBe('manual');
+        throw new Error('boom');
+      });
+    }).toThrow('boom');
+    expect(getPendingAppLockReason()).toBeUndefined();
   });
   it('revokes a request-only wallet as soon as a recheck reports another account', async () => {
     const wallet = session(new MockWallet({ lieAboutAccounts: true }));
