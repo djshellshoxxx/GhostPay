@@ -11,10 +11,13 @@ import { ReconciliationVault, createCurrentReconciliationVault, type Reconciliat
 import { getSessionPublic, revealViewingKey } from '../../lib/session';
 import { checkpointKeyId } from '../../lib/scanClient';
 import { shortHex } from '../../lib/format';
+import { ExternalPoolError } from '@ghostpay/external-pools';
+import { PrivacyPoolsSession } from '@ghostpay/external-pools-privacypools';
 import { poolPayments, withLedgerInvoices } from './invoices';
+import * as invoicesModule from './invoices';
 import { SEPOLIA } from './review';
 import { setup } from './view.testutil';
-import { PASS, deposit, enabled, fileText, find, installBrowser, removeBrowser, restore, wipe, type User } from './viewSteps.testutil';
+import { PASS, createVault, deposit, enabled, fileText, find, installBrowser, passBackup, removeBrowser, restore, reviewDeposit, signReview, wipe, type User } from './viewSteps.testutil';
 
 beforeEach(installBrowser);
 afterEach(removeBrowser);
@@ -134,5 +137,25 @@ describe('invoice lookup in the local ledger', () => {
     const label = `Invoice ${shortHex(await registerInvoice())}`;
     await deposit(user, s);
     await find(`${label}: In the pool`);
+  }, 60_000);
+
+  it('does not write an invoice link when deposit fails before broadcast', async () => {
+    const user = userEvent.setup();
+    const s = setup({ ledger: evidence });
+    await registerInvoice();
+    const linkSpy = vi.spyOn(invoicesModule, 'linkInvoice');
+    const depSpy = vi.spyOn(PrivacyPoolsSession.prototype, 'deposit').mockRejectedValueOnce(new ExternalPoolError('INVALID_INPUT', 'stale plan'));
+    try {
+      s.view();
+      await createVault(user);
+      await passBackup(user);
+      await signReview(user, await reviewDeposit(user, s));
+      await find('This review is out of date and nothing was sent. Review the deposit again.');
+      expect(depSpy).toHaveBeenCalledTimes(1);
+      expect(linkSpy).not.toHaveBeenCalled();
+    } finally {
+      depSpy.mockRestore();
+      linkSpy.mockRestore();
+    }
   }, 60_000);
 });

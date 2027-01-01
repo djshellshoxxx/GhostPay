@@ -9198,3 +9198,14 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Addresses Graphify P2 #1 & #2 from PR #1361 (`exit 10` so Node startup/syntax error exit `1` fails closed; accept bracketed IPv4-mapped IPv6 literals like `[::ffff:127.0.0.1]:8545`). No `.sol` changes.
 - Acceptance: `onion-guards` / `testnet-deploy` / `pre-deploy-terminal-escape` green (local 41/41 on pre-rebase commit, 6/6 `onion-guards` after rebase) + hosted CI green including `Contract analysis` before merge.
+
+## GP-0101-AG-PPV1-FLOWS · Privacy Pools V1 sender receipt finality, prover lock cancellation, DepositSection linkInvoice & BackupSection size cap · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-sender-prover-ui-20270101` (base `origin/main` `42886c6fefa90595715ea669b83e2cc840832c6c`)
+- Scope: `OWNER_SCOPE_20261230_PPV1.md` (0xbow Privacy Pools V1 only; testnet-only, disabled by default, outside lean beta).
+- Owned paths:
+  - `apps/web/src/features/privacypools/{sender.ts,sender.test.ts,proverClient.ts,prover.test.ts,runtime.ts,PrivacyPoolsView.tsx,DepositSection.tsx,PoolInvoices.test.tsx,BackupSection.tsx,PrivacyPoolsView.test.tsx}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.

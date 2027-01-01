@@ -170,6 +170,59 @@ describe('depositing-address sender', () => {
     await expect(setup({ status: '0x0' }).run()).resolves.toMatchObject({ status: 'reverted' });
   });
 
+  it('waits for two confirmations before settling a reverted receipt', async () => {
+    const s = setup({ status: '0x0', heads: ['0x10', '0x10', '0x11'] });
+    await expect(s.run()).resolves.toMatchObject({ status: 'reverted', confirmations: 2 });
+    expect(s.rpc.calls.filter((c) => c.method === 'eth_getTransactionReceipt')).toHaveLength(3);
+  });
+
+  it('treats malformed receipt status as unknown instead of reverted', async () => {
+    for (const badStatus of ['0x2', undefined] as const) {
+      const { announcement, owner } = receivedPayment();
+      const tx = { from: owner, to: ENTRY, data: '0x1234' as Hex, value: 7n, chainId: 11155111, description: 'd', kind: 'deposit' as const };
+      const rpc = mockRpc(11155111, (method, params) => {
+        switch (method) {
+          case 'eth_getTransactionCount': return '0x0';
+          case 'eth_estimateGas': return '0x30000';
+          case 'eth_gasPrice': return '0x3b9aca00';
+          case 'eth_getBalance': return `0x${(10n ** 18n).toString(16)}`;
+          case 'eth_call': return '0x';
+          case 'eth_sendRawTransaction': return keccak256(params[0] as Hex);
+          case 'eth_getTransactionReceipt': return { transactionHash: params[0], status: badStatus, blockNumber: '0x10', from: ENTRY, to: ENTRY, logs: [] };
+          case 'eth_blockNumber': return '0x12';
+          default: throw new Error(`unexpected ${method}`);
+        }
+      });
+      const send = depositorSender({ rpc, owner, announcement, reviewed: [tx], sleep: noSleep, maxFeePerGas: 10n ** 12n, maxPolls: 2 });
+      await expect(failure(send(tx, () => Promise.resolve()))).resolves.toMatchObject({ translation: { key: 'privacyPools.error.unknownOutcome' } });
+    }
+  });
+
+  it('retries polling when eth_blockNumber throws transiently', async () => {
+    const { announcement, owner } = receivedPayment();
+    const tx = { from: owner, to: ENTRY, data: '0x1234' as Hex, value: 7n, chainId: 11155111, description: 'd', kind: 'deposit' as const };
+    let headCalls = 0;
+    const rpc = mockRpc(11155111, (method, params) => {
+      switch (method) {
+        case 'eth_getTransactionCount': return '0x0';
+        case 'eth_estimateGas': return '0x30000';
+        case 'eth_gasPrice': return '0x3b9aca00';
+        case 'eth_getBalance': return `0x${(10n ** 18n).toString(16)}`;
+        case 'eth_call': return '0x';
+        case 'eth_sendRawTransaction': return keccak256(params[0] as Hex);
+        case 'eth_getTransactionReceipt': return { transactionHash: params[0], status: '0x1', blockNumber: '0x10', from: ENTRY, to: ENTRY, logs: [] };
+        case 'eth_blockNumber':
+          headCalls += 1;
+          if (headCalls === 1) throw new Error('temporary rpc error');
+          return '0x11';
+        default: throw new Error(`unexpected ${method}`);
+      }
+    });
+    const send = depositorSender({ rpc, owner, announcement, reviewed: [tx], sleep: noSleep, maxFeePerGas: 10n ** 12n, maxPolls: 3 });
+    await expect(send(tx, () => Promise.resolve())).resolves.toMatchObject({ status: 'success', confirmations: 2 });
+    expect(headCalls).toBe(2);
+  });
+
   it('keeps only the public announcement as the signer reference', () => {
     const { announcement } = receivedPayment();
     const ref = encodeSignerRef(announcement);

@@ -22,24 +22,37 @@ export function webCrypto(
   artifacts: ArtifactProvider,
   spawn: () => ProverWorker = spawnProver,
   timeoutMs = PROVE_TIMEOUT_MS,
+  getSignal?: (() => AbortSignal) | undefined,
 ): PrivacyPoolsCrypto {
   const run = async <T>(op: ProverOp, input: unknown): Promise<T> => {
+    const signal = getSignal?.();
+    const assertOpen = (): void => {
+      if (signal?.aborted === true) fail('VAULT_LOCKED', 'pool vault locked while proving');
+    };
+    assertOpen();
     const circuit = op.endsWith('Ragequit') ? 'commitment' : 'withdraw';
     const files = Object.fromEntries(await Promise.all(
       (['wasm', 'zkey', 'vkey'] as const).map(async (kind) => [`${circuit}.${kind}`, await artifacts(circuit, kind)] as const),
     ));
+    assertOpen();
     const worker = spawn();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     try {
       const reply = await new Promise<ProverReply>((resolve) => {
         timer = setTimeout(() => { resolve({ ok: false }); }, timeoutMs);
+        onAbort = () => { resolve({ ok: false }); };
+        signal?.addEventListener('abort', onAbort, { once: true });
         worker.onmessage = (e) => { resolve(e.data); };
         worker.onerror = () => { resolve({ ok: false }); };
+        if (signal?.aborted === true) { resolve({ ok: false }); return; }
         worker.postMessage({ op, input, artifacts: files });
       });
+      assertOpen();
       if (!reply.ok) return fail('PROOF_INVALID', 'proof generation or verification failed in the worker');
       return reply.value as T;
     } finally {
+      if (onAbort !== undefined) signal?.removeEventListener('abort', onAbort);
       clearTimeout(timer);
       worker.terminate();
     }

@@ -134,14 +134,17 @@ export function depositorSender(o: SenderOptions): TxSender {
   async function receiptFor(hash: Hex): Promise<TxReceiptLike> {
     for (let poll = 0; poll < (o.maxPolls ?? POLLS); poll++) {
       const r = await o.rpc.request('eth_getTransactionReceipt', [hash]).catch(() => null) as RawReceipt | null;
-      if (r !== null && r.transactionHash.toLowerCase() === hash.toLowerCase()) {
+      if (r !== null && r.transactionHash.toLowerCase() === hash.toLowerCase() && (r.status === '0x0' || r.status === '0x1')) {
         const blockNumber = BigInt(r.blockNumber);
-        const confirmations = Number(await quantity('eth_blockNumber', []) - blockNumber) + 1;
-        if (confirmations >= CONFIRMATIONS || r.status !== '0x1') {
-          return {
-            transactionHash: hash, blockNumber, from: r.from, to: r.to, status: r.status === '0x1' ? 'success' : 'reverted', confirmations,
-            logs: r.logs.map((l) => ({ ...l, logIndex: Number(l.logIndex), blockNumber: BigInt(l.blockNumber) })),
-          };
+        const head = await quantity('eth_blockNumber', []).catch(() => null);
+        if (head !== null) {
+          const confirmations = Number(head - blockNumber) + 1;
+          if (confirmations >= CONFIRMATIONS) {
+            return {
+              transactionHash: hash, blockNumber, from: r.from, to: r.to, status: r.status === '0x1' ? 'success' : 'reverted', confirmations,
+              logs: r.logs.map((l) => ({ ...l, logIndex: Number(l.logIndex), blockNumber: BigInt(l.blockNumber) })),
+            };
+          }
         }
       }
       await o.sleep(POLL_MS);

@@ -94,9 +94,9 @@ export function DepositSection(): ReactNode {
   const sign = (): void => {
     void task.run(async () => {
       const { plan: reviewed, maxFeePerGas } = prepared!;
-      const from = payment(reviewed.depositor)!;
+      const from = payment(reviewed.depositor);
+      if (from === undefined) throw new UserFacingError({ key: 'privacyPools.error.planStale' });
       const assertAuthorized = await stepUp.authorize();
-      await linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx });
       let approved = false;
       let deposited = false;
       const send = depositorSender({
@@ -106,6 +106,7 @@ export function DepositSection(): ReactNode {
       });
       try {
         await ws.session.deposit(reviewed, send, { signerRef: encodeSignerRef(from.announcement), acknowledged: true });
+        await linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx }).catch(() => undefined);
         setLeftover(undefined);
         setDone(true);
       } catch (e) {
