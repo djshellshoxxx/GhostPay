@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T12:26:58.103Z",
+  "updated_at": "2027-01-01T12:29:20.270Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3892,11 +3892,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "31b9bc6c",
+      "head_sha": "29e6b88f",
       "pr": 1352,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2027-01-01T12:26:58.103Z",
+      "heartbeat_at": "2027-01-01T12:29:20.270Z",
       "scope": "Failed Continue Revoke retention (LEDGER:448), S3-19 exact-allowance Revoke (Pay.tsx:2470), idle lock preserving public completed/submitted outcome without seller keys/vault (LEDGER:449).",
       "paths": [
         "apps/web/src/AppShell.tsx",
