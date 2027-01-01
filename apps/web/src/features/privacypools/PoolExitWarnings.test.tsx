@@ -113,6 +113,9 @@ describe('exitWarnings', () => {
     ['an hour', 1000n, head(1300n), ['warnAmount', 'warnReuse']],
     ['no known block', 0n, head(5000n), ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
     ['a head behind the deposit', 1000n, head(999n), ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+    ['a negative deposit block', -1n, head(5000n), ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+    ['an inflated head', 1000n, () => '0x10000000', ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
+    ['an overflowing head', 1000n, () => `0x${'f'.repeat(800)}`, ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
     ['an answer that is no number', 1000n, () => null, ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
     ['a failed read', 1000n, () => { throw new Error('rpc fault'); }, ['warnAmount', 'warnTimeUnknown', 'warnReuse']],
   ])('judges %s', async (_name, block, answer, expected) => {

@@ -84,11 +84,25 @@ export function createViemPpChainReader(clientFor: (chainId: number) => PpViemLi
       const receipt = await c(chainId).getTransactionReceipt({ hash: txHash }).catch(() =>
         fail('STATE_UNAVAILABLE', 'the RPC returned no receipt for a listed transaction; use an RPC that keeps history'),
       );
-      if (receipt.status !== 'success') return [];
+      if (receipt === null || typeof receipt !== 'object' || (receipt.status !== 'success' && receipt.status !== 'reverted')) {
+        return fail('STATE_UNAVAILABLE', 'malformed receipt from RPC');
+      }
+      if (receipt.status === 'reverted') return [];
+      const isArray = (value: unknown): boolean => Array.isArray(value);
+      const denseHexTopics = (topics: readonly string[]): boolean => {
+        if (!isArray(topics)) return false;
+        for (let i = 0; i < topics.length; i += 1) {
+          if (!Object.hasOwn(topics, i) || typeof topics[i] !== 'string' || !HEX_HASH.test(topics[i]!)) return false;
+        }
+        return true;
+      };
+      if (!isArray(receipt.logs)) return fail('STATE_UNAVAILABLE', 'malformed receipt from RPC');
       return receipt.logs.map((l): LogLike => {
         if (
-          !isAddress(l.address, { strict: false }) || !HEX_DATA.test(l.data) || !l.topics.every((t) => HEX_HASH.test(t)) ||
-          !Number.isSafeInteger(l.logIndex) || l.logIndex < 0 || typeof l.blockNumber !== 'bigint' || l.transactionHash.toLowerCase() !== txHash.toLowerCase()
+          typeof l !== 'object' || l === null ||
+          !isAddress(l.address, { strict: false }) || typeof l.data !== 'string' || !HEX_DATA.test(l.data) || !denseHexTopics(l.topics) ||
+          !Number.isSafeInteger(l.logIndex) || l.logIndex < 0 || typeof l.blockNumber !== 'bigint' || l.blockNumber < 0n ||
+          typeof l.transactionHash !== 'string' || l.transactionHash.toLowerCase() !== txHash.toLowerCase()
         ) {
           return fail('STATE_UNAVAILABLE', 'malformed receipt log from RPC');
         }

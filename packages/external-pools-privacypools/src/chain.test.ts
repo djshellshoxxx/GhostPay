@@ -65,10 +65,18 @@ describe('createViemPpChainReader', () => {
     ['bad data', { ...LOG, data: '0x1' }],
     ['a bad topic', { ...LOG, topics: ['0x12'] }],
     ['a negative index', { ...LOG, logIndex: -1 }],
+    ['a negative block number', { ...LOG, blockNumber: -1n }],
     ['no block number', { ...LOG, blockNumber: undefined }],
+    ['sparse topics', { ...LOG, topics: (() => { const a: string[] = []; a.length = 1; return a; })() }],
   ])('rejects a receipt log with %s', async (_n, log) => {
     // malformed on purpose: what a broken or hostile RPC could return
     await expect(reader({ receipt: { status: 'success', logs: [log] } as unknown as Receipt }).getTransactionLogs(31337, HASH)).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE' });
+  });
+
+  it('rejects malformed receipt status and non-array logs', async () => {
+    for (const badReceipt of [{ status: 'pending', logs: [] }, { status: undefined, logs: [] }, { status: 'success', logs: null }]) {
+      await expect(reader({ receipt: badReceipt as unknown as Receipt }).getTransactionLogs(31337, HASH)).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE' });
+    }
   });
 
   it('rejects bad input, a bad storage word and a disallowed chain', async () => {
