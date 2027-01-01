@@ -9204,3 +9204,15 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately disjoint from held PR #1352 and `packages/contracts/` (so `mythril` is not triggered). Companion `fix/onion-exit-and-ipv6-20270101` (`4289511f`, touches `pre-deploy-check.sh`) is queued separately.
 - Acceptance: full hosted CI green (including `ts-lint`, `ts-typecheck`, `ts-test-web (1/2)`, `ts-test-web-coverage`, `ts-test`, `Privacy Pools V1 qualification`, `e2e`) on exact Batch 13B head before merge; PPV1 remains Sepolia-only, disabled by default, outside lean beta.
+
+## GP-0101-AG-ONION-EXIT10 · Distinct Node exit code 10 and IPv4-mapped IPv6 in is_onion_url · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/onion-exit-and-ipv6-20270101` (base `origin/main` `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`)
+- Owned paths:
+  - `packages/contracts/scripts/pre-deploy-check.sh`
+  - `scripts/testnet/deploy.sh`
+  - `scripts/tests/onion-guards.test.mjs`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Addresses Graphify P2 #1 & #2 from PR #1361 (`exit 10` so Node startup/syntax error exit `1` fails closed; accept bracketed IPv4-mapped IPv6 literals like `[::ffff:127.0.0.1]:8545`). No `.sol` changes.
+- Acceptance: `onion-guards` / `testnet-deploy` / `pre-deploy-terminal-escape` green (local 41/41 on pre-rebase commit, 6/6 `onion-guards` after rebase) + hosted CI green including `Contract analysis` before merge.
