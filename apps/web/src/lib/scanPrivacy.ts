@@ -442,7 +442,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: DisclosureOpti
   const position = 'The block reads that check your checkpoint and each page still show exactly how far you have scanned.';
   rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. A first scan with an empty start block also asks this RPC, and the second RPC if you use one, for the router's public deployment receipt; that request is the same for every user. Resuming a scan with saved payments reads their blocks again and checks those payments again, so the provider can tell which past blocks hold payments you have saved.` });
   if (s.source === 'indexer' && o.hasIndexer !== false) {
-    rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
+    rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. When you resume a scan, repeated requests can show the indexer which block ranges contain your saved payments. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
   }
   if (s.transport === 'local-proxy') rows.push({ party: 'Your local proxy', learns: 'Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.' });
   if (s.transport === 'tor-browser') rows.push({ party: 'Tor exit', learns: `The destination host, not the TLS content. ${TOR_BROWSER_NOTICE}` });
