@@ -4281,8 +4281,8 @@
         "docs/ai/ACTIVE_WORK.md (GP-0101-AG-PPV1-HARDEN only)"
       ],
       "pr": 1369,
-      "head_sha": "2e616935782dfcb86fa7e1461694b8c1c74e86fe",
-      "updated_at": "2027-01-01T20:28:12.982Z"
+      "head_sha": "6c68dc6b51729a2f4b628c0e7e33aa9d0783c6b7",
+      "updated_at": "2027-01-01T20:47:27.627Z"
     },
     {
       "id": "GP-0101-AG-PPV1-FLOWS",
@@ -4353,7 +4353,7 @@
       "status": "ready_for_review",
       "branch": "fix/ppv1-chain-tx-warnings-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
-      "head_sha": "c9a3a09e811620eb9d06e91065377134f5e08d28",
+      "head_sha": "15931626cff0b3d724d28fafc7d83410fe3f7c63",
       "pr": 1374,
       "owned_paths": [
         "apps/web/src/features/privacypools/chain.ts",
@@ -4366,7 +4366,7 @@
         "packages/external-pools-privacypools/src/session.ts",
         "packages/external-pools-privacypools/src/session.test.ts"
       ],
-      "updated_at": "2027-01-01T20:45:50.736Z"
+      "updated_at": "2027-01-01T20:47:27.628Z"
     },
     {
       "id": "GP-0101-AG-EXT-POOLS",
