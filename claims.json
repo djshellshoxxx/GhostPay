@@ -4367,6 +4367,24 @@
         "packages/external-pools-privacypools/src/session.test.ts"
       ],
       "updated_at": "2027-01-01T20:45:50.736Z"
+    },
+    {
+      "id": "GP-0101-AG-EXT-POOLS",
+      "worker": "Antigravity autonomous",
+      "status": "ready_for_review",
+      "branch": "fix/external-pools-and-ppv1-scripts-20270101",
+      "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
+      "head_sha": "948a43c1540117eb5711e1a48f24256fcd78f1a2",
+      "pr": 1375,
+      "owned_paths": [
+        "packages/external-pools/src/planner.ts",
+        "packages/external-pools/src/hardening.test.ts",
+        "scripts/privacy-pools/verify-sepolia-deployment.mjs",
+        "scripts/privacy-pools/bytecode-match.mjs",
+        "scripts/privacy-pools/manifest-pins.mjs",
+        "scripts/tests/privacy-pools-deployment.test.mjs"
+      ],
+      "updated_at": "2027-01-01T20:46:59.172Z"
     }
   ],
   "observed_external": [
