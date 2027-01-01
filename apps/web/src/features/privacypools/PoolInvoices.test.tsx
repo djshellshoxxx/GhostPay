@@ -158,4 +158,24 @@ describe('invoice lookup in the local ledger', () => {
       linkSpy.mockRestore();
     }
   }, 60_000);
+
+  it('preserves the invoice link when a deposit broadcast ends in an unknown outcome', async () => {
+    const user = userEvent.setup();
+    const s = setup({ ledger: evidence });
+    await registerInvoice();
+    const linkSpy = vi.spyOn(invoicesModule, 'linkInvoice');
+    try {
+      s.view();
+      await createVault(user);
+      await passBackup(user);
+      const region = await reviewDeposit(user, s);
+      s.faults.fail = (method) => method === 'eth_sendRawTransaction';
+      await signReview(user, region);
+      await find('It is not known whether the transaction was sent. Do not send it again. Check the chain first.');
+      expect(linkSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      delete s.faults.fail;
+      linkSpy.mockRestore();
+    }
+  }, 60_000);
 });

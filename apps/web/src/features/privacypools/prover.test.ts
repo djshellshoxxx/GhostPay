@@ -55,12 +55,15 @@ describe('prover client', () => {
       await held;
       return new TextEncoder().encode(`${circuit}.${kind}`);
     };
-    const crypto = webCrypto(base, slowArtifacts, spawn, 5_000, () => controller.signal);
-    const pending = crypto.proveWithdrawal({ value: 1n });
-    controller.abort();
-    release();
-    await expect(pending).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
-    expect(spawn).not.toHaveBeenCalled();
+    const crypto = webCrypto(base, slowArtifacts, spawn, 60_000, () => controller.signal);
+    const pending = crypto.proveRagequit({ value: 1n, label: 2n, nullifier: 3n, secret: 4n });
+    try {
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
   });
 
   it('terminates an in-flight worker immediately when aborted before timeoutMs', async () => {

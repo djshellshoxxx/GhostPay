@@ -99,14 +99,25 @@ export function DepositSection(): ReactNode {
       const assertAuthorized = await stepUp.authorize();
       let approved = false;
       let deposited = false;
+      let linkPromise: Promise<void> | undefined;
+      const saveLink = (): Promise<void> => {
+        linkPromise ??= linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx }).catch(() => undefined);
+        return linkPromise;
+      };
       const send = depositorSender({
         rpc: ws.rpc, owner: reviewed.depositor, announcement: from.announcement, reviewed: reviewed.txs, maxFeePerGas,
         assertAuthorized, sleep: services.sleep,
-        onSending: (tx) => { if (tx.kind === 'approve') approved = true; else deposited = true; },
+        onSending: (tx) => {
+          if (tx.kind === 'approve') approved = true;
+          else {
+            deposited = true;
+            void saveLink();
+          }
+        },
       });
       try {
         await ws.session.deposit(reviewed, send, { signerRef: encodeSignerRef(from.announcement), acknowledged: true });
-        await linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx }).catch(() => undefined);
+        await saveLink();
         setLeftover(undefined);
         setDone(true);
       } catch (e) {
@@ -123,6 +134,7 @@ export function DepositSection(): ReactNode {
         setLeftover({ asset: token, depositor: reviewed.depositor, announcement: from.announcement });
         throw new UserFacingError({ key: 'privacyPools.error.approvalOnly' });
       } finally {
+        if (linkPromise !== undefined) await linkPromise;
         // A plan is single use, and the balances are now stale whatever happened.
         reset();
         await ws.refresh();

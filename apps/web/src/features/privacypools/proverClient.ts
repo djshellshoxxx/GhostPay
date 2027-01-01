@@ -1,5 +1,5 @@
 /** A {@link PrivacyPoolsCrypto} whose hashing stays on the page and whose proofs run in a one-job worker. */
-import { fail } from '@ghostpay/external-pools';
+import { ExternalPoolError, fail } from '@ghostpay/external-pools';
 import type { PrivacyPoolsCrypto } from '@ghostpay/external-pools-privacypools';
 import type { ArtifactProvider } from '@ghostpay/external-pools-privacypools/sdk-crypto';
 import type { ProverJob, ProverOp, ProverReply } from './proverProtocol';
@@ -31,9 +31,21 @@ export function webCrypto(
     };
     assertOpen();
     const circuit = op.endsWith('Ragequit') ? 'commitment' : 'withdraw';
-    const files = Object.fromEntries(await Promise.all(
+    const loadFiles = Promise.all(
       (['wasm', 'zkey', 'vkey'] as const).map(async (kind) => [`${circuit}.${kind}`, await artifacts(circuit, kind)] as const),
-    ));
+    );
+    const entries = signal === undefined
+      ? await loadFiles
+      : await new Promise<readonly (readonly [string, Uint8Array])[]>((resolve, reject) => {
+          const onAbort = (): void => { reject(new ExternalPoolError('VAULT_LOCKED', 'pool vault locked while proving')); };
+          if (signal.aborted) { onAbort(); return; }
+          signal.addEventListener('abort', onAbort, { once: true });
+          loadFiles.then(
+            (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+            (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error); },
+          );
+        });
+    const files = Object.fromEntries(entries);
     assertOpen();
     const worker = spawn();
     let timer: ReturnType<typeof setTimeout> | undefined;
