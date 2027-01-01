@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T20:23:04.531Z",
+  "updated_at": "2027-01-01T20:23:32.330Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4282,6 +4282,30 @@
       ],
       "pr": 1369,
       "head_sha": "5b7382aeaf02b38e7a99a34b90cff9c976de884c"
+    },
+    {
+      "id": "GP-0101-AG-PPV1-FLOWS",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/ppv1-sender-prover-ui-20270101",
+      "base_sha": "42886c6fefa90595715ea669b83e2cc840832c6c",
+      "status": "in_progress",
+      "claimed_at": "2027-01-01T20:23:32.330Z",
+      "heartbeat_at": "2027-01-01T20:23:32.330Z",
+      "scope": "PPV1 (OWNER_SCOPE_20261230_PPV1.md): require valid status and confirmations for reverted receipts in sender.ts, abort prover worker and post-lock spawn on lock/unmount, guard payment() and defer linkInvoice until deposit succeeds, cap BackupSection file size before file.text().",
+      "paths": [
+        "apps/web/src/features/privacypools/sender.ts",
+        "apps/web/src/features/privacypools/sender.test.ts",
+        "apps/web/src/features/privacypools/proverClient.ts",
+        "apps/web/src/features/privacypools/prover.test.ts",
+        "apps/web/src/features/privacypools/runtime.ts",
+        "apps/web/src/features/privacypools/PrivacyPoolsView.tsx",
+        "apps/web/src/features/privacypools/DepositSection.tsx",
+        "apps/web/src/features/privacypools/PoolInvoices.test.tsx",
+        "apps/web/src/features/privacypools/BackupSection.tsx",
+        "apps/web/src/features/privacypools/PrivacyPoolsView.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-0101-AG-PPV1-FLOWS only)"
+      ]
     }
   ],
   "observed_external": [
