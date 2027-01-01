@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T13:40:52.498Z",
+  "updated_at": "2027-01-01T14:31:30.292Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3915,9 +3915,9 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "ffd059ce",
       "pr": 1353,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z",
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
       "scope": "Order-independent two-decision late backup & scan revalidation guard + preview disclosure (LEDGER:442-443) and scanClient replayedIds Set shrinking on reorg (LEDGER:463-464).",
       "paths": [
         "packages/ux-vault/src/reconciliation-portable.ts",
@@ -3926,7 +3926,9 @@
         "apps/web/src/components/ReconciliationLedger.test.tsx",
         "apps/web/src/lib/scanClient.ts (replayedIds only)",
         "apps/web/src/lib/scanClient.privacyReorg.test.ts"
-      ]
+      ],
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-1231-AG-TOR-INVOICEERR",
@@ -3936,9 +3938,9 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "8ef1c2fc",
       "pr": 1354,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z",
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
       "scope": "Non-frozen .onion guards (deploy.sh, pre-deploy-check.sh, verify-sepolia-deployment.mjs + redirect error, fork-e2e/anvil.mjs, chain-evm-extra custom fetch) and FORBIDDEN_CHARACTER error message.",
       "paths": [
         "packages/chain-evm-extra/src/cli-lib.ts",
@@ -3949,7 +3951,9 @@
         "scripts/tests/onion-guards.test.mjs",
         "docs/operators/tor-compatibility.md",
         "apps/web/src/lib/errors.ts"
-      ]
+      ],
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-1231-AG-DOCS-MATRIX",
@@ -3959,9 +3963,9 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "1a4195ee",
       "pr": 1355,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z",
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
       "scope": "HD-12 alert hint + deleteUnreadable guidance, E4/T2b/HD-12 recovery-matrix assertions, 7 P13 broken links fixed, stale records reconciled.",
       "paths": [
         "apps/web/src/views/Sweep.tsx",
@@ -3980,7 +3984,9 @@
         "README.md",
         "docs/user/privacy-limits.md",
         "docs/consolidation/session8-20261230/LEDGER.md"
-      ]
+      ],
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-1231-AG-PPV1-RESTORE",
@@ -3990,14 +3996,16 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "0287d555",
       "pr": 1356,
-      "status": "ready_for_review",
+      "status": "integrated",
       "scope": "Skip redundant scratch Vault.importBundle on empty-vault restore in Privacy Pools V1 (6x -> 3x scryptAsync, COMPLETION_REPORT:91 item 18).",
       "paths": [
         "apps/web/src/features/privacypools/vaultStorage.ts",
         "apps/web/src/features/privacypools/vaultStorage.test.ts"
       ],
       "claimed_at": "2026-12-31T20:17:36.285Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z"
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-1231-AG-INVOICE-HYGIENE",
@@ -4007,7 +4015,7 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "453ba882",
       "pr": 1357,
-      "status": "ready_for_review",
+      "status": "integrated",
       "scope": "Widen HIDDEN_AT_ISSUE_RE (issue-time only; FORBIDDEN_RE untouched) to reject 3,743 non-variation Default_Ignorable_Code_Points across 8 ranges; keep variation selectors, Khmer vowels, and visible prepended marks issuable.",
       "paths": [
         "packages/invoice-schema/src/schema.ts",
@@ -4016,7 +4024,9 @@
         "packages/invoice-schema/DEVIATIONS.md"
       ],
       "claimed_at": "2026-12-31T20:17:36.285Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z"
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-1231-AG-MIRROR-A11Y",
@@ -4026,7 +4036,7 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "f0ccb531",
       "pr": 1358,
-      "status": "ready_for_review",
+      "status": "integrated",
       "scope": "Keep mirror verification link (English) label visible for reviewed non-English locales (LEDGER:468), restore ja pagesMirror.shared never-emphasis, remove unused held?: KnownDefect params in a11y.exp.ts (LEDGER:436).",
       "paths": [
         "apps/web/src/i18n/MirrorNoticeLanguage.tsx",
@@ -4035,7 +4045,9 @@
         "apps/web/e2e/experience/a11y.exp.ts"
       ],
       "claimed_at": "2026-12-31T20:19:59.231Z",
-      "heartbeat_at": "2027-01-01T12:19:51.453Z"
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-0101-AG-PPV1-TOCTOU",
@@ -4045,14 +4057,16 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "991719fe",
       "pr": 1359,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T12:19:51.453Z",
-      "heartbeat_at": "2027-01-01T12:24:47.732Z",
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
       "scope": "Prevent restoreBackup in packages/external-pools-privacypools/src/backup.ts from wiping concurrent writers keys on TOCTOU failure.",
       "paths": [
         "packages/external-pools-privacypools/src/backup.ts",
         "packages/external-pools-privacypools/src/backup.test.ts"
-      ]
+      ],
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     },
     {
       "id": "GP-0101-AG-BATCH13",
@@ -4062,9 +4076,9 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "80989867",
       "pr": 1360,
-      "status": "held",
+      "status": "superseded",
       "claimed_at": "2027-01-01T12:32:29.482Z",
-      "heartbeat_at": "2027-01-01T13:40:52.498Z",
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
       "scope": "Consolidation Batch 13 (#1352-#1359): held due to ts-test-web (2) exit 1 (CI logs unreachable from VM); superseded for #1353-#1359 by GP-0101-AG-BATCH13A (#1361).",
       "paths": [
         "integration/batch-13-20270101 (#1352-#1359 + Sweep.tsx:801, PRIVACY_THREAT_MODEL.md:17, payment-journal-reader/README.md:12, LEDGER.md)"
@@ -4078,13 +4092,15 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "4c98d229",
       "pr": 1361,
-      "status": "integrating",
+      "status": "integrated",
       "claimed_at": "2027-01-01T13:40:52.498Z",
-      "heartbeat_at": "2027-01-01T13:40:52.498Z",
+      "heartbeat_at": "2027-01-01T14:31:30.292Z",
       "scope": "Consolidation Batch 13A: #1353-#1359 + review polish + fail-closed is_onion_url (isolating #1352; lock gen 120).",
       "paths": [
         "integration/batch-13a-20270101 (#1353-#1359 + Sweep.tsx:801, Sweep.test.tsx:1338, vaultStorage.test.ts:157, pre-deploy-check.sh:125, deploy.sh:146, PRIVACY_THREAT_MODEL.md:17, payment-journal-reader/README.md:12, LEDGER.md)"
-      ]
+      ],
+      "merge_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
+      "integrated_via": 1361
     }
   ],
   "observed_external": [
