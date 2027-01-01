@@ -4405,6 +4405,22 @@
         "packages/net-transport/src/ohttp.test.ts"
       ],
       "updated_at": "2027-01-01T20:54:05.456Z"
+    },
+    {
+      "id": "GP-0101-AG-CORE-VIEWS",
+      "worker": "Antigravity autonomous",
+      "status": "ready_for_review",
+      "branch": "fix/core-views-sweep-scan-20270101",
+      "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
+      "head_sha": "2cd3d5c4e490db480455a349109deb2ec714dfa3",
+      "pr": 1377,
+      "owned_paths": [
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/views/Sweep.recoveryUx.test.tsx",
+        "apps/web/src/views/Scan.tsx",
+        "apps/web/src/views/Scan.contactResume.test.tsx"
+      ],
+      "updated_at": "2027-01-01T21:02:20.776Z"
     }
   ],
   "observed_external": [
