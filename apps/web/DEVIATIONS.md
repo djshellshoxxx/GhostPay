@@ -316,7 +316,7 @@ The view in `src/features/privacypools/` follows `docs/qualification/privacy-poo
 - Unlocking the pool vault reconciles unfinished notes and deposits, which reads the approval list without a further
   click. The private-path consent text and the egress inventory say so.
 - Restoring a backup over an existing vault copies the old records to a separate IndexedDB database
-  (`ghostpay-privacy-pools-v1-aside-<time>`) before removing them from the working one. No screen opens or deletes
+  (`ghostpay-privacy-pools-v1-aside-<random>`) before removing them from the working one. No screen opens or deletes
   that database; clearing the site's data removes it.
 - A relayed withdrawal quote shows the EP-LINT-1 warnings (`lintExit`, EP-UX-4) before the Withdraw button. They never
   block it. `linkedAddresses` is not passed: no history of which addresses dealt with the depositing address or the
