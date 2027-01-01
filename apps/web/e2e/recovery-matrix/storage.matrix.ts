@@ -506,7 +506,7 @@ for (const { id, what, change, refusal, namesLoadedKeys } of damagedVaults) {
     await review.sign.click();
     await expect(sweepView(again).getByText(refusal, { exact: false })).toBeVisible({ timeout: 60_000 });
     openDefect('HD-12', 'a sweep refused by a damaged saved vault, and the dialog that deletes that vault, do not say how to get past it',
-      !(await sweepView(again).innerText()).includes('delete the vault in Seller keys'));
+      !(await sweepView(again).getByRole('alert').innerText()).includes('Verify backup'));
     expect(net.sentRaw).toEqual([]);
     expect(await sweepJournal(again)).toEqual([]);
     expect(await row(again, VAULT_ROW)).toBe(damaged);

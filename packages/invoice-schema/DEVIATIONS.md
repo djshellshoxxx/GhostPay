@@ -37,10 +37,12 @@
    addition to the listed set (the web display sanitiser already treated them as invisible). `memo` may contain `\n`; no other field may. This is a behaviour change: memos with a line feed
    used to be rejected, and invoices containing the listed characters that older builds accepted are now rejected.
    A later tightening applies at issue time only, so nothing already signed stops opening: `createInvoice`, `signInvoice`
-   and `signMerchantProfile` also refuse `Cf`, private-use characters, noncharacters and U+2800, except the visible
-   prepended marks U+0600-U+0605, U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD. Parsing, signature
-   checks, digests and `verifyMerchantProfile` keep the set above. An older invoice with such a character still opens
-   but cannot be signed again or rebuilt.
+   and `signMerchantProfile` also refuse `Cf`, private-use characters, noncharacters, U+2800, and non-variation
+   default-ignorables (U+034F, U+115F-1160, U+2065, U+3164, U+FFA0, U+FFF0-FFF8, U+E0080-E00FF, U+E01F0-E0FFF), except
+   the visible prepended marks U+0600-U+0605, U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD. Variation
+   selectors and Khmer inherent vowels (U+17B4-17B5) remain allowed at issue time. Parsing, signature checks, digests
+   and `verifyMerchantProfile` keep the set above. An older invoice with such a character still opens but cannot be
+   signed again or rebuilt.
 14. **Invoice v2 (`bufferPolicy`, spec 13, ADR-0024).** `Invoice.v` is now `1 | 2`; v2 adds the required public field
     `bufferPolicy {accepted, maxWei, minWei, refund: 'none'}` and v1 must not carry it. `createInvoice` emits v2 only when a
     policy is given, so v1 links, signatures and vectors are unchanged. The signature domain string stays

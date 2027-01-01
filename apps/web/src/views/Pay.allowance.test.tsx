@@ -319,7 +319,8 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
         }
         if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
         if (method === 'eth_getTransactionReceipt') {
-          allowance = 0n;
+          const data = typeof s?.['data'] === 'string' ? s['data'].toLowerCase() : '';
+          if (data.startsWith('0x095ea7b3') && data.length === 138 && data.endsWith('0'.repeat(64))) allowance = 0n;
           return checkoutReceipt(params[0], s);
         }
         if (method === 'eth_gasPrice') return '0x3b9aca00';

@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { subscribeAppLock } from '../lib/appLock';
 import { buildInvoiceLink } from '../lib/invoiceCreate';
-import { clearSession, generateSession } from '../lib/session';
+import { clearSession, generateSession, hasSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
 import { paymentAttemptKey, type WalletInfo } from '../lib/wallet';
 import { FAKE_FEE_RECIPIENT, FAKE_ROUTER } from '../test/fakeManifest';
@@ -1582,7 +1582,15 @@ describe('Pay: invoice expiry never hides a payment that was already handed to t
     try {
       window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, lockTimeoutMin: 1, autoClearFragment: false }));
       const wallet = new MockWallet();
-      const user = await toPreparedAt(() => NOW * 1000, readBackRpc(), wallet);
+      const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+      // makeParsed() calls generateSession() to sign the fixture invoice; a payer-only checkout has no seller keys.
+      clearSession();
+      expect(hasSession()).toBe(false);
+      const user = openWith(fragment, makeServices({ nowMs: () => NOW * 1000, loadManifest: loaded(84532), createRpc: readBackRpc(), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
+      await user.click(await screen.findByRole('button', { name: 'Continue' }));
+      await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
+      await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+      await screen.findByRole('heading', { name: 'Final check before your wallet' });
       await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
       await screen.findByRole('heading', { name: 'Submitted' });
       expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();

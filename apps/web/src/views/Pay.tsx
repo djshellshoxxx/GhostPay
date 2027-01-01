@@ -1348,6 +1348,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const rt = await runtime();
         guard();
         if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
+          const requestAtRead = reviewRequest.current;
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
@@ -1356,6 +1357,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
           guard();
+          if (reviewRequest.current === requestAtRead) ctxRefreshFailed.current = false;
         }
         let buffer: BufferQuote | undefined;
         // Never carry an opt-in into an invoice whose seller policy declines a buffer (ADR-0023).
@@ -1536,6 +1538,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the saved RPC saved now; without one, or on a failed check, nothing is asked.
         if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
+          const requestAtRead = reviewRequest.current;
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
@@ -1544,6 +1547,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
           preSignGuard();
+          if (reviewRequest.current === requestAtRead) ctxRefreshFailed.current = false;
         }
         const tokenDecimals = ctx.review.token?.decimals ?? 18;
         const tokenSymbol = ctx.review.token?.symbol ?? '';

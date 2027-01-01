@@ -133,8 +133,22 @@ describe('view wallet privacy authority', () => {
     });
     expect(idleScope.signal.aborted).toBe(true);
     expect(() => idleScope.assertCurrent()).toThrow();
-    expect(idleLock).toHaveBeenCalled();
+    expect(idleLock).toHaveBeenCalledTimes(1);
     expect(idleInvalidated).not.toHaveBeenCalled();
+    expect(getPendingAppLockReason()).toBeUndefined();
+
+    // A scope opened synchronously before the app-lock broadcast is still revoked, and standalone/consecutive idle locks fire once each.
+    let directReason: AppLockReason | undefined;
+    const directInvalidated = vi.fn();
+    const directLock = vi.fn(() => { directReason = getPendingAppLockReason(); });
+    renderHook(() => useWalletPrivacy(undefined, directInvalidated, directLock));
+    act(() => {
+      notifyAppLock('idle');
+      notifyAppLock('idle');
+    });
+    expect(directReason).toBe('idle');
+    expect(directLock).toHaveBeenCalledTimes(2);
+    expect(directInvalidated).not.toHaveBeenCalled();
     expect(getPendingAppLockReason()).toBeUndefined();
 
     const manualInvalidated = vi.fn();

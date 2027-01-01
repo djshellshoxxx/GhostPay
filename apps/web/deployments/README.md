@@ -11,7 +11,7 @@ shows "payments disabled on this chain" and never builds a payment transaction.
 ## What a bundled manifest does and does not prove
 
 1. **Validation** at build time and again at load time (schema, `feeBps == 25`, distinct roles, checksummed addresses).
-2. **On-chain read-back before use** (`verifyDeployment` in `@ghostpay/chain-adapters`), through the user's RPC and, when
+2. **On-chain read-back before use** (`verifyManifestState` in `apps/web/src/lib/manifest.ts` for live app flows; `apps/web/src/lib/deployment.ts` wraps `verifyDeployment` in `@ghostpay/chain-adapters` and is currently imported only by tests), through the user's RPC and, when
    configured, a second independent provider that must return identical results: `eth_getCode` of router, sweep relayer and
    (when the manifest has a policy section) the policy factory must hash to `bytecodeHashes`; the router's `FEE_BPS()` must
    be 25, `FEE_RECIPIENT()` must equal `feeRecipient`, and `ANNOUNCER()` must equal both the manifest and the canonical

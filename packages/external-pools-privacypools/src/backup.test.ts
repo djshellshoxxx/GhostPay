@@ -170,6 +170,149 @@ describe('backup', () => {
     expect(await r.vault.listNotes()).toHaveLength(1);
   });
 
+  it('never wipes keys written concurrently during restore', async () => {
+    const { r } = await filled();
+    const file = await exportBackup(r.vault, PASS);
+
+    // 1. Concurrent vault written while scratchRestore is running (before importBundle).
+    const duringScratch = new MemoryVaultStorage();
+    let scratchCalls = 0;
+    const origKeys = duringScratch.keys.bind(duringScratch);
+    const origSet = duringScratch.set.bind(duringScratch);
+    const scratchSetSpy = vi.spyOn(duringScratch, 'set');
+    const scratchDelSpy = vi.spyOn(duringScratch, 'delete');
+    const importSpy = vi.spyOn(Vault, 'importBundle');
+    duringScratch.keys = async () => {
+      scratchCalls += 1;
+      // Call 1: pre-scratch check. Call 2: post-scratch check (simulate write completing during scratchRestore).
+      if (scratchCalls === 2) {
+        await origSet('hdr', '{"foreign":true}');
+        await origSet('other', 'kept');
+      }
+      return origKeys();
+    };
+    const importsBefore = importSpy.mock.calls.length;
+    try {
+      await expect(restoreBackup(duringScratch, file, PASS)).rejects.toMatchObject({ code: 'VAULT_CORRUPT' });
+      expect(await duringScratch.get('hdr')).toBe('{"foreign":true}');
+      expect(await duringScratch.get('other')).toBe('kept');
+      expect(scratchSetSpy).not.toHaveBeenCalled();
+      expect(scratchDelSpy).not.toHaveBeenCalled();
+      // Third importBundle call (into target storage) must never happen; only scratch unseal + scratch import.
+      expect(importSpy.mock.calls.length - importsBefore).toBe(2);
+    } finally {
+      importSpy.mockRestore();
+    }
+
+    // 2. Concurrent write lands between importBundle's emptiness check and our write of `hdr` (headerLast).
+    const midImport = new MemoryVaultStorage();
+    const midKeys = midImport.keys.bind(midImport);
+    const midSet = midImport.set.bind(midImport);
+    let midKeysCalls = 0;
+    const ownWrites: string[] = [];
+    midImport.keys = async () => {
+      midKeysCalls += 1;
+      // Calls 1 & 2: restoreBackup pre/post scratch. Call 3: Vault.importBundle emptiness check.
+      if (midKeysCalls === 3) {
+        const res = await midKeys();
+        await midSet('hdr', '{"foreign":true}');
+        await midSet('foreign-note', 'kept');
+        return res;
+      }
+      return midKeys();
+    };
+    midImport.set = async (k, v) => {
+      ownWrites.push(k);
+      await midSet(k, v);
+    };
+    await expect(restoreBackup(midImport, file, PASS)).rejects.toMatchObject({ code: 'VAULT_CORRUPT' });
+    expect(await midImport.get('hdr')).toBe('{"foreign":true}');
+    expect(await midImport.get('foreign-note')).toBe('kept');
+    // Every key written by restoreBackup (all non-hdr records) was rolled back.
+    expect((await midImport.keys()).sort()).toEqual(['foreign-note', 'hdr']);
+    expect(ownWrites.length).toBeGreaterThan(0);
+
+    // 3. Concurrent disjoint key lands after markVerified finishes; foreign key stays, own writes are removed.
+    const disjoint = new MemoryVaultStorage();
+    const disKeys = disjoint.keys.bind(disjoint);
+    const disSet = disjoint.set.bind(disjoint);
+    let hdrWritten = false;
+    let injected = false;
+    disjoint.set = async (k, v) => {
+      await disSet(k, v);
+      if (k === 'hdr') hdrWritten = true;
+    };
+    disjoint.keys = async () => {
+      if (hdrWritten && !injected) {
+        injected = true;
+        await disSet('foreign-disjoint', 'kept');
+      }
+      return disKeys();
+    };
+    await expect(restoreBackup(disjoint, file, PASS)).rejects.toMatchObject({ code: 'VAULT_CORRUPT' });
+    expect(injected).toBe(true);
+    expect(await disKeys()).toEqual(['foreign-disjoint']);
+    expect(await disjoint.get('foreign-disjoint')).toBe('kept');
+
+    // 4. Concurrent overwrite of one of our keys before Vault.open fails must not be deleted by importBundle or catch.
+    const overwritten = new MemoryVaultStorage();
+    const ovSet = overwritten.set.bind(overwritten);
+    const origOpen = Vault.open.bind(Vault);
+    let firstKey: string | undefined;
+    let fired = false;
+    overwritten.set = async (k, v) => {
+      if (firstKey === undefined && k !== 'hdr') firstKey = k;
+      await ovSet(k, v);
+    };
+    const openSpy = vi.spyOn(Vault, 'open').mockImplementation(async (s, p) => {
+      if (firstKey !== undefined && !fired) {
+        fired = true;
+        await ovSet(firstKey, 'concurrent-value');
+        throw new Error('open failed');
+      }
+      return origOpen(s, p);
+    });
+    try {
+      await expect(restoreBackup(overwritten, file, PASS)).rejects.toThrow('open failed');
+    } finally {
+      openSpy.mockRestore();
+    }
+    expect(fired).toBe(true);
+    expect(firstKey).toBeDefined();
+    expect(await overwritten.keys()).toEqual([firstKey!]);
+    expect(await overwritten.get(firstKey!)).toBe('concurrent-value');
+
+    // 5. Concurrent overwrite of hdr after markVerified finishes (no extra key name) is rejected and keeps foreign hdr.
+    const replacedHdr = new MemoryVaultStorage();
+    const rhKeys = replacedHdr.keys.bind(replacedHdr);
+    const rhSet = replacedHdr.set.bind(replacedHdr);
+    let rhHdrWritten = false;
+    let rhInjected = false;
+    replacedHdr.set = async (k, v) => {
+      await rhSet(k, v);
+      if (k === 'hdr') rhHdrWritten = true;
+    };
+    replacedHdr.keys = async () => {
+      if (rhHdrWritten && !rhInjected) {
+        rhInjected = true;
+        await rhSet('hdr', '{"foreign":true}');
+      }
+      return rhKeys();
+    };
+    await expect(restoreBackup(replacedHdr, file, PASS)).rejects.toMatchObject({ code: 'VAULT_CORRUPT' });
+    expect(rhInjected).toBe(true);
+    expect(await rhKeys()).toEqual(['hdr']);
+    expect(await replacedHdr.get('hdr')).toBe('{"foreign":true}');
+
+    // 6. Restoring an already-verified backup (where markVerified overwrites an existing verification record) succeeds.
+    await verifyBackup(r.vault, file, PASS);
+    const verifiedFile = await exportBackup(r.vault, PASS);
+    const verifiedTarget = new MemoryVaultStorage();
+    const restored = await restoreBackup(verifiedTarget, verifiedFile, PASS);
+    expect(await isBackupVerified(restored)).toBe(true);
+    restored.lock();
+  });
+
   it('leaves nothing behind when storage fails part way, and writes the header last', async () => {
     const { r } = await filled();
     const file = await exportBackup(r.vault, PASS);

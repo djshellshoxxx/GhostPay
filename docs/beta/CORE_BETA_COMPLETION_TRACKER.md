@@ -2,6 +2,8 @@
 
 ## Current acceptance ledger for [#1033](https://github.com/djshellshoxxx/GhostPay/pull/1033)
 
+**Status update (2026-12-31):** PR #1033 merged to `main` on 2026-12-21 as `50135e9c74f614fc830256551adfce4714ad506b`. For current release blockers and test state, see [RELEASE_READINESS.md](../consolidation/session8-20261230/RELEASE_READINESS.md) (NO-GO). The dated hold wording below preserves the pre-merge ledger record.
+
 **Hold integration, signing and activation.** The [December 15 scope](../ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and [stop-work boundaries](../ai/STOP_WORK_20261125.md) govern this ledger. The candidate keeps client-side signing, static Pages, testnet-only payments and the existing fee schedule. Unconfigured builds must keep payments disabled.
 
 All implementation rows refer to [source and test commit `5c1a658082238b0c0532153814fb4e3322b7edba`](https://github.com/djshellshoxxx/GhostPay/tree/5c1a658082238b0c0532153814fb4e3322b7edba), tree `deef5c5927d311bd09fba4719dbb9946025ef796`. Short IDs identify the changes within it. Commands and test names identify the evidence to check. Earlier results below belong to their named revisions. For the exact PR tip, use the [current job records](https://github.com/djshellshoxxx/GhostPay/pull/1033/checks) and the qualification results linked from the PR. An unavailable, skipped, cancelled, unfinished or neutral job cannot establish acceptance.

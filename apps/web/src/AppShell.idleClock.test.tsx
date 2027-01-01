@@ -557,7 +557,9 @@ describe('GP-1231-AG-CHECKOUT-REVOKE: idle lock without seller keys or unlocked 
 
     expect(reasons).toEqual(['idle']);
     expect(observedApp?.fragment).toBe(plainFragment);
-    expect(document.querySelector('[role="status"][aria-live]')?.textContent ?? '').not.toMatch(/Local tags locked/i);
+    const status = document.querySelector('[role="status"][aria-live]');
+    expect(status).not.toBeNull();
+    expect(status?.textContent ?? '').not.toMatch(/Local tags locked/i);
   });
 
   it('clears a passphrase-protected fragment and matching hash on idle timeout even with no keys or unlocked vault', async () => {

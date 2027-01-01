@@ -172,7 +172,14 @@ export function AppShell(props: AppShellProps): ReactNode {
   const suspended = useSyncExternalStore(subscribeSession, isSessionSuspended);
   const view = suspended ? 'seller' : profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
   const idleFragmentRef = useRef({ view, fragment });
-  idleFragmentRef.current = { view, fragment };
+  useLayoutEffect(() => {
+    idleFragmentRef.current = { view, fragment };
+  }, [view, fragment]);
+  const preservePlainOnIdleRef = useRef(false);
+  const keepPlainFragmentOnIdle = useCallback(
+    (): boolean => preservePlainOnIdleRef.current && !hasSession() && !services.vault.unlocked,
+    [services.vault],
+  );
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -365,15 +372,6 @@ export function AppShell(props: AppShellProps): ReactNode {
       cancelTimer();
       const hadSession = hasSession();
       const tagsWereUnlocked = services.vault.unlocked;
-      // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
-      runWithAppLockReason(reason, () => {
-        suspendSession();
-      });
-      services.vault.lock();
-      setLockReason(reason);
-      notifyAppLock(reason);
-      setMatches([]);
-      selectForSweep(undefined);
       const isPlainInvoice = (value: string | undefined): boolean => {
         if (value === undefined) return false;
         const kind = classifyQrText(value);
@@ -381,11 +379,30 @@ export function AppShell(props: AppShellProps): ReactNode {
       };
       const open = idleFragmentRef.current;
       const hashFragment = readInvoiceFragment(window.location);
-      if (hashFragment !== undefined && !isPlainInvoice(hashFragment)) {
+      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
+      if (hashFragment !== undefined && !(keepPlainInPay && isPlainInvoice(hashFragment))) {
         clearFragment(window.location, window.history);
       }
-      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
-      if (!keepPlainInPay) setFragment(undefined);
+      preservePlainOnIdleRef.current = keepPlainInPay;
+      try {
+        // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
+        runWithAppLockReason(reason, () => {
+          suspendSession();
+        });
+        services.vault.lock();
+        setLockReason(reason);
+        notifyAppLock(reason);
+      } finally {
+        preservePlainOnIdleRef.current = false;
+      }
+      setMatches([]);
+      selectForSweep(undefined);
+      const stillPreserve = keepPlainInPay && current === expected && !hasSession() && !services.vault.unlocked;
+      const postHash = readInvoiceFragment(window.location);
+      if (postHash !== undefined && !(stillPreserve && isPlainInvoice(postHash))) {
+        clearFragment(window.location, window.history);
+      }
+      if (!stillPreserve) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
       if (!hasSession()) {
@@ -631,7 +648,7 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   return (
     <AppContext.Provider value={state}>
-      <SessionPresentationBoundary>
+      <SessionPresentationBoundary keepPlainFragmentOnIdle={keepPlainFragmentOnIdle}>
       <PrivacyProvider enabled={privacyEnabled} scope={privacyScope}>
       <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
       <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>{t('app.shell.skip')}</a>

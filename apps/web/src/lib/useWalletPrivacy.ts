@@ -89,6 +89,12 @@ export function useWalletPrivacy(
   useLayoutEffect(() => {
     mounted.current = true;
     if (operation.current.signal.aborted) operation.current = new AbortController();
+    let idleLockSeenFromSession = false;
+    let resetToken = 0;
+    const clearSeen = (): void => {
+      idleLockSeenFromSession = false;
+      resetToken++;
+    };
     const runIdleLock = (): void => {
       if (!mounted.current) return;
       rotate();
@@ -96,20 +102,33 @@ export function useWalletPrivacy(
     };
     const unLock = subscribeAppLock((reason) => {
       if (reason === 'idle' && latestIdleLock.current !== undefined) {
+        if (idleLockSeenFromSession) {
+          clearSeen();
+          if (mounted.current) rotate();
+          return;
+        }
         runIdleLock();
         return;
       }
+      clearSeen();
       invalidate();
     });
     const unSession = subscribeSession(() => {
       if (getPendingAppLockReason() === 'idle' && latestIdleLock.current !== undefined) {
+        idleLockSeenFromSession = true;
+        const token = ++resetToken;
+        queueMicrotask(() => {
+          if (resetToken === token) idleLockSeenFromSession = false;
+        });
         runIdleLock();
         return;
       }
+      clearSeen();
       invalidate();
     });
     return () => {
       mounted.current = false;
+      clearSeen();
       revision.current++;
       operation.current.abort();
       unLock(); unSession();

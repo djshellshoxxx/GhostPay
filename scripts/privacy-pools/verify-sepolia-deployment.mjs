@@ -54,6 +54,8 @@ function options(argv, env) {
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
       throw new Error('an RPC setting is not an http(s) URL');
+    if (parsed.hostname.replace(/\.+$/, '').toLowerCase().endsWith('.onion'))
+      throw new Error('an RPC setting must not use a .onion host');
     return parsed.hostname;
   });
   if (hosts[0] === hosts[1]) throw new Error('the two RPCs must be on different hosts');
@@ -80,7 +82,10 @@ async function verify({ urls, hosts, artifacts, forgeOut, pins, artifactPins, re
   const checks = [];
   const reporter = (rpc) => (name, ok, observed) => checks.push({ rpc, name, ok: ok === true, observed });
   const clients = urls.map((url) =>
-    createPublicClient({ transport: http(url, { retryCount, retryDelay: 1500, timeout: 60_000 }) }),
+    createPublicClient({
+      transport: http(url, { retryCount, retryDelay: 1500, timeout: 60_000, fetchOptions: { redirect: 'error' } }),
+      ccipRead: false,
+    }),
   );
 
   const files = artifacts

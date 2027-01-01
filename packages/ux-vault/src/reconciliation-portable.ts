@@ -149,6 +149,11 @@ export interface ReconciliationImportPreview {
    * local one (the local receipt is kept). Always set by the vault; callers should disclose a nonzero count.
    */
   readonly receiptSkippedCount?: number;
+  /**
+   * Present only when nonzero: imported accepted late-payment decisions withheld because another reserving payment for
+   * the same invoice already holds a decision locally or multiple decisions appear in the backup.
+   */
+  readonly withheldLateDecisionCount?: number;
   /** Observations the vault would hold after activation, from the same merge activation applies; backup observations it already holds count once. */
   readonly mergedRecordCount: number;
   /** The most observations one vault holds. */
@@ -797,7 +802,11 @@ function withSaved(document: Document, record: ReconciliationRecord): Document {
     ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
     provenance: 'live-scan',
   };
-  const kept = prior?.provenance === 'imported-history' ? revalidated(live, prior) : prior;
+  // Single-record save checks conflicts against the current document (at most one accepted late decision survives;
+  // observeInvoicePayments precomputes conflicts across the whole batch).
+  const kept = prior?.provenance === 'imported-history'
+    ? revalidated(live, prior, lateDecisionConflict(prior, document.records, new Set(document.tombstones)))
+    : prior;
   if (kept?.invoiceDigest !== undefined && chosen !== undefined && kept.invoiceDigest !== chosen)
     fail({ key: 'error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation' });
   const invoiceDigest = kept?.invoiceDigest ?? chosen;
@@ -879,16 +888,36 @@ function withImportedLink(
   };
 }
 
+function lateDecisionConflict(
+  restored: VaultRecord,
+  records: Iterable<VaultRecord>,
+  released: ReadonlySet<string>,
+): boolean {
+  if (restored.lateAcceptedAt === undefined || restored.invoiceDigest === undefined) return false;
+  if (!reservesInvoice(restored, released)) return false;
+  for (const other of records) {
+    if (other.id !== restored.id && other.invoiceDigest === restored.invoiceDigest &&
+        other.lateAcceptedAt !== undefined && reservesInvoice(other, released)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * A live observation takes over the link of the restored copy of the same inclusion only as far as its own facts support
  * it (see `withImportedLink`). The copy's status is backup data and tombstoned ids never get here, so a precautionary
  * invalidation does not drop the link. Without a live block time the copy's time and late decision cannot be checked.
  * The copy's own link survives a payment that proves late: it is the seller's annotation, counts nothing until
- * accepted, and `proposeInvoiceMatch` offers that decision.
+ * accepted, and `proposeInvoiceMatch` offers that decision. When another reserving payment already holds an accepted
+ * late decision for the same invoice (`heldLateDecision`), the annotation survives without promoting `lateAcceptedAt`.
  */
-function revalidated(live: VaultRecord, restored: VaultRecord): VaultRecord {
+function revalidated(live: VaultRecord, restored: VaultRecord, heldLateDecision = false): VaultRecord {
   if (live.blockTimestamp === undefined && restored.blockTimestamp !== undefined) return live;
-  return withImportedLink(live, { ...restored, evidenceStatus: live.evidenceStatus }, false, []);
+  const candidate = heldLateDecision && restored.lateAcceptedAt !== undefined
+    ? (({ lateAcceptedAt: _dropped, ...rest }) => { void _dropped; return { ...rest, evidenceStatus: live.evidenceStatus }; })(restored)
+    : { ...restored, evidenceStatus: live.evidenceStatus };
+  return withImportedLink(live, candidate, false, []);
 }
 
 /**
@@ -896,7 +925,7 @@ function revalidated(live: VaultRecord, restored: VaultRecord): VaultRecord {
  * observations its own vault did not hold when it was set: the local cutoff applies to imported records, the imported
  * cutoff to local imported history (to every record once tombstones are saturated). Records already invalid stay so.
  */
-function mergeImport(document: Document, imported: Document): Document {
+function mergeImportResult(document: Document, imported: Document, now: number): { readonly merged: Document; readonly withheldLateDecisionCount: number } {
   const tombstones = [...new Set([...document.tombstones, ...imported.tombstones])];
   const overflowed = tombstones.length > MAX_RECONCILIATION_RECORDS;
   const saturated = document.saturated || imported.saturated || overflowed;
@@ -922,7 +951,7 @@ function mergeImport(document: Document, imported: Document): Document {
   );
   const heldHere = new Set(records.filter((r) => reservesInvoice(r, released) && !linkedThere.has(`${r.id} ${r.invoiceDigest}`))
     .map((r) => r.invoiceDigest));
-  // A backup never adds a late decision to a saved payment beside one this vault already holds for that invoice,
+  // A backup never adds a late decision to a payment beside one this vault already holds for that invoice,
   // nor when the backup itself carries accepted late decisions for more than one reserving payment of that invoice.
   const decidedHere = new Set(records.filter((r) => r.lateAcceptedAt !== undefined && reservesInvoice(r, released))
     .map((r) => r.invoiceDigest));
@@ -932,26 +961,37 @@ function mergeImport(document: Document, imported: Document): Document {
       decidedThere.set(r.invoiceDigest, (decidedThere.get(r.invoiceDigest) ?? 0) + 1);
     }
   }
+  let withheldLateDecisionCount = 0;
   const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
     const index = known.get(record.id);
+    const lateConflict = record.lateAcceptedAt !== undefined &&
+      record.invoiceDigest !== undefined &&
+      (decidedHere.has(record.invoiceDigest) || (decidedThere.get(record.invoiceDigest) ?? 0) > 1);
     if (index !== undefined) {
-      const held = heldHere.has(record.invoiceDigest) ||
-        (record.lateAcceptedAt !== undefined &&
-          (decidedHere.has(record.invoiceDigest) ||
-            (record.invoiceDigest !== undefined && (decidedThere.get(record.invoiceDigest) ?? 0) > 1)));
-      if (!saturated) records[index] = withImportedLink(records[index]!, record, held, invoices, released);
+      const held = heldHere.has(record.invoiceDigest) || lateConflict;
+      if (!saturated) {
+        const before = records[index]!;
+        const after = withImportedLink(before, record, held, invoices, released);
+        if (lateConflict && before.lateAcceptedAt === undefined && after.lateAcceptedAt === undefined &&
+            withImportedLink(before, record, heldHere.has(record.invoiceDigest), invoices, released).lateAcceptedAt !== undefined) {
+          withheldLateDecisionCount += 1;
+        }
+        records[index] = after;
+      }
       continue;
     }
-    const next: VaultRecord = { ...record, provenance: 'imported-history' };
-    records.push(
-      record.evidenceStatus === 'invalidated-after-reorg' ||
-        tombstones.includes(record.id) ||
-        covers(local, record) ||
-        (saturated && covers(remote, record))
-        ? invalidated(next)
-        : next,
-    );
+    const willInvalidate = record.evidenceStatus === 'invalidated-after-reorg' ||
+      tombstones.includes(record.id) ||
+      covers(local, record) ||
+      (saturated && covers(remote, record));
+    const stripLate = lateConflict && reservesInvoice(record, released);
+    const next: VaultRecord = stripLate
+      ? (({ lateAcceptedAt: _dropped, ...rest }) => { void _dropped; return { ...rest, provenance: 'imported-history' }; })(record)
+      : { ...record, provenance: 'imported-history' };
+    const candidate = willInvalidate ? invalidated(next) : next;
+    if (stripLate && !confirmedInvalid(candidate, released)) withheldLateDecisionCount += 1;
+    records.push(candidate);
   }
   const receipts = [...document.receipts];
   const localPayments = new Set(document.receipts.map((r) => receiptPayment(r.receipt)));
@@ -980,22 +1020,29 @@ function mergeImport(document: Document, imported: Document): Document {
         const b = BigInt(rec.blockNumber);
         if (minBlock === undefined || b < minBlock) minBlock = b;
         if (at !== null) {
-          at = overflowCutoffAt(at ?? 0, rec.recordedAt);
+          at = overflowCutoffAt(at ?? now, rec.recordedAt);
         }
       }
     }
     if (minBlock !== undefined) cutoff = mergeCutoffs(cutoff, { from: minBlock, at: at ?? null });
   }
   return {
-    version: 3,
-    records,
-    tombstones: tombstones.slice(0, MAX_RECONCILIATION_RECORDS),
-    invalidatedFrom: cutoff?.from.toString() ?? null,
-    invalidatedAt: cutoff?.at ?? null,
-    saturated,
-    invoices,
-    receipts,
+    merged: {
+      version: 3,
+      records,
+      tombstones: tombstones.slice(0, MAX_RECONCILIATION_RECORDS),
+      invalidatedFrom: cutoff?.from.toString() ?? null,
+      invalidatedAt: cutoff?.at ?? null,
+      saturated,
+      invoices,
+      receipts,
+    },
+    withheldLateDecisionCount,
   };
+}
+
+function mergeImport(document: Document, imported: Document, now: number): Document {
+  return mergeImportResult(document, imported, now).merged;
 }
 
 const exceedsArchiveLimit = (merged: Document): boolean =>
@@ -1395,6 +1442,14 @@ class ReconciliationVault {
           txActive.add(rec.transactionHash);
         }
       }
+      const lateCounts = new Map<string, number>();
+      for (const existing of records.values()) {
+        if (existing.lateAcceptedAt !== undefined && existing.invoiceDigest !== undefined && reservesInvoice(existing, tombstones)) {
+          lateCounts.set(existing.invoiceDigest, (lateCounts.get(existing.invoiceDigest) ?? 0) + 1);
+        }
+      }
+      const priorLateConflicts = new Set<string>();
+      for (const [digest, count] of lateCounts) if (count > 1) priorLateConflicts.add(digest);
       for (const record of observations.values()) {
         const prior = records.get(record.id);
         const related = isRelated(record);
@@ -1406,7 +1461,8 @@ class ReconciliationVault {
         // A restored copy is untrusted history: a write takes the live facts and never converts the copy's own.
         const restored = prior?.provenance === 'imported-history' ? prior : undefined;
         const live: VaultRecord = { ...record, provenance: 'live-scan' };
-        const fresh = restored === undefined ? live : revalidated(live, restored);
+        const heldLate = restored?.invoiceDigest !== undefined && priorLateConflicts.has(restored.invoiceDigest);
+        const fresh = restored === undefined ? live : revalidated(live, restored, heldLate);
         // A restored link changes only on verified evidence that carries at least its block time.
         const waits = restored?.invoiceDigest !== undefined && (record.evidenceStatus !== 'verified-at-scan' ||
           (record.blockTimestamp === undefined && restored.blockTimestamp !== undefined));
@@ -1885,7 +1941,7 @@ class ReconciliationVault {
     const current = (await this.snapshot()).document;
     this.guard(revision);
     // The same merge as activation: the count is what activation would mark invalid, not only what the backup says.
-    const merged = mergeImport(current, document);
+    const { merged, withheldLateDecisionCount } = mergeImportResult(current, document, this.now());
     const preview = Object.freeze({
       readOnly: merged.saturated,
       recordCount: document.records.length,
@@ -1893,6 +1949,7 @@ class ReconciliationVault {
       invoiceCount: document.invoices.length,
       receiptCount: document.receipts.length,
       receiptSkippedCount: document.receipts.length - (merged.receipts.length - current.receipts.length),
+      ...(withheldLateDecisionCount > 0 ? { withheldLateDecisionCount } : {}),
       mergedRecordCount: merged.records.length,
       recordLimit: MAX_RECONCILIATION_RECORDS,
       overRecordLimit: merged.records.length > MAX_RECONCILIATION_RECORDS,
@@ -1911,7 +1968,7 @@ class ReconciliationVault {
     assertImportedReceipts(imported);
     await this.change((document) => {
       // Imported tombstones apply to existing records too; imports cannot reverse known invalidation.
-      const merged = mergeImport(document, imported);
+      const merged = mergeImport(document, imported, this.now());
       if (merged.saturated && !preview.readOnly)
         throw new UserFacingError(
           { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' },
