@@ -206,24 +206,35 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(sends(wallet)).toHaveLength(1);
   }, 30_000);
 
-  it('does not carry that warning over to the approval of the next invoice', async () => {
+  it.each(['Approve-and-send', 'recheck'] as const)('does not carry the %s mismatch warning to the next invoice', async (source) => {
     const wallet = new MockWallet();
     const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; seen?: 'other' | 'none' } = { approval: undefined, allowance: 0n };
+    if (source === 'Approve-and-send') chain.seen = 'other';
     const user = await slowApproval(wallet, chain);
     const differs = /differs from the preview/i;
-    chain.seen = 'other';
+    if (source === 'Approve-and-send') {
+      expect(screen.getByText(differs)).toBeTruthy();
+      // A pending recheck saves the original warning without raising a new mismatch.
+      delete chain.seen;
+    } else {
+      chain.seen = 'other';
+    }
     await user.click(screen.getByRole('button', { name: RECHECK }));
+    if (source === 'Approve-and-send') await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
     await screen.findByText(differs, undefined, { timeout: 5000 });
+    expect(sends(wallet)).toHaveLength(1);
 
     const next = await makeParsed({ tokenAmount: '50' });
     delete chain.seen;
     act(() => { setHash(next.fragment); window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await sendApproval(user);
     expect(sends(wallet)).toHaveLength(2);
+    expect(screen.queryByText(differs)).toBeNull();
     await user.click(screen.getByRole('button', { name: RECHECK }));
     await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
     expect(screen.queryByText(differs)).toBeNull();
     expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
+    expect(sends(wallet)).toHaveLength(2);
   }, 30_000);
 
   it('runs one check at a time and keeps focus on the button meanwhile', async () => {

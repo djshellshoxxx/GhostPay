@@ -22,6 +22,12 @@
 - Owned paths: the files of #1346 to #1349, the review fixes to them listed in the batch 12 part of the consolidation ledger, the session 8 records and this entry.
 - Acceptance: invoices, profiles and receipts that `main` reads are still read; every code fix has a test that failed first.
 
+## GP-0101-CODEX-RECHECK · Approval warning reset (2027-01-01)
+
+- Worker Codex A on `codex/standard-0101-A`, base `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
+- Exclusive path `apps/web/src/views/Pay.approvalRecheck.test.tsx`.
+- Acceptance requires a mismatched approval first observed during Approve-and-send or a later recheck to stay with its own invoice. The next invoice must show its own pending status without the previous warning or a second wallet prompt on recheck.
+
 ## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10`, base `a8463d2fa`.
