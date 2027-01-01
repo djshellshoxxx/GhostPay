@@ -615,8 +615,8 @@ test('[E4] a seller who was offline until after expiry finds the late payment, c
   await expect(storedRecord(restored, hash)).toContainText('Imported historical observation');
   expect(await decisionOf(restored, hash)).toBe(decision);
   await scanAll(restored, 1);
-  // Since #1308 (ADR-0026 "Revalidation"), a verified live scan promotes the restored record automatically.
-  await expect(ledger(restored).getByRole('button', { name: 'Add verified payment to ledger' })).toHaveCount(0);
+  // ADR-0026 revalidation upgrades the saved observation even while manual annotation is available.
+  await expect(storedRecord(restored, hash)).toContainText('Router-verified when scanned');
   await expectAcceptedOnce(restored, digest);
   expect(await decisionOf(restored, hash)).toBe(decision);
   await expect(storedRecord(restored, hash)).toHaveCount(1);

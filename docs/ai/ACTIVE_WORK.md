@@ -16,6 +16,12 @@
 - Owned paths: `scripts/lib/is-main.mjs`, `apps/web/scripts/isMain.mjs`, the run-as-program guard of each script that now imports one of them (and of `scripts/recovery/stealth-export-recover.mjs`), `scripts/testnet/{deploy.sh,make-manifest.mjs,make-manifest.test.mjs}`, `scripts/tests/{symlinked-entry,testnet-deploy}.test.mjs`, `apps/web/src/validateDeploymentsScript.test.ts`, `docs/operators/testnet-runbook.md`, `tools/device-compatibility/README.md`, the batch 10 part of the ledger and this entry.
 - Acceptance: every new test fails on `a8463d2fa` and passes here; `deploy.sh broadcast` sends nothing unless the preflight prints the expected chain id.
 
+## GP-0101-CODEX-E4 — verify a restored late payment after scanning (2027-01-01)
+
+- Codex B on `codex/standard-e4-0101` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
+- Own E4 in `apps/web/e2e/recovery-matrix/expiry.matrix.ts` and this entry.
+- Require the same transaction to move from imported history to router verification on rescan, with the original decision, exactly one credit and no second sweep.
+
 ## GP-1231-S8-B10-REVIEW: batch 10 review findings (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b10`, on top of the batch 10 records.
