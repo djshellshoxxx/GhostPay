@@ -261,9 +261,9 @@ async function httpError(res: Response): Promise<RelayerHttpError> {
   return new RelayerHttpError(res.status, code, min);
 }
 
-/** A 4xx is a refusal by definition; a 503 only when the relayer itself wrote it (a proxy 503 may follow forwarding). */
+/** A 4xx (except 408/409) is a refusal by definition; a 503 only when its relayer code is in NOTHING_SENT. */
 function nothingWasSent(e: RelayerHttpError): boolean {
-  if (e.status === 503) return e.relayerCode !== undefined;
+  if (e.status === 503) return e.relayerCode !== undefined && NOTHING_SENT.has(e.relayerCode);
   return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 409;
 }
 

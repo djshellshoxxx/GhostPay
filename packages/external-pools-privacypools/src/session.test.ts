@@ -323,6 +323,19 @@ describe('a vault locked while something is on its way', () => {
     expect(posts(x.r)).toBe(1);
   });
 
+  it('still surfaces RelayOutcomeUnknownError when a txHash cannot be journalled after lock', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    const pendingHash = `0x${'cd'.repeat(32)}`;
+    x.r.setRelayer({ badRequestResult: { success: false, error: `BlockchainError::TRANSACTION_PENDING(pending, {"hash":"${pendingHash}"})` } });
+    onRelayerCall(x, '/relayer/request', () => { x.r.vault.lock(); });
+    const err = await x.s.exit(note.noteId, quote).then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(RelayOutcomeUnknownError);
+    expect((err as RelayOutcomeUnknownError).txHash).toBe(pendingHash);
+    expect(posts(x.r)).toBe(1);
+  });
+
   it('leaves alone the attempt of a withdrawal that is still being proved', async () => {
     const x = await world();
     const note = await deposited(x);

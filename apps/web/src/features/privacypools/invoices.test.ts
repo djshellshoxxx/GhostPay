@@ -32,6 +32,16 @@ describe('received payments that can be deposited', () => {
     await expect(readBalances(rpc, USDC_SEPOLIA, [S2])).resolves.toEqual(new Map([[S2, 7n]]));
   });
 
+  it('rejects malformed native and ERC-20 balance responses', async () => {
+    for (const bad of ['0x', '', '100', false, true, `0x${'0'.repeat(65)}`]) {
+      const rpc = mockRpc(SEPOLIA, () => bad);
+      await expect(readBalances(rpc, 'native', [S1])).rejects.toThrow(/malformed balance/);
+      await expect(readBalances(rpc, USDC_SEPOLIA, [S2])).rejects.toThrow(/malformed balance/);
+    }
+    const shortWord = mockRpc(SEPOLIA, () => '0x5');
+    await expect(readBalances(shortWord, USDC_SEPOLIA, [S2])).rejects.toThrow(/malformed balance/);
+  });
+
   it('takes the invoice from a linked or exactly matching ledger record only', () => {
     const payment = poolPayments([match(S1)], 'native')[0]!;
     const record = { stealthAddress: S1.toLowerCase(), transactionHash: TX, invoiceDigest: DIGEST };
