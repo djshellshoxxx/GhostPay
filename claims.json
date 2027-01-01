@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T15:11:04.258Z",
+  "updated_at": "2027-01-01T15:11:41.546Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4125,6 +4125,24 @@
       ],
       "merge_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
       "integrated_via": 1362
+    },
+    {
+      "id": "GP-0101-AG-ONION-EXIT10",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/onion-exit-and-ipv6-20270101",
+      "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
+      "head_sha": "24d28391",
+      "pr": 1363,
+      "status": "ready_for_review",
+      "claimed_at": "2027-01-01T15:11:41.546Z",
+      "heartbeat_at": "2027-01-01T15:11:41.546Z",
+      "scope": "Use distinct Node exit code 10 for non-.onion URLs and allow IPv4-mapped IPv6 literals in pre-deploy-check.sh and deploy.sh (Graphify P2 #1/#2 from #1361).",
+      "paths": [
+        "packages/contracts/scripts/pre-deploy-check.sh",
+        "scripts/testnet/deploy.sh",
+        "scripts/tests/onion-guards.test.mjs"
+      ]
     }
   ],
   "observed_external": [
