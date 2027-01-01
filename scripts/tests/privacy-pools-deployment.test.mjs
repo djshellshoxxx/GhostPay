@@ -366,6 +366,7 @@ test('an unreachable node exits 2 and never prints the RPC path or key', async (
 test('the same host twice, a non-URL or an unknown flag is a usage error', async () => {
   for (const [argv, env] of [
     [[], { PP_SEPOLIA_RPC_A: 'http://node.example/a', PP_SEPOLIA_RPC_B: 'http://node.example/b' }],
+    [[], { PP_SEPOLIA_RPC_A: 'https://sepolia.drpc.org', PP_SEPOLIA_RPC_B: 'https://sepolia.drpc.org.' }],
     [[], { PP_SEPOLIA_RPC_A: 'not a url' }],
     [['--nope'], {}],
     [['--artifacts'], {}],
@@ -417,6 +418,20 @@ test('matchBytecode masks a library self address', () => {
   assert.equal(matchBytecode({ artifact, code, selfAddress: addr(0x9), libraries: {} }).ok, false);
 });
 
+test('matchBytecode rejects invalid hex and verifies links before masking immutables', () => {
+  assert.equal(matchBytecode({ artifact: { object: '0x6001' }, code: '0x6001zz', libraries: {} }).ok, false);
+  assert.equal(matchBytecode({ artifact: { object: '0x6001' }, code: '0x6001a', libraries: {} }).ok, false);
+  assert.equal(matchBytecode({ artifact: { object: '0x0x6001' }, code: '0x6001', libraries: {} }).ok, false);
+  const overlap = {
+    object: `0x6001${'00'.repeat(20)}6002`,
+    linkReferences: { 'P.sol': { Lib: [{ start: 2, length: 20 }] } },
+    immutableReferences: { 1: [{ start: 2, length: 20 }] },
+  };
+  const code = `0x6001${'de'.repeat(20)}6002`;
+  assert.equal(matchBytecode({ artifact: overlap, code, libraries: { Lib: `0x${'00'.repeat(20)}` } }).ok, false);
+  assert.equal(matchBytecode({ artifact: overlap, code, libraries: { Lib: `0x${'de'.repeat(20)}` } }).ok, true);
+});
+
 test('--forge-out compares every pinned contract byte for byte', async (t) => {
   const world = makeWorld();
   const out = tempDir(t);
@@ -453,10 +468,11 @@ test('--forge-out compares every pinned contract byte for byte', async (t) => {
 test('privacyPoolsHexValues sees the privacy-pools entry and shared constants, not other routes', () => {
   const source = [
     `const SHARED = '${addr(1)}';`,
-    `entries: [ { route: 'privacy-pools', contracts: { entrypoint: '${addr(2)}' } },`,
-    `{ route: 'railgun', contracts: { proxy: '${addr(3)}' } } ]`,
+    `entries: [ { route: 'privacy-pools', /* route: 'other' */ contracts: { entrypoint: '${addr(2)}' } },`,
+    `{ route: 'railgun', contracts: { proxy: '${addr(3)}' } },`,
+    `{ 'route': 'privacy-pools', contracts: { pool: '${addr(4)}' } } ]`,
   ].join('\n');
-  assert.deepEqual(privacyPoolsHexValues(source), [addr(1), addr(2)]);
+  assert.deepEqual(privacyPoolsHexValues(source), [addr(1), addr(2), addr(4)]);
 });
 
 test('every Privacy Pools address and code hash in the app manifest is covered by the provenance pins', () => {
