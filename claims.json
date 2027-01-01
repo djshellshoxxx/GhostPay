@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T15:11:41.546Z",
+  "updated_at": "2027-01-01T18:05:42Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4142,6 +4142,38 @@
         "packages/contracts/scripts/pre-deploy-check.sh",
         "scripts/testnet/deploy.sh",
         "scripts/tests/onion-guards.test.mjs"
+      ]
+    },
+    {
+      "id": "GP-0101-CODEX-RECHECK",
+      "coordinator": "Codex standard beta",
+      "worker": "Codex A",
+      "branch": "codex/standard-0101-A",
+      "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
+      "status": "in_progress",
+      "claimed_at": "2027-01-01T18:05:42Z",
+      "heartbeat_at": "2027-01-01T18:05:42Z",
+      "scope": "Test Approve-and-send warning reset in isolation (session 8 backlog, no Pay.tsx edits).",
+      "paths": [
+        "apps/web/src/views/Pay.approvalRecheck.test.tsx"
+      ]
+    },
+    {
+      "id": "GP-0101-CODEX-INDEXER-COPY",
+      "coordinator": "Codex standard beta",
+      "worker": "Codex D",
+      "branch": "codex/standard-0101-D",
+      "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
+      "status": "in_progress",
+      "claimed_at": "2027-01-01T18:05:42Z",
+      "heartbeat_at": "2027-01-01T18:05:42Z",
+      "scope": "Explain repeated saved-payment ranges on resumed scans in existing operator disclosure and user guide (session 8 item 9). Copy and tests only, no routing or scan behavior change.",
+      "paths": [
+        "apps/web/src/lib/scanPrivacy.ts (Indexer operator text only)",
+        "apps/web/src/views/Settings.disclosureRoles.test.tsx",
+        "apps/web/src/lib/scanPrivacy.test.ts",
+        "apps/web/locales/{en,es,ar,ja}.json (scanPrivacy.disclosure.indexer only)",
+        "docs/user/privacy-limits.md (indexer disclosure only)"
       ]
     }
   ],
