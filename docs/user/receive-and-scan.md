@@ -11,6 +11,8 @@ Sellers do not get a notification when someone pays. The router (or a payer payi
 3. The app downloads announcement logs in ranges your RPC allows and tests each one in a background worker. A **view tag** (one byte per announcement) lets the scanner skip about 255 out of 256 non-matching announcements cheaply. It does not reduce what is downloaded.
 4. Matches appear under *Payments found*. A checkpoint lets you resume later.
 
+If you set a **second RPC** in Settings, choose a different operator from the one that handles your scans. GhostPay can use the same URL for both roles. Even two different URLs run by one operator give you no independent check.
+
 ## Resume a scan
 
 Use the same seller keys, chain, scan mode and provider settings. The browser stores an encrypted checkpoint with the payment observations it covers. Select **Start scan** to check them again. A saved row alone cannot verify a payment or authorize a receipt. If a previous payment could not be checked, try again with the provider available. If the history limit removed older observations, start a new scan from a block before those payments.
@@ -34,7 +36,9 @@ This is the most important rule for sellers.
 
 ## Local client tags
 
-You can attach a private label (for example "order 1042") to a match. Tags are encrypted in this browser with keys derived from your viewing key: only ciphertext is stored in IndexedDB. The tag vault locks after the idle time you set in Settings and whenever the seller keys are wiped or changed, and it can be wiped. Limits: tags move between devices only in an encrypted tag archive you download and import under Seller keys, do not survive clearing site data, and are readable while unlocked by anything running in your browser session.
+You can attach a private label such as “order 1042” to a match. GhostPay encrypts these tags with keys derived from your viewing key and stores only ciphertext in IndexedDB. The tag vault locks after the idle time you set in Settings and whenever you wipe your seller keys. While it is unlocked, anything running on this page can read the labels.
+
+**In the lean Pages build, labels stay in this browser profile.** Clearing site data deletes them. Restoring your seller keys and scanning again cannot recover them. Only the full build lets you move labels between devices using an encrypted tag archive under **Seller keys**.
 
 ## Reorgs and duplicates
 
