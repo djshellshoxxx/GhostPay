@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { MemoryVaultStorage, Vault, type VaultStorage } from '@ghostpay/external-pools';
 import { PrivacyPoolsSession } from '@ghostpay/external-pools-privacypools';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { poolVaultExists, poolVaultStorage, replaceFromBackup } from './vaultStorage';
 
 const KDF = { N: 1 << 14, r: 8, p: 1 };
@@ -93,4 +93,66 @@ describe('restoring a backup where a vault already is', () => {
     await poolVaultStorage(globalThis.indexedDB, 'first').set('hdr', 'x');
     expect(await poolVaultStorage(globalThis.indexedDB, 'second').get('hdr')).toBeUndefined();
   });
+
+  it('derives the vault key once per required pass (3, not 6) when restoring into an empty vault', async () => {
+    const { backup } = await twoVaults();
+    const storage = new MemoryVaultStorage();
+    const aside = new MemoryVaultStorage();
+    const spy = vi.spyOn(Vault, 'importBundle');
+    try {
+      await expect(replaceFromBackup(storage, aside, backup, 'not the password')).rejects.toThrow();
+      expect(await storage.keys()).toEqual([]);
+      expect(await aside.keys()).toEqual([]);
+
+      spy.mockClear();
+      const restored = await replaceFromBackup(storage, aside, backup, PASSWORD);
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect([...(await restored.getCache('theirs'))!]).toEqual([9]);
+      expect(await aside.keys()).toEqual([]);
+      restored.lock();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('fails closed before deriving keys when storage.keys() throws and leaves empty storage clean on corrupt backup', async () => {
+    const { backup } = await twoVaults();
+    const broken = new MemoryVaultStorage();
+    vi.spyOn(broken, 'keys').mockRejectedValueOnce(new Error('idb unavailable'));
+    const aside = new MemoryVaultStorage();
+    const spy = vi.spyOn(Vault, 'importBundle');
+    try {
+      await expect(replaceFromBackup(broken, aside, backup, PASSWORD)).rejects.toThrow('idb unavailable');
+      expect(spy).not.toHaveBeenCalled();
+      expect(await aside.keys()).toEqual([]);
+
+      const empty = new MemoryVaultStorage();
+      await expect(replaceFromBackup(empty, aside, '{}', PASSWORD)).rejects.toThrow();
+      expect(await empty.keys()).toEqual([]);
+      expect(await aside.keys()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('re-reads storage keys after scratch restore so a key added during derivation is backed up to aside', async () => {
+    const { storage, backup } = await twoVaults();
+    const aside = new MemoryVaultStorage();
+    let injected = false;
+    const orig = Vault.importBundle.bind(Vault);
+    const spy = vi.spyOn(Vault, 'importBundle').mockImplementation(async (s, bundle, pass) => {
+      if (!injected) {
+        injected = true;
+        await storage.set('concurrent', 'keep-me');
+      }
+      return orig(s, bundle, pass);
+    });
+    try {
+      const restored = await replaceFromBackup(storage, aside, backup, PASSWORD);
+      expect(await aside.get('concurrent')).toBe('keep-me');
+      restored.lock();
+    } finally {
+      spy.mockRestore();
+    }
+  }, 120_000);
 });

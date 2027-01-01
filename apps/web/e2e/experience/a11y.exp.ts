@@ -5,7 +5,7 @@ import { acknowledgeBackupWaiver } from '../helpers';
 import { reviewSweep } from '../sweep-review';
 import { TEXT_SPACING, VIEWS, addStyles, axe, axeClean, clippedText, focusStop, hasFocus, injectManualWallet, liveLog, openDisclosures, openView, recordLive, reorderedTokens, repeatedNames, setLanguage, tabProblems, tabThrough, unreachedControls } from './a11y-tools';
 import { PASSPHRASE, connectWallet, expect, freshAddress, fundedAccount, layoutProblems, newVisitor, openSite, test, type Site } from './fixtures';
-import { heldDefect, type KnownDefect } from './known-defects';
+import { heldDefect } from './known-defects';
 
 const FINALITY = 100;
 const PRICE = 500_000_000_000_000_000n;
@@ -245,7 +245,7 @@ async function tabTo(page: Page, target: Locator, label: string): Promise<void> 
 }
 
 /** Activates a control with the keyboard and checks that focus did not fall back to the document. */
-async function press(page: Page, target: Locator, label: string, key = 'Enter', after?: () => Promise<void>, held?: KnownDefect): Promise<void> {
+async function press(page: Page, target: Locator, label: string, key = 'Enter', after?: () => Promise<void>): Promise<void> {
   await tabTo(page, target, label);
   const stop = await focusStop(page);
   expect.soft(stop.outline, `${label}: visible focus`).not.toBe('none');
@@ -254,20 +254,18 @@ async function press(page: Page, target: Locator, label: string, key = 'Enter', 
   const kept = await hasFocus(page);
   if (!kept) await page.keyboard.press('Tab');
   const lost = `focus is lost after "${label}"; the next Tab goes to ${(await focusStop(page)).name}`;
-  if (held === undefined) expect.soft(kept, lost).toBe(true);
-  else await heldDefect(held, () => { expect(kept, lost).toBe(true); });
+  expect.soft(kept, lost).toBe(true);
 }
 
 /** Every expected message reached a live region, in any order. */
-async function announced(page: Page, what: string, texts: readonly RegExp[], held?: KnownDefect): Promise<void> {
+async function announced(page: Page, what: string, texts: readonly RegExp[]): Promise<void> {
   const told = await liveLog(page);
   // Project policy (#286): live regions never carry addresses, hashes or amounts.
   expect.soft(told.filter((l) => /0x[0-9a-f]{40,}/i.test(l) || /\d+(?:[.,]\d+)?\s*(?:ETH|USDC|USD)\b/.test(l)), `${what}: no address, hash or amount is spoken`).toEqual([]);
   for (const text of texts) {
     const spoken = told.some((l) => text.test(l));
     const silent = `${what} is announced (${String(text)}); live regions said ${JSON.stringify(told)}`;
-    if (held === undefined) expect.soft(spoken, silent).toBe(true);
-    else await heldDefect(held, () => { expect(spoken, silent).toBe(true); });
+    expect.soft(spoken, silent).toBe(true);
   }
   await recordLive(page);
 }

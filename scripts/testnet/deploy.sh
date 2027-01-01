@@ -123,7 +123,56 @@ if [[ "$mode" == rehearse ]]; then
 fi
 
 # ---------------------------------------------------------------- simulate / broadcast against RPC_URL
+is_onion_url() {
+  local raw="${1-}"
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+      const raw = (process.argv[1] || "").trim();
+      const norm = (h) => h.replace(/\.+$/, "").toLowerCase();
+      let parsedHost = "";
+      try { parsedHost = new URL(raw).hostname; } catch {}
+      if (!parsedHost) {
+        const stripped = raw.replace(/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:[/\\]+|(?:https?|wss?):)/i, "").replace(/^[/\\]+/, "");
+        const auth = stripped.split(/[/?#\\]/)[0] || "";
+        const hostPort = auth.split("@").pop() || "";
+        if (/%|[\s\x00-\x1f\x7f]|[^\x20-\x7e]/.test(hostPort)) process.exit(0);
+        if (hostPort.startsWith("[")) {
+          if (!/^\[[0-9a-fA-F:]+\](?::\d*)?$/.test(hostPort)) process.exit(0);
+          process.exit(1);
+        }
+        parsedHost = hostPort.replace(/:.*$/, "");
+      }
+      process.exit(norm(parsedHost).endsWith(".onion") ? 0 : 1);
+    ' "$raw" || { local rc=$?; [[ "$rc" -ne 1 ]]; }
+    local rc=$?
+    return "$rc"
+  fi
+  local LC_ALL=C
+  local auth="$raw"
+  auth="${auth#"${auth%%[![:space:]]*}"}"
+  auth="${auth%"${auth##*[![:space:]]}"}"
+  if [[ "$auth" =~ ^([a-zA-Z][a-zA-Z0-9+.-]*):[/\\]+ ]]; then
+    auth="${auth#"${BASH_REMATCH[0]}"}"
+  elif [[ "$auth" =~ ^([Hh][Tt][Tt][Pp][Ss]?|[Ww][Ss][Ss]?): ]]; then
+    auth="${auth#"${BASH_REMATCH[0]}"}"
+  fi
+  while [[ "$auth" == /* || "$auth" == \\* ]]; do auth="${auth#?}"; done
+  auth="${auth%%[/?#\\]*}"
+  local hostPort="${auth##*@}"
+  # Fail closed when authority holds percent-encoding, whitespace/control, or non-ASCII bytes bash cannot normalize.
+  if [[ "$hostPort" == *%* || "$hostPort" =~ [[:space:][:cntrl:]] || "$hostPort" =~ [^[:print:]] ]]; then return 0; fi
+  if [[ "$hostPort" == \[* ]]; then
+    if [[ ! "$hostPort" =~ ^\[[0-9a-fA-F:]+\](:[0-9]*)?$ ]]; then return 0; fi
+    return 1
+  fi
+  local host="${hostPort%%:*}"
+  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+  while [[ "$host" == *. ]]; do host="${host%.}"; done
+  [[ "$host" == *.onion ]]
+}
+
 [[ -n "${RPC_URL:-}" ]] || die "RPC_URL is required"
+if is_onion_url "$RPC_URL"; then die "RPC_URL must not use a .onion host (Foundry would look it up in local DNS)"; fi
 actual="$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)"
 [[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '$(show "${actual:-unreachable}")', expected $chain_id for $network"
 

@@ -1324,4 +1324,18 @@ describe('G2-06: the sweep step-up is not offered to the browser password manage
     expect(field.getAttribute('name')).toBe('ghostpay-step-up-sweep');
     expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Do not let your browser save it\. If the saved vault is damaged .* before you remove the vault\.$/);
   });
+
+  it('HD-12: shows Verify backup recovery guidance inside the error alert when the saved vault cannot open', async () => {
+    const user = await toSweep({ vaultPass: VAULT_PASS });
+    await screen.findByText('5 USDC');
+    await user.click(screen.getByLabelText(/Directly/));
+    await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
+    const review = screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' });
+    await user.click(review);
+    await waitFor(() => { expect(review.disabled).toBe(false); });
+    await user.type(screen.getByLabelText('Vault passphrase (required for each sweep action)'), 'wrong passphrase here');
+    await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
+    const alert = await screen.findByRole('alert', undefined, { timeout: 30_000 });
+    expect(alert.textContent).toMatch(/Verify backup.*Seller keys/i);
+  });
 });

@@ -38,10 +38,12 @@ export function MirrorNoticeLanguage(): null {
     }
     const label = notice.querySelector<HTMLElement>('[data-mirror-language]');
     if (label !== null) {
-      label.hidden = reviewed;
+      // The verification link points to an English-only guide even once a locale is reviewed, matching AppShell.tsx.
+      const english = locale === 'en';
+      label.hidden = english;
       label.lang = locale;
       label.dir = directionOf(locale);
-      label.textContent = reviewed ? '' : `(${t('pagesMirror.english')})`;
+      label.textContent = english ? '' : `(${t('pagesMirror.english')})`;
     }
   }, [locale, t, parts]);
   return null;

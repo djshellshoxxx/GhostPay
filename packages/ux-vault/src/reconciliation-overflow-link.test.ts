@@ -463,4 +463,81 @@ describe('reconciliation-portable tombstone overflow and mergeImport link safety
     const after = await local.read();
     expect(after.every((r) => r.invoiceDigest === undefined && r.lateAcceptedAt === undefined)).toBe(true);
   });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ] as const)('withholds conflicting lateAcceptedAt decisions when restoring into an empty vault (%i, %i)', async (first, second) => {
+    const inv = makeInvoice(60);
+    const r1 = makeRecord(61, '100', { blockTimestamp: '2500' });
+    const r2 = makeRecord(62, '101', { blockTimestamp: '2600' });
+    const pair = [
+      { ...r1, provenance: 'live-scan', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 10 },
+      { ...r2, provenance: 'live-scan', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 5 },
+    ] as const;
+    const backup = encryptDocument(emptyDocument({ invoices: [inv], records: [pair[first], pair[second]] }));
+    const vault = await openVault(new MemoryCasStore(), { now: () => AT });
+    const preview = await vault.previewImport(backup);
+    expect(preview.withheldLateDecisionCount).toBe(2);
+    await vault.activateImport(preview);
+    expect((await vault.read()).every((r) => r.lateAcceptedAt === undefined)).toBe(true);
+
+    const live = [
+      { ...r1, evidenceStatus: 'verified-at-scan' as const, evidenceSource: 'verified-router-scan' as const },
+      { ...r2, evidenceStatus: 'verified-at-scan' as const, evidenceSource: 'verified-router-scan' as const },
+    ] as const;
+    await vault.observeInvoicePayments([live[first], live[second]]);
+    expect((await vault.read()).every((r) => r.lateAcceptedAt === undefined)).toBe(true);
+  });
+
+  it('withholds a conflicting lateAcceptedAt decision on an unlinked backup record when local already decided', async () => {
+    const inv = makeInvoice(70);
+    const r1 = makeRecord(71, '100', { blockTimestamp: '2500' });
+    const r2 = makeRecord(72, '101', { blockTimestamp: '2600' });
+    const store = new MemoryCasStore();
+    store.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          invoices: [inv],
+          records: [{ ...r1, provenance: 'live-scan', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 20 }],
+        }),
+      ),
+    );
+    const vault = await openVault(store, { now: () => AT });
+    const backup = encryptDocument(
+      emptyDocument({
+        invoices: [inv],
+        records: [{ ...r2, provenance: 'live-scan', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 10 }],
+      }),
+    );
+    const preview = await vault.previewImport(backup);
+    expect(preview.withheldLateDecisionCount).toBe(1);
+    await vault.activateImport(preview);
+    const after = await vault.read();
+    expect(after.find((r) => r.id === r1.id)?.lateAcceptedAt).toBe(AT - 20);
+    expect(after.find((r) => r.id === r2.id)?.lateAcceptedAt).toBeUndefined();
+  });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ] as const)('does not promote conflicting imported-history lateAcceptedAt decisions during scan (%i, %i)', async (first, second) => {
+    const inv = makeInvoice(80);
+    const r1 = makeRecord(81, '100', { blockTimestamp: '2500' });
+    const r2 = makeRecord(82, '101', { blockTimestamp: '2600' });
+    const pair = [
+      { ...r1, provenance: 'imported-history', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 10 },
+      { ...r2, provenance: 'imported-history', invoiceDigest: inv.invoiceDigest, lateAcceptedAt: AT - 5 },
+    ] as const;
+    const store = new MemoryCasStore();
+    store.data.set(storeKey, encryptDocument(emptyDocument({ invoices: [inv], records: [pair[first], pair[second]] })));
+    const vault = await openVault(store, { now: () => AT });
+    const live = [
+      { ...r1, evidenceStatus: 'verified-at-scan' as const, evidenceSource: 'verified-router-scan' as const },
+      { ...r2, evidenceStatus: 'verified-at-scan' as const, evidenceSource: 'verified-router-scan' as const },
+    ] as const;
+    await vault.observeInvoicePayments([live[first], live[second]]);
+    expect((await vault.read()).every((r) => r.lateAcceptedAt === undefined)).toBe(true);
+  });
 });

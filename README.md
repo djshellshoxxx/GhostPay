@@ -18,6 +18,8 @@ The owner has stopped GhostStore, GhostTeams, GhostTips, merchant dashboard/anal
 
 The owner selected an established-cryptography-first policy: Privacy Pools v2 is the selected future confidential settlement protocol, and its integration is **paused** until official SDK access exists (no reimplementation, no substitute). RAILGUN is deferred, custom P14 shielded-pool circuits, settlement and contracts are frozen, and FHE and hybrid FHE are canceled. Existing code, tests and evidence are preserved and dormant. The beta targets standard payments, recovery and release qualification; GhostPay still does not offer confidential settlement. See the [owner scope](docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [scope reconciliation](docs/ai/SCOPE_RECONCILIATION_20261216.md).
 
+On 2026-12-30 the owner separately approved completing the **0xbow Privacy Pools V1** integration (`#1293`): testnet only, disabled by default, and outside the lean beta build (`npm run build:privacy-pools -w @ghostpay/web`; not a stand-in for V2). A V1 build cannot be published as-is pending licence review (GPL-3.0 code inside its SDK; see `docs/qualification/privacy-pools-v1/LICENCES.md`). See [OWNER_SCOPE_20261230_PPV1.md](docs/ai/OWNER_SCOPE_20261230_PPV1.md).
+
 ## Status (read this first)
 
 **Note, 2026-12-31:** the November 2026 entries below are historical. The draft pull requests they describe were closed without merging. For the current state see the [release readiness record](docs/consolidation/session8-20261230/RELEASE_READINESS.md) (NO-GO).
