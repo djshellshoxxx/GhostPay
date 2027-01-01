@@ -153,22 +153,66 @@ export async function verifyBackup(vault: Vault, text: string, passphrase: strin
 }
 
 /**
- * Restores a backup into an empty store. Either the whole vault is restored and opened, or the store is left empty.
+ * Restores a backup into an empty store. Either the whole vault is restored and opened, or keys written by this call
+ * are removed (without touching keys written concurrently by another context).
  *
  * @throws ExternalPoolError VAULT_CORRUPT when the store is not empty or the file is damaged; VAULT_BAD_PASSPHRASE.
  */
 export async function restoreBackup(storage: VaultStorage, text: string, passphrase: string): Promise<Vault> {
-  if ((await storage.keys()).length !== 0) return fail('VAULT_CORRUPT', 'target storage is not empty');
+  const notEmpty = (): never => fail('VAULT_CORRUPT', 'target storage is not empty');
+  const assertEmpty = async (): Promise<void> => {
+    if ((await storage.keys()).length !== 0) notEmpty();
+  };
+  await assertEmpty();
   const { bundle } = await scratchRestore(text, passphrase);
+  await assertEmpty();
+  let restoring = true;
+  const written = new Map<string, Set<string>>();
+  const record = (key: string, value: string): void => {
+    const vals = written.get(key);
+    if (vals === undefined) written.set(key, new Set([value]));
+    else vals.add(value);
+  };
+  const isOwned = async (key: string): Promise<boolean> => {
+    const vals = written.get(key);
+    if (vals === undefined) return false;
+    const current = await storage.get(key);
+    return current !== undefined && vals.has(current);
+  };
+  const tracked: VaultStorage = {
+    get: (key) => storage.get(key),
+    keys: () => storage.keys(),
+    set: async (key, value) => {
+      if (restoring) {
+        const current = await storage.get(key);
+        if (current !== undefined && written.get(key)?.has(current) !== true) notEmpty();
+        record(key, value);
+      }
+      await storage.set(key, value);
+    },
+    delete: async (key) => {
+      if (restoring) {
+        if (await isOwned(key)) await storage.delete(key);
+        return;
+      }
+      await storage.delete(key);
+    },
+  };
   let vault: Vault | undefined;
   try {
-    vault = await Vault.importBundle(storage, headerLast(bundle), passphrase);
+    vault = await Vault.importBundle(tracked, headerLast(bundle), passphrase);
     await markVerified(vault);
+    if ((await storage.keys()).some((k) => !written.has(k))) notEmpty();
+    restoring = false;
+    written.clear();
     return vault;
   } catch (e) {
     vault?.lock();
-    // The store was empty, so everything in it now is ours to remove.
-    for (const key of await storage.keys()) await storage.delete(key);
+    for (const key of written.keys()) {
+      if (await isOwned(key)) await storage.delete(key);
+    }
+    restoring = false;
+    written.clear();
     throw e;
   }
 }

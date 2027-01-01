@@ -9069,3 +9069,13 @@ Acceptance: a timeout and a lost connection on this transport read like the same
 Session 2 on `claude/s2-newer-link-import`, on top of batch 11 (#1345). Owns `invoiceQrFragment` in `apps/web/src/views/Pay.tsx`, `receiptInvoiceFragment` in `apps/web/src/lib/receipts.ts`, the error key in `apps/web/src/components/PaymentRequestFileInput.tsx`, the error code in `packages/invoice-schema/src/requestFile.ts` and the tests beside them, plus one test in `Pay.approvalRecheck.test.tsx`.
 
 Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the newer-version message. Links to another page are refused as before, without naming a version. A mismatch warning does not carry over to the next invoice.
+
+## GP-0101-AG-PPV1-TOCTOU · Prevent PPV1 restoreBackup from wiping concurrent writers' keys · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-restore-toctou-20270101` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/external-pools-privacypools/src/{backup.ts,backup.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from PRs #1352–#1358 (including #1356, which edits only `apps/web/src/features/privacypools/vaultStorage*`).
+- Acceptance: `restoreBackup` re-checks emptiness after `scratchRestore`, tracks values it writes via a temporary storage wrapper, refuses to overwrite foreign keys or return when disjoint foreign keys appear, and on rollback deletes only keys still holding values written by that call.
