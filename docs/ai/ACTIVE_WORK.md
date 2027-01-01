@@ -1,3 +1,9 @@
+## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
+
+- Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
+- Owns only the scan setup and local tags paragraphs of `docs/user/receive-and-scan.md` plus integration of the exact changes claimed under GP-0101-CODEX-RECHECK and GP-0101-CODEX-INDEXER-COPY.
+- Verify the lean build's label loss and full build's archive availability, explain why duplicate RPCs give no independent check, and preserve the confirmation and lag guidance. Require focused checks, independent review and fresh CI against main.
+
 ## GP-0101-CODEX-RECEIPT-CASE · Receipt memo capitalization (2027-01-01)
 
 - Worker Codex D on `codex/receipt-memo-case-0101` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
