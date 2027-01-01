@@ -3207,6 +3207,7 @@
     "privacyPools.replace.title": "استعادة نسخة احتياطية فوق هذه الخزنة",
     "privacyPools.replace.text": "للخزنة التي لا يمكن فتحها أو ليست الخزنة المطلوبة. تُنقل الخزنة الموجودة هنا الآن إلى قاعدة بيانات منفصلة في هذا المتصفح. لا تُحذف، لكن هذه الصفحة لن تفتحها مرة أخرى.",
     "privacyPools.replace.confirm": "انقل الخزنة الحالية جانباً واستعد هذه النسخة الاحتياطية مكانها.",
-    "privacyPools.replace.button": "استبدال بالنسخة الاحتياطية"
+    "privacyPools.replace.button": "استبدال بالنسخة الاحتياطية",
+    "ledger.import.withheldLateDecisions": "{count, plural, zero {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} one {Activating would withhold # accepted late-payment decision because another payment already holds or shares that invoice decision. Review late payments manually after import.} two {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} few {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} many {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.} other {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.}}"
   }
 }
