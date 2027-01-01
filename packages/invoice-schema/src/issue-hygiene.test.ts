@@ -83,13 +83,16 @@ const OLD_PROFILE = '{"v":1,"merchantId":"wreiswxnwgzvh3qa","name":"Shopa\uf8ffb
 
 /** Hidden or unrenderable: refused at issue, still read. */
 const HIDDEN = [
-  0x2061, 0x2064, 0x206a, 0x2800, 0xe000, 0xf0b7, 0xf8ff, 0xfdd0, 0xfff9, 0xfffa, 0xfffb, 0xfffe, 0x13430, 0x1d173,
-  0x100000, 0x10ffff,
+  0x034f, 0x115f, 0x1160, 0x2061, 0x2064, 0x2065, 0x206a, 0x2800, 0x3164, 0xe000, 0xf0b7, 0xf8ff, 0xfdd0,
+  0xffa0, 0xfff0, 0xfff8, 0xfff9, 0xfffa, 0xfffb, 0xfffe, 0x13430, 0x1d173, 0xe0080, 0xe00ff, 0xe01f0,
+  0xe0fff, 0x100000, 0x10ffff,
 ];
 /** Prepended concatenation marks: format controls with a visible glyph, used in ordinary Arabic, Syriac and Kaithi. */
 const VISIBLE_MARKS = [
   0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605, 0x06dd, 0x070f, 0x0890, 0x0891, 0x08e2, 0x110bd, 0x110cd,
 ];
+/** Variation selectors and Khmer inherent vowels intentionally remain issuable until context-aware rules exist. */
+const ALLOWED_IGNORABLES = [0x17b4, 0x17b5, 0x180b, 0x180d, 0x180f, 0xfe00, 0xfe0f, 0xe0100, 0xe01ef];
 
 function profileBody(name: string): MerchantProfileBody {
   const signer = signerPublicKeyHex(SIGNING_KEY);
@@ -155,6 +158,17 @@ describe('issuing refuses hidden characters', () => {
 describe('issuing keeps the visible prepended marks', () => {
   it.each(named(VISIBLE_MARKS))('U+%s before Arabic-Indic digits in a description, a memo and a profile name', async (_hex, n) => {
     const text = `${cp(n)}\u0661\u0662\u0663`;
+    const invoice = createInvoice(newInvoiceInput({ lineItems: item(text), memo: text }), seededRng('issue'));
+    const link = await encodeFragment(signInvoice(invoice, SIGNING_KEY));
+    await expect(parseFragment(link)).resolves.toMatchObject({ invoice: { memo: text, lineItems: item(text) } });
+    const profile = signMerchantProfile(profileBody(`Shop ${text}`), SIGNING_KEY);
+    expect(verifyMerchantProfile(JSON.stringify(profile), 1_800_000_000)).toEqual({ ok: true, profile });
+  });
+});
+
+describe('issuing keeps variation selectors and Khmer inherent vowels', () => {
+  it.each(named(ALLOWED_IGNORABLES))('U+%s in a description, a memo and a profile name', async (_hex, n) => {
+    const text = `a${cp(n)}b`;
     const invoice = createInvoice(newInvoiceInput({ lineItems: item(text), memo: text }), seededRng('issue'));
     const link = await encodeFragment(signInvoice(invoice, SIGNING_KEY));
     await expect(parseFragment(link)).resolves.toMatchObject({ invoice: { memo: text, lineItems: item(text) } });

@@ -161,10 +161,11 @@ Lone surrogates and non-NFC text still raise plain `SCHEMA`. The error message n
 Consumers should still render text as text; `apps/web` keeps its display sanitiser as defence in depth for already-stored data.
 
 Issuing is stricter. `createInvoice`, `signInvoice` and `signMerchantProfile` (the profile `name`) also refuse format
-controls (`Cf`), private-use characters, noncharacters and U+2800 (blank Braille). The prepended marks U+0600-U+0605,
-U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD stay allowed: they are visible and used in ordinary Arabic,
-Syriac and Kaithi text. The invoice functions throw `ForbiddenCharacterError`, `signMerchantProfile` throws
-`SigningError`. Reading (parsing, signature checks, digests, `verifyMerchantProfile`) does not apply this rule, so a
-link or profile signed earlier still opens. So text that reaches a reader can still hold these characters. The issue
-rule does not cover every character that draws nothing: variation selectors, Hangul fillers, U+034F and other
-default-ignorable characters that are not `Cf` can still be issued.
+controls (`Cf`), private-use characters, noncharacters, U+2800 (blank Braille), and non-variation default-ignorables
+(U+034F, U+115F-1160, U+2065, U+3164, U+FFA0, U+FFF0-FFF8, U+E0080-E00FF and U+E01F0-E0FFF). The prepended marks
+U+0600-U+0605, U+06DD, U+070F, U+0890, U+0891, U+08E2, U+110BD and U+110CD stay allowed: they are visible and used in
+ordinary Arabic, Syriac and Kaithi text. The invoice functions throw `ForbiddenCharacterError`, `signMerchantProfile`
+throws `SigningError`. Reading (parsing, signature checks, digests, `verifyMerchantProfile`) does not apply this rule,
+so a link or profile signed earlier still opens. So text that reaches a reader can still hold these characters. The
+issue rule leaves variation selectors (U+180B-180D, U+180F, U+FE00-FE0F, U+E0100-E01EF) and Khmer inherent vowels
+(U+17B4-17B5) allowed until context-aware rules exist.
