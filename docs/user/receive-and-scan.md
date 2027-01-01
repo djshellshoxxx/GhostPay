@@ -36,7 +36,7 @@ This is the most important rule for sellers.
 
 ## Local client tags
 
-You can attach a private label such as “order 1042” to a match. GhostPay encrypts these tags with keys derived from your viewing key and stores only ciphertext in IndexedDB. The tag vault locks after the idle time you set in Settings and whenever you wipe your seller keys. While it is unlocked, anything running on this page can read the labels.
+You can attach a private label such as “order 1042” to a match. GhostPay encrypts each label with a key derived from your viewing key before saving it in IndexedDB. Metadata such as the chain ID and timestamps remain unencrypted. The tag vault locks after the idle time you set in Settings and whenever you wipe or replace your seller keys. While it is unlocked, anything running on this page can read the labels.
 
 **In the lean Pages build, labels stay in this browser profile.** Clearing site data deletes them. Restoring your seller keys and scanning again cannot recover them. Only the full build lets you move labels between devices using an encrypted tag archive under **Seller keys**.
 
