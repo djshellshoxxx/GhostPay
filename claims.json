@@ -4385,6 +4385,26 @@
         "scripts/tests/privacy-pools-deployment.test.mjs"
       ],
       "updated_at": "2027-01-01T20:46:59.172Z"
+    },
+    {
+      "id": "GP-0101-AG-CORE-FIXES",
+      "worker": "Antigravity autonomous",
+      "status": "ready_for_review",
+      "branch": "fix/core-beta-journal-txguard-ohttp-20270101",
+      "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
+      "head_sha": "16e4012fc0a67db10566ed53032ab14809550726",
+      "pr": 1376,
+      "owned_paths": [
+        "apps/web/src/lib/backupInventory.ts",
+        "apps/web/src/lib/backupInventory.sweep.test.ts",
+        "apps/web/src/lib/txGuard.ts",
+        "apps/web/src/lib/txGuard.test.ts",
+        "apps/web/src/lib/manifest.ts",
+        "apps/web/src/lib/manifest.reasons.test.ts",
+        "packages/net-transport/src/ohttp.ts",
+        "packages/net-transport/src/ohttp.test.ts"
+      ],
+      "updated_at": "2027-01-01T20:54:05.456Z"
     }
   ],
   "observed_external": [
