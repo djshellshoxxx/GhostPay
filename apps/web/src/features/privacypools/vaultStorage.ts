@@ -60,6 +60,7 @@ async function copy(from: VaultStorage, to: VaultStorage, keys: readonly string[
  * never cleared, so the old vault is not lost in any outcome.
  */
 export async function replaceFromBackup(storage: VaultStorage, aside: VaultStorage, text: string, passphrase: string): Promise<Vault> {
+  if ((await storage.keys()).length === 0) return restoreBackup(storage, text, passphrase);
   (await restoreBackup(new MemoryVaultStorage(), text, passphrase)).lock();
   const keys = await storage.keys();
   if (keys.length === 0) return restoreBackup(storage, text, passphrase);
