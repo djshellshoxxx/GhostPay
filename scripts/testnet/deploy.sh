@@ -137,13 +137,13 @@ is_onion_url() {
         const hostPort = auth.split("@").pop() || "";
         if (/%|[\s\x00-\x1f\x7f]|[^\x20-\x7e]/.test(hostPort)) process.exit(0);
         if (hostPort.startsWith("[")) {
-          if (!/^\[[0-9a-fA-F:]+\](?::\d*)?$/.test(hostPort)) process.exit(0);
-          process.exit(1);
+          if (!/^\[(?:[0-9a-fA-F:]+|[0-9a-fA-F:]*:\d{1,3}(?:\.\d{1,3}){3})\](?::\d*)?$/.test(hostPort)) process.exit(0);
+          process.exit(10);
         }
         parsedHost = hostPort.replace(/:.*$/, "");
       }
-      process.exit(norm(parsedHost).endsWith(".onion") ? 0 : 1);
-    ' "$raw" || { local rc=$?; [[ "$rc" -ne 1 ]]; }
+      process.exit(norm(parsedHost).endsWith(".onion") ? 0 : 10);
+    ' "$raw" || { local rc=$?; [[ "$rc" -ne 10 ]]; }
     local rc=$?
     return "$rc"
   fi
@@ -162,7 +162,7 @@ is_onion_url() {
   # Fail closed when authority holds percent-encoding, whitespace/control, or non-ASCII bytes bash cannot normalize.
   if [[ "$hostPort" == *%* || "$hostPort" =~ [[:space:][:cntrl:]] || "$hostPort" =~ [^[:print:]] ]]; then return 0; fi
   if [[ "$hostPort" == \[* ]]; then
-    if [[ ! "$hostPort" =~ ^\[[0-9a-fA-F:]+\](:[0-9]*)?$ ]]; then return 0; fi
+    if [[ ! "$hostPort" =~ ^\[([0-9a-fA-F:]+|[0-9a-fA-F:]*:[0-9]{1,3}(\.[0-9]{1,3}){3})\](:[0-9]*)?$ ]]; then return 0; fi
     return 1
   fi
   local host="${hostPort%%:*}"

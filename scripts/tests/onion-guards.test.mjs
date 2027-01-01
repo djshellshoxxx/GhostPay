@@ -116,3 +116,51 @@ test('fork-e2e startFork refuses .onion URLs before spawning anvil', async () =>
   }
   assert.equal(spawnSync('test', ['-e', log]).status, 1, `anvil must not run: ${(() => { try { return readFileSync(log, 'utf8'); } catch { return ''; } })()}`);
 });
+
+test('deploy.sh and pre-deploy-check.sh fail closed when node exits with code 1 or 2', () => {
+  for (const code of [1, 2]) {
+    const dir = join(tmp, `node-exit-${code}`);
+    const { bin, log } = makeShims(dir);
+    writeFileSync(join(bin, 'node'), `#!/usr/bin/env bash\nexit ${code}\n`);
+    chmodSync(join(bin, 'node'), 0o755);
+
+    const dep = spawnSync('bash', [DEPLOY_SH, 'sepolia', 'simulate'], {
+      env: { PATH: `${bin}:${process.env.PATH}`, RPC_URL: 'https://example.invalid/rpc', FEE_RECIPIENT, DEPLOYER_ADDRESS: DEPLOYER },
+      encoding: 'utf8',
+    });
+    assert.equal(dep.status, 1, `deploy.sh must refuse when node exits ${code}`);
+    assert.match(dep.stderr, /must not use a \.onion host/);
+
+    const pre = spawnSync('bash', [PRE_DEPLOY_SH, 'router'], {
+      env: { PATH: `${bin}:${process.env.PATH}`, RPC_URL: 'https://example.invalid/rpc', FEE_RECIPIENT, DRY_RUN: '1', SENDER: DEPLOYER },
+      encoding: 'utf8',
+    });
+    assert.equal(pre.status, 1, `pre-deploy-check.sh must refuse when node exits ${code}`);
+    assert.match(pre.stdout, /FAIL\s+RPC_URL must not use a \.onion host/);
+    assert.equal(spawnSync('test', ['-e', log]).status, 1, 'cast/forge must never run');
+  }
+});
+
+test('bash fallback allows IPv4-mapped IPv6 RPC URLs when node is absent', () => {
+  const dir = join(tmp, 'ipv4-mapped-nonode');
+  const { bin, log } = makeShims(dir);
+  const sysBin = join(dir, 'sysbin');
+  mkdirSync(sysBin, { recursive: true });
+  for (const cmd of ['bash', 'tr', 'dirname', 'cat']) {
+    const found = spawnSync('which', [cmd], { encoding: 'utf8' }).stdout.trim();
+    if (found) spawnSync('ln', ['-s', found, join(sysBin, cmd)]);
+  }
+  const url = 'http://[::ffff:127.0.0.1]:8545';
+  const pre = spawnSync('bash', [PRE_DEPLOY_SH, 'router'], {
+    env: { PATH: `${bin}:${sysBin}`, RPC_URL: url, FEE_RECIPIENT, DRY_RUN: '1', SENDER: DEPLOYER },
+    encoding: 'utf8',
+  });
+  assert.equal(/\.onion/.test(pre.stdout + pre.stderr), false, `unexpected .onion rejection: ${pre.stdout}${pre.stderr}`);
+  assert.match(readFileSync(log, 'utf8'), /cast chain-id/);
+
+  const dep = spawnSync('bash', [DEPLOY_SH, 'sepolia', 'simulate'], {
+    env: { PATH: `${bin}:${sysBin}`, RPC_URL: url, FEE_RECIPIENT, DEPLOYER_ADDRESS: DEPLOYER },
+    encoding: 'utf8',
+  });
+  assert.equal(/\.onion/.test(dep.stdout + dep.stderr), false, `unexpected .onion rejection: ${dep.stdout}${dep.stderr}`);
+});
