@@ -161,6 +161,17 @@ describe('createReceipt', () => {
       });
     },
   );
+  it.each(['Sample' + ' sample'.repeat(11), 'SAMPLE '.repeat(11) + 'SAMPLE'])(
+    'warns and refuses disclosure of a capitalized mnemonic-shaped memo %#',
+    async (memo) => {
+      const rec = record({ memo });
+      expect(analyzeDisclosure(rec, PRESETS.full)).toContainEqual(
+        expect.objectContaining({ code: 'memo_secret_like', severity: 'high' }),
+      );
+      await expect(createReceipt(rec, PRESETS.full)).rejects.toMatchObject({ code: 'SECRET_LIKE_MEMO' });
+      expect(await createReceipt(rec, PRESETS.standard)).not.toHaveProperty('memo');
+    },
+  );
   it('secret-like memo is fine when memo withheld', async () => {
     const r = await createReceipt(record({ memo: 'viewing key abc' }), PRESETS.standard);
     expect(JSON.stringify(r)).not.toContain('viewing');

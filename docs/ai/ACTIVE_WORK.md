@@ -1,3 +1,9 @@
+## GP-0101-CODEX-RECEIPT-CASE · Receipt memo capitalization (2027-01-01)
+
+- Worker Codex D on `codex/receipt-memo-case-0101` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
+- Owns `packages/ux-receipts/src/secrets.ts` and `packages/ux-receipts/src/receipt.test.ts` for #1192 duet-17ab9f1be2.
+- Acceptance: the existing mnemonic heuristic warns and refuses disclosure regardless of ASCII capitalization. Withholding the memo remains possible. Focused tests, independent review and exact-head CI before integration.
+
 ## GP-1231-S8-B11: pull requests 1342 to 1344 and their review fixes (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b11`, base `e9c8f7034`, with heads `7a1667cdd`, `e1717b550` and `38f098c0c` merged.
