@@ -97,6 +97,7 @@ it('preserves fragment and URL hash only on idle lock when keepPlainFragmentOnId
   expect(captured).toBeDefined();
 
   act(() => { notifyAppLock('idle'); });
+  expect(keep).toHaveBeenCalled();
   expect(setFragment).not.toHaveBeenCalled();
   expect(location.hash).toBe('#gpi=v1.plain-test');
   expect(setMatches).toHaveBeenCalledWith([]);

@@ -176,7 +176,10 @@ export function AppShell(props: AppShellProps): ReactNode {
     idleFragmentRef.current = { view, fragment };
   }, [view, fragment]);
   const preservePlainOnIdleRef = useRef(false);
-  const keepPlainFragmentOnIdle = useCallback((): boolean => preservePlainOnIdleRef.current, []);
+  const keepPlainFragmentOnIdle = useCallback(
+    (): boolean => preservePlainOnIdleRef.current && !hasSession() && !services.vault.unlocked,
+    [services.vault],
+  );
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -377,6 +380,9 @@ export function AppShell(props: AppShellProps): ReactNode {
       const open = idleFragmentRef.current;
       const hashFragment = readInvoiceFragment(window.location);
       const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
+      if (hashFragment !== undefined && !(keepPlainInPay && isPlainInvoice(hashFragment))) {
+        clearFragment(window.location, window.history);
+      }
       preservePlainOnIdleRef.current = keepPlainInPay;
       try {
         // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
@@ -391,10 +397,12 @@ export function AppShell(props: AppShellProps): ReactNode {
       }
       setMatches([]);
       selectForSweep(undefined);
-      if (hashFragment !== undefined && !(keepPlainInPay && isPlainInvoice(hashFragment))) {
+      const stillPreserve = keepPlainInPay && current === expected && !hasSession() && !services.vault.unlocked;
+      const postHash = readInvoiceFragment(window.location);
+      if (postHash !== undefined && !(stillPreserve && isPlainInvoice(postHash))) {
         clearFragment(window.location, window.history);
       }
-      if (!keepPlainInPay) setFragment(undefined);
+      if (!stillPreserve) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
       if (!hasSession()) {
