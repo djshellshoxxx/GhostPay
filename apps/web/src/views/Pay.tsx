@@ -1792,7 +1792,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           if (!isCurrent()) throw new Error('The invoice changed. Review it again before continuing.');
         };
         guardRevoke();
-        if (needsReadback(ctx.review.invoice)) {
+        if (needsReadback(ctx.review.invoice) || ctxRefreshFailed.current) {
           // Same two-provider rule as the first read-back (L2-I4).
           const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });

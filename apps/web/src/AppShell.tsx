@@ -372,16 +372,18 @@ export function AppShell(props: AppShellProps): ReactNode {
       notifyAppLock(reason);
       setMatches([]);
       selectForSweep(undefined);
+      const isPlainInvoice = (value: string | undefined): boolean => {
+        if (value === undefined) return false;
+        const kind = classifyQrText(value);
+        return kind.family === 'invoice-link' && kind.form === 'fragment' && kind.protection === 'plain';
+      };
       const open = idleFragmentRef.current;
-      const openKind = open.fragment === undefined ? undefined : classifyQrText(open.fragment);
-      const plainOpen = openKind?.family === 'invoice-link' && openKind.form === 'fragment' && openKind.protection === 'plain';
-      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && plainOpen;
-      if (!keepPlainInPay) {
-        if (reason === 'idle' && open.fragment !== undefined && !plainOpen && window.location.hash === open.fragment) {
-          clearFragment(window.location, window.history);
-        }
-        setFragment(undefined);
+      const hashFragment = readInvoiceFragment(window.location);
+      if (hashFragment !== undefined && !isPlainInvoice(hashFragment)) {
+        clearFragment(window.location, window.history);
       }
+      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
+      if (!keepPlainInPay) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
       if (!hasSession()) {

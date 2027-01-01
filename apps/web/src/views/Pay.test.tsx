@@ -1232,8 +1232,15 @@ describe('Pay: validity is rechecked before the initial approval', () => {
       const revokeBtn = screen.getByRole('button', { name: 'Revoke approval' });
       expect(revokeBtn).toBeTruthy();
 
-      failContinue = false;
       await t.user.click(revokeBtn);
+      await waitFor(() => {
+        expect(screen.getAllByText(/could not be read from your RPC|do not match the deployment manifest/i)).toHaveLength(2);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Revoke approval' }).disabled).toBe(false);
+      }, { timeout: 5000 });
+      expect(t.wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+
+      failContinue = false;
+      await t.user.click(screen.getByRole('button', { name: 'Revoke approval' }));
       await waitFor(() => expect(t.wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(2), { timeout: 5000 });
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull(), { timeout: 5000 });
     },
