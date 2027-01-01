@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell';
 import { notifyAppLock } from '../lib/appLock';
 import type { ScanMatch } from '../lib/scanClient';
 import { clearSession, importSession } from '../lib/session';
 import { renderWith } from '../test/render';
-import { useApp, type AppState } from '../state';
+import { AppContext, useApp, type AppState } from '../state';
+import { SessionPresentationBoundary } from './SessionPresentationBoundary';
 
 const TX = `0x${'b'.repeat(64)}`;
 const BLOCK = `0x${'c'.repeat(64)}`;
@@ -65,4 +66,44 @@ it.each(['rapid reinstall', 'manual lock', 'idle lock'] as const)('revokes cache
   expect(active.fragment).toBeUndefined();
   act(() => { active.setMatches([match]); });
   expect(active.matches).toEqual([match]);
+});
+
+it('preserves fragment and URL hash only on idle lock when keepPlainFragmentOnIdle returns true', () => {
+  const setFragment = vi.fn();
+  const setMatches = vi.fn();
+  const selectForSweep = vi.fn();
+  const announce = vi.fn();
+  const baseState = {
+    matches: [match],
+    setMatches,
+    selectForSweep,
+    setFragment,
+    announce,
+  } as unknown as AppState;
+  const keep = vi.fn(() => true);
+  history.replaceState(null, '', '/#gpi=v1.plain-test');
+  let captured!: AppState;
+  function Inner() {
+    captured = useApp();
+    return null;
+  }
+  renderWith(
+    <AppContext.Provider value={baseState}>
+      <SessionPresentationBoundary keepPlainFragmentOnIdle={keep}>
+        <Inner />
+      </SessionPresentationBoundary>
+    </AppContext.Provider>,
+  );
+  expect(captured).toBeDefined();
+
+  act(() => { notifyAppLock('idle'); });
+  expect(setFragment).not.toHaveBeenCalled();
+  expect(location.hash).toBe('#gpi=v1.plain-test');
+  expect(setMatches).toHaveBeenCalledWith([]);
+  expect(selectForSweep).toHaveBeenCalledWith(undefined);
+  expect(announce).toHaveBeenCalledWith('');
+
+  act(() => { notifyAppLock('manual'); });
+  expect(setFragment).toHaveBeenCalledWith(undefined);
+  expect(location.hash).toBe('');
 });

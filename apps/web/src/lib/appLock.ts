@@ -59,20 +59,22 @@ export function notifyAppLock(reason: AppLockReason): void {
   if (activeLockDepth >= MAX_LOCK_DEPTH) return;
   activeLockDepth += 1;
   try {
-    const locked = new Set<Listener>();
-    for (let round = 0; round < MAX_BROADCAST_ROUNDS; round += 1) {
-      const pending = [...listeners].filter((listener) => !locked.has(listener));
-      if (pending.length === 0) break;
-      for (const listener of pending) {
-        if (!listeners.has(listener)) continue;
-        locked.add(listener);
-        try {
-          listener(effective);
-        } catch {
-          // Best effort per view; the remaining views still lock.
+    runWithAppLockReason(effective, () => {
+      const locked = new Set<Listener>();
+      for (let round = 0; round < MAX_BROADCAST_ROUNDS; round += 1) {
+        const pending = [...listeners].filter((listener) => !locked.has(listener));
+        if (pending.length === 0) break;
+        for (const listener of pending) {
+          if (!listeners.has(listener)) continue;
+          locked.add(listener);
+          try {
+            listener(effective);
+          } catch {
+            // Best effort per view; the remaining views still lock.
+          }
         }
       }
-    }
+    });
   } finally {
     activeLockDepth -= 1;
   }

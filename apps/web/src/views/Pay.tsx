@@ -1356,6 +1356,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
           guard();
+          ctxRefreshFailed.current = false;
         }
         let buffer: BufferQuote | undefined;
         // Never carry an opt-in into an invoice whose seller policy declines a buffer (ADR-0023).
@@ -1544,6 +1545,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
           preSignGuard();
+          ctxRefreshFailed.current = false;
         }
         const tokenDecimals = ctx.review.token?.decimals ?? 18;
         const tokenSymbol = ctx.review.token?.symbol ?? '';
