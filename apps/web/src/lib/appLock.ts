@@ -19,6 +19,24 @@ const MAX_BROADCAST_ROUNDS = 8;
  */
 const FALLBACK_LOCK_REASON: AppLockReason = 'manual';
 let activeLockDepth = 0;
+let pendingLockReason: AppLockReason | undefined;
+
+/** Marks `reason` as the active app-lock transition while `fn` revokes session authority and notifies listeners. */
+export function runWithAppLockReason<T>(reason: AppLockReason, fn: () => T): T {
+  const effective: AppLockReason = reason === 'idle' || reason === 'manual' ? reason : FALLBACK_LOCK_REASON;
+  const previous = pendingLockReason;
+  pendingLockReason = effective;
+  try {
+    return fn();
+  } finally {
+    pendingLockReason = previous;
+  }
+}
+
+/** Reason for the app lock currently in progress (including synchronous `suspendSession` notifications), if any. */
+export function getPendingAppLockReason(): AppLockReason | undefined {
+  return pendingLockReason;
+}
 
 /** Runs `listener` on every app lock until the returned function is called. */
 export function subscribeAppLock(listener: Listener): () => void {

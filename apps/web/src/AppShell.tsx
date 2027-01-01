@@ -32,7 +32,7 @@ import { Notice } from './components/Common';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrowserChecks } from './components/BrowserChecks';
 import { CopiedBackupNotice } from './components/SecretBackup';
-import { notifyAppLock, onAppLockRequest, type AppLockReason } from './lib/appLock';
+import { notifyAppLock, onAppLockRequest, runWithAppLockReason, type AppLockReason } from './lib/appLock';
 import { FRAME_REFUSAL, embedModeEnabled, frameRefusesView, isFramed } from './lib/frameGuard';
 import { useBrowserOnline } from './lib/browserOnline';
 
@@ -366,10 +366,12 @@ export function AppShell(props: AppShellProps): ReactNode {
       const hadSession = hasSession();
       const tagsWereUnlocked = services.vault.unlocked;
       // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
-      suspendSession();
-      services.vault.lock();
-      setLockReason(reason);
-      notifyAppLock(reason);
+      runWithAppLockReason(reason, () => {
+        suspendSession();
+        services.vault.lock();
+        setLockReason(reason);
+        notifyAppLock(reason);
+      });
       setMatches([]);
       selectForSweep(undefined);
       const isPlainInvoice = (value: string | undefined): boolean => {

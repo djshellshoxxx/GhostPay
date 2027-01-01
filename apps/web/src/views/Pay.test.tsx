@@ -7,6 +7,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { subscribeAppLock } from '../lib/appLock';
 import { buildInvoiceLink } from '../lib/invoiceCreate';
 import { clearSession, generateSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
@@ -1568,6 +1569,39 @@ describe('Pay: invoice expiry never hides a payment that was already handed to t
     expect(screen.queryByText('Previous invoice transaction may have been submitted')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+  }, 20000);
+
+  it('keeps the Submitted panel, receipt download and plain fragment when AppShell idle-locks without seller keys', async () => {
+    const origDateNow = Date.now.bind(Date);
+    const origPerfNow = performance.now.bind(performance);
+    let offsetMs = 0;
+    const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => origDateNow() + offsetMs);
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => origPerfNow() + offsetMs);
+    const reasons: string[] = [];
+    const stop = subscribeAppLock((reason) => { reasons.push(reason); });
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, lockTimeoutMin: 1 }));
+      const wallet = new MockWallet();
+      const user = await toPreparedAt(() => NOW * 1000, readBackRpc(), wallet);
+      await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+      await screen.findByRole('heading', { name: 'Submitted' });
+      expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
+      const savedHash = window.location.hash;
+
+      offsetMs = 120_000;
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await act(() => new Promise((resolve) => { setTimeout(resolve, 100); }));
+
+      expect(reasons).toEqual(['idle']);
+      expect(screen.getByRole('heading', { name: 'Submitted' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Submitted' }).parentElement?.textContent).toContain('9'.repeat(64));
+      expect(window.location.hash).toBe(savedHash);
+    } finally {
+      stop();
+      dateSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
   }, 20000);
 });
 

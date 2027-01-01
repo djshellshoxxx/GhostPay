@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { withSignal, type RpcClient } from '@ghostpay/chain-adapters';
-import { subscribeAppLock } from './appLock';
+import { getPendingAppLockReason, subscribeAppLock } from './appLock';
 import { UserFacingError } from './errors';
 import { revokePrivacyReveal } from './privacyMode';
 import { captureActiveSessionVersionGuard, subscribeSession } from './session';
@@ -89,16 +89,25 @@ export function useWalletPrivacy(
   useLayoutEffect(() => {
     mounted.current = true;
     if (operation.current.signal.aborted) operation.current = new AbortController();
+    const runIdleLock = (): void => {
+      if (!mounted.current) return;
+      rotate();
+      latestIdleLock.current?.();
+    };
     const unLock = subscribeAppLock((reason) => {
       if (reason === 'idle' && latestIdleLock.current !== undefined) {
-        if (!mounted.current) return;
-        rotate();
-        latestIdleLock.current();
+        runIdleLock();
         return;
       }
       invalidate();
     });
-    const unSession = subscribeSession(() => { invalidate(); });
+    const unSession = subscribeSession(() => {
+      if (getPendingAppLockReason() === 'idle' && latestIdleLock.current !== undefined) {
+        runIdleLock();
+        return;
+      }
+      invalidate();
+    });
     return () => {
       mounted.current = false;
       revision.current++;
