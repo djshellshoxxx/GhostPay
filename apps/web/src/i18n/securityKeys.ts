@@ -1130,6 +1130,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.invoice.unsupported',
     'error.invoice.missingSignature',
     'error.invoice.newerVersion',
+    'error.invoice.forbiddenCharacter',
     'error.invoice.verificationUnavailable',
     'error.invoice.passphrase',
     'error.invoice.passphraseRequired',

@@ -9095,3 +9095,17 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: held PR #1134 (`maxSecondaryLagBlocks`, lines 77-80 and 462), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: restoring a two-decision backup into an empty vault (or importing an unlinked second decision beside a local decision) strips conflicting `lateAcceptedAt` order-independently and discloses `withheldLateDecisionCount` in preview/UI; legacy conflicting `imported-history` records cannot both be promoted by `observeInvoicePayments`; `replayedIds` shrinks when a reorg drops replayed matches so `maxMatchesPerScan` is strictly enforced on subsequent pages.
+## GP-1231-AG-TOR-INVOICEERR · Non-frozen .onion guards and FORBIDDEN_CHARACTER error clarity · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/tor-onion-guards-and-invoice-error-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `packages/chain-evm-extra/src/{cli-lib.ts,cli-lib.test.ts}`
+  - `scripts/testnet/deploy.sh`, `packages/contracts/scripts/pre-deploy-check.sh`
+  - `scripts/privacy-pools/{verify-sepolia-deployment.mjs,fork-e2e/anvil.mjs}`
+  - `scripts/tests/{onion-guards.test.mjs,privacy-pools-deployment.test.mjs}`
+  - `docs/operators/tor-compatibility.md` (section 4)
+  - `apps/web/src/lib/{errors.ts,errors.test.ts}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json` (`error.invoice.forbiddenCharacter`)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: frozen/canceled `.onion` paths (`pool-sdk`, `pool-prover`, `pool-relayer`, `confidential-amounts`), `HIDDEN_AT_ISSUE_RE`/`displayText.ts` visible prepended marks (per #1346/#1347 review decisions), all workflows, contracts, and held PRs.
+- Acceptance: `deploy.sh`, `pre-deploy-check.sh` (with and without `node`), `verify-sepolia-deployment.mjs`, and `fork-e2e/anvil.mjs` refuse `.onion` URLs before invoking Foundry/viem without echoing hostnames (`verify-sepolia-deployment.mjs` also passes `redirect: 'error'`); `chain-evm-extra` `runCli` refuses `.onion` with `globalThis.fetch` or omitted fetch while allowing injected custom `fetchImpl` for `https://*.onion`; `FORBIDDEN_CHARACTER` renders a clear fixed non-echoing message in `apps/web`.

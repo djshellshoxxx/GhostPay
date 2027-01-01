@@ -3208,6 +3208,7 @@
     "privacyPools.replace.text": "ロックを解除できない保管庫や、必要なものではない保管庫の場合に使います。現在の保管庫は、このブラウザー内の別のデータベースに移されます。削除はされませんが、このページで再び開くことはできません。",
     "privacyPools.replace.confirm": "現在の保管庫を別の場所に移し、このバックアップを代わりに復元します。",
     "privacyPools.replace.button": "バックアップで置き換える",
-    "ledger.import.withheldLateDecisions": "{count, plural, =1 {Activating would withhold # accepted late-payment decision because another payment already holds or shares that invoice decision. Review late payments manually after import.} other {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.}}"
+    "ledger.import.withheldLateDecisions": "{count, plural, =1 {Activating would withhold # accepted late-payment decision because another payment already holds or shares that invoice decision. Review late payments manually after import.} other {Activating would withhold # accepted late-payment decisions because another payment already holds or shares that invoice decision. Review late payments manually after import.}}",
+    "error.invoice.forbiddenCharacter": "This invoice text contains a hidden or unsupported character and cannot be used. Remove control, private-use, or formatting characters and try again."
   }
 }
