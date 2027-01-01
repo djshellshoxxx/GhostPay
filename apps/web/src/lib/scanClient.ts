@@ -493,7 +493,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // Hide uncertain results immediately, while retaining the caller's observations for a
         // confirmed invalidation. One provider's fork must never permanently poison the vault.
         const keep = all.filter((m) => m.announcement.blockNumber < res.reorg!.rolledBackTo);
-        for (const m of all) if (m.announcement.blockNumber >= res.reorg!.rolledBackTo) replayedIds.delete(m.announcement.id);
+        for (const m of all) if (m.announcement.blockNumber >= res.reorg.rolledBackTo) replayedIds.delete(m.announcement.id);
         all.length = 0;
         all.push(...keep);
         claimLedger.clear();

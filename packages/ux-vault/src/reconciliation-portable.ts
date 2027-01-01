@@ -989,8 +989,9 @@ function mergeImportResult(document: Document, imported: Document): { readonly m
     const next: VaultRecord = stripLate
       ? (({ lateAcceptedAt: _dropped, ...rest }) => { void _dropped; return { ...rest, provenance: 'imported-history' }; })(record)
       : { ...record, provenance: 'imported-history' };
-    if (stripLate && !willInvalidate) withheldLateDecisionCount += 1;
-    records.push(willInvalidate ? invalidated(next) : next);
+    const candidate = willInvalidate ? invalidated(next) : next;
+    if (stripLate && !confirmedInvalid(candidate, released)) withheldLateDecisionCount += 1;
+    records.push(candidate);
   }
   const receipts = [...document.receipts];
   const localPayments = new Set(document.receipts.map((r) => receiptPayment(r.receipt)));
