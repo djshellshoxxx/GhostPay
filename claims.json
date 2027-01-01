@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T13:23:49.083Z",
+  "updated_at": "2027-01-01T13:40:52.498Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4062,12 +4062,28 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "80989867",
       "pr": 1360,
-      "status": "integrating",
+      "status": "held",
       "claimed_at": "2027-01-01T12:32:29.482Z",
-      "heartbeat_at": "2027-01-01T13:23:49.083Z",
-      "scope": "Consolidation Batch 13: #1352-#1359 + #1355 review polish + LEDGER.md updates (lock gen 120).",
+      "heartbeat_at": "2027-01-01T13:40:52.498Z",
+      "scope": "Consolidation Batch 13 (#1352-#1359): held due to ts-test-web (2) exit 1 (CI logs unreachable from VM); superseded for #1353-#1359 by GP-0101-AG-BATCH13A (#1361).",
       "paths": [
         "integration/batch-13-20270101 (#1352-#1359 + Sweep.tsx:801, PRIVACY_THREAT_MODEL.md:17, payment-journal-reader/README.md:12, LEDGER.md)"
+      ]
+    },
+    {
+      "id": "GP-0101-AG-BATCH13A",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "integration/batch-13a-20270101",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "4c98d229",
+      "pr": 1361,
+      "status": "integrating",
+      "claimed_at": "2027-01-01T13:40:52.498Z",
+      "heartbeat_at": "2027-01-01T13:40:52.498Z",
+      "scope": "Consolidation Batch 13A: #1353-#1359 + review polish + fail-closed is_onion_url (isolating #1352; lock gen 120).",
+      "paths": [
+        "integration/batch-13a-20270101 (#1353-#1359 + Sweep.tsx:801, Sweep.test.tsx:1338, vaultStorage.test.ts:157, pre-deploy-check.sh:125, deploy.sh:146, PRIVACY_THREAT_MODEL.md:17, payment-journal-reader/README.md:12, LEDGER.md)"
       ]
     }
   ],
