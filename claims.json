@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T19:42:40Z",
+  "updated_at": "2027-01-01T19:48:36Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4234,6 +4234,21 @@
       ],
       "pr": 1368,
       "head_sha": "71a373168af98f37b175776baefcc81bdfd1f907"
+    },
+    {
+      "id": "GP-0101-CODEX-STORAGE-HINTS",
+      "coordinator": "Codex standard beta",
+      "worker": "Codex D with B running local matrix",
+      "branch": "codex/standard-0101-storage-hints",
+      "base_sha": "2ab60405c2a8b4d93251208e2e5e94603eb0fd98",
+      "status": "in_progress",
+      "claimed_at": "2027-01-01T19:48:36Z",
+      "heartbeat_at": "2027-01-01T19:48:36Z",
+      "scope": "Promote the existing HD-12 and HD-13 observations to required visible recovery guidance in C3a, C3b and C4b. Test only. #1126 and #1355 integrated. No changes to HD-5/6 or matrix policy.",
+      "paths": [
+        "apps/web/e2e/recovery-matrix/storage.matrix.ts (HD-12/13 in C3a/b and C4b only)",
+        "docs/ai/ACTIVE_WORK.md (GP-0101-CODEX-STORAGE-HINTS only)"
+      ]
     }
   ],
   "observed_external": [
