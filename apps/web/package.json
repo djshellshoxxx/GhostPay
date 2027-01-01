@@ -14,6 +14,7 @@
     "validate:deployments": "node scripts/validate-deployments.mjs",
     "test": "vitest run --coverage && vitest run --config vitest.nocov.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:railgun": "playwright test -c playwright.railgun.config.ts",
     "test:e2e:privacy-pools": "playwright test --config playwright.privacypools.config.ts",
     "e2e:devnet": "bash ../../scripts/beta/browser-devnet.sh",
     "lint": "eslint --config ../../eslint.config.js src e2e e2e-privacypools"
@@ -32,6 +33,8 @@
     "@ghostpay/qr-exchange": "0.1.0",
     "@ghostpay/scan-source": "0.1.0",
     "@ghostpay/secret-box": "0.1.0",
+    "@ghostpay/settlement-provider": "0.1.0",
+    "@ghostpay/settlement-railgun": "0.1.0",
     "@ghostpay/solana-stealth": "0.1.0",
     "@ghostpay/tron-adapter": "0.1.0",
     "@ghostpay/tx-review": "0.1.0",

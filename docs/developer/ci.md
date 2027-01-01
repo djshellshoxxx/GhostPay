@@ -46,6 +46,26 @@ Docker stack with anvil, bitcoind regtest and solana-test-validator. Runs nightl
 requests that touch the paths listed in the workflow. Runs are queued, not cancelled, on purpose: each run is slow and
 every result is useful. Locally: `bash scripts/integration/run-all.sh up && bash scripts/integration/run-all.sh test`.
 
+## RAILGUN qualification (`railgun-qualification.yml`)
+
+Runs on pull requests that touch the RAILGUN paths listed in the workflow. Once the file is on `main`, it also runs every
+night and can be started by hand. It uses the real upstream SDK and unmodified upstream contracts on a local anvil chain
+(31337) with test tokens. It uses no secret and no public chain.
+A pull request that changes only `packages/secret-box`, `scripts/build-workspaces.mjs` or shared app code such as
+`apps/web/src/lib` does not start it. Only the nightly run after the merge covers such a change.
+
+| Job | Purpose | Reproduce locally |
+| --- | --- | --- |
+| `build` | Downloads and builds the packages, the runtime and the contract fixtures once. The next jobs start only when this works. | `bash scripts/railgun/prepare.sh`, then `npm run build` in `tools/railgun-runtime` |
+| `runtime` | Node tests, two equal builds, isolation and the full flow in Chromium | `npm run check`, `npm test`, `npm run test:browser` and `npm run test:e2e` in `tools/railgun-runtime` |
+| `harness` | SDK, adapter and recovery runs with real proofs | `npm test`, `npm run e2e` and the two `REQUIRE_ANVIL=1` tests in `tools/railgun-qualification` |
+| `app` | The RAILGUN view in the built app | `npm run test:e2e:railgun -w @ghostpay/web` |
+| `engines` | RT-W01, RT-W02, RT-W08, RT-W09 and W4-RUNTIME-01 in Firefox and WebKit | `node scripts/railgun/engines.mjs firefox` |
+
+A failed download and a skipped test fail the job. The runtime build holds GPL-3.0 code, and no licence is known for the circuit
+files, so no artifact and no cache holds them, and each job makes its own build. The artifacts are evidence JSON files of the
+tested commit.
+
 ## Pages mirror (`pages.yml`)
 
 Matching pull requests and manual runs build the lean site, run local smoke checks, verify the uploaded archive

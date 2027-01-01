@@ -22,6 +22,9 @@ export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-receipt.json',
   'ghostpay-receipts.json',
   'ghostpay-request.gpr.json',
+  // RAILGUN view: the encrypted payment record, and the signed request for a payer. Both names are the same for everyone.
+  'ghostpay-railgun-backup.json',
+  'ghostpay-railgun-request.json',
   // InvoiceSharing: the exact signed invoice link as text (#287 privacy-minimal invoices). Value-free by design.
   'ghostpay-invoice.txt',
   'ghostpay-proof-of-payment.json',

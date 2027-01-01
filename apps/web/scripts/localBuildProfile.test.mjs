@@ -227,8 +227,12 @@ test('lean entry redirection is bound to the configured web root, not another ma
 
 test('lean rejects rendered optional features even when no external report was requested', () => {
   for (const id of ['/fixture/src/App.tsx', '/fixture/src/features/btc/BtcView.tsx', '/fixture/src/features/solana/SolanaView.tsx',
-    '/fixture/src/features/tron/TronView.tsx', '/fixture/src/features/policy/PolicyView.tsx', '/fixture/src/features/privacypools/PrivacyPoolsView.tsx', '/fixture/src/components/TagArchive.tsx', '/fixture/src/components/BackupPanel.tsx',
-    '/fixture/src/lib/tagArchive.ts', '/fixture/src/lib/embedProtocol.ts', '/fixture/packages/policy-scheme/src/index.ts']) {
+    '/fixture/src/features/tron/TronView.tsx', '/fixture/src/features/policy/PolicyView.tsx', '/fixture/src/components/TagArchive.tsx', '/fixture/src/components/BackupPanel.tsx',
+    '/fixture/src/lib/tagArchive.ts', '/fixture/src/lib/embedProtocol.ts', '/fixture/packages/policy-scheme/src/index.ts',
+    '/fixture/src/features/privacypools/PrivacyPoolsView.tsx', '/fixture/src/features/railgun/RailgunView.tsx', '/fixture/src/features/future/railgun-settlement/ProviderSelector.tsx',
+    '/fixture/packages/settlement-provider/dist/index.js', '/fixture/packages/settlement-railgun/dist/index.js',
+    '/fixture/node_modules/@ghostpay/settlement-railgun/dist/index.js', '/fixture/tools/railgun-runtime/src/worker.ts',
+    '/fixture/node_modules/@railgun-community/engine/dist/index.js']) {
     assert.throws(() => leanOutput().generateBundle({}, chunk(id)), /lean|deferred|excluded/i, id);
   }
 });
@@ -475,7 +479,7 @@ test('lean refuses every truthy stopped-product activation flag from env files o
     }
     assert.throws(() => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [flag]: '1' }).configResolved({ env: {} }), new RegExp(flag));
   }
-  for (const flag of ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME', 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY', 'VITE_GHOSTPAY_PRIVACY_POOLS_V1']) {
+  for (const flag of ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME', 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY', 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', 'VITE_GHOSTPAY_PRIVACY_POOLS_V1']) {
     assert.ok(STOPPED_ACTIVATION_FLAGS.some((f) => f.flag === flag), flag);
   }
   assert.deepEqual(activeStoppedFlags({ VITE_GHOSTPAY_PAGES_ORIGIN: 'https://example.test' }), []);
@@ -485,15 +489,15 @@ test('lean refuses every truthy stopped-product activation flag from env files o
 
 test('lean strips stopped-product copy from shipped locale catalogs and nothing else', () => {
   const entry = leanEntry();
-  const catalog = { _meta: { locale: 'es', status: 'reviewed' }, messages: { 'pay.title': 'Pagar', 'ghostId.review.title': 'Revisar', 'privacyPools.title': 'Fondos', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' } };
+  const catalog = { _meta: { locale: 'es', status: 'reviewed' }, messages: { 'pay.title': 'Pagar', 'ghostId.review.title': 'Revisar', 'railgun.nav': 'RAILGUN', 'privacyPools.title': 'Fondos', 'railgunner.keep': 'r', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' } };
   const out = entry.transform(JSON.stringify(catalog), '/fixture/locales/es.json?import');
   const parsed = JSON.parse(out.code);
-  assert.deepEqual(parsed.messages, { 'pay.title': 'Pagar', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' });
+  assert.deepEqual(parsed.messages, { 'pay.title': 'Pagar', 'railgunner.keep': 'r', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' });
   assert.deepEqual(parsed._meta, catalog._meta);
   assert.equal(entry.transform(JSON.stringify(catalog), '/fixture/src/data/ghostId.json'), undefined);
   assert.equal(entry.transform(JSON.stringify(catalog), '/other/locales/es.json'), undefined);
   for (const bad of ['[]', '{"messages":[]}', '{"_meta":{}}', 'not json']) assert.throws(() => entry.transform(bad, '/fixture/locales/en.json'), undefined, bad);
-  assert.deepEqual(stripStoppedCatalogMessages(JSON.stringify(catalog)).removed, ['ghostId.review.title', 'privacyPools.title']);
+  assert.deepEqual(stripStoppedCatalogMessages(JSON.stringify(catalog)).removed, ['ghostId.review.title', 'railgun.nav', 'privacyPools.title']);
   assert.ok(LEAN_STRIPPED_MESSAGE_PREFIXES.every((p) => Object.isFrozen(p) && p.reason.length > 0));
 });
 
@@ -561,5 +565,16 @@ test('a lean build admitted by the exclusion-test override is marked in its repo
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test('RT-G01 lean build refuses both RAILGUN variables, from a Vite env file or the process environment', () => {
+  const values = { VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN: '1', VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256: 'ab'.repeat(32) };
+  for (const [flag, value] of Object.entries(values)) {
+    const refusal = new RegExp(`lean build refuses stopped-product activation flag.*${flag}`);
+    const fromFile = () => leanEntry().configResolved({ env: { MODE: 'production', [flag]: value } });
+    const fromProcess = () => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [flag]: value }).configResolved({ env: {} });
+    assert.throws(fromFile, refusal, `${flag} from a Vite env file`);
+    assert.throws(fromProcess, refusal, `${flag} from the process environment`);
   }
 });

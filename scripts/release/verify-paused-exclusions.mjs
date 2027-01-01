@@ -2,7 +2,7 @@
 // Emitted-artifact paused/canceled/frozen/experimental module exclusion gate
 // (2026-12-15 Owner Scope Decision, PR #1008 / PR #1009 Open Item 4).
 //
-// Enforces exclusion of canceled (FHE/P13), paused (Privacy Pools), deferred (RAILGUN),
+// Enforces exclusion of canceled (FHE/P13), paused (Privacy Pools), dormant (RAILGUN, default off),
 // frozen (custom P14 ZK & GPL-3.0 provers), and unapproved experimental/non-beta modules
 // on any `ghostpay-lean-build/1` module report + optional emitted site directory.
 // Completely independent of `verify-release-exclusions.mjs` so both gates run in sequence.
@@ -43,9 +43,12 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
   {
     id: 'RAILGUN',
     name: 'RAILGUN shielded pool',
-    status: 'deferred',
+    status: 'dormant, default off',
     modules: [
       pkg('external-pools-railgun'),
+      pkg('settlement-(?:provider|railgun)'),
+      /\/tools\/railgun-[^/]+(?:\/|$)/i,
+      /\/src\/features\/(?:future\/)?railgun(?:-settlement)?(?:\/|$)/i,
       nm('@railgun-community'),
       /\/@railgun-community(?:\/|$)/i,
     ],
@@ -114,6 +117,8 @@ const EMITTED_PAUSED_MARKERS = Object.freeze([
   { marker: 'fhevmjs', reason: 'P13/FHE fhevmjs runtime' },
   { marker: '@0xbow/privacy-pools-core-sdk', reason: 'Privacy Pools v2 SDK' },
   { marker: '@railgun-community/', reason: 'RAILGUN SDK' },
+  { marker: 'ghostpay.railgun-deployment/v1', reason: 'RAILGUN deployment manifest format' },
+  { marker: 'ghostpay.settlement-intent/v1', reason: 'settlement-provider intent format' },
   { marker: 'snarkjs.groth16', reason: 'GPL-3.0 snarkjs prover' },
   { marker: 'groth16', reason: 'Zero-knowledge pool prover' },
   { marker: 'P13_SETTLEMENT_DISABLED', reason: 'P13/FHE settlement gate' },
@@ -302,6 +307,28 @@ function checkEmittedPausedMarkers(siteDir, emittedFiles, problems) {
   }
 }
 
+// GP-1230-S8-RAILGUN, T15: the runtime and its loopback config are local only. No published output holds them.
+const RAILGUN_LOCAL_ONLY = /(?:^|\/)(?:railgun-runtime\/|railgun-local\.json$)/i;
+const PUBLISHING_WORKFLOWS = ['.github/workflows/release.yml', '.github/workflows/pages.yml'];
+
+/** The release and Pages workflows never build or publish the runtime. A workflow that is absent publishes nothing. */
+export function checkReleaseWorkflows(repoRoot) {
+  const problems = [];
+  for (const rel of PUBLISHING_WORKFLOWS) {
+    let text;
+    try {
+      text = readFileSync(join(repoRoot, rel), 'utf8');
+    } catch (e) {
+      if (e?.code !== 'ENOENT') problems.push(`cannot read ${rel}: ${e instanceof Error ? e.message : String(e)}`);
+      continue;
+    }
+    if (text.includes('tools/railgun-runtime')) {
+      problems.push(`${rel} mentions tools/railgun-runtime (the runtime is never built or published by it)`);
+    }
+  }
+  return problems;
+}
+
 /** Validates emitted site directory: symlinks, special files, ZK artifacts, paused paths, chunk provenance, and JS marker scan. */
 export function checkPausedSiteExclusions(siteDir, report) {
   const problems = [];
@@ -328,6 +355,7 @@ export function checkPausedSiteExclusions(siteDir, report) {
       else if (st.isDirectory()) walk(full);
       else if (st.isFile()) {
         emitted.push(rel);
+        if (RAILGUN_LOCAL_ONLY.test(rel)) problems.push(`RAILGUN runtime file emitted into the site: ${rel}`);
         if (ZK_ARTIFACT.test(rel)) {
           problems.push(`P14-SHIELDED-ZK frozen ZK circuit artifact emitted into the site: ${rel}`);
         }
@@ -407,7 +435,9 @@ if (isMain()) {
     process.exit(2);
   }
   const [reportPath, siteDir] = args;
-  const { problems, modules, files } = verifyPausedExclusions(reportPath, siteDir);
+  const result = verifyPausedExclusions(reportPath, siteDir);
+  const { modules, files } = result;
+  const problems = [...result.problems, ...checkReleaseWorkflows(fileURLToPath(new URL('../..', import.meta.url)))];
   if (problems.length > 0) {
     console.error('Paused-module exclusion verification FAILED:');
     for (const p of problems) console.error(` - ${p}`);

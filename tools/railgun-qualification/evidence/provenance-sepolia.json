@@ -1,0 +1,344 @@
+{
+  "schema": 1,
+  "kind": "railgun-sepolia-implementation-provenance",
+  "generatedAt": "2026-12-16T07:53:03.635Z",
+  "scope": "Read-only: eth_chainId, eth_blockNumber, eth_getStorageAt, eth_getCode, eth_call on Ethereum Sepolia. No transaction was sent.",
+  "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+  "pinnedBlock": 12348244,
+  "proxy": "0xecfcf3b4ec647c4ca6d49108b311b7a7c9543fea",
+  "implementation": "0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3",
+  "proxyImplementationSlotEqualsImplementation": true,
+  "chainRuntime": {
+    "bytes": 22812,
+    "sha256": "caaeab321d8c7e3016fe03bfd108fef29b23cb248c2304931523892fbeb2b37f",
+    "cborTail": "a2646970667358221220e460aba0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a64736f6c63430008110033",
+    "solcFromCbor": "0.8.17"
+  },
+  "upstreamRepository": "https://github.com/Railgun-Privacy/contract",
+  "compiler": {
+    "solc": "0.8.17",
+    "optimizerRuns": 200,
+    "evmVersion": "london (solc 0.8.17 default; hardhat.config.ts sets none)",
+    "tool": "forge Version: 1.8.5"
+  },
+  "builds": [
+    {
+      "commit": "4beb117f2dc1fd603364cddd5b642175cac9dffd",
+      "date": "2024-04-15T11:02:51+02:00",
+      "why": "2024-04-15 tree state, logic unchanged since 5076fe4 (2023-02-24); Sepolia deployment block 5784866 is ~2024-04; yarn.lock OZ 4.9.2",
+      "hardhat": {
+        "version": "0.8.17",
+        "runs": 200,
+        "viaIR": false,
+        "evmVersion": null
+      },
+      "openzeppelin": {
+        "contracts": {
+          "version": "4.9.2",
+          "integrity": "sha512-mO+y6JaqXjWeMh9glYVzVu8HYPGknAAnWyxTRhGeckOruyXQMNnlcW6w/Dx9ftLeIQk6N+ZJFuVmTwF7lEIFrg==",
+          "source": "registry.npmjs.org tarball, sha512 == yarn.lock"
+        },
+        "upgradeable": {
+          "version": "4.9.2",
+          "integrity": "sha512-siviV3PZV/fHfPaoIC51rf1Jb6iElkYWnNYZ0leO23/ukXuvOyoC/ahy8jqiV7g+++9Nuo3n/rk5ajSN/+d/Sg==",
+          "source": "registry.npmjs.org tarball, sha512 == yarn.lock"
+        }
+      },
+      "buildMs": 62,
+      "railgunSmartWalletSolSha256": "9f5a6ddabe886c294cfcd6cbc39fb725da5f53304bb1b11ac3a50ca2792ff10c",
+      "compilerFromMetadata": "0.8.17+commit.8df45f5f",
+      "compare": {
+        "verdict": "MATCH MODULO LINKS+METADATA",
+        "buildRuntimeBytes": 22812,
+        "chainRuntimeBytes": 22812,
+        "codeBytesExcludingMetadata": {
+          "build": 22759,
+          "chain": 22759
+        },
+        "differingCodeBytes": 0,
+        "firstDifferenceOffset": null,
+        "lengthDelta": 0,
+        "linkedLibraries": {
+          "PoseidonT3": [
+            "0xf799c805287c104c998aafac772c51beb8d0de37"
+          ],
+          "PoseidonT4": [
+            "0xa8c1da10b822c3e5697fe476c0a9ecd98ffeb442"
+          ]
+        },
+        "immutableReferenceCount": 0,
+        "metadata": {
+          "build": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "9c0bce3dbe0b7f1924d3397231d0876807bc508a09d2aeb0cc4c4a998108782b"
+          },
+          "chain": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "e460aba0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a"
+          },
+          "equal": false
+        }
+      }
+    },
+    {
+      "commit": "665a08e80d38c96e51316c30216edbb4168aaf69",
+      "date": "2025-06-05T15:45:56+00:00",
+      "why": "2025-06-05 optimisation pass revert (logic changes after 0d0eca7/ccda0ee)",
+      "hardhat": {
+        "version": "0.8.17",
+        "runs": 200,
+        "viaIR": false,
+        "evmVersion": null
+      },
+      "openzeppelin": {
+        "contracts": {
+          "version": "4.9.6",
+          "integrity": "sha512-xSmezSupL+y9VkHZJGDoCBpmnB2ogM13ccaYDWqJTfS3dbuHkgjuwDFUmaFauBCboQMGB/S5UqUl2y54X99BmA==",
+          "source": "fixture"
+        },
+        "upgradeable": {
+          "version": "4.9.6",
+          "integrity": "sha512-m4iHazOsOCv1DgM7eD7GupTJ+NFVujRZt1wzddDPSVGpWdKq1SKkla5htKG7+IS4d2XOCtzkUNwRZ7Vq5aEUMA==",
+          "source": "fixture"
+        }
+      },
+      "buildMs": 4657,
+      "railgunSmartWalletSolSha256": "9f5a6ddabe886c294cfcd6cbc39fb725da5f53304bb1b11ac3a50ca2792ff10c",
+      "compilerFromMetadata": "0.8.17+commit.8df45f5f",
+      "compare": {
+        "verdict": "MATCH MODULO LINKS+METADATA",
+        "buildRuntimeBytes": 22812,
+        "chainRuntimeBytes": 22812,
+        "codeBytesExcludingMetadata": {
+          "build": 22759,
+          "chain": 22759
+        },
+        "differingCodeBytes": 0,
+        "firstDifferenceOffset": null,
+        "lengthDelta": 0,
+        "linkedLibraries": {
+          "PoseidonT3": [
+            "0xf799c805287c104c998aafac772c51beb8d0de37"
+          ],
+          "PoseidonT4": [
+            "0xa8c1da10b822c3e5697fe476c0a9ecd98ffeb442"
+          ]
+        },
+        "immutableReferenceCount": 0,
+        "metadata": {
+          "build": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "9378139b98fe03125176a5e4baa9225d3306c994c9e5f93fbbf7fcc624176ec8"
+          },
+          "chain": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "e460aba0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a"
+          },
+          "equal": false
+        }
+      }
+    },
+    {
+      "commit": "7b2834dbfb82b89d67308b385e0f126474ee12d8",
+      "date": "2025-07-01T01:31:53+00:00",
+      "why": "2025-07-01 \"Event + unshield accuracy\"",
+      "hardhat": {
+        "version": "0.8.17",
+        "runs": 200,
+        "viaIR": false,
+        "evmVersion": null
+      },
+      "openzeppelin": {
+        "contracts": {
+          "version": "4.9.6",
+          "integrity": "sha512-xSmezSupL+y9VkHZJGDoCBpmnB2ogM13ccaYDWqJTfS3dbuHkgjuwDFUmaFauBCboQMGB/S5UqUl2y54X99BmA==",
+          "source": "fixture"
+        },
+        "upgradeable": {
+          "version": "4.9.6",
+          "integrity": "sha512-m4iHazOsOCv1DgM7eD7GupTJ+NFVujRZt1wzddDPSVGpWdKq1SKkla5htKG7+IS4d2XOCtzkUNwRZ7Vq5aEUMA==",
+          "source": "fixture"
+        }
+      },
+      "buildMs": 5638,
+      "railgunSmartWalletSolSha256": "fb9b29893ecb6a85c325870632d0c3d55c782ecaa689bf0d9a18a71cc5eb8169",
+      "compilerFromMetadata": "0.8.17+commit.8df45f5f",
+      "compare": {
+        "verdict": "MISMATCH",
+        "buildRuntimeBytes": 22935,
+        "chainRuntimeBytes": 22812,
+        "codeBytesExcludingMetadata": {
+          "build": 22882,
+          "chain": 22759
+        },
+        "differingCodeBytes": 19695,
+        "firstDifferenceOffset": 660,
+        "lengthDelta": -123,
+        "linkedLibraries": {
+          "PoseidonT3": [
+            "0xbeb8d0de379163299e566091610fb89160040161"
+          ],
+          "PoseidonT4": [
+            "0xd98ffeb442635a53025d60405180606001604052"
+          ]
+        },
+        "immutableReferenceCount": 0,
+        "metadata": {
+          "build": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "461dab0a410199c8e7dbf01306a2aec4f93ba7ae635f7b93c17dfe9e3d68077b"
+          },
+          "chain": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "e460aba0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a"
+          },
+          "equal": false
+        }
+      }
+    },
+    {
+      "commit": "3921efd7fd264b929cdcb3baca10fd5f13cccebb",
+      "date": "2026-03-26T09:45:42+00:00",
+      "why": "2026-03 \"Add in Action event\"",
+      "hardhat": {
+        "version": "0.8.17",
+        "runs": 200,
+        "viaIR": false,
+        "evmVersion": null
+      },
+      "openzeppelin": {
+        "contracts": {
+          "version": "4.9.6",
+          "integrity": "sha512-xSmezSupL+y9VkHZJGDoCBpmnB2ogM13ccaYDWqJTfS3dbuHkgjuwDFUmaFauBCboQMGB/S5UqUl2y54X99BmA==",
+          "source": "fixture"
+        },
+        "upgradeable": {
+          "version": "4.9.6",
+          "integrity": "sha512-m4iHazOsOCv1DgM7eD7GupTJ+NFVujRZt1wzddDPSVGpWdKq1SKkla5htKG7+IS4d2XOCtzkUNwRZ7Vq5aEUMA==",
+          "source": "fixture"
+        }
+      },
+      "buildMs": 4976,
+      "railgunSmartWalletSolSha256": "027088c728a3cdb6927c71db235563c977faafad435ef35fbea733661a86e4bb",
+      "compilerFromMetadata": "0.8.17+commit.8df45f5f",
+      "compare": {
+        "verdict": "MISMATCH",
+        "buildRuntimeBytes": 23725,
+        "chainRuntimeBytes": 22812,
+        "codeBytesExcludingMetadata": {
+          "build": 23672,
+          "chain": 22759
+        },
+        "differingCodeBytes": 21126,
+        "firstDifferenceOffset": 74,
+        "lengthDelta": -913,
+        "linkedLibraries": {
+          "PoseidonT3": [
+            "0x53a2565b61107891906153cb565b611082919061"
+          ],
+          "PoseidonT4": [
+            "0x8091040260200160405190810160405280929190"
+          ]
+        },
+        "immutableReferenceCount": 0,
+        "metadata": {
+          "build": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "8142b77baf91928879b923d252a18f5ebe3441f9b2756eb832ef9d08ba0687c7"
+          },
+          "chain": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "e460aba0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a"
+          },
+          "equal": false
+        }
+      }
+    },
+    {
+      "commit": "36bcf5ed7cf94bfafb6e1a303e1832c769c16780",
+      "date": "2026-08-15T13:44:24+00:00",
+      "why": "harness pin RG_EXPECTED_COMMIT (2026-07/08)",
+      "hardhat": {
+        "version": "0.8.17",
+        "runs": 200,
+        "viaIR": false,
+        "evmVersion": null
+      },
+      "openzeppelin": {
+        "contracts": {
+          "version": "4.9.6",
+          "integrity": "sha512-xSmezSupL+y9VkHZJGDoCBpmnB2ogM13ccaYDWqJTfS3dbuHkgjuwDFUmaFauBCboQMGB/S5UqUl2y54X99BmA==",
+          "source": "fixture"
+        },
+        "upgradeable": {
+          "version": "4.9.6",
+          "integrity": "sha512-m4iHazOsOCv1DgM7eD7GupTJ+NFVujRZt1wzddDPSVGpWdKq1SKkla5htKG7+IS4d2XOCtzkUNwRZ7Vq5aEUMA==",
+          "source": "fixture"
+        }
+      },
+      "buildMs": 4877,
+      "railgunSmartWalletSolSha256": "b926c2ee7a4fae03f1326e2c4bf6e232cab32bfae0f452aed3dc76e8fb7e70d8",
+      "compilerFromMetadata": "0.8.17+commit.8df45f5f",
+      "compare": {
+        "verdict": "MISMATCH",
+        "buildRuntimeBytes": 23981,
+        "chainRuntimeBytes": 22812,
+        "codeBytesExcludingMetadata": {
+          "build": 23928,
+          "chain": 22759
+        },
+        "differingCodeBytes": 21148,
+        "firstDifferenceOffset": 74,
+        "lengthDelta": -1169,
+        "linkedLibraries": {
+          "PoseidonT3": [
+            "0x5b6001600160781b031660000361115d57505060"
+          ],
+          "PoseidonT4": [
+            "0x5b820191906000526020600020905b8154815290"
+          ]
+        },
+        "immutableReferenceCount": 0,
+        "metadata": {
+          "build": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "cff8682f7829d13ecee8e7b97d8978d12ac5f4c9ac7452a4fac83743e92a26f4"
+          },
+          "chain": {
+            "bytes": 53,
+            "solcVersionTail": "000811",
+            "ipfsMultihashSha256": "e460aba0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a"
+          },
+          "equal": false
+        }
+      }
+    }
+  ],
+  "poseidonT3KnownAnswer": {
+    "address": "0xf799c805287c104c998aafac772c51beb8d0de37",
+    "input": [
+      1,
+      2
+    ],
+    "output": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a",
+    "expected": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a",
+    "equal": true
+  },
+  "verdict": "MATCH MODULO LINKS+METADATA",
+  "matchingCommit": "4beb117f2dc1fd603364cddd5b642175cac9dffd",
+  "buildsRun": 5,
+  "elapsedMs": 21225,
+  "notes": [
+    "MATCH MODULO LINKS+METADATA means: identical opcodes and constants once library addresses are taken from the on-chain code and immutables masked; only the CBOR metadata tail (hash of compiler input incl. source paths) may differ. It is not an audit and does not prove the deployment process.",
+    "Source text is taken from the upstream git history with `git archive`; OpenZeppelin is the version yarn.lock pins at that commit."
+  ]
+}

@@ -313,6 +313,8 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
         continue;
       }
       misses = 0;
+      if (scan.toBlock !== undefined && d.blockNumber > scan.toBlock) continue;
+      const spent = d.spent && (scan.toBlock === undefined || (d.spentBlock ?? 0n) <= scan.toBlock);
       const data: MockNoteData = { v: 1, ...c, commitment: d.commitment };
       await Promise.resolve();
       yield {
@@ -324,7 +326,7 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
         depositor: d.depositor,
         depositTx: d.txHash,
         depositBlock: d.blockNumber,
-        state: d.spent ? 'exited' : 'confirmed',
+        state: spent ? 'exited' : 'confirmed',
         adapterData: encodeData(data),
         createdAt: 0,
       };

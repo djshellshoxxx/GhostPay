@@ -19,6 +19,7 @@ safety, **not** correctness or security (every package README says so).
 | Real-contract integration | `apps/relayer/src/e2e.anvil.test.ts`, `packages/policy-scheme/src/anvil.test.ts` (local anvil) | deploy-script tests `Deploy*.t.sol` |
 | Component / UI | `apps/web/src/**/*.test.tsx` (vitest + jsdom + Testing Library) | n/a |
 | End to end | `apps/web/e2e/*.spec.ts` (Playwright: core suite uses Chromium; `apps/web/playwright.mobile.config.ts` also runs `iphone-webkit` and `ipad-webkit` via `.github/workflows/mobile-browser-qualification.yml`) | n/a |
+| RAILGUN qualification | `tools/railgun-runtime/test`, `tools/railgun-qualification/test` and `apps/web/e2e/railgun*.spec.ts` (`npm run test:e2e:railgun -w @ghostpay/web`, about 9 minutes, see `apps/web/e2e/railgun/README.md`), run by `.github/workflows/railgun-qualification.yml`: real SDK and test tokens only | the unmodified upstream contracts on anvil 31337 |
 | Static | ESLint (type-checked), `tsc --noEmit`, `scan-bundle.mjs`, `scan-secrets.sh` | `forge fmt --check`, forge lint (inline `forge-lint:` justifications), `check-natspec.sh`, Slither |
 
 Naming and conventions you will meet:

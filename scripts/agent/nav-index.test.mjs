@@ -235,6 +235,10 @@ test('checksForFiles routes Playwright browser specs to Playwright commands and 
   assert.ok(pagesDevnet.recommendedCommands.includes('BROWSER_DEVNET_MODE=pages bash scripts/beta/browser-devnet.sh'));
   assert.ok(!pagesDevnet.recommendedCommands.some((c) => c.includes('vitest run') || c.includes('playwright test')));
 
+  const railgun = checksForFiles(['apps/web/e2e/railgun-payments.spec.ts'], { root: ROOT, index });
+  assert.ok(railgun.recommendedCommands.includes('npm run test:e2e:railgun -w @ghostpay/web'));
+  assert.ok(!railgun.recommendedCommands.some((c) => c.includes('vitest run') || c.includes('playwright test')));
+
   const erc20Devnet = checksForFiles(['apps/web/e2e/erc20-pages-devnet.spec.ts'], { root: ROOT, index });
   assert.ok(
     erc20Devnet.recommendedCommands.includes(

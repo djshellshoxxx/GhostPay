@@ -339,7 +339,7 @@ describe('BackupPanel browser storage health', () => {
     expect(askButton()).toBeTruthy();
   });
 
-  it('keeps the button disabled while the browser decides, so a second press cannot ask twice', async () => {
+  it('marks the button as disabled while the browser decides, so a second press cannot ask twice', async () => {
     let answer: (granted: boolean) => void = () => undefined;
     const storage = install({ persisted: false, persist: () => new Promise<boolean>((resolve) => { answer = resolve; }) });
     const user = await open();
@@ -348,12 +348,56 @@ describe('BackupPanel browser storage health', () => {
     await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(1); });
     expect(section().textContent).toMatch(/Waiting for the browser to answer/);
     const button = askButton();
-    expect(button.hasAttribute('disabled')).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     await user.click(button);
     expect(storage.persist).toHaveBeenCalledTimes(1);
     await act(async () => { answer(false); await Promise.resolve(); });
     await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree/); });
-    expect(askButton().hasAttribute('disabled')).toBe(false);
+    expect(askButton().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('V4-FIXAPP-2: the pressed button keeps the focus while the browser decides and after a refusal; a second Enter asks nothing', async () => {
+    let answer: (granted: boolean) => void = () => undefined;
+    const storage = install({ persisted: false, persist: () => new Promise<boolean>((resolve) => { answer = resolve; }) });
+    const user = await open();
+    await settled('Not persistent');
+    const button = askButton();
+    button.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => { expect(section().textContent).toMatch(/Waiting for the browser to answer/); });
+    expect(document.activeElement).toBe(button);
+    expect(button.hasAttribute('disabled')).toBe(false); // jsdom keeps the focus on a disabled button, a browser does not
+    await user.keyboard('{Enter}');
+    expect(storage.persist).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(false); await Promise.resolve(); });
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree/); });
+    expect(askButton()).toBe(button);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('V4-FIXAPP-2: when the browser agrees the button goes away, and the heading of the block takes the focus', async () => {
+    install({ persisted: false, persist: () => Promise.resolve(true) });
+    const user = await open();
+    await settled('Not persistent');
+    askButton().focus();
+    await user.keyboard('{Enter}');
+    const found = await settled('Reported persistent');
+    expect(within(found).queryByRole('button')).toBeNull();
+    const heading = within(found).getByRole('heading', { name: 'Browser storage (not a backup)' });
+    expect(heading.contains(document.activeElement)).toBe(true);
+  });
+
+  it('V4-FIXAPP-2: an answer that comes after the reader went on does not take the focus back', async () => {
+    let answer: (granted: boolean) => void = () => undefined;
+    install({ persisted: false, persist: () => new Promise<boolean>((resolve) => { answer = resolve; }) });
+    const user = await open();
+    await settled('Not persistent');
+    await user.click(askButton());
+    const other = screen.getByRole('button', { name: 'Go to the keystore backup' });
+    other.focus();
+    await act(async () => { answer(true); await Promise.resolve(); });
+    await settled('Reported persistent');
+    expect(document.activeElement).toBe(other);
   });
 
   it('drops the earlier answer when the person asks again, so the panel never says waiting and refused at once', async () => {

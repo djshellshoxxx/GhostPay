@@ -1,0 +1,3709 @@
+{
+  "schema": 1,
+  "kind": "railgun-recovery-real-sdk-e2e",
+  "label": "node-test-2026-12-31T09:26:11.487Z",
+  "generatedAt": "2026-12-31T09:26:12.447Z",
+  "base": {
+    "commit": "ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad",
+    "changedFiles": [],
+    "adapterDistSha256": "02fff3eb1939213fa9f57c070d44e3c4b820a8b37d0a22772fd0cbdb52622abc"
+  },
+  "scope": "Local anvil chain 31337 only. Synthetic assets and keys. Recovery module imported from packages/settlement-railgun/dist (built). No public-chain access.",
+  "environment": {
+    "node": "v22.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "totalMemBytes": 16868573184
+  },
+  "wipeMeaning": "stop the engine, drop its memdown store and port metadata, start over a new empty store",
+  "restores": [
+    {
+      "id": "2.wrongPassword",
+      "ms": 41,
+      "refused": true,
+      "reason": "WRONG_CREDENTIALS",
+      "code": "RECOVERY_SAFEGUARD_UNMET",
+      "phase": null,
+      "chains": null,
+      "flags": null,
+      "reconciliations": null,
+      "unresolved": null,
+      "sessionWrites": 0,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 0,
+        "headBlock": 0,
+        "scan": 0,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "2.wrongIndex",
+      "ms": 40,
+      "refused": true,
+      "reason": "WRONG_CREDENTIALS",
+      "code": "RECOVERY_SAFEGUARD_UNMET",
+      "phase": null,
+      "chains": null,
+      "flags": null,
+      "reconciliations": null,
+      "unresolved": null,
+      "sessionWrites": 0,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 0,
+        "headBlock": 0,
+        "scan": 0,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "8.notDecodedInventory",
+      "ms": 1,
+      "refused": true,
+      "reason": "INVENTORY_UNVERIFIED",
+      "code": "RECOVERY_SAFEGUARD_UNMET",
+      "phase": null,
+      "chains": null,
+      "flags": null,
+      "reconciliations": null,
+      "unresolved": null,
+      "sessionWrites": 0,
+      "portCalls": {
+        "deriveRailgunAddress": 0,
+        "readLocalState": 0,
+        "headBlock": 0,
+        "scan": 0,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "8.incompleteIntent",
+      "ms": 74,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "reconciling",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709177
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+          "chainId": 31337,
+          "evidence": "not-found",
+          "outcome": "unresolved",
+          "block": null,
+          "recommendedState": null
+        }
+      ],
+      "unresolved": [
+        "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f"
+      ],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "8.scanStartUnknown",
+      "ms": 0,
+      "refused": true,
+      "reason": "INVENTORY_INCOMPLETE",
+      "code": "RECOVERY_SAFEGUARD_UNMET",
+      "phase": null,
+      "chains": null,
+      "flags": null,
+      "reconciliations": null,
+      "unresolved": null,
+      "sessionWrites": 0,
+      "portCalls": {
+        "deriveRailgunAddress": 0,
+        "readLocalState": 0,
+        "headBlock": 0,
+        "scan": 0,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "3.payer.creationBlock",
+      "ms": 158,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709178
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "3.payee.creationBlock",
+      "ms": 143,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709178
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "3.payer.idempotent",
+      "ms": 50,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709178
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 0,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 1,
+        "headBlock": 0,
+        "scan": 0,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "3.payer.deploymentBlock",
+      "ms": 217,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 0,
+          "source": "deployment-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709178
+        }
+      ],
+      "flags": [
+        {
+          "chainId": 31337,
+          "flag": "creation-block-missing"
+        }
+      ],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 8,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "3.payee.deploymentBlock",
+      "ms": 151,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 0,
+          "source": "deployment-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709179
+        }
+      ],
+      "flags": [
+        {
+          "chainId": 31337,
+          "flag": "creation-block-missing"
+        }
+      ],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "4.interrupted",
+      "ms": 821,
+      "refused": true,
+      "reason": "SCAN_INTERRUPTED",
+      "code": "RECOVERY_SAFEGUARD_UNMET",
+      "phase": null,
+      "chains": null,
+      "flags": null,
+      "reconciliations": null,
+      "unresolved": null,
+      "sessionWrites": 5,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 1,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "4.resumed",
+      "ms": 420,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709180
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 7,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "4.payee",
+      "ms": 142,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1250,
+          "scannedToBlock": 1250,
+          "scannedAt": 1798709180
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "5.receipt",
+      "ms": 133,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1263,
+          "scannedToBlock": 1263,
+          "scannedAt": 1798709182
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+          "chainId": 31337,
+          "evidence": "receipt-success",
+          "outcome": "confirmed",
+          "block": 1251,
+          "recommendedState": "confirmed"
+        }
+      ],
+      "unresolved": [],
+      "sessionWrites": 7,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 2,
+        "receipt": 1,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "5.nullifiersOnly",
+      "ms": 73,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1263,
+          "scannedToBlock": 1263,
+          "scannedAt": 1798709182
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+          "chainId": 31337,
+          "evidence": "nullifiers-spent",
+          "outcome": "confirmed",
+          "block": 1251,
+          "recommendedState": "confirmed"
+        }
+      ],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 2,
+        "receipt": 1,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "5.wrongCalldataDigest",
+      "ms": 62,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "reconciling",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1263,
+          "scannedToBlock": 1263,
+          "scannedAt": 1798709182
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+          "chainId": 31337,
+          "evidence": "receipt-unbound",
+          "outcome": "unresolved",
+          "block": null,
+          "recommendedState": null
+        }
+      ],
+      "unresolved": [
+        "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236"
+      ],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 1,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "5.depositByShieldEvent",
+      "ms": 80,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1263,
+          "scannedToBlock": 1263,
+          "scannedAt": 1798709182
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+          "chainId": 31337,
+          "evidence": "shield-event",
+          "outcome": "confirmed",
+          "block": 1238,
+          "recommendedState": "confirmed"
+        }
+      ],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 1,
+        "findShieldTransaction": 1
+      }
+    },
+    {
+      "id": "6.beforeFinality",
+      "ms": 278,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "reconciling",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1264,
+          "scannedToBlock": 1264,
+          "scannedAt": 1798709185
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:ac5a2638b117a4d3d1db1220bbf11422e463a2bb231d1e2a7c4e1a7d2e69e511",
+          "chainId": 31337,
+          "evidence": "receipt-success",
+          "outcome": "included",
+          "block": 1264,
+          "recommendedState": "included"
+        }
+      ],
+      "unresolved": [
+        "sha256:ac5a2638b117a4d3d1db1220bbf11422e463a2bb231d1e2a7c4e1a7d2e69e511"
+      ],
+      "sessionWrites": 8,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 1,
+        "receipt": 1,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "6.afterFinality",
+      "ms": 52,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1264,
+          "scannedToBlock": 1264,
+          "scannedAt": 1798709185
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:ac5a2638b117a4d3d1db1220bbf11422e463a2bb231d1e2a7c4e1a7d2e69e511",
+          "chainId": 31337,
+          "evidence": "receipt-success",
+          "outcome": "confirmed",
+          "block": 1264,
+          "recommendedState": "confirmed"
+        }
+      ],
+      "unresolved": [],
+      "sessionWrites": 3,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 1,
+        "headBlock": 1,
+        "scan": 0,
+        "nullifierStatus": 1,
+        "receipt": 1,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "7.creationAfterAllActivity",
+      "ms": 250,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 0,
+          "source": "deployment-block",
+          "checkpointBlock": 1276,
+          "scannedToBlock": 1276,
+          "scannedAt": 1798709185
+        }
+      ],
+      "flags": [
+        {
+          "chainId": 31337,
+          "flag": "creation-block-after-activity"
+        }
+      ],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 8,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "7b.creationBetweenActivities",
+      "ms": 248,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 0,
+          "source": "deployment-block",
+          "checkpointBlock": 1276,
+          "scannedToBlock": 1276,
+          "scannedAt": 1798709185
+        }
+      ],
+      "flags": [
+        {
+          "chainId": 31337,
+          "flag": "creation-block-after-activity"
+        }
+      ],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 8,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "7c.firstActivityUnknown",
+      "ms": 253,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 0,
+          "source": "deployment-block",
+          "checkpointBlock": 1276,
+          "scannedToBlock": 1276,
+          "scannedAt": 1798709186
+        }
+      ],
+      "flags": [
+        {
+          "chainId": 31337,
+          "flag": "first-activity-unknown"
+        }
+      ],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 8,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "7.payee.repair",
+      "ms": 227,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1276,
+          "scannedToBlock": 1276,
+          "scannedAt": 1798709186
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 7,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "5b.payer.restore",
+      "ms": 144,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1276,
+          "scannedToBlock": 1276,
+          "scannedAt": 1798709186
+        }
+      ],
+      "flags": [],
+      "reconciliations": [],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 1,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 0,
+        "findShieldTransaction": 0
+      }
+    },
+    {
+      "id": "5b.depositWithApprovalHash",
+      "ms": 94,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "reconciling",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1289,
+          "scannedToBlock": 1289,
+          "scannedAt": 1798709186
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:f20dc923c5382d47828bde921384400ab0440e39ad3780b4af2f58eb6303d5ee",
+          "chainId": 31337,
+          "evidence": "receipt-unbound",
+          "outcome": "unresolved",
+          "block": null,
+          "recommendedState": null
+        }
+      ],
+      "unresolved": [
+        "sha256:f20dc923c5382d47828bde921384400ab0440e39ad3780b4af2f58eb6303d5ee"
+      ],
+      "sessionWrites": 7,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 1,
+        "findShieldTransaction": 1
+      }
+    },
+    {
+      "id": "5b.abandonedDeposit",
+      "ms": 66,
+      "refused": false,
+      "reason": null,
+      "code": null,
+      "phase": "restored",
+      "chains": [
+        {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "checkpointBlock": 1289,
+          "scannedToBlock": 1289,
+          "scannedAt": 1798709187
+        }
+      ],
+      "flags": [],
+      "reconciliations": [
+        {
+          "intentDigest": "sha256:f20dc923c5382d47828bde921384400ab0440e39ad3780b4af2f58eb6303d5ee",
+          "chainId": 31337,
+          "evidence": "receipt-unbound",
+          "outcome": "abandoned-watched",
+          "block": null,
+          "recommendedState": null
+        }
+      ],
+      "unresolved": [],
+      "sessionWrites": 6,
+      "portCalls": {
+        "deriveRailgunAddress": 1,
+        "readLocalState": 2,
+        "headBlock": 2,
+        "scan": 1,
+        "nullifierStatus": 0,
+        "receipt": 1,
+        "findShieldTransaction": 1
+      }
+    }
+  ],
+  "token": {
+    "address": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+    "decimals": 18
+  },
+  "creationBlock": 21,
+  "activity": {
+    "C0": 21,
+    "B1": 23,
+    "B2": 1224,
+    "B3": 1238,
+    "head": 1250
+  },
+  "inventoryBytes": 1048,
+  "interruption": {
+    "FAULT_FROM": 721,
+    "syncedAtInterruption": 999,
+    "resumedFrom": 999,
+    "resumedGetLogsRanges": 1
+  },
+  "reconcileFlow": {
+    "B4": 1251,
+    "B5": 1264,
+    "nextInventorySequence": 9
+  },
+  "egress": {
+    "poiSentinelRequests": [],
+    "faultProxy": {
+      "injected": {
+        "eth_getLogs": 3
+      },
+      "getLogsCalls": 35
+    }
+  },
+  "proofs": [
+    {
+      "op": "transfer",
+      "shape": "01x02",
+      "proofMs": 1191,
+      "proofCpuMs": 3457,
+      "gasEstimate": "1101008"
+    },
+    {
+      "op": "transfer",
+      "shape": "02x02",
+      "proofMs": 1294,
+      "proofCpuMs": 3792,
+      "gasEstimate": "1102765"
+    },
+    {
+      "op": "transfer",
+      "shape": "01x02",
+      "proofMs": 1018,
+      "proofCpuMs": 2920,
+      "gasEstimate": "1059561"
+    }
+  ],
+  "scanStats": {
+    "payer": 28,
+    "payee": 14,
+    "failed": 1
+  },
+  "engineErrorLogs": [
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:f30a7386113b03d10eb5773a7c60b2ca4a046130fbfbd309d6e6f308a7bf64e8]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:c75ab4a1c11adf4690d79938ca99dff48f03b098f0e647f82f65b25198b128f3]",
+    "ERROR Caught error in RAILGUN Wallet SDK: loadWalletByID",
+    "ERROR Key not found in database [000000000000000000000000000000000000000000000000000077616c6c6574:c75ab4a1c11adf4690d79938ca99dff48f03b098f0e647f82f65b25198b128f3]"
+  ],
+  "timings": {
+    "forgeBuild": {
+      "ms": 65,
+      "cpuMs": 5
+    },
+    "deploy": {
+      "ms": 1097,
+      "cpuMs": 220
+    },
+    "1.engineOfflineStart": {
+      "ms": 3,
+      "cpuMs": 3
+    },
+    "1.deriveOffline(noEngineNoDb)": {
+      "ms": 136,
+      "cpuMs": 226
+    },
+    "activity.transfer1(prove)": {
+      "ms": 2005,
+      "cpuMs": 3893
+    },
+    "activity.scanPayer": {
+      "ms": 79,
+      "cpuMs": 56
+    },
+    "3.restorePayer.fromCreationBlock": {
+      "ms": 158,
+      "cpuMs": 150
+    },
+    "3.restorePayer.fromDeploymentBlock": {
+      "ms": 217,
+      "cpuMs": 169
+    },
+    "4.restore.interrupted": {
+      "ms": 821,
+      "cpuMs": 145
+    },
+    "4.restore.resumed": {
+      "ms": 421,
+      "cpuMs": 87
+    }
+  },
+  "elapsedMs": 14803,
+  "checks": [
+    {
+      "id": "1.offlineDerivationEqualsEngineWallet",
+      "pass": true
+    },
+    {
+      "id": "1.fingerprintFromOfflineAddressMatches",
+      "pass": true,
+      "detail": {
+        "fingerprint": "sha256:8173d9890adbf..."
+      }
+    },
+    {
+      "id": "activity.depositIncludedBeforeDepth(minConf12)",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:49b0a10341ca1355ddcb7271a5212ef27cf6565f206c8de1bdaa2e83b167e6c0",
+        "status": "included",
+        "state": "included",
+        "journalVersion": 3,
+        "evidence": "receipt",
+        "abandonable": false,
+        "feeCheck": "match",
+        "transactionHash": "0x9e4d3c811ec5d7963ceff95322c2227fb56d34d57e5e7d3f1f1963776a93b3a2"
+      }
+    },
+    {
+      "id": "activity.depositConfirmedAtDepth",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:49b0a10341ca1355ddcb7271a5212ef27cf6565f206c8de1bdaa2e83b167e6c0",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 4,
+        "evidence": "receipt",
+        "abandonable": false,
+        "feeCheck": "match",
+        "transactionHash": "0x9e4d3c811ec5d7963ceff95322c2227fb56d34d57e5e7d3f1f1963776a93b3a2"
+      }
+    },
+    {
+      "id": "activity.reconciledConfirmed",
+      "pass": true,
+      "detail": {
+        "t1Rec": {
+          "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+          "status": "confirmed",
+          "state": "confirmed",
+          "journalVersion": 6,
+          "evidence": "receipt",
+          "abandonable": false,
+          "feeCheck": "not-applicable",
+          "transactionHash": "0x45748423d533269149e6727afb7daedc89bcfc2a7a4062edcaa57ace960a0dec"
+        },
+        "s2Rec": {
+          "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+          "status": "confirmed",
+          "state": "confirmed",
+          "journalVersion": 4,
+          "evidence": "receipt",
+          "abandonable": false,
+          "feeCheck": "match",
+          "transactionHash": "0x8015256a5e4d1c3c4f2899619df08fac7481fbe8c805b37c6bdd855bbd91b25c"
+        }
+      }
+    },
+    {
+      "id": "activity.balancesBeforeWipe",
+      "pass": true,
+      "detail": {
+        "P0": "757475",
+        "Q0": "250000",
+        "expectP0": "757475"
+      }
+    },
+    {
+      "id": "8.gate.plainBackupObjectRefused(BACKUP_UNCONFIRMED, RG-REC-03)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "BACKUP_UNCONFIRMED",
+        "detail": null,
+        "message": "no verified seed phrase backup confirmation for this wallet"
+      }
+    },
+    {
+      "id": "2.wrongPassword.differentAddress",
+      "pass": true
+    },
+    {
+      "id": "2.wrongPassword.WRONG_CREDENTIALS.beforeAnySessionWriteOrScan",
+      "pass": true,
+      "detail": {
+        "id": "2.wrongPassword",
+        "ms": 41,
+        "refused": true,
+        "reason": "WRONG_CREDENTIALS",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "phase": null,
+        "chains": null,
+        "flags": null,
+        "reconciliations": null,
+        "unresolved": null,
+        "sessionWrites": 0,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 0,
+          "headBlock": 0,
+          "scan": 0,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 0,
+            "headBlock": 0,
+            "scan": 0,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "2.wrongIndex.differentAddress",
+      "pass": true
+    },
+    {
+      "id": "2.wrongIndex.WRONG_CREDENTIALS.beforeAnySessionWriteOrScan",
+      "pass": true,
+      "detail": {
+        "id": "2.wrongIndex",
+        "ms": 40,
+        "refused": true,
+        "reason": "WRONG_CREDENTIALS",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "phase": null,
+        "chains": null,
+        "flags": null,
+        "reconciliations": null,
+        "unresolved": null,
+        "sessionWrites": 0,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 0,
+          "headBlock": 0,
+          "scan": 0,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 0,
+            "headBlock": 0,
+            "scan": 0,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "8.corruptedByteRefused",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "INVALID_INPUT",
+        "reason": "INVENTORY_INTEGRITY",
+        "detail": null,
+        "message": "record integrity digest does not match",
+        "error": {
+          "code": "INVALID_INPUT",
+          "name": "RailgunRecoveryError",
+          "reason": "INVENTORY_INTEGRITY",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "8.truncatedRefused",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "INVALID_INPUT",
+        "reason": "INVENTORY_INTEGRITY",
+        "detail": null,
+        "message": "record integrity digest does not match",
+        "error": {
+          "code": "INVALID_INPUT",
+          "name": "RailgunRecoveryError",
+          "reason": "INVENTORY_INTEGRITY",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "8.undecodedInventoryRefused",
+      "pass": true,
+      "detail": {
+        "id": "8.notDecodedInventory",
+        "ms": 1,
+        "refused": true,
+        "reason": "INVENTORY_UNVERIFIED",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "phase": null,
+        "chains": null,
+        "flags": null,
+        "reconciliations": null,
+        "unresolved": null,
+        "sessionWrites": 0,
+        "portCalls": {
+          "deriveRailgunAddress": 0,
+          "readLocalState": 0,
+          "headBlock": 0,
+          "scan": 0,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 0,
+            "readLocalState": 0,
+            "headBlock": 0,
+            "scan": 0,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "8.unreconcilableIntentStaysUnresolved(RG-REC-06)",
+      "pass": true,
+      "detail": {
+        "id": "8.incompleteIntent",
+        "ms": 74,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "reconciling",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 21,
+            "source": "creation-block",
+            "checkpointBlock": 1250,
+            "scannedToBlock": 1250,
+            "scannedAt": 1798709177
+          }
+        ],
+        "flags": [],
+        "reconciliations": [
+          {
+            "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+            "chainId": 31337,
+            "evidence": "not-found",
+            "outcome": "unresolved",
+            "block": null,
+            "recommendedState": null
+          }
+        ],
+        "unresolved": [
+          "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f"
+        ],
+        "sessionWrites": 6,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 2,
+          "headBlock": 2,
+          "scan": 1,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "reconciling",
+          "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+          "inventorySequence": 1,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 21,
+              "source": "creation-block",
+              "checkpointBlock": 1250,
+              "scannedToBlock": 1250,
+              "scannedAt": 1798709177
+            }
+          ],
+          "reconciliations": [
+            {
+              "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+              "chainId": 31337,
+              "evidence": "not-found",
+              "outcome": "unresolved",
+              "block": null,
+              "recommendedState": null
+            }
+          ],
+          "unresolved": [
+            "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f"
+          ],
+          "nextInventory": null,
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709177
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 2,
+            "headBlock": 2,
+            "scan": 1,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "8.unresolvedRestoreStillBlocksSpends",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "INVENTORY_INCOMPLETE",
+        "detail": "intent-unreconcilable",
+        "message": "inventory is incomplete"
+      }
+    },
+    {
+      "id": "8.scanStartUnknownRefused",
+      "pass": true,
+      "detail": {
+        "id": "8.scanStartUnknown",
+        "ms": 0,
+        "refused": true,
+        "reason": "INVENTORY_INCOMPLETE",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "phase": null,
+        "chains": null,
+        "flags": null,
+        "reconciliations": null,
+        "unresolved": null,
+        "sessionWrites": 0,
+        "portCalls": {
+          "deriveRailgunAddress": 0,
+          "readLocalState": 0,
+          "headBlock": 0,
+          "scan": 0,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 0,
+            "readLocalState": 0,
+            "headBlock": 0,
+            "scan": 0,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "8.gate.beforeRestore.RESTORE_REQUIRED",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "RESTORE_REQUIRED",
+        "detail": null,
+        "message": "wallet is not in local engine storage",
+        "error": {
+          "code": "RECOVERY_SAFEGUARD_UNMET",
+          "name": "RailgunRecoveryError",
+          "reason": "RESTORE_REQUIRED",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "3.adapterSpendBeforeRestoreRefused",
+      "pass": true,
+      "detail": {
+        "code": "CONSENT_REQUIRED",
+        "reason": null
+      }
+    },
+    {
+      "id": "3.payer.restored.fromCreationBlock",
+      "pass": true,
+      "detail": {
+        "id": "3.payer.creationBlock",
+        "ms": 158,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "restored",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 21,
+            "source": "creation-block",
+            "checkpointBlock": 1250,
+            "scannedToBlock": 1250,
+            "scannedAt": 1798709178
+          }
+        ],
+        "flags": [],
+        "reconciliations": [],
+        "unresolved": [],
+        "sessionWrites": 6,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 2,
+          "headBlock": 1,
+          "scan": 1,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "restored",
+          "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+          "inventorySequence": 1,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 21,
+              "source": "creation-block",
+              "checkpointBlock": 1250,
+              "scannedToBlock": 1250,
+              "scannedAt": 1798709178
+            }
+          ],
+          "reconciliations": [],
+          "unresolved": [],
+          "nextInventory": {
+            "backupVersion": 1,
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "derivationIndex": 0,
+            "usesMnemonicPassword": false,
+            "sequence": 2,
+            "journalCoverage": "complete",
+            "journalRecordCount": 3,
+            "journalLossAcceptance": null,
+            "chains": [
+              {
+                "chainId": 31337,
+                "creationBlock": 21,
+                "firstActivityBlock": 23,
+                "lastFullScanBlock": 1250,
+                "lastFullScanAt": 1798709178,
+                "lastActivityBlock": 1238
+              }
+            ],
+            "intents": [
+              {
+                "intentDigest": "sha256:49b0a10341ca1355ddcb7271a5212ef27cf6565f206c8de1bdaa2e83b167e6c0",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 23,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1238,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
+              }
+            ]
+          },
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709178
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 2,
+            "headBlock": 1,
+            "scan": 1,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "3.payee.restored",
+      "pass": true,
+      "detail": {
+        "id": "3.payee.creationBlock",
+        "ms": 143,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "restored",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 21,
+            "source": "creation-block",
+            "checkpointBlock": 1250,
+            "scannedToBlock": 1250,
+            "scannedAt": 1798709178
+          }
+        ],
+        "flags": [],
+        "reconciliations": [],
+        "unresolved": [],
+        "sessionWrites": 6,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 2,
+          "headBlock": 1,
+          "scan": 1,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "restored",
+          "walletFingerprint": "sha256:1d7cb20ff92269c903000f34036a8e710a94205f45ddcdc6160e418435f244ad",
+          "inventorySequence": 1,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 21,
+              "source": "creation-block",
+              "checkpointBlock": 1250,
+              "scannedToBlock": 1250,
+              "scannedAt": 1798709178
+            }
+          ],
+          "reconciliations": [],
+          "unresolved": [],
+          "nextInventory": {
+            "backupVersion": 1,
+            "walletFingerprint": "sha256:1d7cb20ff92269c903000f34036a8e710a94205f45ddcdc6160e418435f244ad",
+            "derivationIndex": 0,
+            "usesMnemonicPassword": false,
+            "sequence": 2,
+            "journalCoverage": "complete",
+            "journalRecordCount": 0,
+            "journalLossAcceptance": null,
+            "chains": [
+              {
+                "chainId": 31337,
+                "creationBlock": 21,
+                "firstActivityBlock": 1224,
+                "lastFullScanBlock": 1250,
+                "lastFullScanAt": 1798709178,
+                "lastActivityBlock": 1224
+              }
+            ],
+            "intents": []
+          },
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:1d7cb20ff92269c903000f34036a8e710a94205f45ddcdc6160e418435f244ad",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709178
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 2,
+            "headBlock": 1,
+            "scan": 1,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "3.balancesEqualPreWipe(creationBlock)",
+      "pass": true,
+      "detail": {
+        "p3": "757475",
+        "q3": "250000",
+        "P0": "757475",
+        "Q0": "250000"
+      }
+    },
+    {
+      "id": "3.restoreIdempotentWhileEngineHoldsScan",
+      "pass": true,
+      "detail": {
+        "id": "3.payer.idempotent",
+        "ms": 50,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "restored",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 21,
+            "source": "creation-block",
+            "checkpointBlock": 1250,
+            "scannedToBlock": 1250,
+            "scannedAt": 1798709178
+          }
+        ],
+        "flags": [],
+        "reconciliations": [],
+        "unresolved": [],
+        "sessionWrites": 0,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 1,
+          "headBlock": 0,
+          "scan": 0,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "restored",
+          "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+          "inventorySequence": 1,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 21,
+              "source": "creation-block",
+              "checkpointBlock": 1250,
+              "scannedToBlock": 1250,
+              "scannedAt": 1798709178
+            }
+          ],
+          "reconciliations": [],
+          "unresolved": [],
+          "nextInventory": {
+            "backupVersion": 1,
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "derivationIndex": 0,
+            "usesMnemonicPassword": false,
+            "sequence": 2,
+            "journalCoverage": "complete",
+            "journalRecordCount": 3,
+            "journalLossAcceptance": null,
+            "chains": [
+              {
+                "chainId": 31337,
+                "creationBlock": 21,
+                "firstActivityBlock": 23,
+                "lastFullScanBlock": 1250,
+                "lastFullScanAt": 1798709178,
+                "lastActivityBlock": 1238
+              }
+            ],
+            "intents": [
+              {
+                "intentDigest": "sha256:49b0a10341ca1355ddcb7271a5212ef27cf6565f206c8de1bdaa2e83b167e6c0",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 23,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1238,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
+              }
+            ]
+          },
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709178
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 1,
+            "headBlock": 0,
+            "scan": 0,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "3.payer.restored.fromDeploymentBlock0",
+      "pass": true,
+      "detail": {
+        "id": "3.payer.deploymentBlock",
+        "ms": 217,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "restored",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 0,
+            "source": "deployment-block",
+            "checkpointBlock": 1250,
+            "scannedToBlock": 1250,
+            "scannedAt": 1798709178
+          }
+        ],
+        "flags": [
+          {
+            "chainId": 31337,
+            "flag": "creation-block-missing"
+          }
+        ],
+        "reconciliations": [],
+        "unresolved": [],
+        "sessionWrites": 8,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 2,
+          "headBlock": 1,
+          "scan": 1,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "restored",
+          "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+          "inventorySequence": 2,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [
+            {
+              "chainId": 31337,
+              "flag": "creation-block-missing"
+            }
+          ],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 0,
+              "source": "deployment-block",
+              "checkpointBlock": 1250,
+              "scannedToBlock": 1250,
+              "scannedAt": 1798709178
+            }
+          ],
+          "reconciliations": [],
+          "unresolved": [],
+          "nextInventory": {
+            "backupVersion": 1,
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "derivationIndex": 0,
+            "usesMnemonicPassword": false,
+            "sequence": 3,
+            "journalCoverage": "complete",
+            "journalRecordCount": 3,
+            "journalLossAcceptance": null,
+            "chains": [
+              {
+                "chainId": 31337,
+                "creationBlock": null,
+                "firstActivityBlock": 23,
+                "lastFullScanBlock": 1250,
+                "lastFullScanAt": 1798709178,
+                "lastActivityBlock": 1238
+              }
+            ],
+            "intents": [
+              {
+                "intentDigest": "sha256:49b0a10341ca1355ddcb7271a5212ef27cf6565f206c8de1bdaa2e83b167e6c0",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 23,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1238,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
+              }
+            ]
+          },
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709178
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 2,
+            "headBlock": 1,
+            "scan": 1,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "3.balancesEqualPreWipe(deploymentBlock)",
+      "pass": true,
+      "detail": {
+        "p3c": "757475",
+        "q3c": "250000"
+      }
+    },
+    {
+      "id": "4.interrupted.SCAN_INTERRUPTED",
+      "pass": true,
+      "detail": {
+        "reason": "SCAN_INTERRUPTED",
+        "code": "RECOVERY_SAFEGUARD_UNMET"
+      }
+    },
+    {
+      "id": "4.interrupted.phaseBalancesUnverified",
+      "pass": true,
+      "detail": {
+        "phaseAfterFail": "balances-unverified"
+      }
+    },
+    {
+      "id": "8.gate.duringInterruptedRestore.RESTORE_REQUIRED",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "RESTORE_REQUIRED",
+        "detail": null,
+        "message": "restore has not finished",
+        "error": {
+          "code": "RECOVERY_SAFEGUARD_UNMET",
+          "name": "RailgunRecoveryError",
+          "reason": "RESTORE_REQUIRED",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "4.engineStoppedMidway",
+      "pass": true,
+      "detail": {
+        "synced": 999,
+        "FAULT_FROM": 721,
+        "C0": 21
+      }
+    },
+    {
+      "id": "4.resumed.restored",
+      "pass": true,
+      "detail": {
+        "id": "4.resumed",
+        "ms": 420,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "restored",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 21,
+            "source": "creation-block",
+            "checkpointBlock": 1250,
+            "scannedToBlock": 1250,
+            "scannedAt": 1798709180
+          }
+        ],
+        "flags": [],
+        "reconciliations": [],
+        "unresolved": [],
+        "sessionWrites": 7,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 2,
+          "headBlock": 1,
+          "scan": 1,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "restored",
+          "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+          "inventorySequence": 3,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 21,
+              "source": "creation-block",
+              "checkpointBlock": 1250,
+              "scannedToBlock": 1250,
+              "scannedAt": 1798709180
+            }
+          ],
+          "reconciliations": [],
+          "unresolved": [],
+          "nextInventory": {
+            "backupVersion": 1,
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "derivationIndex": 0,
+            "usesMnemonicPassword": false,
+            "sequence": 4,
+            "journalCoverage": "complete",
+            "journalRecordCount": 3,
+            "journalLossAcceptance": null,
+            "chains": [
+              {
+                "chainId": 31337,
+                "creationBlock": 21,
+                "firstActivityBlock": 23,
+                "lastFullScanBlock": 1250,
+                "lastFullScanAt": 1798709180,
+                "lastActivityBlock": 1238
+              }
+            ],
+            "intents": [
+              {
+                "intentDigest": "sha256:49b0a10341ca1355ddcb7271a5212ef27cf6565f206c8de1bdaa2e83b167e6c0",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 23,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1238,
+                "txKeccak": [],
+                "npk": null
+              },
+              {
+                "intentDigest": "sha256:aee76c9df941a937bb198e84f8748ef33e113204accf0b6e73e5531b14e42a9f",
+                "chainId": 31337,
+                "state": "confirmed",
+                "everSubmitted": true,
+                "txHash": null,
+                "nullifiers": [],
+                "includedBlock": 1224,
+                "txKeccak": [],
+                "npk": null
+              }
+            ]
+          },
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:8173d9890adbfa0ebe994bbde6f03218d45d14428c393e7a9a36cee1626c0072",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709180
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 2,
+            "headBlock": 1,
+            "scan": 1,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "4.resumed.fromCheckpointNotStart",
+      "pass": true,
+      "detail": {
+        "resumedFrom": 999,
+        "C0": 21,
+        "synced": 999
+      }
+    },
+    {
+      "id": "4.resumed.engineDidNotRefetchEarlyBlocks",
+      "pass": true,
+      "detail": {
+        "firstFrom": 999,
+        "synced": 999,
+        "ranges": 1
+      }
+    },
+    {
+      "id": "4.balancesEqualPreWipe",
+      "pass": true,
+      "detail": {
+        "p4": "757475",
+        "P0": "757475"
+      }
+    },
+    {
+      "id": "5.journalPayloadHasBindingData",
+      "pass": true,
+      "detail": {
+        "txKeccak": 1,
+        "nullifiers": 2
+      }
+    },
+    {
+      "id": "5.receiptAndNullifiers.confirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+        "chainId": 31337,
+        "evidence": "receipt-success",
+        "outcome": "confirmed",
+        "block": 1251,
+        "recommendedState": "confirmed"
+      }
+    },
+    {
+      "id": "5.nullifiersOnly.confirmed(spender tx bound, W6-03)",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+        "chainId": 31337,
+        "evidence": "nullifiers-spent",
+        "outcome": "confirmed",
+        "block": 1251,
+        "recommendedState": "confirmed"
+      }
+    },
+    {
+      "id": "5.journalReconciledConfirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 6,
+        "evidence": "receipt",
+        "abandonable": false,
+        "feeCheck": "not-applicable",
+        "transactionHash": "0x49da6470e7e10cd89f5f0f960109cf8252cc8c0d9726cb754c52c2540b9c536b"
+      }
+    },
+    {
+      "id": "5.receiptWithUnrecordedCalldataNotAttributed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:246b5115fd99f028aee7bfb01112a3aa4bc12e8a88b52c42ffcfbb9d34582236",
+        "chainId": 31337,
+        "evidence": "receipt-unbound",
+        "outcome": "unresolved",
+        "block": null,
+        "recommendedState": null
+      }
+    },
+    {
+      "id": "5.depositWithoutHash.confirmedByShieldEvent(RG-REC-06)",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:79767077080c504747ea518e3b5ef2881f82d6cbd632b687b93395e15c50a62c",
+        "chainId": 31337,
+        "evidence": "shield-event",
+        "outcome": "confirmed",
+        "block": 1238,
+        "recommendedState": "confirmed"
+      }
+    },
+    {
+      "id": "8.gate.afterWipe.RESTORE_REQUIRED",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "RESTORE_REQUIRED",
+        "detail": null,
+        "message": "wallet is not in local engine storage",
+        "error": {
+          "code": "RECOVERY_SAFEGUARD_UNMET",
+          "name": "RailgunRecoveryError",
+          "reason": "RESTORE_REQUIRED",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "6.included.notFinalYet(minConf12)",
+      "pass": true,
+      "detail": {
+        "rc6a": {
+          "intentDigest": "sha256:ac5a2638b117a4d3d1db1220bbf11422e463a2bb231d1e2a7c4e1a7d2e69e511",
+          "chainId": 31337,
+          "evidence": "receipt-success",
+          "outcome": "included",
+          "block": 1264,
+          "recommendedState": "included"
+        },
+        "phase": "reconciling"
+      }
+    },
+    {
+      "id": "8.gate.whileReconciling.RESTORE_REQUIRED",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "RESTORE_REQUIRED",
+        "detail": null,
+        "message": "restore has not finished",
+        "error": {
+          "code": "RECOVERY_SAFEGUARD_UNMET",
+          "name": "RailgunRecoveryError",
+          "reason": "RESTORE_REQUIRED",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "6.confirmedAfterRestore",
+      "pass": true,
+      "detail": {
+        "rc6b": {
+          "intentDigest": "sha256:ac5a2638b117a4d3d1db1220bbf11422e463a2bb231d1e2a7c4e1a7d2e69e511",
+          "chainId": 31337,
+          "evidence": "receipt-success",
+          "outcome": "confirmed",
+          "block": 1264,
+          "recommendedState": "confirmed"
+        },
+        "phase": "restored",
+        "scans": 0
+      }
+    },
+    {
+      "id": "6.balanceAfterRestoreEqualsPreWipe",
+      "pass": true,
+      "detail": {
+        "p6": "687475",
+        "preWipe6": "687475"
+      }
+    },
+    {
+      "id": "6.restoreReportCarriesBrandedBackupConfirmation",
+      "pass": true,
+      "detail": {
+        "has": true
+      }
+    },
+    {
+      "id": "8.gate.restoredButJournalOpen.UNRECONCILED_INTENTS",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECONCILIATION_REQUIRED",
+        "reason": "UNRECONCILED_INTENTS",
+        "detail": null,
+        "message": "an intent may still be on chain",
+        "error": {
+          "code": "RECONCILIATION_REQUIRED",
+          "name": "RailgunRecoveryError",
+          "reason": "UNRECONCILED_INTENTS",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "6.journalIntentReconciledConfirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:ac5a2638b117a4d3d1db1220bbf11422e463a2bb231d1e2a7c4e1a7d2e69e511",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 6,
+        "evidence": "receipt",
+        "abandonable": false,
+        "feeCheck": "not-applicable",
+        "transactionHash": "0xaa4cdf40744b9ee8ff0e607acfc917b12a788bc6cefde840edf1cf46ba2e2ab5"
+      }
+    },
+    {
+      "id": "8.gate.afterRestoreAndReconcile.passes",
+      "pass": true,
+      "detail": {
+        "scanPlan": {
+          "chainId": 31337,
+          "startBlock": 21,
+          "source": "creation-block",
+          "lastActivityBlock": 1264
+        }
+      }
+    },
+    {
+      "id": "8.gate.noBackupConfirmation.BACKUP_UNCONFIRMED",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "BACKUP_UNCONFIRMED",
+        "detail": null,
+        "message": "no verified seed phrase backup confirmation for this wallet",
+        "error": {
+          "code": "RECOVERY_SAFEGUARD_UNMET",
+          "name": "RailgunRecoveryError",
+          "reason": "BACKUP_UNCONFIRMED",
+          "detail": null
+        }
+      }
+    },
+    {
+      "id": "7.creationAfterActivity.flaggedAndDeploymentBlockUsed",
+      "pass": true,
+      "detail": {
+        "id": "7.creationAfterAllActivity",
+        "ms": 250,
+        "refused": false,
+        "reason": null,
+        "code": null,
+        "phase": "restored",
+        "chains": [
+          {
+            "chainId": 31337,
+            "startBlock": 0,
+            "source": "deployment-block",
+            "checkpointBlock": 1276,
+            "scannedToBlock": 1276,
+            "scannedAt": 1798709185
+          }
+        ],
+        "flags": [
+          {
+            "chainId": 31337,
+            "flag": "creation-block-after-activity"
+          }
+        ],
+        "reconciliations": [],
+        "unresolved": [],
+        "sessionWrites": 8,
+        "portCalls": {
+          "deriveRailgunAddress": 1,
+          "readLocalState": 2,
+          "headBlock": 1,
+          "scan": 1,
+          "nullifierStatus": 0,
+          "receipt": 0,
+          "findShieldTransaction": 0
+        },
+        "report": {
+          "phase": "restored",
+          "walletFingerprint": "sha256:1d7cb20ff92269c903000f34036a8e710a94205f45ddcdc6160e418435f244ad",
+          "inventorySequence": 4,
+          "canSpend": false,
+          "journalLost": false,
+          "flags": [
+            {
+              "chainId": 31337,
+              "flag": "creation-block-after-activity"
+            }
+          ],
+          "chains": [
+            {
+              "chainId": 31337,
+              "startBlock": 0,
+              "source": "deployment-block",
+              "checkpointBlock": 1276,
+              "scannedToBlock": 1276,
+              "scannedAt": 1798709185
+            }
+          ],
+          "reconciliations": [],
+          "unresolved": [],
+          "nextInventory": {
+            "backupVersion": 1,
+            "walletFingerprint": "sha256:1d7cb20ff92269c903000f34036a8e710a94205f45ddcdc6160e418435f244ad",
+            "derivationIndex": 0,
+            "usesMnemonicPassword": false,
+            "sequence": 5,
+            "journalCoverage": "complete",
+            "journalRecordCount": 0,
+            "journalLossAcceptance": null,
+            "chains": [
+              {
+                "chainId": 31337,
+                "creationBlock": null,
+                "firstActivityBlock": 1224,
+                "lastFullScanBlock": 1276,
+                "lastFullScanAt": 1798709185,
+                "lastActivityBlock": 1264
+              }
+            ],
+            "intents": []
+          },
+          "journalCoverage": "complete",
+          "backupConfirmation": {
+            "walletFingerprint": "sha256:1d7cb20ff92269c903000f34036a8e710a94205f45ddcdc6160e418435f244ad",
+            "method": "seed-reentry-fingerprint-match",
+            "confirmedAt": 1798709185
+          },
+          "journalLossAccepted": false
+        },
+        "rp": {
+          "port": {},
+          "calls": {
+            "deriveRailgunAddress": 1,
+            "readLocalState": 2,
+            "headBlock": 1,
+            "scan": 1,
+            "nullifierStatus": 0,
+            "receipt": 0,
+            "findShieldTransaction": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "7.creationAfterActivity.allNotesRecovered",
+      "pass": true,
+      "detail": {
+        "q7": "320000",
+        "Q7": "320000"
+      }
+    },
+    {
+      "id": "7b.creationBetweenFirstAndLastActivity.flaggedAndAllNotesRecovered(W1c-D2)",
+      "pass": true,
+      "detail": {
+        "phase": "restored",
+        "flags": [
+          {
+            "chainId": 31337,
+            "flag": "creation-block-after-activity"
+          }
+        ],
+        "source": "deployment-block",
+        "creationBlock": 1251,
+        "firstActivity": 1224,
+        "lastActivityBlock": 1264,
+        "recovered": "320000",
+        "expected": "320000"
+      }
+    },
+    {
+      "id": "7c.firstActivityUnknown.deploymentBlockAndAllNotesRecovered",
+      "pass": true,
+      "detail": {
+        "source": "deployment-block",
+        "flags": [
+          {
+            "chainId": 31337,
+            "flag": "first-activity-unknown"
+          }
+        ],
+        "recovered": "320000",
+        "expected": "320000"
+      }
+    },
+    {
+      "id": "7.repairFromCorrectCreationBlock",
+      "pass": true
+    },
+    {
+      "id": "5b.adapterReconcileApproveReceiptNotBound(W6-03)",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:f20dc923c5382d47828bde921384400ab0440e39ad3780b4af2f58eb6303d5ee",
+        "status": "needs-scan",
+        "state": "submitted",
+        "journalVersion": 2,
+        "evidence": "receipt-not-bound",
+        "abandonable": false,
+        "feeCheck": "not-applicable"
+      }
+    },
+    {
+      "id": "5b.restoreDoesNotConfirmDepositFromApproveReceipt(W1c-D3)",
+      "pass": true,
+      "detail": {
+        "evidence": "receipt-unbound",
+        "outcome": "unresolved",
+        "recommendedState": null,
+        "phase": "reconciling"
+      }
+    },
+    {
+      "id": "5b.abandonNamingApproveReceiptRefused(RECONCILIATION_REQUIRED)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "RECONCILIATION_REQUIRED",
+        "reason": null,
+        "detail": null,
+        "message": "a receipt exists: reconcile it instead"
+      }
+    },
+    {
+      "id": "5b.unsentShieldAbandoned",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:f20dc923c5382d47828bde921384400ab0440e39ad3780b4af2f58eb6303d5ee",
+        "status": "abandoned",
+        "state": "abandoned",
+        "journalVersion": 3,
+        "evidence": "no-receipt",
+        "abandonable": false,
+        "feeCheck": "not-applicable"
+      }
+    },
+    {
+      "id": "5b.abandonedDepositRestoredAsWatched",
+      "pass": true,
+      "detail": {
+        "rc5d": {
+          "intentDigest": "sha256:f20dc923c5382d47828bde921384400ab0440e39ad3780b4af2f58eb6303d5ee",
+          "chainId": 31337,
+          "evidence": "receipt-unbound",
+          "outcome": "abandoned-watched",
+          "block": null,
+          "recommendedState": null
+        },
+        "phase": "restored"
+      }
+    },
+    {
+      "id": "egress.noPoiRequests",
+      "pass": true
+    }
+  ],
+  "defects": [],
+  "residuals": [],
+  "summary": {
+    "checks": 60,
+    "passed": 60,
+    "failed": [],
+    "defectsReproduced": [],
+    "residuals": []
+  },
+  "result": "PASS",
+  "runs": [
+    {
+      "label": "node-test-2026-12-16T08:11:23.200Z",
+      "generatedAt": "2026-12-16T08:11:24.565Z",
+      "result": "PASS",
+      "checks": 45,
+      "passed": 45,
+      "defectsReproduced": [
+        "7b.creationBlockBetweenFirstAndLastActivityUndetected",
+        "5b.restoreConfirmsDepositFromUnrelatedReceipt"
+      ],
+      "elapsedMs": 16225,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          39
+        ],
+        [
+          "2.wrongIndex",
+          40
+        ],
+        [
+          "8.notDecodedInventory",
+          0
+        ],
+        [
+          "8.incompleteIntent",
+          0
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          174
+        ],
+        [
+          "3.payee.creationBlock",
+          135
+        ],
+        [
+          "3.payer.idempotent",
+          40
+        ],
+        [
+          "3.payer.deploymentBlock",
+          234
+        ],
+        [
+          "3.payee.deploymentBlock",
+          137
+        ],
+        [
+          "4.interrupted",
+          855
+        ],
+        [
+          "4.resumed",
+          432
+        ],
+        [
+          "4.payee",
+          156
+        ],
+        [
+          "5.receipt",
+          166
+        ],
+        [
+          "5.nullifiersOnly",
+          72
+        ],
+        [
+          "6.beforeFinality",
+          288
+        ],
+        [
+          "6.afterFinality",
+          65
+        ],
+        [
+          "7.creationAfterAllActivity",
+          300
+        ],
+        [
+          "7b.creationBetweenActivities",
+          276
+        ],
+        [
+          "7.payee.repair",
+          307
+        ],
+        [
+          "5b.payer.restore",
+          157
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          100
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T08:11:40.994Z",
+      "generatedAt": "2026-12-16T08:11:42.437Z",
+      "result": "PASS",
+      "checks": 45,
+      "passed": 45,
+      "defectsReproduced": [
+        "7b.creationBlockBetweenFirstAndLastActivityUndetected",
+        "5b.restoreConfirmsDepositFromUnrelatedReceipt"
+      ],
+      "elapsedMs": 16282,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          40
+        ],
+        [
+          "2.wrongIndex",
+          36
+        ],
+        [
+          "8.notDecodedInventory",
+          0
+        ],
+        [
+          "8.incompleteIntent",
+          0
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          202
+        ],
+        [
+          "3.payee.creationBlock",
+          166
+        ],
+        [
+          "3.payer.idempotent",
+          44
+        ],
+        [
+          "3.payer.deploymentBlock",
+          246
+        ],
+        [
+          "3.payee.deploymentBlock",
+          163
+        ],
+        [
+          "4.interrupted",
+          834
+        ],
+        [
+          "4.resumed",
+          452
+        ],
+        [
+          "4.payee",
+          201
+        ],
+        [
+          "5.receipt",
+          144
+        ],
+        [
+          "5.nullifiersOnly",
+          71
+        ],
+        [
+          "6.beforeFinality",
+          342
+        ],
+        [
+          "6.afterFinality",
+          63
+        ],
+        [
+          "7.creationAfterAllActivity",
+          292
+        ],
+        [
+          "7b.creationBetweenActivities",
+          293
+        ],
+        [
+          "7.payee.repair",
+          275
+        ],
+        [
+          "5b.payer.restore",
+          161
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          84
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T08:12:36.470Z",
+      "generatedAt": "2026-12-16T08:12:38.168Z",
+      "result": "PASS",
+      "checks": 45,
+      "passed": 45,
+      "defectsReproduced": [
+        "7b.creationBlockBetweenFirstAndLastActivityUndetected",
+        "5b.restoreConfirmsDepositFromUnrelatedReceipt"
+      ],
+      "elapsedMs": 22611,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          166
+        ],
+        [
+          "2.wrongIndex",
+          146
+        ],
+        [
+          "8.notDecodedInventory",
+          0
+        ],
+        [
+          "8.incompleteIntent",
+          0
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          592
+        ],
+        [
+          "3.payee.creationBlock",
+          214
+        ],
+        [
+          "3.payer.idempotent",
+          70
+        ],
+        [
+          "3.payer.deploymentBlock",
+          326
+        ],
+        [
+          "3.payee.deploymentBlock",
+          156
+        ],
+        [
+          "4.interrupted",
+          1080
+        ],
+        [
+          "4.resumed",
+          341
+        ],
+        [
+          "4.payee",
+          470
+        ],
+        [
+          "5.receipt",
+          180
+        ],
+        [
+          "5.nullifiersOnly",
+          66
+        ],
+        [
+          "6.beforeFinality",
+          331
+        ],
+        [
+          "6.afterFinality",
+          46
+        ],
+        [
+          "7.creationAfterAllActivity",
+          268
+        ],
+        [
+          "7b.creationBetweenActivities",
+          286
+        ],
+        [
+          "7.payee.repair",
+          279
+        ],
+        [
+          "5b.payer.restore",
+          131
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          105
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T11:03:53.413Z",
+      "generatedAt": "2026-12-16T11:03:54.265Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "defectsReproduced": [],
+      "elapsedMs": 13706,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          35
+        ],
+        [
+          "2.wrongIndex",
+          35
+        ],
+        [
+          "8.notDecodedInventory",
+          0
+        ],
+        [
+          "8.incompleteIntent",
+          68
+        ],
+        [
+          "8.scanStartUnknown",
+          1
+        ],
+        [
+          "3.payer.creationBlock",
+          125
+        ],
+        [
+          "3.payee.creationBlock",
+          110
+        ],
+        [
+          "3.payer.idempotent",
+          34
+        ],
+        [
+          "3.payer.deploymentBlock",
+          199
+        ],
+        [
+          "3.payee.deploymentBlock",
+          111
+        ],
+        [
+          "4.interrupted",
+          798
+        ],
+        [
+          "4.resumed",
+          417
+        ],
+        [
+          "4.payee",
+          108
+        ],
+        [
+          "5.receipt",
+          113
+        ],
+        [
+          "5.nullifiersOnly",
+          61
+        ],
+        [
+          "5.wrongCalldataDigest",
+          53
+        ],
+        [
+          "5.depositByShieldEvent",
+          55
+        ],
+        [
+          "6.beforeFinality",
+          261
+        ],
+        [
+          "6.afterFinality",
+          44
+        ],
+        [
+          "7.creationAfterAllActivity",
+          211
+        ],
+        [
+          "7b.creationBetweenActivities",
+          221
+        ],
+        [
+          "7c.firstActivityUnknown",
+          239
+        ],
+        [
+          "7.payee.repair",
+          243
+        ],
+        [
+          "5b.payer.restore",
+          124
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          85
+        ],
+        [
+          "5b.abandonedDeposit",
+          55
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T11:04:08.103Z",
+      "generatedAt": "2026-12-16T11:04:08.943Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "defectsReproduced": [],
+      "elapsedMs": 13219,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          36
+        ],
+        [
+          "2.wrongIndex",
+          39
+        ],
+        [
+          "8.notDecodedInventory",
+          1
+        ],
+        [
+          "8.incompleteIntent",
+          73
+        ],
+        [
+          "8.scanStartUnknown",
+          1
+        ],
+        [
+          "3.payer.creationBlock",
+          127
+        ],
+        [
+          "3.payee.creationBlock",
+          96
+        ],
+        [
+          "3.payer.idempotent",
+          33
+        ],
+        [
+          "3.payer.deploymentBlock",
+          190
+        ],
+        [
+          "3.payee.deploymentBlock",
+          121
+        ],
+        [
+          "4.interrupted",
+          799
+        ],
+        [
+          "4.resumed",
+          403
+        ],
+        [
+          "4.payee",
+          97
+        ],
+        [
+          "5.receipt",
+          111
+        ],
+        [
+          "5.nullifiersOnly",
+          61
+        ],
+        [
+          "5.wrongCalldataDigest",
+          54
+        ],
+        [
+          "5.depositByShieldEvent",
+          56
+        ],
+        [
+          "6.beforeFinality",
+          234
+        ],
+        [
+          "6.afterFinality",
+          39
+        ],
+        [
+          "7.creationAfterAllActivity",
+          212
+        ],
+        [
+          "7b.creationBetweenActivities",
+          210
+        ],
+        [
+          "7c.firstActivityUnknown",
+          234
+        ],
+        [
+          "7.payee.repair",
+          238
+        ],
+        [
+          "5b.payer.restore",
+          127
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          89
+        ],
+        [
+          "5b.abandonedDeposit",
+          60
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T11:04:34.974Z",
+      "generatedAt": "2026-12-16T11:04:36.160Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "defectsReproduced": [],
+      "elapsedMs": 16271,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          74
+        ],
+        [
+          "2.wrongIndex",
+          67
+        ],
+        [
+          "8.notDecodedInventory",
+          0
+        ],
+        [
+          "8.incompleteIntent",
+          141
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          286
+        ],
+        [
+          "3.payee.creationBlock",
+          230
+        ],
+        [
+          "3.payer.idempotent",
+          41
+        ],
+        [
+          "3.payer.deploymentBlock",
+          187
+        ],
+        [
+          "3.payee.deploymentBlock",
+          114
+        ],
+        [
+          "4.interrupted",
+          813
+        ],
+        [
+          "4.resumed",
+          429
+        ],
+        [
+          "4.payee",
+          103
+        ],
+        [
+          "5.receipt",
+          127
+        ],
+        [
+          "5.nullifiersOnly",
+          78
+        ],
+        [
+          "5.wrongCalldataDigest",
+          86
+        ],
+        [
+          "5.depositByShieldEvent",
+          81
+        ],
+        [
+          "6.beforeFinality",
+          458
+        ],
+        [
+          "6.afterFinality",
+          82
+        ],
+        [
+          "7.creationAfterAllActivity",
+          223
+        ],
+        [
+          "7b.creationBetweenActivities",
+          235
+        ],
+        [
+          "7c.firstActivityUnknown",
+          227
+        ],
+        [
+          "7.payee.repair",
+          334
+        ],
+        [
+          "5b.payer.restore",
+          174
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          130
+        ],
+        [
+          "5b.abandonedDeposit",
+          61
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-30T12:45:13.690Z",
+      "generatedAt": "2026-12-30T12:45:14.744Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "commit": "7b7ef038849beeb10e3160a55d48d0b794f48007",
+      "defectsReproduced": [],
+      "elapsedMs": 15345,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          42
+        ],
+        [
+          "2.wrongIndex",
+          40
+        ],
+        [
+          "8.notDecodedInventory",
+          1
+        ],
+        [
+          "8.incompleteIntent",
+          77
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          148
+        ],
+        [
+          "3.payee.creationBlock",
+          119
+        ],
+        [
+          "3.payer.idempotent",
+          35
+        ],
+        [
+          "3.payer.deploymentBlock",
+          221
+        ],
+        [
+          "3.payee.deploymentBlock",
+          136
+        ],
+        [
+          "4.interrupted",
+          825
+        ],
+        [
+          "4.resumed",
+          424
+        ],
+        [
+          "4.payee",
+          124
+        ],
+        [
+          "5.receipt",
+          140
+        ],
+        [
+          "5.nullifiersOnly",
+          76
+        ],
+        [
+          "5.wrongCalldataDigest",
+          66
+        ],
+        [
+          "5.depositByShieldEvent",
+          73
+        ],
+        [
+          "6.beforeFinality",
+          299
+        ],
+        [
+          "6.afterFinality",
+          55
+        ],
+        [
+          "7.creationAfterAllActivity",
+          260
+        ],
+        [
+          "7b.creationBetweenActivities",
+          255
+        ],
+        [
+          "7c.firstActivityUnknown",
+          253
+        ],
+        [
+          "7.payee.repair",
+          251
+        ],
+        [
+          "5b.payer.restore",
+          192
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          99
+        ],
+        [
+          "5b.abandonedDeposit",
+          75
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-30T13:29:17.273Z",
+      "generatedAt": "2026-12-30T13:29:18.248Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "commit": "0497a5010bea2029e5d9105fadff40a8e0b87b5b",
+      "defectsReproduced": [],
+      "elapsedMs": 14907,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          93
+        ],
+        [
+          "2.wrongIndex",
+          41
+        ],
+        [
+          "8.notDecodedInventory",
+          1
+        ],
+        [
+          "8.incompleteIntent",
+          73
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          144
+        ],
+        [
+          "3.payee.creationBlock",
+          116
+        ],
+        [
+          "3.payer.idempotent",
+          41
+        ],
+        [
+          "3.payer.deploymentBlock",
+          215
+        ],
+        [
+          "3.payee.deploymentBlock",
+          133
+        ],
+        [
+          "4.interrupted",
+          820
+        ],
+        [
+          "4.resumed",
+          438
+        ],
+        [
+          "4.payee",
+          122
+        ],
+        [
+          "5.receipt",
+          125
+        ],
+        [
+          "5.nullifiersOnly",
+          72
+        ],
+        [
+          "5.wrongCalldataDigest",
+          65
+        ],
+        [
+          "5.depositByShieldEvent",
+          81
+        ],
+        [
+          "6.beforeFinality",
+          300
+        ],
+        [
+          "6.afterFinality",
+          50
+        ],
+        [
+          "7.creationAfterAllActivity",
+          250
+        ],
+        [
+          "7b.creationBetweenActivities",
+          244
+        ],
+        [
+          "7c.firstActivityUnknown",
+          255
+        ],
+        [
+          "7.payee.repair",
+          244
+        ],
+        [
+          "5b.payer.restore",
+          145
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          101
+        ],
+        [
+          "5b.abandonedDeposit",
+          68
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-31T06:33:08.896Z",
+      "generatedAt": "2026-12-31T06:33:09.912Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "commit": "71c8957f144bb19da2c4a964a358cb750b2ed649",
+      "defectsReproduced": [],
+      "elapsedMs": 14398,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          41
+        ],
+        [
+          "2.wrongIndex",
+          41
+        ],
+        [
+          "8.notDecodedInventory",
+          1
+        ],
+        [
+          "8.incompleteIntent",
+          74
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          143
+        ],
+        [
+          "3.payee.creationBlock",
+          119
+        ],
+        [
+          "3.payer.idempotent",
+          40
+        ],
+        [
+          "3.payer.deploymentBlock",
+          213
+        ],
+        [
+          "3.payee.deploymentBlock",
+          132
+        ],
+        [
+          "4.interrupted",
+          821
+        ],
+        [
+          "4.resumed",
+          423
+        ],
+        [
+          "4.payee",
+          123
+        ],
+        [
+          "5.receipt",
+          130
+        ],
+        [
+          "5.nullifiersOnly",
+          73
+        ],
+        [
+          "5.wrongCalldataDigest",
+          64
+        ],
+        [
+          "5.depositByShieldEvent",
+          78
+        ],
+        [
+          "6.beforeFinality",
+          283
+        ],
+        [
+          "6.afterFinality",
+          50
+        ],
+        [
+          "7.creationAfterAllActivity",
+          242
+        ],
+        [
+          "7b.creationBetweenActivities",
+          240
+        ],
+        [
+          "7c.firstActivityUnknown",
+          241
+        ],
+        [
+          "7.payee.repair",
+          234
+        ],
+        [
+          "5b.payer.restore",
+          138
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          94
+        ],
+        [
+          "5b.abandonedDeposit",
+          68
+        ]
+      ]
+    },
+    {
+      "label": "node-test-2026-12-31T09:26:11.487Z",
+      "generatedAt": "2026-12-31T09:26:12.447Z",
+      "result": "PASS",
+      "checks": 60,
+      "passed": 60,
+      "commit": "ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad",
+      "defectsReproduced": [],
+      "elapsedMs": 14803,
+      "restoreMs": [
+        [
+          "2.wrongPassword",
+          41
+        ],
+        [
+          "2.wrongIndex",
+          40
+        ],
+        [
+          "8.notDecodedInventory",
+          1
+        ],
+        [
+          "8.incompleteIntent",
+          74
+        ],
+        [
+          "8.scanStartUnknown",
+          0
+        ],
+        [
+          "3.payer.creationBlock",
+          158
+        ],
+        [
+          "3.payee.creationBlock",
+          143
+        ],
+        [
+          "3.payer.idempotent",
+          50
+        ],
+        [
+          "3.payer.deploymentBlock",
+          217
+        ],
+        [
+          "3.payee.deploymentBlock",
+          151
+        ],
+        [
+          "4.interrupted",
+          821
+        ],
+        [
+          "4.resumed",
+          420
+        ],
+        [
+          "4.payee",
+          142
+        ],
+        [
+          "5.receipt",
+          133
+        ],
+        [
+          "5.nullifiersOnly",
+          73
+        ],
+        [
+          "5.wrongCalldataDigest",
+          62
+        ],
+        [
+          "5.depositByShieldEvent",
+          80
+        ],
+        [
+          "6.beforeFinality",
+          278
+        ],
+        [
+          "6.afterFinality",
+          52
+        ],
+        [
+          "7.creationAfterAllActivity",
+          250
+        ],
+        [
+          "7b.creationBetweenActivities",
+          248
+        ],
+        [
+          "7c.firstActivityUnknown",
+          253
+        ],
+        [
+          "7.payee.repair",
+          227
+        ],
+        [
+          "5b.payer.restore",
+          144
+        ],
+        [
+          "5b.depositWithApprovalHash",
+          94
+        ],
+        [
+          "5b.abandonedDeposit",
+          66
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,293 @@
+name: RAILGUN qualification
+# The RAILGUN view, its browser runtime and the SDK harness against the real upstream SDK and unmodified upstream contracts
+# on a local anvil chain (31337, test tokens only). No secrets, no public chain, no key that holds anything.
+#
+# The runtime build holds GPL-3.0 code, and no licence is known for the circuit files (tools/railgun-runtime/LICENSE-NOTICE.md).
+# So neither leaves a job: no artifact, no cache, no job output has them. Each job fetches and builds what it needs with
+# scripts/railgun/prepare.sh. The caches hold npm downloads and Playwright browsers only. The artifacts are evidence JSON.
+#
+# A failed download fails the job, and so does a skipped test or a failing test marked todo (scripts/railgun/run-tests.sh,
+# engines.mjs, check-evidence.mjs).
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/railgun-qualification.yml'
+      - 'scripts/railgun/**'
+      - 'scripts/lib/is-main.mjs'
+      - 'scripts/tests/railgun-qualification-workflow.test.mjs'
+      - 'scripts/integration/prepare-external-fixtures.mjs'
+      - 'scripts/integration/external-fixtures.pins.json'
+      - 'apps/web/src/features/railgun/**'
+      - 'apps/web/e2e/railgun*'
+      - 'apps/web/e2e/railgun/**'
+      - 'apps/web/playwright.railgun.config.ts'
+      # What decides whether the view is in the build and whether the page lets the frame of the runtime load.
+      - 'apps/web/index.html'
+      - 'apps/web/public/_headers'
+      - 'apps/web/vite.config.ts'
+      - 'apps/web/package.json'
+      - 'apps/web/src/App.tsx'
+      - 'apps/web/scripts/scan-bundle.mjs'
+      - 'apps/web/scripts/isMain.mjs'
+      - 'apps/web/scripts/localBuildProfile.mjs'
+      - 'apps/web/e2e/devnet/scan-dist.mjs'
+      - 'packages/settlement-*/**'
+      - 'packages/external-pools*/**'
+      - 'tools/railgun-*/**'
+      - 'package-lock.json'
+  # Scheduled runs always use the default branch.
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the older run of it. A scheduled or manual run has a group of its own, because
+# GitHub keeps only one waiting run for each group and cancels the others.
+concurrency:
+  group: railgun-qualification-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # With pipefail, which the default shell of a step does not set.
+    shell: bash
+
+jobs:
+  # One build of everything before the long jobs start, so a broken download or build shows once and early. The next jobs
+  # get only the SHA-256 of the runtime manifest and must arrive at the same one with their own build.
+  build:
+    name: Build the packages, the runtime and the contract fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      runtime-sha256: ${{ steps.runtime.outputs.sha256 }}
+    steps:
+      # The head of the pull request and not its merge commit, so that the evidence names a commit that stays.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/railgun-qualification/package-lock.json
+            tools/railgun-runtime/package-lock.json
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - run: bash scripts/railgun/prepare.sh
+      - id: runtime
+        name: Build the runtime
+        working-directory: tools/railgun-runtime
+        run: |
+          npm run build
+          sha256="$(sha256sum dist/railgun-runtime/manifest.json | cut -d ' ' -f 1)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+  runtime:
+    name: Runtime in Node and Chromium
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/railgun-qualification/package-lock.json
+            tools/railgun-runtime/package-lock.json
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - run: bash scripts/railgun/prepare.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: railgun-playwright-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json', 'tools/railgun-runtime/package-lock.json') }}
+      - run: ./tools/railgun-runtime/node_modules/.bin/playwright install --with-deps chromium
+      - name: Syntax, exact pins and Node tests
+        working-directory: tools/railgun-runtime
+        run: |
+          npm run check
+          bash ../../scripts/railgun/run-tests.sh 0 0 npm test
+      - name: Two equal builds, equal to the one of the build job
+        working-directory: tools/railgun-runtime
+        env:
+          RUNTIME_SHA256: ${{ needs.build.outputs.runtime-sha256 }}
+        run: |
+          npm run build
+          node build.mjs --out "$RUNNER_TEMP/runtime-second"
+          diff -r dist/railgun-runtime "$RUNNER_TEMP/runtime-second"
+          echo "$RUNTIME_SHA256  dist/railgun-runtime/manifest.json" | sha256sum -c -
+      - name: Isolation, failures and restarts in Chromium
+        working-directory: tools/railgun-runtime
+        run: bash ../../scripts/railgun/run-tests.sh 0 0 npm run test:browser
+      - name: Deposit, transfer and withdrawal with real proofs in Chromium
+        working-directory: tools/railgun-runtime
+        run: bash ../../scripts/railgun/run-tests.sh 0 0 npm run test:e2e
+
+  harness:
+    name: SDK harness with real proofs
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/railgun-qualification/package-lock.json
+            tools/railgun-runtime/package-lock.json
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - run: bash scripts/railgun/prepare.sh
+      # The three anvil tests are skipped here by design. The next three steps run them.
+      - name: Offline tests
+        working-directory: tools/railgun-qualification
+        run: bash ../../scripts/railgun/run-tests.sh 3 0 npm test
+      - name: Settlement with the real SDK
+        working-directory: tools/railgun-qualification
+        run: npm run e2e
+      # The one todo test is the accepted residual R1-W1c-D1. check-evidence.mjs compares its name.
+      - name: Adapter through the real SDK
+        working-directory: tools/railgun-qualification
+        env:
+          REQUIRE_ANVIL: '1'
+        run: bash ../../scripts/railgun/run-tests.sh 0 1 node --test test/port.e2e.test.mjs
+      - name: Recovery after lost storage
+        working-directory: tools/railgun-qualification
+        env:
+          REQUIRE_ANVIL: '1'
+        run: bash ../../scripts/railgun/run-tests.sh 0 0 node --test test/recovery.e2e.test.mjs
+      - name: Take the evidence of this commit
+        working-directory: tools/railgun-qualification/evidence
+        run: node ../../../scripts/railgun/check-evidence.mjs "$RUNNER_TEMP/railgun-evidence" local-e2e.json port-e2e.json recovery-e2e.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: railgun-harness-evidence
+          path: ${{ runner.temp }}/railgun-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  app:
+    name: RAILGUN view in the built app
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/railgun-qualification/package-lock.json
+            tools/railgun-runtime/package-lock.json
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - run: bash scripts/railgun/prepare.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: railgun-playwright-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json', 'tools/railgun-runtime/package-lock.json') }}
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      # The global setup builds the packages, the runtime and the app from this commit. It stops when something is missing.
+      - run: npm run test:e2e:railgun -w @ghostpay/web
+      # evidence.mjs refuses a run with a missing, skipped, failed or repeated spec.
+      - name: Take the evidence of this commit
+        env:
+          RUNTIME_SHA256: ${{ needs.build.outputs.runtime-sha256 }}
+        run: |
+          node apps/web/e2e/railgun/evidence.mjs --out "$RUNNER_TEMP/railgun-browser.json"
+          node scripts/railgun/check-evidence.mjs "$RUNNER_TEMP/railgun-evidence" "$RUNNER_TEMP/railgun-browser.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: railgun-app-evidence
+          path: ${{ runner.temp }}/railgun-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # RT-W01, RT-W02, RT-W08, RT-W09 and W4-RUNTIME-01 in the other engines. "Unsupported browser" is a result only when the
+  # runtime itself stops with `csp-not-enforced`, and a result other than EXPECTED in engines.mjs fails the job. engines.mjs
+  # writes every result, also a failure, to the job summary.
+  engines:
+    name: Runtime in ${{ matrix.engine }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/railgun-qualification/package-lock.json
+            tools/railgun-runtime/package-lock.json
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+      - run: bash scripts/railgun/prepare.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: railgun-playwright-${{ runner.os }}-${{ matrix.engine }}-${{ hashFiles('package-lock.json', 'tools/railgun-runtime/package-lock.json') }}
+      - run: ./tools/railgun-runtime/node_modules/.bin/playwright install --with-deps ${{ matrix.engine }}
+      - name: Run the browser tests in this engine
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          node scripts/railgun/engines.mjs "$ENGINE" --out "$RUNNER_TEMP/runtime-$ENGINE.json"
+          node scripts/railgun/check-evidence.mjs "$RUNNER_TEMP/railgun-evidence" "$RUNNER_TEMP/runtime-$ENGINE.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: railgun-${{ matrix.engine }}-evidence
+          path: ${{ runner.temp }}/railgun-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14

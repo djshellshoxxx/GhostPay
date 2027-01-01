@@ -1,0 +1,326 @@
+{
+  "format": "ghostpay-railgun-browser/1",
+  "commit": "ba52f807b7a3214f0cebc1ee4ed2b6458b3d56ad",
+  "dirty": false,
+  "startedAt": "2026-12-31T09:09:35.422Z",
+  "durationMs": 730775,
+  "playwright": "1.64.1",
+  "browser": {
+    "name": "chromium",
+    "version": "159.0.8154.112"
+  },
+  "chain": "anvil 31337, test tokens only",
+  "runtimeManifestSha256": "62eec9d9ac665f41135d0f87cb8a1e4c0af8329347b223901c77328776c39999",
+  "contracts": {
+    "implementationCodeHash": "0xd7d60f8460f125c57467ad6cd52f7074aa3c86694e16c99e767d0a9029f6a0df",
+    "build": "local anvil, upstream Railgun-Privacy/contract @36bcf5ed, solc 0.8.17+commit.8df45f5f"
+  },
+  "counts": {
+    "passed": 43,
+    "knownDefects": 0,
+    "other": 0
+  },
+  "results": [
+    {
+      "id": "RT-E01",
+      "title": "RT-E01: the default build has no RAILGUN entry, no RAILGUN file and makes no RAILGUN request",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 1174
+    },
+    {
+      "id": "RT-E01",
+      "title": "RT-E01: the lean build has no RAILGUN entry, no RAILGUN file and makes no RAILGUN request",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 843
+    },
+    {
+      "id": "RT-E02",
+      "title": "RT-E02: a build with no pin explains it and starts nothing",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 739
+    },
+    {
+      "id": "RT-E03",
+      "title": "RT-E03: a build with the pin of another runtime explains it and starts nothing",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 738
+    },
+    {
+      "id": null,
+      "title": "control: the checks of these specs see a request to another origin, a console error and a refused file",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 280
+    },
+    {
+      "id": null,
+      "title": "control: no word is kept when the page shows 11 of the 12 words",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 22130
+    },
+    {
+      "id": null,
+      "title": "control: no word is kept when the page shows the words in other markup",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 22102
+    },
+    {
+      "id": null,
+      "title": "control: no word is kept when the page puts a number next to each word",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 2181
+    },
+    {
+      "id": null,
+      "title": "control: words are taken out of a text in every form, and other text stays",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 4
+    },
+    {
+      "id": null,
+      "title": "control: evidence is refused for a wrong commit, a changed tree and every required spec that did not pass at once",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 38
+    },
+    {
+      "id": "RT-E09",
+      "title": "RT-E09: wallet, words, deposit, balance, request and review fit the screen and pass axe",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 11919
+    },
+    {
+      "id": null,
+      "title": "control: the layout check sees a small control, a control outside of the screen and a sideways scroll",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 334
+    },
+    {
+      "id": "RT-E09",
+      "title": "RT-E09: wallet, words, deposit, balance, request and review fit the screen and pass axe",
+      "project": "railgun-pixel-7",
+      "result": "passed",
+      "durationMs": 8116
+    },
+    {
+      "id": null,
+      "title": "control: the layout check sees a small control, a control outside of the screen and a sideways scroll",
+      "project": "railgun-pixel-7",
+      "result": "passed",
+      "durationMs": 285
+    },
+    {
+      "id": "RT-E09",
+      "title": "RT-E09: wallet, words, deposit, balance, request and review fit the screen and pass axe",
+      "project": "railgun-iphone-se",
+      "result": "passed",
+      "durationMs": 8055
+    },
+    {
+      "id": null,
+      "title": "control: the layout check sees a small control, a control outside of the screen and a sideways scroll",
+      "project": "railgun-iphone-se",
+      "result": "passed",
+      "durationMs": 306
+    },
+    {
+      "id": "RT-E09",
+      "title": "RT-E09: wallet, words, deposit, balance, request and review fit the screen and pass axe",
+      "project": "railgun-ipad-mini",
+      "result": "passed",
+      "durationMs": 8568
+    },
+    {
+      "id": null,
+      "title": "control: the layout check sees a small control, a control outside of the screen and a sideways scroll",
+      "project": "railgun-ipad-mini",
+      "result": "passed",
+      "durationMs": 300
+    },
+    {
+      "id": "RT-E09",
+      "title": "RT-E09: wallet, words, deposit, balance, request and review fit the screen and pass axe",
+      "project": "railgun-pixel-7-arabic",
+      "result": "passed",
+      "durationMs": 8256
+    },
+    {
+      "id": null,
+      "title": "control: the layout check sees a small control, a control outside of the screen and a sideways scroll",
+      "project": "railgun-pixel-7-arabic",
+      "result": "passed",
+      "durationMs": 347
+    },
+    {
+      "id": "RT-E04",
+      "title": "RT-E04: create a wallet, confirm the words, shield tokens, and see the exact balance",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 9004
+    },
+    {
+      "id": "RT-E05",
+      "title": "RT-E05: a signed request is paid inside the pool with exact amounts on both sides, and only once",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 20214
+    },
+    {
+      "id": "RT-E06",
+      "title": "RT-E06: a withdrawal pays the exact amount to a public address",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 16007
+    },
+    {
+      "id": "RT-E07",
+      "title": "RT-E07: a reload while the wallet asks leads to no second payment, and the late one is found",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 18607
+    },
+    {
+      "id": "RT-E08",
+      "title": "RT-E08: a lock during the proof ends the runtime, and nothing reaches the wallet",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 15145
+    },
+    {
+      "id": "ASMV-F1",
+      "title": "ASMV-F1: a wallet that names the hash of another transaction does not close the wallet for good",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 15543
+    },
+    {
+      "id": "V5-FIX-1",
+      "title": "V5-FIX-1: an approval that the wallet replaced with a higher fee does not stop the deposit",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 48576
+    },
+    {
+      "id": "W6-APPROVAL-1",
+      "title": "W6-APPROVAL-1: an approval that the user lowered in the wallet sends no deposit, and says why",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 7901
+    },
+    {
+      "id": "ASMV-F2",
+      "title": "ASMV-F2: a second refusal in the wallet is never shown as sent",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 15779
+    },
+    {
+      "id": "ASMV-F3",
+      "title": "ASMV-F3: an approval file that is withdrawn while the question of the app is open stops the payment",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 15876
+    },
+    {
+      "id": "RT-R02",
+      "title": "RT-R02: without the app database, the words and the backup file bring back the exact balance, and payments stay closed",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 23644
+    },
+    {
+      "id": "RT-R03",
+      "title": "RT-R03: on a new device the words alone give the exact balance, and the app says that nothing can be paid",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 26277
+    },
+    {
+      "id": "RT-R04",
+      "title": "RT-R04: without the engine database the words bring everything back, and payments go on",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 19688
+    },
+    {
+      "id": "RT-R05",
+      "title": "RT-R05: an older copy of the app database is noticed, the balance is exact, and payments stay closed",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 21395
+    },
+    {
+      "id": "V3-ASM-F2",
+      "title": "V3-ASM-F2: a restore that a lock, a reload or a crash stops is never called an unseen wallet, and it can start again",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 33275
+    },
+    {
+      "id": "E2E-RG-01",
+      "title": "E2E-RG-01: a restore that a lock stopped in the scan can start again at once",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 19085
+    },
+    {
+      "id": null,
+      "title": "a deletion leaves nothing of RAILGUN in the browser and says before that a restored wallet can only be viewed",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 5016
+    },
+    {
+      "id": "RT-S07",
+      "title": "RT-S07: a second tab does not open the wallet while the first one has it",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 4505
+    },
+    {
+      "id": "RT-S08",
+      "title": "RT-S08: a transaction that aborts between two writes leaves the old state, and nothing reaches the wallet",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 19329
+    },
+    {
+      "id": "RT-S09",
+      "title": "RT-S09: with no space left the wallet stays readable, and nothing reaches the public wallet",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 46358
+    },
+    {
+      "id": "RT-S13",
+      "title": "RT-S13: a page that is killed at a write of a payment opens with the old or the new state, and nothing is paid twice",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 75743
+    },
+    {
+      "id": "RT-S14",
+      "title": "RT-S14: a page that is killed while a backup file is imported opens without a payment, and the import can be made again",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 36091
+    },
+    {
+      "id": "RT-S15",
+      "title": "RT-S15: a payment record that does not open closes the payments, and it is repaired or cancelled without a second payment",
+      "project": "railgun-desktop",
+      "result": "passed",
+      "durationMs": 31667
+    }
+  ]
+}

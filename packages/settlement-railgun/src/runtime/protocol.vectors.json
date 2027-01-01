@@ -1,0 +1,680 @@
+{
+  "format": "ghostpay.railgun-runtime-vectors/v1",
+  "about": [
+    "Shared cases of the ghostpay.railgun-runtime protocol v1. All values are synthetic. Both validators must accept every message and refuse every invalid case.",
+    "requests: app to worker. replies: worker to app; op is the op of the only open call, which has id 7.",
+    "invalid: a copy of the message above it with every path of set replaced or added and drop removed, or a message of its own. Paths use dots; list items use their index.",
+    "code: what the worker answers to an invalid request (bad-request when it is not given). The app ends the runtime for every invalid reply.",
+    "Tags: $bytes hex to ArrayBuffer. $zeros length of a zero ArrayBuffer. $view hex to Uint8Array. $bigint, $number (NaN, Infinity), $undefined true. $text parts joined, [text, count] repeats.",
+    "The app also checks the fields inside the vkey text of engine.artifacts. The worker does not have to, so those cases are in protocol.test.ts only."
+  ],
+  "epoch": "00112233445566778899aabbccddeeff",
+  "ops": ["boot","wallet.create","wallet.import","wallet.load","wallet.derive","wallet.wipe","engine.status","engine.walletAddress","engine.sync","engine.balances","engine.estimateGas","engine.populateShield","engine.proveTransfer","engine.proveUnshield","engine.artifacts","engine.poiNodeStatus","engine.activity","restore.localState","restore.scan","prover.verify"],
+  "codes": ["bad-request","unsupported-op","not-booted","already-booted","busy","wrong-chain","proxy-mismatch","csp-not-enforced","egress-refused","store-locked","store-corrupt","store-full","store-write","wallet-missing","wallet-exists","wallet-mismatch","bad-mnemonic","rpc","sync-incomplete","estimate-failed","insufficient-balance","shape-unsupported","artifact-mismatch","prove-failed","recipient-refused","poi-unavailable","fatal"],
+  "requests": [
+    {
+      "name": "boot", "op": "boot",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":1,"t":"req","op":"boot","args":{"chainId":31337,"proxy":"0x610178da211fef7d417bc0e6fed39f05609ad788","deploymentBlock":0,"rpcPath":"/rpc","storeKey":{"$bytes":"1111111111111111111111111111111111111111111111111111111111111111"}}},
+      "invalid": [
+        {"name":"other chain","set":{"args.chainId":11155111}},
+        {"name":"mainnet","set":{"args.chainId":1}},
+        {"name":"absolute rpc url","set":{"args.rpcPath":"https://rpc.invalid/"}},
+        {"name":"other rpc path","set":{"args.rpcPath":"/rpc/../x"}},
+        {"name":"uppercase proxy","set":{"args.proxy":"0x610178dA211FEF7D417bC0e6FeD39F05609AD788"}},
+        {"name":"short proxy","set":{"args.proxy":"0x00"}},
+        {"name":"short store key","set":{"args.storeKey":{"$bytes":"11111111111111111111111111111111111111111111111111111111111111"}}},
+        {"name":"long store key","set":{"args.storeKey":{"$bytes":"111111111111111111111111111111111111111111111111111111111111111111"}}},
+        {"name":"store key as view","set":{"args.storeKey":{"$view":"1111111111111111111111111111111111111111111111111111111111111111"}}},
+        {"name":"store key as text","set":{"args.storeKey":"1111111111111111111111111111111111111111111111111111111111111111"}},
+        {"name":"negative block","set":{"args.deploymentBlock":-1}},
+        {"name":"fractional block","set":{"args.deploymentBlock":1.5}},
+        {"name":"unsafe block","set":{"args.deploymentBlock":9007199254740992}},
+        {"name":"no proxy","drop":"args.proxy"},
+        {"name":"unknown key","set":{"args.extra":1}}
+      ]
+    },
+    {
+      "name": "wallet.create", "op": "wallet.create",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":2,"t":"req","op":"wallet.create","args":{"creationBlock":12}},
+      "invalid": [
+        {"name":"text block","set":{"args.creationBlock":"12"}},
+        {"name":"not a number","set":{"args.creationBlock":{"$number":"NaN"}}},
+        {"name":"infinite block","set":{"args.creationBlock":{"$number":"Infinity"}}},
+        {"name":"no block","drop":"args.creationBlock"},
+        {"name":"seed in the request","set":{"args.mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}}
+      ]
+    },
+    {
+      "name": "wallet.import, any address", "op": "wallet.import",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":3,"t":"req","op":"wallet.import","args":{"mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"},"creationBlock":0,"expectedAddress":null}},
+      "invalid": [
+        {"name":"seed as text","set":{"args.mnemonic":"abandon about"}},
+        {"name":"empty seed","set":{"args.mnemonic":{"$bytes":""}}},
+        {"name":"seed above 256 bytes","set":{"args.mnemonic":{"$zeros":257}}},
+        {"name":"no expected address","drop":"args.expectedAddress"},
+        {"name":"undefined address","set":{"args.expectedAddress":{"$undefined":true}}},
+        {"name":"seed password","set":{"args.password":"x"}}
+      ]
+    },
+    {
+      "name": "wallet.import, expected address", "op": "wallet.import",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":4,"t":"req","op":"wallet.import","args":{"mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"},"creationBlock":0,"expectedAddress":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+      "invalid": [
+        {"name":"uppercase address","set":{"args.expectedAddress":"0ZK1QY573ZNDRXPNP8TC98FTLQ5QNZ4KWFWH868TRZ2Z8VCTMMZDAPAMMRV7J6FE3Z53LUH60V5J24PJTP5YH558TK4TE5DLLPJS7K7A5VK8J9KVUW8DUVG3SQNYEU9"}},
+        {"name":"short address","set":{"args.expectedAddress":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu"}},
+        {"name":"other prefix","set":{"args.expectedAddress":"1zk0qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+        {"name":"negative block","set":{"args.creationBlock":-1}}
+      ]
+    },
+    {
+      "name": "wallet.load", "op": "wallet.load",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":5,"t":"req","op":"wallet.load","args":{"expectedAddress":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+      "invalid": [
+        {"name":"null address","set":{"args.expectedAddress":null}},
+        {"name":"no address","drop":"args.expectedAddress"},
+        {"name":"long address","set":{"args.expectedAddress":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9q"}},
+        {"name":"public address","set":{"args.expectedAddress":"0x25da1e4a5737dcecf681f8eb80f71dbade289d4c"}},
+        {"name":"unknown key","set":{"args.extra":1}}
+      ]
+    },
+    {
+      "name": "wallet.derive", "op": "wallet.derive",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":6,"t":"req","op":"wallet.derive","args":{"mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}},
+      "invalid": [
+        {"name":"seed as list","set":{"args.mnemonic":["abandon","about"]}},
+        {"name":"empty seed","set":{"args.mnemonic":{"$bytes":""}}},
+        {"name":"no seed","drop":"args.mnemonic"},
+        {"name":"index","set":{"args.index":0}}
+      ]
+    },
+    {
+      "name": "wallet.wipe", "op": "wallet.wipe",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"req","op":"wallet.wipe","args":{}},
+      "invalid": [
+        {"name":"unknown key","set":{"args.extra":1}},
+        {"name":"null args","set":{"args":null}},
+        {"name":"list args","set":{"args":[]}},
+        {"name":"buffer args","set":{"args":{"$bytes":""}}},
+        {"name":"no args","drop":"args"}
+      ]
+    },
+    {
+      "name": "engine.status", "op": "engine.status",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":8,"t":"req","op":"engine.status","args":{}},
+      "invalid": [
+        {"name":"unknown key in args","set":{"args.extra":1}},
+        {"name":"unknown key in the envelope","set":{"extra":1}},
+        {"name":"other protocol","set":{"p":"ghostpay.other"}},
+        {"name":"no protocol","drop":"p"},
+        {"name":"version 2","set":{"v":2}},
+        {"name":"version as text","set":{"v":"1"}},
+        {"name":"no version","drop":"v"},
+        {"name":"other epoch","set":{"epoch":"ff112233445566778899aabbccddeeff"}},
+        {"name":"uppercase epoch","set":{"epoch":"00112233445566778899AABBCCDDEEFF"}},
+        {"name":"no epoch","drop":"epoch"},
+        {"name":"id zero","set":{"id":0}},
+        {"name":"negative id","set":{"id":-1}},
+        {"name":"id above 2^31-1","set":{"id":2147483648}},
+        {"name":"id as text","set":{"id":"1"}},
+        {"name":"fractional id","set":{"id":1.5}},
+        {"name":"no id","drop":"id"},
+        {"name":"answer sent as a request","set":{"t":"res"}},
+        {"name":"unknown type","set":{"t":"cancel"}},
+        {"name":"no type","drop":"t"},
+        {"name":"no op","drop":"op"},
+        {"name":"op as list","set":{"op":["engine.status"]}},
+        {"name":"unknown op","code":"unsupported-op","set":{"op":"engine.broadcast"}},
+        {"name":"inherited name as op","code":"unsupported-op","set":{"op":"constructor"}},
+        {"name":"op in another case","code":"unsupported-op","set":{"op":"Engine.status"}},
+        {"name":"null message","message":null},
+        {"name":"text message","message":"engine.status"},
+        {"name":"list message","message":[]},
+        {"name":"number message","message":1},
+        {"name":"undefined message","message":{"$undefined":true}},
+        {"name":"empty message","message":{}}
+      ]
+    },
+    {
+      "name": "engine.walletAddress", "op": "engine.walletAddress",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":9,"t":"req","op":"engine.walletAddress","args":{}},
+      "invalid": [
+        {"name":"unknown key","set":{"args.extra":1}},
+        {"name":"text args","set":{"args":""}}
+      ]
+    },
+    {
+      "name": "engine.sync", "op": "engine.sync",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":10,"t":"req","op":"engine.sync","args":{"chainId":31337}},
+      "invalid": [
+        {"name":"other chain","set":{"args.chainId":11155111}},
+        {"name":"chain as text","set":{"args.chainId":"31337"}},
+        {"name":"no chain","drop":"args.chainId"},
+        {"name":"unknown key","set":{"args.extra":1}}
+      ]
+    },
+    {
+      "name": "engine.balances", "op": "engine.balances",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":11,"t":"req","op":"engine.balances","args":{"chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae"}},
+      "invalid": [
+        {"name":"uppercase token","set":{"args.token":"0x9A9f2CCfdE556A7E9Ff0848998Aa4a0CFD8863AE"}},
+        {"name":"long token","set":{"args.token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae00"}},
+        {"name":"no token","drop":"args.token"},
+        {"name":"other chain","set":{"args.chainId":1}}
+      ]
+    },
+    {
+      "name": "engine.estimateGas, shield", "op": "engine.estimateGas",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":12,"t":"req","op":"engine.estimateGas","args":{"operation":"shield","chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"1000000","recipient":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9","sendWithPublicWallet":true}},
+      "invalid": [
+        {"name":"public recipient","set":{"args.recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981"}},
+        {"name":"unknown operation","set":{"args.operation":"exit"}},
+        {"name":"not self submitted","set":{"args.sendWithPublicWallet":false}},
+        {"name":"leading zero","set":{"args.amount":"01"}},
+        {"name":"empty amount","set":{"args.amount":""}},
+        {"name":"plus sign","set":{"args.amount":"+1"}},
+        {"name":"exponent","set":{"args.amount":"1e6"}},
+        {"name":"trailing newline","set":{"args.amount":"1\n"}},
+        {"name":"79 digits","set":{"args.amount":"1000000000000000000000000000000000000000000000000000000000000000000000000000000"}}
+      ]
+    },
+    {
+      "name": "engine.estimateGas, transfer", "op": "engine.estimateGas",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":13,"t":"req","op":"engine.estimateGas","args":{"operation":"transfer","chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"0","recipient":"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk","sendWithPublicWallet":true}},
+      "invalid": [
+        {"name":"public recipient","set":{"args.recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981"}},
+        {"name":"number amount","set":{"args.amount":1}},
+        {"name":"no operation","drop":"args.operation"}
+      ]
+    },
+    {
+      "name": "engine.estimateGas, unshield, 78 digits", "op": "engine.estimateGas",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":14,"t":"req","op":"engine.estimateGas","args":{"operation":"unshield","chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"999999999999999999999999999999999999999999999999999999999999999999999999999999","recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981","sendWithPublicWallet":true}},
+      "invalid": [
+        {"name":"private recipient","set":{"args.recipient":"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk"}},
+        {"name":"uppercase recipient","set":{"args.recipient":"0x4D015d6bd86779d10955d405894860c3AeFcC981"}}
+      ]
+    },
+    {
+      "name": "engine.populateShield", "op": "engine.populateShield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":15,"t":"req","op":"engine.populateShield","args":{"chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"1000000","recipient":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9","from":"0x25da1e4a5737dcecf681f8eb80f71dbade289d4c"}},
+      "invalid": [
+        {"name":"public recipient","set":{"args.recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981"}},
+        {"name":"no from","drop":"args.from"},
+        {"name":"uppercase from","set":{"args.from":"0x25dA1e4A5737dCEcF681F8eb80F71dBaDe289d4c"}},
+        {"name":"signature from the app","set":{"args.shieldPrivateKey":"0x01"}},
+        {"name":"other chain","set":{"args.chainId":1}}
+      ]
+    },
+    {
+      "name": "engine.proveTransfer", "op": "engine.proveTransfer",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":16,"t":"req","op":"engine.proveTransfer","args":{"chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"250000","recipient":"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk","sendWithPublicWallet":true,"gas":{"maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"}}},
+      "invalid": [
+        {"name":"relayed fee output","set":{"args.broadcasterFee":{"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"1","recipient":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}}},
+        {"name":"relayed gas price","set":{"args.minGasPrice":"1"}},
+        {"name":"not self submitted","set":{"args.sendWithPublicWallet":false}},
+        {"name":"recipient of the other kind","set":{"args.recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981"}},
+        {"name":"negative amount","set":{"args.amount":"-1"}},
+        {"name":"hex amount","set":{"args.amount":"0x10"}},
+        {"name":"no gas","drop":"args.gas"},
+        {"name":"unknown gas key","set":{"args.gas.gasPrice":"1"}},
+        {"name":"other chain","set":{"args.chainId":1}},
+        {"name":"bigint amount","set":{"args.amount":{"$bigint":"250000"}}}
+      ]
+    },
+    {
+      "name": "engine.proveUnshield", "op": "engine.proveUnshield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":17,"t":"req","op":"engine.proveUnshield","args":{"chainId":31337,"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"250000","recipient":"0x4d015d6bd86779d10955d405894860c3aefcc981","sendWithPublicWallet":true,"gas":{"maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"}}},
+      "invalid": [
+        {"name":"relayed fee output","set":{"args.broadcasterFee":{"token":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","amount":"1","recipient":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}}},
+        {"name":"relayed gas price","set":{"args.minGasPrice":"1"}},
+        {"name":"not self submitted","set":{"args.sendWithPublicWallet":false}},
+        {"name":"recipient of the other kind","set":{"args.recipient":"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk"}},
+        {"name":"negative amount","set":{"args.amount":"-1"}},
+        {"name":"hex amount","set":{"args.amount":"0x10"}},
+        {"name":"no gas","drop":"args.gas"},
+        {"name":"unknown gas key","set":{"args.gas.gasPrice":"1"}},
+        {"name":"other chain","set":{"args.chainId":1}},
+        {"name":"bigint amount","set":{"args.amount":{"$bigint":"250000"}}}
+      ]
+    },
+    {
+      "name": "engine.artifacts, smallest", "op": "engine.artifacts",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":18,"t":"req","op":"engine.artifacts","args":{"nullifiers":1,"commitments":1}},
+      "invalid": [
+        {"name":"zero","set":{"args.nullifiers":0}},
+        {"name":"fraction","set":{"args.commitments":1.5}},
+        {"name":"unknown key","set":{"args.extra":1}}
+      ]
+    },
+    {
+      "name": "engine.artifacts, largest", "op": "engine.artifacts",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":19,"t":"req","op":"engine.artifacts","args":{"nullifiers":13,"commitments":13}},
+      "invalid": [
+        {"name":"14 nullifiers","set":{"args.nullifiers":14}},
+        {"name":"14 commitments","set":{"args.commitments":14}},
+        {"name":"text","set":{"args.nullifiers":"13"}},
+        {"name":"no commitments","drop":"args.commitments"}
+      ]
+    },
+    {
+      "name": "engine.poiNodeStatus", "op": "engine.poiNodeStatus",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":20,"t":"req","op":"engine.poiNodeStatus","args":{"chainId":31337}},
+      "invalid": [
+        {"name":"other chain","set":{"args.chainId":11155111}},
+        {"name":"node url","set":{"args.url":"https://poi.invalid/"}}
+      ]
+    },
+    {
+      "name": "engine.activity", "op": "engine.activity",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":21,"t":"req","op":"engine.activity","args":{"chainId":31337}},
+      "invalid": [
+        {"name":"other chain","set":{"args.chainId":1}},
+        {"name":"no chain","drop":"args.chainId"}
+      ]
+    },
+    {
+      "name": "restore.localState", "op": "restore.localState",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":22,"t":"req","op":"restore.localState","args":{"chainId":31337}},
+      "invalid": [
+        {"name":"other chain","set":{"args.chainId":1}},
+        {"name":"unknown key","set":{"args.extra":1}}
+      ]
+    },
+    {
+      "name": "restore.scan", "op": "restore.scan",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":23,"t":"req","op":"restore.scan","args":{"chainId":31337,"fromBlock":0}},
+      "invalid": [
+        {"name":"negative block","set":{"args.fromBlock":-1}},
+        {"name":"bigint block","set":{"args.fromBlock":{"$bigint":"0"}}},
+        {"name":"no block","drop":"args.fromBlock"},
+        {"name":"other chain","set":{"args.chainId":1}}
+      ]
+    },
+    {
+      "name": "prover.verify", "op": "prover.verify",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":24,"t":"req","op":"prover.verify","args":{"vkey":"{\"protocol\":\"groth16\"}","publicSignals":["0","21888242871839275222246405745257275088548364400416034343698204186575808495616"],"proof":"{\"protocol\":\"groth16\"}"}},
+      "invalid": [
+        {"name":"vkey as object","set":{"args.vkey":{"protocol":"groth16"}}},
+        {"name":"vkey not JSON","set":{"args.vkey":"{"}},
+        {"name":"vkey is a JSON list","set":{"args.vkey":"[]"}},
+        {"name":"proof is JSON null","set":{"args.proof":"null"}},
+        {"name":"proof not JSON","set":{"args.proof":"proof"}},
+        {"name":"no signals","set":{"args.publicSignals":[]}},
+        {"name":"65 signals","set":{"args.publicSignals":["1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1"]}},
+        {"name":"number signal","set":{"args.publicSignals":[1]}},
+        {"name":"signal with leading zero","set":{"args.publicSignals":["00"]}},
+        {"name":"signals as object","set":{"args.publicSignals":{"0":"1","length":1}}},
+        {"name":"one unit above 64 KiB","set":{"args.vkey":{"$text":["{\"a\":\"",["x",65357],"\"}"]}}},
+        {"name":"depth 7","set":{"args.proof":[[[[[1]]]]]}}
+      ]
+    },
+    {
+      "name": "prover.verify, exactly 64 KiB", "op": "prover.verify",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":25,"t":"req","op":"prover.verify","args":{"vkey":{"$text":["{\"a\":\"",["x",65453],"\"}"]},"publicSignals":["1"],"proof":"{}"}},
+      "invalid": [
+        {"name":"one unit above 64 KiB","set":{"args.publicSignals":["10"]}}
+      ]
+    }
+  ],
+  "replies": [
+    {
+      "name": "boot, empty store", "op": "boot",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"runtime":"0.1.0","sdk":{"wallet":"11.3.5","engine":"9.9.1","sharedModels":"8.2.3","snarkjs":"0.7.6"},"store":"empty","wallet":false,"shapes":["01x02","02x02","03x02"]}},
+      "invalid": [
+        {"name":"text version","set":{"value.runtime":"latest"}},
+        {"name":"leading zero in a version","set":{"value.runtime":"0.01.0"}},
+        {"name":"no sdk versions","drop":"value.sdk.engine"},
+        {"name":"unknown sdk part","set":{"value.sdk.ethers":"6.14.3"}},
+        {"name":"unknown store state","set":{"value.store":"corrupt"}},
+        {"name":"wallet as address","set":{"value.wallet":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+        {"name":"no shapes","set":{"value.shapes":[]}},
+        {"name":"shape 1x2","set":{"value.shapes":["1x2"]}},
+        {"name":"shape 14x02","set":{"value.shapes":["14x02"]}},
+        {"name":"store key echoed","set":{"value.storeKey":{"$bytes":"1111111111111111111111111111111111111111111111111111111111111111"}}},
+        {"name":"progress of boot","message":{"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":1}}
+      ]
+    },
+    {
+      "name": "boot, opened store", "op": "boot",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"runtime":"1.20.300","sdk":{"wallet":"11.3.5","engine":"9.9.1","sharedModels":"8.2.3","snarkjs":"0.7.6"},"store":"opened","wallet":true,"shapes":["13x13"]}},
+      "invalid": [
+        {"name":"unknown key","set":{"value.extra":1}}
+      ]
+    },
+    {
+      "name": "wallet.create", "op": "wallet.create",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"address":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9","mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}},
+      "invalid": [
+        {"name":"seed as text","set":{"value.mnemonic":"abandon about"}},
+        {"name":"seed as view","set":{"value.mnemonic":{"$view":"6162"}}},
+        {"name":"empty seed","set":{"value.mnemonic":{"$bytes":""}}},
+        {"name":"seed above 256 bytes","set":{"value.mnemonic":{"$zeros":257}}},
+        {"name":"no address","drop":"value.address"},
+        {"name":"entropy as well","set":{"value.entropy":{"$bytes":"1111111111111111111111111111111111111111111111111111111111111111"}}}
+      ]
+    },
+    {
+      "name": "wallet.import", "op": "wallet.import",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"address":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+      "invalid": [
+        {"name":"uppercase","set":{"value.address":"0ZK1QY573ZNDRXPNP8TC98FTLQ5QNZ4KWFWH868TRZ2Z8VCTMMZDAPAMMRV7J6FE3Z53LUH60V5J24PJTP5YH558TK4TE5DLLPJS7K7A5VK8J9KVUW8DUVG3SQNYEU9"}},
+        {"name":"seed next to the address","set":{"value.mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}},
+        {"name":"null address","set":{"value.address":null}}
+      ]
+    },
+    {
+      "name": "wallet.load", "op": "wallet.load",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"address":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+      "invalid": [
+        {"name":"uppercase","set":{"value.address":"0ZK1QY573ZNDRXPNP8TC98FTLQ5QNZ4KWFWH868TRZ2Z8VCTMMZDAPAMMRV7J6FE3Z53LUH60V5J24PJTP5YH558TK4TE5DLLPJS7K7A5VK8J9KVUW8DUVG3SQNYEU9"}},
+        {"name":"seed next to the address","set":{"value.mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}},
+        {"name":"null address","set":{"value.address":null}}
+      ]
+    },
+    {
+      "name": "wallet.derive", "op": "wallet.derive",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"address":"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk"}},
+      "invalid": [
+        {"name":"uppercase","set":{"value.address":"0ZK1QY573ZNDRXPNP8TC98FTLQ5QNZ4KWFWH868TRZ2Z8VCTMMZDAPAMMRV7J6FE3Z53LUH60V5J24PJTP5YH558TK4TE5DLLPJS7K7A5VK8J9KVUW8DUVG3SQNYEU9"}},
+        {"name":"seed next to the address","set":{"value.mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}},
+        {"name":"null address","set":{"value.address":null}}
+      ]
+    },
+    {
+      "name": "wallet.wipe", "op": "wallet.wipe",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{}},
+      "invalid": [
+        {"name":"unknown key","set":{"value.extra":1}},
+        {"name":"null value","set":{"value":null}},
+        {"name":"no value","drop":"value"},
+        {"name":"buffer value","set":{"value":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}}
+      ]
+    },
+    {
+      "name": "engine.status", "op": "engine.status",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"ready":true,"chainId":31337,"proxy":"0x610178da211fef7d417bc0e6fed39f05609ad788","poiRequired":false}},
+      "invalid": [
+        {"name":"ready as number","set":{"value.ready":1}},
+        {"name":"chain as text","set":{"value.chainId":"31337"}},
+        {"name":"chain zero","set":{"value.chainId":0}},
+        {"name":"uppercase proxy","set":{"value.proxy":"0x610178dA211FEF7D417bC0e6FeD39F05609AD788"}},
+        {"name":"no poi flag","drop":"value.poiRequired"},
+        {"name":"unknown key in the envelope","set":{"extra":1}},
+        {"name":"version 2","set":{"v":2}},
+        {"name":"other epoch","set":{"epoch":"ff112233445566778899aabbccddeeff"}},
+        {"name":"other protocol","set":{"p":"x"}},
+        {"name":"unknown id","set":{"id":8}},
+        {"name":"id zero","set":{"id":0}},
+        {"name":"ok as number","set":{"ok":1}},
+        {"name":"no ok","drop":"ok"},
+        {"name":"code next to a value","set":{"code":"rpc"}},
+        {"name":"request sent as an answer","message":{"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"req","op":"engine.status","args":{}}},
+        {"name":"null message","message":null},
+        {"name":"text message","message":"ready"},
+        {"name":"list message","message":[]}
+      ]
+    },
+    {
+      "name": "engine.walletAddress", "op": "engine.walletAddress",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"address":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9"}},
+      "invalid": [
+        {"name":"uppercase","set":{"value.address":"0ZK1QY573ZNDRXPNP8TC98FTLQ5QNZ4KWFWH868TRZ2Z8VCTMMZDAPAMMRV7J6FE3Z53LUH60V5J24PJTP5YH558TK4TE5DLLPJS7K7A5VK8J9KVUW8DUVG3SQNYEU9"}},
+        {"name":"seed next to the address","set":{"value.mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}},
+        {"name":"null address","set":{"value.address":null}}
+      ]
+    },
+    {
+      "name": "engine.sync", "op": "engine.sync",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"scannedToBlock":12}},
+      "invalid": [
+        {"name":"negative block","set":{"value.scannedToBlock":-1}},
+        {"name":"text block","set":{"value.scannedToBlock":"12"}},
+        {"name":"no block","drop":"value.scannedToBlock"}
+      ]
+    },
+    {
+      "name": "engine.sync, first progress", "op": "engine.sync",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":0},
+      "invalid": [
+        {"name":"negative progress","set":{"n":-1}},
+        {"name":"fraction","set":{"n":0.5}},
+        {"name":"progress above 10000","set":{"n":10001}},
+        {"name":"checkpoint of a sync","set":{"kind":"checkpoint"}},
+        {"name":"unknown kind","set":{"kind":"log"}},
+        {"name":"text next to the number","set":{"message":"x"}},
+        {"name":"unknown id","set":{"id":8}}
+      ]
+    },
+    {
+      "name": "engine.sync, last progress", "op": "engine.sync",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":10000},
+      "invalid": []
+    },
+    {
+      "name": "engine.balances", "op": "engine.balances",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"Spendable":"1997500","ShieldPending":"0","ProofSubmitted":"0","MissingInternalPOI":"0","MissingExternalPOI":"0","ShieldBlocked":"0","Spent":"0"}},
+      "invalid": [
+        {"name":"number balance","set":{"value.Spendable":1}},
+        {"name":"negative balance","set":{"value.Spendable":"-1"}},
+        {"name":"unknown bucket","set":{"value.Total":"1"}},
+        {"name":"no Spent","drop":"value.Spent"}
+      ]
+    },
+    {
+      "name": "engine.estimateGas", "op": "engine.estimateGas",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"gasLimit":"1321209","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"}},
+      "invalid": [
+        {"name":"hex gas","set":{"value.gasLimit":"0x10"}},
+        {"name":"no gas limit","drop":"value.gasLimit"},
+        {"name":"unknown key","set":{"value.extra":1}}
+      ]
+    },
+    {
+      "name": "engine.populateShield, with approval", "op": "engine.populateShield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"approval":{"chainId":31337,"to":"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae","data":"0x095ea7b3","value":"0","gasLimit":"60000","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"},"shield":{"chainId":31337,"to":"0x610178da211fef7d417bc0e6fed39f05609ad788","data":"0xd8ae136a00","value":"0","gasLimit":"1321209","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"},"random":"0x000000000000000000000000000000ff"}},
+      "invalid": [
+        {"name":"undefined approval","set":{"value.approval":{"$undefined":true}}},
+        {"name":"no approval key","drop":"value.approval"},
+        {"name":"null shield","set":{"value.shield":null}},
+        {"name":"random without prefix","set":{"value.random":"ffffffffffffffffffffffffffffffff"}},
+        {"name":"shield key as well","set":{"value.shieldPrivateKey":"0x01"}},
+        {"name":"from in a transaction","set":{"value.shield.from":"0x25da1e4a5737dcecf681f8eb80f71dbade289d4c"}},
+        {"name":"fractional chain","set":{"value.shield.chainId":31337.5}}
+      ]
+    },
+    {
+      "name": "engine.populateShield, no approval", "op": "engine.populateShield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"approval":null,"shield":{"chainId":31337,"to":"0x610178da211fef7d417bc0e6fed39f05609ad788","data":"0x","value":"0","gasLimit":"1321209","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"},"random":"0x00000000000000000000000000000001"}},
+      "invalid": [
+        {"name":"approval as list","set":{"value.approval":[]}}
+      ]
+    },
+    {
+      "name": "engine.proveTransfer", "op": "engine.proveTransfer",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"transaction":{"chainId":31337,"to":"0x610178da211fef7d417bc0e6fed39f05609ad788","data":"0xd8ae136a00","value":"0","gasLimit":"1321209","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"},"nullifiers":["0x000000000000000000000000000000000000000000000000000000000000000b"],"outputs":[{"role":"recipient","commitmentIndex":0,"random":"0x00000000000000000000000000000001","value":"250000"},{"role":"change","commitmentIndex":1,"random":"0x00000000000000000000000000000002","value":"747500"}]}},
+      "invalid": [
+        {"name":"no nullifiers","set":{"value.nullifiers":[]}},
+        {"name":"14 nullifiers","set":{"value.nullifiers":["0x0000000000000000000000000000000000000000000000000000000000000000","0x0000000000000000000000000000000000000000000000000000000000000001","0x0000000000000000000000000000000000000000000000000000000000000002","0x0000000000000000000000000000000000000000000000000000000000000003","0x0000000000000000000000000000000000000000000000000000000000000004","0x0000000000000000000000000000000000000000000000000000000000000005","0x0000000000000000000000000000000000000000000000000000000000000006","0x0000000000000000000000000000000000000000000000000000000000000007","0x0000000000000000000000000000000000000000000000000000000000000008","0x0000000000000000000000000000000000000000000000000000000000000009","0x000000000000000000000000000000000000000000000000000000000000000a","0x000000000000000000000000000000000000000000000000000000000000000b","0x000000000000000000000000000000000000000000000000000000000000000c","0x000000000000000000000000000000000000000000000000000000000000000d"]}},
+        {"name":"short nullifier","set":{"value.nullifiers.0":"0x01"}},
+        {"name":"no outputs","set":{"value.outputs":[]}},
+        {"name":"broadcaster output","set":{"value.outputs.0.role":"broadcaster-fee"}},
+        {"name":"commitment 13","set":{"value.outputs.0.commitmentIndex":13}},
+        {"name":"long random","set":{"value.outputs.0.random":"0x0000000000000000000000000000000000000000000000000000000000000001"}},
+        {"name":"number value","set":{"value.outputs.0.value":1}},
+        {"name":"proof next to the transaction","set":{"value.proof":{}}},
+        {"name":"other chain","set":{"value.transaction.chainId":1}},
+        {"name":"odd calldata","set":{"value.transaction.data":"0xabc"}},
+        {"name":"uppercase calldata","set":{"value.transaction.data":"0xAB"}},
+        {"name":"no value","drop":"value.transaction.value"},
+        {"name":"nonce","set":{"value.transaction.nonce":0}},
+        {"name":"progress of another kind","message":{"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"checkpoint","n":5}},
+        {"name":"progress above 10000","message":{"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":10001}}
+      ]
+    },
+    {
+      "name": "engine.proveTransfer, progress", "op": "engine.proveTransfer",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":5000},
+      "invalid": [
+        {"name":"as text","set":{"n":"5000"}}
+      ]
+    },
+    {
+      "name": "engine.proveUnshield", "op": "engine.proveUnshield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"transaction":{"chainId":31337,"to":"0x610178da211fef7d417bc0e6fed39f05609ad788","data":"0xd8ae136a00","value":"0","gasLimit":"1321209","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"},"nullifiers":["0x000000000000000000000000000000000000000000000000000000000000000b"],"outputs":[{"role":"change","commitmentIndex":12,"random":"0x00000000000000000000000000000003","value":"0"}]}},
+      "invalid": [
+        {"name":"no nullifiers","set":{"value.nullifiers":[]}},
+        {"name":"14 nullifiers","set":{"value.nullifiers":["0x0000000000000000000000000000000000000000000000000000000000000000","0x0000000000000000000000000000000000000000000000000000000000000001","0x0000000000000000000000000000000000000000000000000000000000000002","0x0000000000000000000000000000000000000000000000000000000000000003","0x0000000000000000000000000000000000000000000000000000000000000004","0x0000000000000000000000000000000000000000000000000000000000000005","0x0000000000000000000000000000000000000000000000000000000000000006","0x0000000000000000000000000000000000000000000000000000000000000007","0x0000000000000000000000000000000000000000000000000000000000000008","0x0000000000000000000000000000000000000000000000000000000000000009","0x000000000000000000000000000000000000000000000000000000000000000a","0x000000000000000000000000000000000000000000000000000000000000000b","0x000000000000000000000000000000000000000000000000000000000000000c","0x000000000000000000000000000000000000000000000000000000000000000d"]}},
+        {"name":"short nullifier","set":{"value.nullifiers.0":"0x01"}},
+        {"name":"no outputs","set":{"value.outputs":[]}},
+        {"name":"broadcaster output","set":{"value.outputs.0.role":"broadcaster-fee"}},
+        {"name":"commitment 13","set":{"value.outputs.0.commitmentIndex":13}},
+        {"name":"long random","set":{"value.outputs.0.random":"0x0000000000000000000000000000000000000000000000000000000000000001"}},
+        {"name":"number value","set":{"value.outputs.0.value":1}},
+        {"name":"proof next to the transaction","set":{"value.proof":{}}},
+        {"name":"other chain","set":{"value.transaction.chainId":1}},
+        {"name":"odd calldata","set":{"value.transaction.data":"0xabc"}},
+        {"name":"uppercase calldata","set":{"value.transaction.data":"0xAB"}},
+        {"name":"no value","drop":"value.transaction.value"},
+        {"name":"nonce","set":{"value.transaction.nonce":0}},
+        {"name":"progress of another kind","message":{"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"checkpoint","n":5}},
+        {"name":"progress above 10000","message":{"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":10001}}
+      ]
+    },
+    {
+      "name": "engine.proveUnshield, progress", "op": "engine.proveUnshield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"progress","n":1},
+      "invalid": [
+        {"name":"no number","drop":"n"}
+      ]
+    },
+    {
+      "name": "engine.artifacts", "op": "engine.artifacts",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"vkey":"{\"protocol\":\"groth16\",\"curve\":\"bn128\",\"nPublic\":5,\"vk_alpha_1\":[\"20491192805390485299153009773594534940189261866228447918068658471970481763042\",\"9383485363053290200918347156157836566562967994039712273449902621266178545958\",\"1\"],\"vk_beta_2\":[[\"6375614351688725206403948262868962793625744043794305715222011528459656738731\",\"4252822878758300859123897981450591353533073413197771768651442665752259397132\"],[\"10505242626370262277552901082094356697409835680220590971873171140371331206856\",\"21847035105528745403288232691147584728191162732299865338377159692350059136679\"],[\"1\",\"0\"]],\"vk_gamma_2\":[[\"10857046999023057135944570762232829481370756359578518086990519993285655852781\",\"11559732032986387107991004021392285783925812861821192530917403151452391805634\"],[\"8495653923123431417604973247489272438418190587263600148770280649306958101930\",\"4082367875863433681332203403145435568316851327593401208105741076214120093531\"],[\"1\",\"0\"]],\"vk_delta_2\":[[\"628211777199298885732243563875024798887089846476860284425715710323801949853\",\"21557269965595760316797787601813294964827857956444862729426370981800528320538\"],[\"7274864966468042675713095618433810416333455717996947589912161585706325506617\",\"8783903148341958816024842487454234865284371996694453030155773822472507279977\"],[\"1\",\"0\"]],\"vk_alphabeta_12\":[[[\"2029413683389138792403550203267699914886160938906632433982220835551125967885\",\"21072700047562757817161031222997517981543347628379360635925549008442030252106\"],[\"5940354580057074848093997050200682056184807770593307860589430076672439820312\",\"12156638873931618554171829126792193045421052652279363021382169897324752428276\"],[\"7898200236362823042373859371574133993780991612861777490112507062703164551277\",\"7074218545237549455313236346927434013100842096812539264420499035217050630853\"]],[[\"7077479683546002997211712695946002074877511277312570035766170199895071832130\",\"10093483419865920389913245021038182291233451549023025229112148274109565435465\"],[\"4595479056700221319381530156280926371456704509942304414423590385166031118820\",\"19831328484489333784475432780421641293929726139240675179672856274388269393268\"],[\"11934129596455521040620786944827826205713621633706285934057045369193958244500\",\"8037395052364110730298837004334506829870972346962140206007064471173334027475\"]]],\"IC\":[[\"12365314052568589532567527380474031360400521465618247615606044676178510699977\",\"16169287944984209434670910613870193191799989511328867882292293379462168877463\",\"1\"],[\"1854951316126771264941544918473872376767578977369911194461827088318738536034\",\"12139272519090314761005733531424266483047649399488937185619893575892466406648\",\"1\"],[\"17901128039600245521553662175257663586491456512473388938195687546231518177813\",\"20727570541139259965860487024048310790424507602106199017843425657145025496335\",\"1\"],[\"10533474229128113536211280976897484169407810032004944966306725997313536071791\",\"12189802833989441046135510499445191633662909875085556373624773660876217599882\",\"1\"],[\"4423649485240345140448008989997495901237622088825083399591732103398981506216\",\"13878709804915866742727528244529089067764647498261203805639711686679522153421\",\"1\"],[\"6572475167114556483197282428249896589087267277995552668419291816891674197029\",\"14179501766987497496272786236307161180928002058572700314687781936322924218024\",\"1\"]]}","zkeySha256":"abababababababababababababababababababababababababababababababab","wasmSha256":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}},
+      "invalid": [
+        {"name":"vkey as object","set":{"value.vkey":{}}},
+        {"name":"vkey not JSON","set":{"value.vkey":"x"}},
+        {"name":"vkey is a JSON text","set":{"value.vkey":"\"x\""}},
+        {"name":"prefixed digest","set":{"value.zkeySha256":"0xabababababababababababababababababababababababababababababababab"}},
+        {"name":"uppercase digest","set":{"value.wasmSha256":"CDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCD"}},
+        {"name":"zkey bytes","set":{"value.zkey":{"$zeros":8}}},
+        {"name":"depth 7","set":{"value.zkey":[[[[[1]]]]]}}
+      ]
+    },
+    {
+      "name": "engine.populateShield, exactly 1 MiB", "op": "engine.populateShield",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"approval":null,"shield":{"chainId":31337,"to":"0x610178da211fef7d417bc0e6fed39f05609ad788","data":{"$text":["0x",["0",1048412]]},"value":"0","gasLimit":"132120","maxFeePerGas":"2000000000","maxPriorityFeePerGas":"1000000000"},"random":"0x00000000000000000000000000000001"}},
+      "invalid": [
+        {"name":"one unit above 1 MiB","set":{"value.shield.gasLimit":"1321200"}}
+      ]
+    },
+    {
+      "name": "engine.poiNodeStatus", "op": "engine.poiNodeStatus",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"status":"not-configured"}},
+      "invalid": [
+        {"name":"reachable","set":{"value.status":"reachable"}},
+        {"name":"node url","set":{"value.url":"https://poi.invalid/"}},
+        {"name":"text value","set":{"value":"not-configured"}}
+      ]
+    },
+    {
+      "name": "engine.activity, none", "op": "engine.activity",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":null},
+      "invalid": [
+        {"name":"undefined","set":{"value":{"$undefined":true}}},
+        {"name":"no value","drop":"value"},
+        {"name":"false","set":{"value":false}}
+      ]
+    },
+    {
+      "name": "engine.activity", "op": "engine.activity",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"firstBlock":5,"lastBlock":9,"scannedFromBlock":5}},
+      "invalid": [
+        {"name":"last before first","set":{"value.lastBlock":4}},
+        {"name":"scan starts after the first","set":{"value.scannedFromBlock":6}},
+        {"name":"null block","set":{"value.firstBlock":null}},
+        {"name":"txid as well","set":{"value.txid":"0x0000000000000000000000000000000000000000000000000000000000000001"}}
+      ]
+    },
+    {
+      "name": "restore.localState, nothing yet", "op": "restore.localState",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"walletLoaded":false,"scannedToBlock":null,"scannedAt":null,"address":null,"scannedFromBlock":null}},
+      "invalid": [
+        {"name":"undefined address","set":{"value.address":{"$undefined":true}}},
+        {"name":"no address key","drop":"value.address"}
+      ]
+    },
+    {
+      "name": "restore.localState, scanned", "op": "restore.localState",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"walletLoaded":true,"scannedToBlock":12,"scannedAt":1800000000,"address":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9","scannedFromBlock":0}},
+      "invalid": [
+        {"name":"time zero","set":{"value.scannedAt":0}},
+        {"name":"scan starts after its end","set":{"value.scannedFromBlock":13}},
+        {"name":"wallet flag as text","set":{"value.walletLoaded":"yes"}},
+        {"name":"seed as well","set":{"value.mnemonic":{"$bytes":"6162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e206162616e646f6e2061626f7574"}}}
+      ]
+    },
+    {
+      "name": "restore.localState, scan interrupted", "op": "restore.localState",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"walletLoaded":true,"scannedToBlock":12,"scannedAt":null,"address":"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9","scannedFromBlock":12}},
+      "invalid": [
+        {"name":"fractional block","set":{"value.scannedToBlock":12.5}}
+      ]
+    },
+    {
+      "name": "restore.scan", "op": "restore.scan",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"scannedToBlock":0}},
+      "invalid": [
+        {"name":"null block","set":{"value.scannedToBlock":null}},
+        {"name":"unknown key","set":{"value.extra":1}}
+      ]
+    },
+    {
+      "name": "restore.scan, checkpoint", "op": "restore.scan",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"evt","kind":"checkpoint","n":9007199254740991},
+      "invalid": [
+        {"name":"progress of a restore scan","set":{"kind":"progress"}},
+        {"name":"negative block","set":{"n":-1}},
+        {"name":"unsafe block","set":{"n":9007199254740992}}
+      ]
+    },
+    {
+      "name": "prover.verify, valid proof", "op": "prover.verify",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"valid":true}},
+      "invalid": [
+        {"name":"truthy text","set":{"value.valid":"true"}},
+        {"name":"one","set":{"value.valid":1}},
+        {"name":"bare boolean","set":{"value":true}}
+      ]
+    },
+    {
+      "name": "prover.verify, invalid proof", "op": "prover.verify",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":true,"value":{"valid":false}},
+      "invalid": [
+        {"name":"no verdict","drop":"value.valid"}
+      ]
+    },
+    {
+      "name": "refusal", "op": "engine.sync",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":7,"t":"res","ok":false,"code":"sync-incomplete"},
+      "invalid": [
+        {"name":"unknown code","set":{"code":"timeout"}},
+        {"name":"code of the client","set":{"code":"aborted"}},
+        {"name":"no code","drop":"code"},
+        {"name":"error text","set":{"message":"ECONNREFUSED"}},
+        {"name":"value next to a code","set":{"value":{}}},
+        {"name":"code as list","set":{"code":["rpc"]}}
+      ]
+    },
+    {
+      "name": "fatal", "op": "engine.sync",
+      "message": {"p":"ghostpay.railgun-runtime","v":1,"epoch":"00112233445566778899aabbccddeeff","id":0,"t":"fatal","code":"store-write"},
+      "invalid": [
+        {"name":"id of a call","set":{"id":7}},
+        {"name":"unknown code","set":{"code":"boom"}},
+        {"name":"no code","drop":"code"},
+        {"name":"error text","set":{"message":"x"}},
+        {"name":"other epoch","set":{"epoch":"ff112233445566778899aabbccddeeff"}}
+      ]
+    }
+  ]
+}

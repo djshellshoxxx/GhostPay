@@ -28,13 +28,17 @@ async function launch(dir: string): Promise<{ context: BrowserContext; page: Pag
 
 const processes = (dir: string): string => `--user-data-dir=${dir}`;
 
+/** SIGKILL returns before the kernel has reaped the processes; until then they can still write into the profile. */
+const processesGone = (dir: string): Promise<void> =>
+  expect.poll(() => spawnSync('pgrep', ['-f', '--', processes(dir)]).status).toBe(1);
+
 /** A crash, not a close: SIGKILL every process of this profile's browser, with no unload, flush or shutdown. */
 async function crash(profile: Profile): Promise<void> {
   const killed = spawnSync('pkill', ['-KILL', '-f', '--', processes(profile.dir)]);
   expect(killed.status, 'the browser of this profile must have been running').toBe(0);
   await profile.context.close().catch(() => undefined);
   // Wait until no process of this profile remains before reusing its directory.
-  await expect.poll(() => spawnSync('pgrep', ['-f', '--', processes(profile.dir)]).status).toBe(1);
+  await processesGone(profile.dir);
 }
 
 async function restart(profile: Profile): Promise<void> {
@@ -82,6 +86,7 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   spawnSync('pkill', ['-KILL', '-f', '--', processes(profile.dir)]);
   await profile.context.close().catch(() => undefined);
+  await processesGone(profile.dir);
   rmSync(profile.dir, { recursive: true, force: true });
 });
 

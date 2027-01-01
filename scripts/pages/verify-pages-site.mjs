@@ -48,9 +48,12 @@ const SECRET_PATTERNS = [
   { name: 'Google API key', re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
 ];
 
+/** GP-1230-S8-RAILGUN, T15: the runtime and its loopback config are local only (mirrors verify-paused-exclusions.mjs). */
+const RAILGUN_LOCAL_ONLY = /(?:^|\/)(?:railgun-runtime\/|railgun-local\.json$)/i;
+
 /** Module paths that must never be rendered into the Pages bundle. */
 // GPL-3.0 prover dependencies stay out of every published build until the owner's GPL distribution decision (THIRD_PARTY.md section 7).
-const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|privacypools|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-evm-extra|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|payer-hiding-contracts|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts|confidential-contracts)\/|node_modules\/(?:\.pnpm\/)?(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|tfhe|node-tfhe|tkms|fhevm(?:js)?|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|poseidon-lite|circomlib|@iden3\/(?:binfileutils|bigarray))(?:\/|[@+])|node_modules\/\.pnpm\/(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|@iden3)\+(?:[^/]*)\/)|^(?:browser-external:)?node:/i;
+const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|tools\/railgun-[^/]+\/|src\/features\/(?:btc|solana|tron|policy|railgun|privacypools|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-evm-extra|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|payer-hiding-contracts|pool-[^/]+|external-pools(?:-[^/]+)?|settlement-[^/]+|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts|confidential-contracts)\/|node_modules\/(?:\.pnpm\/)?(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|tfhe|node-tfhe|tkms|fhevm(?:js)?|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|poseidon-lite|circomlib|@iden3\/(?:binfileutils|bigarray))(?:\/|[@+])|node_modules\/\.pnpm\/(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|@iden3)\+(?:[^/]*)\/)|^(?:browser-external:)?node:/i;
 
 /** Canonicalizes a bundler module id before matching exclusions (mirrors verify-paused-exclusions.mjs). */
 function normalizeModuleId(id) {
@@ -432,6 +435,7 @@ export function verifySite(siteDir, leanReport, o = {}) {
   for (const rel of files) {
     const name = rel.split('/').pop() ?? '';
     if (FORBIDDEN_NAMES.has(name)) problems.push(`${rel}: must not be published on Pages`);
+    if (RAILGUN_LOCAL_ONLY.test(rel)) problems.push(`${rel}: RAILGUN runtime file must not be published`);
     if (rel.endsWith('.map')) problems.push(`${rel}: source map`);
     if (rel !== '.nojekyll' && !ALLOWED_EXTENSIONS.includes(extOf(rel))) problems.push(`${rel}: extension not allowlisted for Pages MIME types`);
     const ext = extOf(rel);

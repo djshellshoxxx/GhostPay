@@ -1,0 +1,115 @@
+[
+ {
+  "id": "W6-04",
+  "severity": "medium",
+  "file": "packages/settlement-provider/src/lifecycle.ts",
+  "line": 29,
+  "title": "A record written as 'submitted' before signing can never leave that state if the tx never reaches the chain. With the W4 recovery gates, this blocks every later spend.",
+  "scenario": "authorize() writes 'submitted' (write-ahead) and returns unsigned txs. Then any of these happens: the user clicks Reject in the wallet, the tab crashes before signing, the user cancels with a same-nonce replacement, or the broadcaster refuses an expired quote (see W6-01). After that: reconcile() with no hash returns 'pending' forever (provider.ts:576-579). reconcile() with the cancel tx hash fails with RECEIPT_INVALID (success receipt, to = self). release() fails with RECONCILIATION_REQUIRED. advance(...,'abandoned') fails with ILLEGAL_TRANSITION, because the only exits from 'submitted' are included and failed. assertRetryAllowed() fails with RECONCILIATION_REQUIRED. In W4, restoreRailgunWallet stays in 'reconciling' (restore.ts:348 not-found -> unresolved), and assertRailgunSpendSafeguards rejects every later spend with UNRECONCILED_INTENTS (safeguards.ts:112-114) or RESTORE_REQUIRED. So one routine wallet rejection stops all spending through GhostPay unless the integration bypasses the journal, which is the unsafe workaround this design exists to prevent. A second path to the same state: in the deposit branch, if the 'submitted' compare-and-set fails ambiguously after committing, the catch at provider.ts:439-441 retries with a stale version and throws JOURNAL_CONFLICT. That hides the original error and leaves a 'submitted' record whose tx was never returned.",
+  "evidence": "PoC W6-04: {\"noHash\":\"pending\",\"cancel\":\"INVALID_INPUT/RECEIPT_INVALID\",\"release\":\"RECONCILIATION_REQUIRED\",\"abandon\":\"ILLEGAL_TRANSITION\",\"retry\":\"RECONCILIATION_REQUIRED\",\"state\":\"submitted\"}. The existing test restore.test.ts:276-281 shows the 'reconciling' phase with an unresolved intent, and safeguards.test.ts:69-72 shows UNRECONCILED_INTENTS blocking.",
+  "remediation": "Separate 'unsigned txs returned' from 'a signed tx exists'. Option A: write a pre-signature state (e.g. 'handed-off') before returning, and move to 'submitted' only once the wallet or broadcaster returns a hash, binding that hash. Option B: add a reconciled exit from 'submitted' to failed/abandoned when there is chain evidence that the tx can no longer land. For self-submission, that means the confirmed nonce of the recorded from-address is past the tx nonce (record from and nonce) and the nullifiers are unspent at finality. Deposits need the same nonce evidence. For relayed submission, use an explicit, user-acknowledged timeout.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-04",
+   "verdict": "CONFIRMED",
+   "severity": "medium",
+   "notes": "Confirmed, and the W4 part is worse than claimed for deposits. TRANSITIONS.submitted is ['included','failed'] only (lifecycle.ts:29), and leaving 'submitted' requires reconciled:true (L156). reconcile() reaches 'failed' only through a reverted proxy receipt, and with no hash it returns 'pending' forever (provider.ts:576-579). authorize writes 'submitted' before the user has seen any wallet prompt. This is required by the settlement-provider write-ahead rule (README sequence step 7), so a routine wallet Reject, a tab crash, a same-nonce cancel, or a broadcaster refusing a stale quote leaves a record with no exit.\n\nW4 consequences:\n- A spend intent with nullifiers and no hash: assertRailgunSpendSafeguards throws UNRECONCILED_INTENTS (safeguards.ts:112-114). This counts ALL open journal records, so it blocks spends on every chain. restore stays 'reconciling' (restore.ts:348 'not-found' -> unresolved, L516-517).\n- A deposit with no hash and no nullifiers is 'unreconcilable' (inventory.ts:290). The spend gate then fails with INVENTORY_INCOMPLETE (L108), and restoreRailgunWallet refuses outright at restore.ts:397, so the finding's 'stays in reconciling' understates it.\n\nThe second path (deposit catch at provider.ts:439-441 retrying with stale rec.version after an ambiguous commit, giving JOURNAL_CONFLICT and a stuck 'submitted') is confirmed by code reading. It needs a storage port that rejects after committing, so it is lower likelihood. The spend branch avoids it because rec.state==='proved' skips the catch write.\n\nThe impact is availability (permanent spend lockout through the documented gates) plus pressure to bypass the journal. No direct loss of funds, hence medium.",
+   "reproduction": "lifecycle.poc.test.ts W6-04: {\"noHash\":\"pending\",\"cancel\":\"INVALID_INPUT/RECEIPT_INVALID\",\"release\":\"RECONCILIATION_REQUIRED\",\"abandon\":\"ILLEGAL_TRANSITION\",\"retry\":\"RECONCILIATION_REQUIRED\",\"state\":\"submitted\"}. verify-authz.poc.test.ts V-W6-04 feeds guard.open() and the inventory into assertRailgunSpendSafeguards: {\"deposit\":{\"reconcile\":\"pending\",\"spendGate\":\"RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE\"},\"transfer\":{\"reconcile\":\"pending\",\"spendGate\":\"RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS\"}}"
+  }
+ },
+ {
+  "id": "W6-09",
+  "severity": "low",
+  "file": "packages/settlement-provider/src/journal.ts",
+  "line": 101,
+  "title": "The duplicate guard is keyed on a random intent id, and authorize() never runs the W4 spend safeguards or an unreconciled-intent check.",
+  "scenario": "A UI double-click or a naive retry calls createIntent twice for the same payment. That gives two different digests, both authorize, and two 'submitted' records exist side by side. For a deposit to a third party's 0zk address (which is a payment), both shields are valid, so the recipient is paid twice; no gate covers deposits. For spends, W4 provides assertRailgunSpendSafeguards with an UNRECONCILED_INTENTS check, and settlement-provider recommends assertRecoverySafeguards and assertRuntime, but provider.ts calls none of them. So the provider proves a second spend while the first is unreconciled. The payee is paid twice if the engine picks different notes; if it picks the same notes, one tx reverts.",
+  "evidence": "PoC W6-09: {\"spends\":[1,1],\"openStates\":[\"submitted\",\"submitted\"],\"identicalCalldata\":true,\"deposits\":[2,2],\"distinctDigests\":true}. grep: provider.ts never references assertRailgunSpendSafeguards, assertRecoverySafeguards or assertRuntime.",
+  "remediation": "In authorize, refuse while SettlementGuard.open() holds any submitted or included record for the same deployment, deposits included. Take the W4 safeguard inputs and call assertRailgunSpendSafeguards for spends. Alternatively, add a caller-supplied idempotency key (invoice or payment id) to the intent so that retries of the same payment collide.",
+  "confidence": "high (behaviour); impact depends on the UI",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-09",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Confirmed. The guard key is the intent digest, which covers a random id (lifecycle.ts:72-80, 117). This is by design: 'A retry is always a NEW intent'. provider.ts never calls assertRailgunSpendSafeguards, assertRecoverySafeguards, assertRuntime or assertPreparedOperation, and grep finds no caller of assertRailgunSpendSafeguards anywhere in packages/ or apps/. That contradicts restore.ts:130 ('only assertRailgunSpendSafeguards can allow a spend').\n\nImpact is limited:\n- Spends: engine coin selection is deterministic (sortUTXOsByAscendingValue in engine/dist/solutions/{simple,complex}-solutions.js), so two same-amount spends normally consume the same nullifiers and are mutually exclusive. Only one lands; the other reverts with spent nullifiers and goes to needs-scan.\n- Deposits: a double shield to a third party's 0zk address does pay twice, but needs a UI double-submit bug.\n\nThis is defense-in-depth. An idempotency key, or refusing while guard.open() holds submitted or included records, would close it.",
+   "reproduction": "lifecycle.poc.test.ts W6-09: {\"spends\":[1,1],\"openStates\":[\"submitted\",\"submitted\"],\"identicalCalldata\":true,\"deposits\":[2,2],\"distinctDigests\":true}"
+  }
+ },
+ {
+  "id": "W6-13",
+  "severity": "info",
+  "file": "packages/settlement-provider/src/journal.ts",
+  "line": 65,
+  "title": "Journal record invariants are not enforced: everSubmitted is never consulted, and released is trusted on non-terminal states.",
+  "scenario": "A lost update in a non-atomic IndexedDB port, or storage corruption, can produce {state:'proved', everSubmitted:true}. classifyInterruption (lifecycle.ts:167-170) labels it 'nothing left the device', and abandon or retry is allowed. A record {state:'submitted', released:true} is dropped by open() (L147), so start-up reconciliation skips it. checked() validates types only. The W4 inventory enforces exactly these invariants (inventory.ts:137-141); the journal does not.",
+  "evidence": "PoC W6-13: {\"open\":[[\"bb\",\"proved\",\"resume-or-abandon\"]],\"abandonEverSubmitted\":\"accepted\"}",
+  "remediation": "In checked(), refuse released && !isTerminal(state), and refuse everSubmitted:true with a pre-submission state. Make classifyInterruption and assertRetryAllowed use 'reconcile-chain' whenever everSubmitted is true.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-13",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Confirmed: checked() (journal.ts:248-256) validates types only. open() drops released records regardless of state (L330), and classifyInterruption ignores everSubmitted. Reaching this needs a journal port that breaks its documented atomicity contract (journal.ts:202-206), or storage corruption. Info.",
+   "reproduction": "lifecycle.poc.test.ts W6-13: {\"open\":[[\"bb\",\"proved\",\"resume-or-abandon\"]],\"abandonEverSubmitted\":\"accepted\",\"cls\":\"write-ahead rule: nothing left the device\"}"
+  }
+ },
+ {
+  "id": "W6-07",
+  "severity": "low",
+  "file": "packages/settlement-provider/src/activation.ts",
+  "line": 52,
+  "title": "The owner approval covers only provider id + chain, its validity is measured from 'now' with no issuedAt, and deployment status is never enforced.",
+  "scenario": "(a) An approval with expiresAt one year out is refused today but switches itself on about 9 months later with no new owner action: the 90-day cap is measured from now, not from issuance. (b) An approval with scope 'railgun-v2' on 11155111 (L50) activates any deployment object for that chain: a different proxy, different code hashes, or a later provider version. DeploymentStatus 'testnet-candidate' versus 'owner-approved' is never checked: d.status appears only in provenance and providerData, and the DEPLOYMENT_NOT_APPROVED reason (errors.ts:26) is never thrown. The record itself is unauthenticated plain data; the authors document this.",
+  "evidence": "PoC W6-07: {\"today\":false,\"after300days\":true}. grep shows d.status is used only at provider.ts:213 and :320.",
+  "remediation": "Add issuedAt (<= now, and expiresAt - issuedAt <= 90 days), deploymentId, proxyCodeHash, implementationCodeHash and provider version to OwnerApprovalRecord, and check all of them. Off 31337, refuse deployments whose status is not 'owner-approved', or remove the status field. Bind the record to an authenticated source, for example a hash of the committed config.",
+  "confidence": "high",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-07",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "The behaviour is confirmed (activation.ts:384), but it does not break authorization. Activation is possible only within [expiresAt-90d, expiresAt), so the total active window is still at most 90 days, and that whole window lies inside what the owner's record explicitly approved. The docstring goal 'cannot silently become permanent' holds.\n\nOn (b): deployment.ts:91-95 documents that a 'testnet-candidate' deployment is meant to become usable with an approval record, so not enforcing status is the intended design. DEPLOYMENT_NOT_APPROVED is dead code (errors.ts:26, README L143 lists it but nothing throws it), which is a doc/code inconsistency.\n\nBinding the approval to the deployment id and code hashes, and adding issuedAt, is good governance hardening. Info.",
+   "reproduction": "lifecycle.poc.test.ts W6-07: {\"today\":false,\"after300days\":true}; grep: DEPLOYMENT_NOT_APPROVED appears only at errors.ts:26 and README.md:143."
+  }
+ },
+ {
+  "id": "W6S-10",
+  "severity": "info",
+  "file": "packages/settlement-provider/src/activation.ts",
+  "line": 11,
+  "title": "The owner approval record that enables a provider is unauthenticated plain data",
+  "scenario": "An integration that reads OwnerApprovalRecord from a mutable source (localStorage, a URL parameter, a fetched JSON) lets anyone who controls that source enable RAILGUN on Sepolia for up to 90 days. evaluateActivation checks only shape, scope, chain and expiry, and nowSeconds is caller-supplied. That is weaker than the repo invariant that payment stays disabled without an authenticated (release-signed) manifest.",
+  "evidence": "activation.ts:6-9: 'This is plain data: the integration must take it only from an authenticated, reviewed source \u2026 Nothing in this package creates one.' activation.ts:40-54: no signature or digest binding.",
+  "remediation": "Bind approvals to the release-signed deployment-manifest mechanism, for example a signed field verified with the pinned release keys, or accept only a build-time constant. Add a test proving that a runtime-supplied record is refused.",
+  "confidence": "medium",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-10",
+   "verdict": "PLAUSIBLE",
+   "severity": "info",
+   "notes": "activation.ts:40-54 checks only shape, scope, chain, expiry and the 90-day cap, with a caller-supplied nowSeconds. There is no signature or digest binding. This is documented at activation.ts:6-9, and the approval reaches the provider only through options injected by the integrator (provider.ts:46). No integration exists in the snapshot, so a mutable source feeding the record is a future-integration risk, not a reachable path today. It is still worth binding approvals to the release-signed manifest before any integration."
+  }
+ },
+ {
+  "id": "RG-REC-05",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/README.md",
+  "line": 107,
+  "title": "reconcile recommendedState cannot be applied through SettlementGuard as documented (submitted->confirmed is illegal), so a reconciled intent stays blocked",
+  "scenario": "Restore returns recommendedState 'confirmed' for a journal record in 'submitted'. Per the README the caller runs SettlementGuard.advance(d, v, 'confirmed', ..., {reconciled:true}). The lifecycle TRANSITIONS (settlement-provider lifecycle.ts:23-35) only allow submitted->included|failed, so this throws ILLEGAL_TRANSITION. The record stays 'submitted' and the spend gate keeps failing with UNRECONCILED_INTENTS. This fails closed, but the user is stuck until the integrator works out a two-step advance.",
+  "evidence": "PoC F2: 'ILLEGAL_TRANSITION: illegal transition submitted -> confirmed'; afterwards the gate reports 'RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS: 1 intent(s) may still be on chain'.",
+  "remediation": "Return a transition path (for example ['included','confirmed']) or a helper that applies it through SettlementGuard. Add a test that applies every recommendedState to a real InMemoryIntentJournal.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-05",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "lifecycle.ts:29 allows only submitted -> included|failed. reconcileIntent returns recommendedState 'confirmed' for a 'submitted' intent (restore.ts:339-341, 346), and README:105-106 tells callers to apply it directly with advance(..., {reconciled:true}). That throws ILLEGAL_TRANSITION. provider.reconcile itself steps included then confirmed (provider.ts:567-568), which shows the two-step path is needed. The failure is closed: the gate keeps blocking with UNRECONCILED_INTENTS. It matters only when the journal survives, for example after an engine-only storage loss.",
+   "reproduction": "rl PoC F2: 'ILLEGAL_TRANSITION: illegal transition submitted -> confirmed'; afterwards 'RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS: 1 intent(s) may still be on chain'."
+  }
+ }
+]

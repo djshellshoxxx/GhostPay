@@ -45,8 +45,8 @@ cover later decisions.
 | 0014 | Policy accounts (`0x47500002`) are experimental: contracts + client library, no UI/relayer, no recovery, not theft-proof | `PolicyAccount*`, `GhostPayPolicyRouter`, `policy-scheme` | policy suites, anvil cross-check |
 | 0015 | No hosting, no hosted relayer until manifests are authenticated, releases signed, testnet smoke-tested, owner decisions made | `release.yml` ends at a draft; disabled stub | `docs/operators/release-and-verify.md` |
 
-When you want to change behaviour that an ADR covers, write a new ADR (check `docs/adr/` for the latest number — currently
-`ADR-0030`, so next free is `0031`), mark the old one amended or superseded with a dated note, and
+When you want to change behaviour that an ADR covers, write a new ADR (check `docs/adr/` for the latest number, currently
+`ADR-0032`, so next free is `0033`), mark the old one amended or superseded with a dated note, and
 update the specs and DEVIATIONS in the same pull request.
 
 ## 3. Reading paths by task

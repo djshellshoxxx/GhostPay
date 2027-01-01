@@ -43,6 +43,8 @@ defect** (reachable in the lean app, or shipped lean text advertising a stopped 
 | `VITE_GHOSTID_OFFLINE_REVIEW` | `apps/web/src/components/MerchantProfilePanel.tsx:136` | F08 GhostID offline profile reviewer | unset (off) | none: panel is full-profile only |
 | `VITE_EMBED_IFRAME` | `apps/web/src/components/MerchantProfilePanel.tsx:49` | iframe embed host (lean-excluded capability; not one of the ten by name) | unset (off) | none: panel is full-profile only |
 | `VITE_GHOSTPAY_EXPERIMENTAL_POLICY` | `apps/web/src/features/policy/flag.ts:5` | experimental policy accounts (lean-excluded, not one of the ten) | unset (off) | none: policy view is full-profile only and lean guard rejects `features/policy` |
+| `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN` | `apps/web/src/App.tsx` (`railgunView`) | experimental RAILGUN view (lean-excluded, not one of the ten; added 2026-12-30) | unset (off) | none: full profile only; the lean build refuses the flag and rejects `features/railgun`, `settlement-*` and the RAILGUN SDK |
+| `VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256` | `apps/web/src/features/railgun/flow/deps.ts` (`createRailgunDeps`) | nothing alone: it pins the SHA-256 of the RAILGUN runtime that the experimental view may load (added 2026-12-30) | unset (no runtime) | none: full profile only; the lean build refuses the variable |
 
 `VITE_GHOSTPAY_PAGES_ORIGIN` (hosting origin) and `GHOSTPAY_LOCAL_BUILD_PROFILE` (profile selector) activate no product.
 Truthy means any value other than unset, empty, `0` or `false`. The full profile keeps honouring the flags for development.

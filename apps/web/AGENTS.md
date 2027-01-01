@@ -5,7 +5,7 @@ Load this file only when working inside `apps/web/`. Global rules and owner dire
 ## Build profiles & routes
 
 - **Lean Pages beta (`AppLean.tsx`):** `src/AppLean.tsx` → `src/AppShell.tsx` (`CORE_ORDER`: home, seller, create, pay, scan, sweep, registry, settings, about). **No stopped products, no non-EVM views, no experimental policy view, no embed host.** Built via `scripts/pages/build-pages.sh` and guarded by `apps/web/scripts/{localBuildProfile,stoppedProducts,scan-bundle}.mjs`.
-- **Full dev profile (`App.tsx`):** adds `features/{btc,solana,tron,policy}` and dormant panels (`BackupPanel`, gated `MerchantProfilePanel`). Never enable stopped-product activation flags (`VITE_GHOSTID_OFFLINE_REVIEW`, `VITE_EMBED_IFRAME`, `VITE_GHOSTPAY_EXPERIMENTAL_POLICY`) in lean/Pages builds.
+- **Full dev profile (`App.tsx`):** adds `features/{btc,solana,tron,policy}` and dormant panels (`BackupPanel`, gated `MerchantProfilePanel`). Never enable stopped-product activation flags (`VITE_GHOSTID_OFFLINE_REVIEW`, `VITE_EMBED_IFRAME`, `VITE_GHOSTPAY_EXPERIMENTAL_POLICY`, `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN`) in lean/Pages builds.
 
 ## Where code lives (`apps/web/src/` — 755 files)
 

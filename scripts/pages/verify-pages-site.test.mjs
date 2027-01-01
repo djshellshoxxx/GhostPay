@@ -243,6 +243,11 @@ test('lean report: normalizes traversal, virtual, file URL, query/hash, and chec
     '../../packages/chain-evm-extra/dist/index.js',
     '../../packages/payer-hiding-contracts/dist/index.js',
     '../../node_modules/@railgun-community/wallet/dist/index.js',
+    '../../packages/settlement-provider/dist/index.js',
+    '../../node_modules/@ghostpay/settlement-railgun/dist/index.js',
+    'src/features/railgun/RailgunView.tsx',
+    'src/features/future/railgun-settlement/ProviderSelector.tsx',
+    '../../tools/railgun-runtime/src/worker.ts',
     '../../node_modules/@0xbow/privacy-pools-core-sdk/dist/index.js',
     '../../node_modules/@fhevm/sdk/dist/index.js',
     '../../node_modules/tfhe/tfhe.js',
@@ -306,5 +311,14 @@ test('lean report: an excluded module below a directory named with # or ? is sti
   for (const id of ['../../vendor/#1/node_modules/snarkjs/main.js', '../../vendor/a?b/node_modules/snarkjs/main.js']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
+});
+
+// GP-1230-S8-RAILGUN, threat T15: the runtime is built locally and is never part of a published output.
+test('RT-G01 the Pages site holds no RAILGUN runtime file and no local config', (t) => {
+  for (const rel of ['railgun-runtime/index.html', 'railgun-runtime/manifest.json', 'x/Railgun-Runtime/a.js', 'railgun-local.json', 'x/RAILGUN-LOCAL.JSON']) {
+    const dir = site({ [rel]: '{}' });
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    assert.ok(verifySite(dir, REPORT).problems.includes(`${rel}: RAILGUN runtime file must not be published`), rel);
   }
 });

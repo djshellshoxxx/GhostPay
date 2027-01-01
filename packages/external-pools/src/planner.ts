@@ -7,7 +7,12 @@ import type { EntryQuote, ExitRouteId, ExitRouteInfo, PreparedTx, RouteRequest }
 import type { Vault } from './vault.js';
 
 const MAX_UINT256 = (1n << 256n) - 1n;
+/** Most transactions one entry may need (today: approve and deposit). */
+const MAX_ENTRY_TXS = 16;
 const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/;
+const ZERO_ADDR = '0x0000000000000000000000000000000000000000';
+const isNonZeroAddress = (v: unknown): v is string =>
+  typeof v === 'string' && isAddress(v, { strict: false }) && v.toLowerCase() !== ZERO_ADDR;
 
 /** One ordered step of a plan. */
 export interface PlanStep {
@@ -45,7 +50,7 @@ export interface PlanOptions {
  * and come from S1 (EP-PP-1 generalised), and the chain id must match.
  *
  * @param registry Adapter registry.
- * @param req Route request.
+ * @param request Route request. It is read once, so a later change by the caller has no effect.
  * @param routeId Explicit route.
  * @param opts Options.
  * @returns A plan whose `entryEnabled` is true only when `acknowledged` is true.
@@ -55,7 +60,7 @@ export interface PlanOptions {
  */
 export async function planRoute(
   registry: AdapterRegistry,
-  req: RouteRequest,
+  request: RouteRequest,
   routeId: ExitRouteId | 'none' | undefined,
   opts: PlanOptions = {},
 ): Promise<RoutePlan> {
@@ -69,29 +74,20 @@ export async function planRoute(
       entryEnabled: true,
     };
   }
-  if (typeof req !== 'object' || req === null) return fail('INVALID_INPUT', 'route request must be an object');
+  if (typeof request !== 'object' || request === null) return fail('INVALID_INPUT', 'route request must be an object');
+  const req: RouteRequest = Object.freeze({ ...request, stealth: Object.freeze({ ...request.stealth }) });
   assertChainAllowed(req.chainId);
   if (typeof req.amount !== 'bigint' || req.amount <= 0n || req.amount > MAX_UINT256) {
     return fail('INVALID_INPUT', 'amount must be in 1..2^256-1');
   }
-  if (req.asset !== 'native' && (typeof req.asset !== 'string' || !isAddress(req.asset, { strict: false }))) {
+  if (!isNonZeroAddress(req.stealth?.address) || !isNonZeroAddress(req.stealth?.signer?.address) || req.stealth.signer.address.toLowerCase() !== req.stealth.address.toLowerCase()) {
+    return fail('DEPOSITOR_MISMATCH', 'stealth signer does not match the one-time address');
+  }
+  if (req.asset !== 'native' && !isNonZeroAddress(req.asset)) {
     return fail('INVALID_INPUT', 'invalid request asset');
   }
-  if (req.destination !== 'derive-fresh' && (typeof req.destination !== 'string' || !isAddress(req.destination, { strict: false }))) {
+  if (req.destination !== 'derive-fresh' && !isNonZeroAddress(req.destination)) {
     return fail('INVALID_INPUT', 'invalid request destination');
-  }
-  if (
-    typeof req.stealth !== 'object' ||
-    req.stealth === null ||
-    typeof req.stealth.address !== 'string' ||
-    !isAddress(req.stealth.address, { strict: false }) ||
-    typeof req.stealth.signer !== 'object' ||
-    req.stealth.signer === null ||
-    typeof req.stealth.signer.address !== 'string' ||
-    !isAddress(req.stealth.signer.address, { strict: false }) ||
-    req.stealth.signer.address.toLowerCase() !== req.stealth.address.toLowerCase()
-  ) {
-    return fail('DEPOSITOR_MISMATCH', 'stealth signer does not match the one-time address');
   }
 
   const adapter = registry.get(routeId, req.chainId);
@@ -108,10 +104,11 @@ export async function planRoute(
   if (!sup.supported) return fail('NOT_SUPPORTED', sup.reason ?? 'asset not supported');
   if (sup.minAmount !== undefined && req.amount < sup.minAmount) return fail('NOT_SUPPORTED', 'amount is below the pool minimum');
 
-  const quote = await adapter.quoteEntry(req);
+  const rawQuote = await adapter.quoteEntry(req);
+  if (typeof rawQuote !== 'object' || rawQuote === null) return fail('INVALID_INPUT', 'entry quote does not match the request');
+  // The copy is checked, handed to prepareEntry and shown to the user. The adapter may still hold the original.
+  const quote: EntryQuote = Object.freeze({ ...rawQuote, fee: Object.freeze({ ...rawQuote.fee }), adapterData: Object.freeze({ ...rawQuote.adapterData }) });
   if (
-    typeof quote !== 'object' ||
-    quote === null ||
     quote.routeId !== routeId ||
     quote.chainId !== req.chainId ||
     quote.asset !== req.asset ||
@@ -123,23 +120,27 @@ export async function planRoute(
 
   const txs = await adapter.prepareEntry(req, quote);
   if (!Array.isArray(txs) || txs.length === 0) return fail('INVALID_INPUT', 'adapter prepared no entry transactions');
+  if (txs.length > MAX_ENTRY_TXS) return fail('SDK_OUTPUT_REJECTED', 'adapter prepared too many entry transactions');
   let totalValue = 0n;
+  const checked: PreparedTx[] = [];
   for (let i = 0; i < txs.length; i++) {
     if (!Object.hasOwn(txs, i)) return fail('INVALID_INPUT', 'prepared transactions array is sparse');
-    const tx = txs[i];
-    if (typeof tx !== 'object' || tx === null) return fail('INVALID_INPUT', 'prepared transaction must be an object');
+    const raw = txs[i];
+    if (typeof raw !== 'object' || raw === null) return fail('INVALID_INPUT', 'prepared transaction must be an object');
+    // One read per field: the plan carries the values that were checked.
+    const tx: PreparedTx = Object.freeze({ ...raw });
     if (tx.kind !== undefined && tx.kind !== 'approve' && tx.kind !== 'deposit' && tx.kind !== 'shield') {
       return fail('SDK_OUTPUT_REJECTED', 'unexpected prepared transaction kind for entry');
     }
     if (
-      typeof tx.from !== 'string' ||
-      !isAddress(tx.from, { strict: false }) ||
+      !isNonZeroAddress(tx.from) ||
       tx.from.toLowerCase() !== req.stealth.address.toLowerCase()
     ) {
       return fail('DEPOSITOR_MISMATCH', 'prepared transaction is not sent from the one-time address');
     }
+    if (typeof tx.description !== 'string') return fail('SDK_OUTPUT_REJECTED', 'prepared transaction has no description');
     if (tx.chainId !== req.chainId) return fail('CHAIN_NOT_ALLOWED', 'prepared transaction targets a different chain');
-    if (typeof tx.to !== 'string' || !isAddress(tx.to, { strict: false })) {
+    if (!isNonZeroAddress(tx.to)) {
       return fail('INVALID_INPUT', 'prepared transaction target is invalid');
     }
     if (typeof tx.data !== 'string' || !HEX_BYTES.test(tx.data)) {
@@ -148,12 +149,16 @@ export async function planRoute(
     if (typeof tx.value !== 'bigint' || tx.value < 0n) {
       return fail('ACCOUNTING_MISMATCH', 'prepared transaction value must be a non-negative bigint');
     }
+    if ((req.asset !== 'native' || tx.kind === 'approve') && tx.value !== 0n) {
+      return fail('ACCOUNTING_MISMATCH', 'non-native or approve entry tx must carry zero native value');
+    }
     totalValue += tx.value;
     if (totalValue > req.amount) {
       return fail('ACCOUNTING_MISMATCH', 'prepared transaction value exceeds request amount');
     }
+    checked.push(tx);
   }
-  const steps: PlanStep[] = txs.map((tx) => ({
+  const steps: PlanStep[] = checked.map((tx) => ({
     kind: tx.kind === 'approve' ? 'approve' : tx.kind === 'shield' ? 'shield' : 'deposit',
     description: tx.description,
     tx,

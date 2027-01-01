@@ -4,7 +4,7 @@
 // script here is started that way, with arguments that make it answer at once. Only a script that ran can answer.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -67,7 +67,11 @@ const CASES = [
   ['scripts/qa/tor-privacy/chromium-session.mjs', [], { TORQA_PLAYWRIGHT: 'file:///nonexistent.mjs' }, 1, /ERR_MODULE_NOT_FOUND/],
   ['scripts/qa/tor-privacy/i2p-assess.mjs', [], { TORQA_REEXEC: '1', TORQA_FIREFOX_BIN: '' }, 2, /missing env TORQA_FIREFOX_BIN/],
   ['scripts/qa/tor-privacy/native-stress.mjs', [], { TORQA_ARTIFACT: '/nonexistent' }, 2, /TORQA_ARTIFACT has no index\.html/],
+  ['scripts/railgun/check-evidence.mjs', [], {}, 1, /usage: check-evidence\.mjs/],
+  ['scripts/railgun/engines.mjs', [], {}, 1, /usage: engines\.mjs/],
   ['scripts/recovery/stealth-export-recover.mjs', [], {}, 2, /a file is required/],
+  ['apps/web/e2e/railgun/evidence.mjs', ['--report', '/nonexistent'], {}, 1, /ENOENT/],
+  ['tools/railgun-runtime/serve/server.mjs', [], {}, 1, /usage: node serve\/server\.mjs/],
   ['tools/offline-recovery/build.mjs', [], {}, 2, /Usage: node tools\/offline-recovery\/build\.mjs/],
   ['verification/independent-beta/harness/build.mjs', ['--profile', 'bogus'], {}, 1, /unknown profile bogus/],
 ];
@@ -79,6 +83,13 @@ for (const [script, args, env, status, says, base = checkout] of CASES) {
     if (status !== null) assert.equal(r.status, status, r.stderr);
   });
 }
+
+// The other RAILGUN tools need packages of their own that no script test installs, so their guard is only read.
+test('no RAILGUN tool compares process.argv[1] by itself', () => {
+  const files = spawnSync('git', ['-C', ROOT, 'ls-files', 'scripts/railgun', 'tools/railgun-*', 'apps/web/e2e/railgun'], { encoding: 'utf8' }).stdout.split('\n').filter((f) => f.endsWith('.mjs'));
+  assert.ok(files.length > 20, `${files.length} files`);
+  assert.deepEqual(files.filter((f) => readFileSync(join(ROOT, f), 'utf8').includes('process.argv[1]')), []);
+});
 
 for (const helper of ['scripts/lib/is-main.mjs', 'apps/web/scripts/isMain.mjs']) {
   test(`${helper} is true for the program node started and false for a module it imports`, () => {

@@ -9,6 +9,7 @@ import ts from 'typescript';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PROFILE_ENV, parseProfile } from './localBuildProfile.mjs';
 import { parseReleaseKeys, validateDeployments } from './validate-deployments.mjs';
 import { isMain } from './isMain.mjs';
 
@@ -58,7 +59,7 @@ const WORKER_FORBIDDEN = ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource'
  * Release boundary of the lean beta (audit L8-04): fixed strings from preserved code that is not shipped. One import of a
  * preserved factory (ESLint also forbids those in apps/web) would pull its module, and with it the marker, into the bundle.
  */
-const PRESERVED_CODE_MARKERS = [
+export const PRESERVED_CODE_MARKERS = [
   { marker: 'PIR server request failed', reason: '@ghostpay/pir-two-server client' },
   { marker: 'window outside the PIR shard', reason: '@ghostpay/scan-source createPir2Source / createScanSource' },
   { marker: 'light client could not confirm a block hash', reason: '@ghostpay/scan-source createLightSource' },
@@ -67,6 +68,33 @@ const PRESERVED_CODE_MARKERS = [
   { marker: 'groth16', reason: 'zero-knowledge pool prover' },
   { marker: 'privacy-pools', reason: '@ghostpay/external-pools exit route' },
 ];
+
+/**
+ * The one exception (GP-1230-S8-RAILGUN, see apps/web/DEVIATIONS.md): the settlement packages name the proof system and
+ * the other provider families, so the lazy view chunk of an opt-in full build may hold these two markers. Nothing else
+ * in that chunk is excused, and no other file is.
+ */
+const RAILGUN_VIEW_CHUNK = /^assets\/RailgunView-[A-Za-z0-9_-]+\.js$/;
+const RAILGUN_VIEW_MARKERS = new Set(['groth16', 'privacy-pools']);
+
+/**
+ * GP-1230-S8-RAILGUN, T15: the runtime (GPL-3.0 code and circuit files) and its loopback config are served from their own
+ * folder on the user's machine. No web build holds them, in any profile, with or without the exception above. The same rule
+ * is in scripts/release/verify-paused-exclusions.mjs and scripts/pages/verify-pages-site.mjs, which only see lean builds.
+ */
+const RAILGUN_LOCAL_ONLY = /(?:^|\/)(?:railgun-runtime\/|railgun-local\.json$)/i;
+/** First four bytes of WebAssembly, proving key, constraint and witness files: the circuit files under any other name. */
+const CIRCUIT_MAGIC = new Set(['\0asm', 'zkey', 'r1cs', 'wtns']);
+
+/**
+ * Options for the command line run: the exception needs the view flag set to exactly "1", a build that is not lean, and
+ * no recorded commit. scripts/release-build.sh always exports GP_COMMIT, so no release tarball gets the exception.
+ */
+export function scanOptionsFromEnv(env) {
+  const lean = parseProfile(env[PROFILE_ENV]) === 'lean';
+  const recordsCommit = (env['GP_COMMIT'] ?? '') !== '';
+  return { railgunView: env['VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN'] === '1' && !lean && !recordsCommit };
+}
 
 /**
  * Legacy text-manifest scheme (SEC-14 / D-09): sha256/ed25519 text signatures under this domain, and unsigned-dev
@@ -222,7 +250,7 @@ export function hasViteEnvObject(text) {
 }
 
 /** Scans a built `dist` directory (and optionally the app source tree) and returns a list of problems. */
-export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
+export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin, options = {}) {
   const problems = [];
   if (!existsSync(distDir)) return [`dist directory not found: ${distDir}`];
   const files = walk(distDir);
@@ -231,6 +259,8 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
   for (const f of files) {
     const r = rel(f);
     if (r.endsWith('.map')) problems.push(`${r}: source map emitted`);
+    if (RAILGUN_LOCAL_ONLY.test(r)) problems.push(`${r}: RAILGUN runtime file in the web build (it is served from its own folder and never published)`);
+    if (CIRCUIT_MAGIC.has(readFileSync(f).toString('latin1', 0, 4))) problems.push(`${r}: WebAssembly or circuit file in the web build (none is part of it)`);
     if (/\.(js|mjs|html)$/.test(r) && hasViteEnvObject(readFileSync(f, 'utf8'))) {
       problems.push(`${r}: Vite import.meta.env object inlined (a source passes or indexes the whole env, leaking every VITE_* value)`);
     }
@@ -249,6 +279,7 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
         }
         scanInnerHtml(text, r, problems);
         for (const { marker, reason } of PRESERVED_CODE_MARKERS) {
+          if (options.railgunView === true && RAILGUN_VIEW_MARKERS.has(marker) && RAILGUN_VIEW_CHUNK.test(r)) continue;
           if (text.includes(marker)) problems.push(`${r}: preserved-code marker "${marker}" (${reason}) is not part of the lean beta`);
         }
         for (const { marker, reason } of LEGACY_MANIFEST_MARKERS) {
@@ -310,7 +341,7 @@ if (isMain(import.meta.url)) {
     for (const p of deploymentProblems) console.error(` - ${p}`);
     process.exit(1);
   }
-  const problems = scanBundle(join(root, 'dist'), join(root, 'src'), join(root, 'vite.config.ts'), process.env['VITE_GHOSTPAY_PAGES_ORIGIN']);
+  const problems = scanBundle(join(root, 'dist'), join(root, 'src'), join(root, 'vite.config.ts'), process.env['VITE_GHOSTPAY_PAGES_ORIGIN'], scanOptionsFromEnv(process.env));
   if (problems.length > 0) {
     console.error('Bundle scan FAILED:');
     for (const p of problems) console.error(` - ${p}`);

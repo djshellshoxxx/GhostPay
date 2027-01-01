@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "552d5ba61fae311df4533a96af75679a45d4767d",
+  "sourceCommit": "c86102383ae87935c553a31d49fce223a66c4e4c",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
-    "npmWorkspaces": 71,
+    "npmWorkspaces": 73,
     "forgeProjects": 3,
     "subsystems": 11,
     "tools": 4,
@@ -16,7 +16,7 @@
       "frozen-crypto": 5,
       "full-profile-experimental": 15,
       "lean-beta-core": 12,
-      "paused-deferred-crypto": 3,
+      "paused-deferred-crypto": 5,
       "stopped-archived": 2
     }
   },
@@ -69,7 +69,7 @@
     "full-profile-experimental": "Experimental, non-EVM, relayer, or full-profile-only workspaces excluded from the lean Pages beta build.",
     "dormant-optional": "Preserved pure-logic or optional workspaces not mounted in the lean browser beta.",
     "stopped-archived": "Excluded under 2026-11-25 owner stop-work directive (STOP_WORK_20261125.md); keep dormant/disabled and preserve source.",
-    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or deferred (RAILGUN) under 2026-12-15 owner scope; keep dormant.",
+    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or dormant and default-off (RAILGUN, testnet-only development on the owner's request of 2026-12-30); never activate without owner approval.",
     "frozen-crypto": "Custom P14 shielded pool frozen under 2026-12-15 owner scope; preserve code/tests/evidence only.",
     "canceled-crypto": "P13 FHE canceled under 2026-12-15 owner scope; never reactivate or implement."
   },
@@ -144,6 +144,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/ux-receipts",
@@ -226,6 +228,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -337,6 +341,8 @@
         "packages/relayer-guard",
         "packages/sandbox",
         "packages/scan-source",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -347,6 +353,7 @@
         "packages/chain-tron",
         "packages/external-pools",
         "packages/external-pools-privacypools",
+        "packages/external-pools-railgun",
         "packages/hops",
         "packages/hygiene",
         "packages/metadata-hardening",
@@ -420,6 +427,8 @@
         "packages/qr-exchange",
         "packages/relayer-guard",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review"
@@ -497,6 +506,8 @@
         "packages/qr-exchange",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -590,6 +601,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -671,6 +684,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -728,6 +743,7 @@
         "packages/cli",
         "packages/external-pools",
         "packages/external-pools-privacypools",
+        "packages/external-pools-railgun",
         "packages/hops",
         "packages/hygiene",
         "packages/metadata-hardening",
@@ -841,6 +857,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -942,6 +960,8 @@
         "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
+        "packages/settlement-provider",
+        "packages/settlement-railgun",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
@@ -1106,7 +1126,11 @@
       "location": "packages/external-pools-railgun",
       "lifecycle": "paused-deferred-crypto",
       "uses": [
-        "packages/external-pools"
+        "packages/external-pools",
+        "packages/secret-box"
+      ],
+      "usedBy": [
+        "packages/settlement-railgun"
       ]
     },
     {
@@ -1375,6 +1399,7 @@
         "apps/web",
         "packages/external-pools",
         "packages/external-pools-privacypools",
+        "packages/external-pools-railgun",
         "packages/payer-sponsor",
         "packages/pool-sdk",
         "packages/selective-disclosure"
@@ -1387,6 +1412,25 @@
         "packages/core-crypto",
         "packages/invoice-schema",
         "packages/secret-box"
+      ]
+    },
+    {
+      "location": "packages/settlement-provider",
+      "lifecycle": "paused-deferred-crypto",
+      "usedBy": [
+        "apps/web",
+        "packages/settlement-railgun"
+      ]
+    },
+    {
+      "location": "packages/settlement-railgun",
+      "lifecycle": "paused-deferred-crypto",
+      "uses": [
+        "packages/external-pools-railgun",
+        "packages/settlement-provider"
+      ],
+      "usedBy": [
+        "apps/web"
       ]
     },
     {

@@ -291,6 +291,57 @@ Keep original files and browser data until the restored identity and history hav
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
 
+26. **Bundle scan exception for the opt-in RAILGUN view (GP-1230-S8-RAILGUN).** `scripts/scan-bundle.mjs` refuses the
+    strings `groth16` and `privacy-pools` in every emitted script. The settlement packages contain both words as names
+    of a proof system and of a provider family. The scan therefore accepts these two strings, and nothing else, in files
+    named `assets/RailgunView-<hash>.js`. This holds only if `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN` is exactly `1`, the
+    build profile is not lean, and the build records no commit (`GP_COMMIT` is empty). `scripts/release-build.sh` always
+    records a commit, so it writes no tarball with this chunk. Every other rule of the scan stays active for the chunk.
+    In every profile the scan also refuses files under `railgun-runtime/`, `railgun-local.json`, and any file that starts
+    like WebAssembly, a proving key, a constraint file or a witness. The runtime is built and served from its own folder on
+    the user's machine and is not part of a web build.
+
+## RAILGUN app storage (experimental, testnet only)
+
+- The app keeps its RAILGUN data in the IndexedDB database `ghostpay-railgun`. Records are encrypted with AES-GCM. The key is wrapped with a key derived from the passphrase (PBKDF2-SHA256, 600000 iterations). Someone who copies the database or a backup file can guess a weak passphrase offline.
+- An older copy of the database is noticed with a counter in localStorage. A copy of the whole browser profile holds the older counter too. The app cannot notice that.
+- The browser can write that counter to disk up to a minute after the database. If the whole browser stops in between, the counter on disk is an older one. A vault with an import that was not accepted is still noticed, because the database shows it. An older copy of the database is not noticed when the app wrote to it, up to the counter on disk, right before such a stop. This was not tried in a browser.
+- After a rollback, a lost counter or an import, the journal takes no new payment. The user first runs a restore without the old journal and accepts that payments may be missing. The vault stores that acceptance and the new inventory in one transaction. Spends stay refused after that unless `allowAcceptedJournalLoss` is set (open owner decision OD-18).
+- Accepting a loss skips generations, so no lost copy can look newer than the accepted state. A missing counter is reported for a new vault too.
+- The backup file does not contain the recovery words or the keys that open the vault. It does contain the key of the payment tags. This departs from the design, which kept every store key out. Without it, a payment that is confirmed in the file could not be recognized when it is made again. The key opens no data. Whoever opens the file can use it to link tags to payment contents.
+- Payments made after the backup file was written are not in it. The app cannot warn about paying them again. The invoice link check covers only payments in the file, and only where the payment flow checks the links.
+- If the counter cannot be written, for example because localStorage is full, the vault opens for reading and for a backup only.
+- "Delete all RAILGUN data" removes the app database, the worker database and the counter. If another tab or a running worker holds a database open, it reports a failure after five seconds. The data is then not fully removed. Close the other tabs and try again.
+- The browser can delete this data by itself when space is low, unless it agreed to keep it. The recovery section shows what the browser says and has a button that asks for it. The app does not ask by itself. The answer changes nothing in the app: a refusal stops no action.
+- The storage was checked in Chromium (`e2e/railgun-storage.spec.ts`). Firefox and Safari were not checked. The specs also kill the page in the middle of a write of a payment and of an import. A stop of the whole browser was tried once in a review, for the import of a backup file, and is not part of the specs.
+
+## RAILGUN view (experimental, local test chain only)
+
+- The view is in the build only with `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1`. The flag is written out in `App.tsx`, so a default build has no RAILGUN chunk and no navigation entry. The text catalogs in `locales/` are one file per language, so the default bundle still contains the texts of the view. The lean build removes them (`scripts/stoppedProducts.mjs`); only the message ids stay in it. The texts hold no secret and no address.
+- The app page does not run the support probe of the runtime. Its policy forbids to compile WebAssembly and to start a worker from a blob, so that probe would always say no. The runtime frame has its own policy and checks these features at each start. The policy of the app page was not changed.
+- Before the runtime starts, the provider details leave out the line with the SDK versions. A test pins that this is the only difference to the details of the provider.
+- A restored wallet can only be viewed, with or without a backup file: balances are visible and every operation is blocked. The policy value `allowAcceptedJournalLoss` is `false` while owner decision OD-18 is open. The view says so on the restore form, with the recovery words, at the backup file and at the deletion. A test ties these texts to the value.
+- Paying from a restored wallet would need another RAILGUN wallet app that accepts the 12 words. This was not tested.
+- Some texts of `@ghostpay/settlement-railgun` in the review and in the recovery checklist are replaced by texts of this app (`flow/this-app.ts`), because the package texts name items that this app does not have or does not show.
+- A new vault first stores whether it was made for a new wallet or for a restore. A restore that was stopped before the address was stored cannot go on. The user deletes the remains and starts the restore again.
+- A wallet with payment records that cannot be read still opens. Every operation stays closed until the records are repaired.
+- The invoice form of the app does not offer the local test chain (31337), and only an invoice for that chain works with a request. Such an invoice is made with the CLI of this repository and the same invoice-signing key that is loaded as the seller keys: `ghostpay invoice create --in spec.json --key-file sign.hex --out inv.json` with `"chainId": 31337`, then `ghostpay invoice link --in inv.json --base https://pay.example/ --out link.txt`, and `ghostpay invoice verify --in link.txt --expected-chain 31337`. The app reads only the part of the link after `#`, so the address before it does not matter. An `http` address of this computer needs `--allow-insecure-localhost`.
+- A RAILGUN payment reads a signed invoice, but it does not change the invoice status in GhostPay, and the Pay screen does not know the payment. The user accepts this in the review.
+- An invoice is paid only once per browser vault. After a deletion or on another device the links between invoices and payments are gone, and only the checks of the provider and of the restore remain.
+- If a wallet names a wrong transaction hash, or replaces the transaction that it named (a speed-up), the chain check still finds the payment, and the page then shows the hash of the transaction on the chain. Before that it shows the hash that the wallet named. This was tested with a scripted wallet, not with a real speed-up.
+- The same for the token approval of a deposit: when the hash that the wallet named gets no receipt of this approval, the app reads the allowance of the token for the RAILGUN contract. It goes on only when the allowance covers the amount. The app first waits about 40 seconds for a receipt. If it sees no approval that covers the amount by then, it asks for no deposit and says that the approval is not confirmed yet. Once the approval is on the chain, the user presses "Ask the wallet again". The page keeps the hash that the wallet named for the approval, although that transaction is not on the chain. This was tested in Chromium with a scripted wallet that replaced its approval on the local chain, not with a real wallet.
+- The app also reads that allowance after the approval has a successful receipt, because a wallet lets the user lower the amount. When it covers less than the deposit, the app sends no deposit and says so. The user stops waiting and starts a new deposit, or raises the allowance and presses "Ask the wallet again". This was tested in Chromium with a scripted wallet, not with a real wallet. When the user raised the amount in the wallet, the deposit goes on and the rest of the approval stays in the token contract. After a confirmed deposit the app does not say so.
+- Where the wallet can only be viewed, the view does not speak of accepting the loss. It shows its own text instead of the block "The loss cannot be accepted now" of the package. After the restore and in the open wallet it offers no other restore.
+- A wallet that was restored with a backup file does not open for viewing at once after a reload. At each unlock the view says that the stored data is older than before and asks for the 12 words, because the vault counts imported records as possibly incomplete until the loss is accepted. After that the wallet opens for viewing. A wallet from the words alone opens directly.
+- The view shows when a review ends, but no countdown. The time left stood still on the page, so it was wrong after a moment.
+- A deposit that stops after its token approval was sent leaves that approval in the token contract. The view says so. It does not offer to take the approval back.
+- Shielding stays possible while the recovery words are not confirmed, and the form warns then. Shielded transfers and unshielding are blocked.
+- While an action runs, the button of an action that leaves the page in place (refresh, find, connect, disconnect, save the backup file, make or open a request, confirm the words, the network check and the question about browser storage) is marked with `aria-disabled` and ignores the press. It keeps the keyboard focus this way. The buttons that open an operation or another page, and "Delete all RAILGUN data", are `disabled` while an action runs.
+- "Delete all RAILGUN data" is the only action that deletes this data. It works too when the runtime does not start or this browser is not supported, so that nobody needs a working runtime to remove the data. Records of wallet requests, which the app keeps for all payment types, stay after it.
+- The backup file and the payment request are saved under fixed names (`src/lib/downloadNames.ts`).
+- Safety texts in Spanish, Arabic and Japanese are shown in English until a native speaker has reviewed the translation, and the view says so in the chosen language. Texts of the settlement packages are English only.
+- Checked in Chromium only, with a local chain, a scripted wallet and synthetic invoices. Not checked: Firefox, Safari, real phones, a real wallet extension and any public test network.
+
 ## Privacy Pools V1: opt-in local build only
 The view in `src/features/privacypools/` follows `docs/qualification/privacy-pools-v1/DESIGN.md` (testnet, default off).
 - Only `npm run build:privacy-pools -w @ghostpay/web` mounts it (`VITE_GHOSTPAY_PRIVACY_POOLS_V1=1`, output

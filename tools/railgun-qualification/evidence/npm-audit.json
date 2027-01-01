@@ -1,0 +1,1804 @@
+{
+ "command": "npm audit --json --workspaces=false (tools/railgun-qualification, 2026-12-16)",
+ "auditReportVersion": 2,
+ "metadata": {
+  "vulnerabilities": {
+   "info": 0,
+   "low": 21,
+   "moderate": 29,
+   "high": 42,
+   "critical": 3,
+   "total": 95
+  },
+  "dependencies": {
+   "prod": 650,
+   "dev": 0,
+   "optional": 1,
+   "peer": 209,
+   "peerOptional": 0,
+   "total": 859
+  }
+ },
+ "packages": {
+  "@envelop/extended-validation": {
+   "severity": "high",
+   "range": "1.2.0-alpha-12456c6.0 - 7.2.2 || 8.0.0-alpha-20251211205538-5005189af5ce4a47150dc63ed3732eee84998197 - 8.0.0-rc-20261022165416-7c29decb398764e6ac3915e1c539c478cbf19237",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": true
+  },
+  "@ethereumjs/common": {
+   "severity": "low",
+   "range": "2.2.0 - 2.6.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "ethereumjs-util"
+   ],
+   "fixAvailable": true
+  },
+  "@ethereumjs/tx": {
+   "severity": "low",
+   "range": "<=3.5.2",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethereumjs/common",
+    "ethereumjs-util"
+   ],
+   "fixAvailable": true
+  },
+  "@ethersproject/abi": {
+   "severity": "low",
+   "range": "5.0.10 - 5.8.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/hash"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/abstract-provider": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/transactions"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/abstract-signer": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abstract-provider"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/contracts": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abi",
+    "@ethersproject/abstract-provider",
+    "@ethersproject/abstract-signer",
+    "@ethersproject/transactions"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/hash": {
+   "severity": "low",
+   "range": "5.0.6 - 5.8.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abstract-signer"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/hdnode": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abstract-signer",
+    "@ethersproject/signing-key",
+    "@ethersproject/transactions",
+    "@ethersproject/wordlists"
+   ],
+   "fixAvailable": true
+  },
+  "@ethersproject/json-wallets": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abstract-signer",
+    "@ethersproject/hdnode",
+    "@ethersproject/transactions"
+   ],
+   "fixAvailable": true
+  },
+  "@ethersproject/providers": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abstract-provider",
+    "@ethersproject/abstract-signer",
+    "@ethersproject/hash",
+    "@ethersproject/transactions",
+    "ws"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/signing-key": {
+   "severity": "low",
+   "range": "<=5.8.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "elliptic"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/transactions": {
+   "severity": "low",
+   "range": "<=5.8.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/signing-key"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@ethersproject/wallet": {
+   "severity": "low",
+   "range": "<=5.8.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abstract-provider",
+    "@ethersproject/abstract-signer",
+    "@ethersproject/hash",
+    "@ethersproject/hdnode",
+    "@ethersproject/json-wallets",
+    "@ethersproject/signing-key",
+    "@ethersproject/transactions",
+    "@ethersproject/wordlists"
+   ],
+   "fixAvailable": true
+  },
+  "@ethersproject/wordlists": {
+   "severity": "low",
+   "range": "5.0.8 - 5.8.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/hash"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-mesh/cache-localforage": {
+   "severity": "high",
+   "range": "<=0.108.0-alpha-20260814174023-84ce2c032e9c1c1ead05c933211220f4254bccfb || 0.108.1-alpha-20260824162813-61fabf534298b284ce13e442739d3ff3474c50ca - 0.108.1-alpha-20260824170230-ae4841286ab9e75167dd77db1471acd7d105129b || 0.108.2-alpha-20260916111231-57a5ca721ed2e4f61ae6f0ebb8e4d5fd46433a29 - 0.108.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.108.3-alpha-20261012215407-9ab104ea82d1121731323907e091771406554dba - 0.108.3-alpha-20261013152929-b615589ccd79e109a5264e166949c7c8f21d1596 || 0.108.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.109.0-alpha-20261208132320-c1dda87383a01bd48474381231a6e9dcabbe1451 || >=1.0.0-alpha-20220804093904-8e2e41f7f",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-mesh/cross-helpers": {
+   "severity": "high",
+   "range": "0.1.6-alpha-1b7e50eda.0 - 0.4.16",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-mesh/graphql": {
+   "severity": "high",
+   "range": "0.1.17-alpha-0d71d2c.0 - 0.1.17-alpha-e347840.0 || 0.1.18-alpha-04a250d.0 - 0.107.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.107.3-alpha-20261012215407-9ab104ea82d1121731323907e091771406554dba - 0.107.3-alpha-20261013151932-c7e46971d2908e4a009a96cd1c0d365bbafcfa6b || 0.107.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.108.0-alpha-20261125162955-5f08dd867ad055b8b2f5f24c9acd7a5d2738910a || >=1.0.0-alpha-20220804093904-8e2e41f7f",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/cross-helpers",
+    "@graphql-mesh/store",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "@graphql-tools/delegate",
+    "@graphql-tools/url-loader",
+    "@graphql-tools/utils",
+    "@graphql-tools/wrap"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-mesh/http": {
+   "severity": "high",
+   "range": "<=0.109.0-alpha-20260814174023-84ce2c032e9c1c1ead05c933211220f4254bccfb || 0.109.1-alpha-20260824162813-61fabf534298b284ce13e442739d3ff3474c50ca - 0.109.1-alpha-20260824170230-ae4841286ab9e75167dd77db1471acd7d105129b || 0.109.2-alpha-20260916111231-57a5ca721ed2e4f61ae6f0ebb8e4d5fd46433a29 - 0.109.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.109.4-alpha-20261026175210-e77737ca814e13bf9821b9c1bd7d071e1e07e51c - 0.110.0-alpha-20261125162955-5f08dd867ad055b8b2f5f24c9acd7a5d2738910a || >=1.0.0-alpha-20230420181317-a95037648",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/cross-helpers",
+    "@graphql-mesh/runtime",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "fets",
+    "graphql-yoga"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-mesh/merger-bare": {
+   "severity": "high",
+   "range": "<=0.108.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.108.3-alpha-20261012215407-9ab104ea82d1121731323907e091771406554dba - 0.108.3-alpha-20261013151932-c7e46971d2908e4a009a96cd1c0d365bbafcfa6b || 0.108.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.109.0-alpha-20261125162955-5f08dd867ad055b8b2f5f24c9acd7a5d2738910a || >=1.0.0-alpha-20220804093904-8e2e41f7f",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/merger-stitching",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "@graphql-tools/schema",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-mesh/merger-stitching": {
+   "severity": "high",
+   "range": "<=0.1.17-alpha-e347840.0 || 0.1.18-alpha-04a250d.0 - 0.108.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.108.3-alpha-20261012215407-9ab104ea82d1121731323907e091771406554dba - 0.108.3-alpha-20261013151932-c7e46971d2908e4a009a96cd1c0d365bbafcfa6b || 0.108.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.109.0-alpha-20261125160713-de69cd62a431f4427da6b2685a0ee259d9f16de8 || 0.109.1-alpha-20261211114033-08cb71ecac9b6eed56b434ee5dc9513a3ca8b6e3 - 0.109.1-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || >=1.0.0-alpha-20220804093904-8e2e41f7f",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/store",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "@graphql-tools/delegate",
+    "@graphql-tools/schema",
+    "@graphql-tools/stitch",
+    "@graphql-tools/stitching-directives",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-mesh/runtime": {
+   "severity": "high",
+   "range": "0.1.17-alpha-0d71d2c.0 - 0.1.17-alpha-dd17b8c.0 || 0.1.18-alpha-04a250d.0 - 0.109.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.109.4-alpha-20261026175210-e77737ca814e13bf9821b9c1bd7d071e1e07e51c - 0.110.0-alpha-20261125160713-de69cd62a431f4427da6b2685a0ee259d9f16de8 || 0.110.1-alpha-20261211114033-08cb71ecac9b6eed56b434ee5dc9513a3ca8b6e3 - 0.110.1-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || >=1.0.0-alpha-20220804093904-8e2e41f7f",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@envelop/extended-validation",
+    "@graphql-mesh/cross-helpers",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "@graphql-tools/batch-delegate",
+    "@graphql-tools/batch-execute",
+    "@graphql-tools/delegate",
+    "@graphql-tools/utils",
+    "@graphql-tools/wrap"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-mesh/store": {
+   "severity": "high",
+   "range": "<=0.107.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.107.3-alpha-20261012215407-9ab104ea82d1121731323907e091771406554dba - 0.107.3-alpha-20261013151932-c7e46971d2908e4a009a96cd1c0d365bbafcfa6b || 0.107.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.108.0-alpha-20261125160713-de69cd62a431f4427da6b2685a0ee259d9f16de8 || >=1.0.0-alpha-20220804093904-8e2e41f7f",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/cross-helpers",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-mesh/types": {
+   "severity": "high",
+   "range": "0.1.17-alpha-0d71d2c.0 - 0.1.17-alpha-e347840.0 || 0.1.18-alpha-04a250d.0 - 0.107.1 || 0.107.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.108.0-alpha-20261125130336-002a6581a0aa1f480747606d1e2ba7fbdc9a0893 || >=1.0.0-alpha-20230420181317-a95037648",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/store",
+    "@graphql-tools/batch-delegate",
+    "@graphql-tools/delegate",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-mesh/utils": {
+   "severity": "high",
+   "range": "0.2.3-alpha-1827591f.0 - 0.107.2-alpha-20261012131254-d0ed24d436f49c2367bd7b1f9284a6b458a6ac54 || 0.107.4-alpha-20261026205636-83780ffe2f14d3f02ee93cd6d306cc4045ae0429 - 0.108.0-alpha-20261208012823-ff5b1314aa7599cdd8a8677d92ed511a1117648c || 0.108.3-alpha-20261211120630-f28692e9b410d01923195cf6723b065144c8f7fb || >=0.108.4-alpha-20261215142347-a8ee831b023c3a9b0214fb7e6fcb660c293a02b3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/cross-helpers",
+    "@graphql-mesh/types",
+    "@graphql-tools/delegate",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/batch-delegate": {
+   "severity": "high",
+   "range": "<=10.0.33-alpha-19e404065a9d88215d1530749b43ce5e39262a56 || 10.1.5-alpha-f4200d760e418b0fdb4cebdecd8dbc6c01e0dcb3 - 10.1.5-rc-a11ec933f8628cb758f4d93e63fc837ac93ec5af || 11.0.0-alpha-034241bcdef6497585e439a2e9a94a59578d53f8 - 11.0.0-alpha-a23c8d929171ec263a126380d3fa58016357b844 || 11.0.1-alpha-20261125132121-e13508215f675f75a5a460d3469b856471abf677 - 11.0.2-alpha-20261208134446-09fc7813dd4ccc1b73c74b235a4cee13c05eb5b6 || 11.0.3-alpha-20261210122832-0d2ed54ba4c2f4545c898b89f5a884e74f227cb0 - 11.0.3-alpha-20261210224240-018282f1a149bf2194e23f5a7f138e783c790563 || 11.0.4-alpha-20261211174013-3937ba59676a19662f90ec8dcc109626d2a920d1 - 11.0.4-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || >=11.0.5-alpha-20261215142347-a8ee831b023c3a9b0214fb7e6fcb660c293a02b3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/delegate",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/batch-execute": {
+   "severity": "high",
+   "range": "<=10.1.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/delegate": {
+   "severity": "high",
+   "range": "<=12.1.4 || 13.0.1-alpha-20261125132121-e13508215f675f75a5a460d3469b856471abf677 - 14.0.1-alpha-20261208134446-09fc7813dd4ccc1b73c74b235a4cee13c05eb5b6 || 14.0.2-alpha-20261210122832-0d2ed54ba4c2f4545c898b89f5a884e74f227cb0 - 14.0.2-alpha-20261210224240-018282f1a149bf2194e23f5a7f138e783c790563 || 14.0.3-alpha-20261211174013-3937ba59676a19662f90ec8dcc109626d2a920d1 - 14.0.3-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || >=14.0.4-alpha-20261215142347-a8ee831b023c3a9b0214fb7e6fcb660c293a02b3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/batch-execute",
+    "@graphql-tools/executor",
+    "@graphql-tools/schema",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/executor": {
+   "severity": "high",
+   "range": "<=2.0.0-rc-20260806160344-fea2a9cb67cc8f883edfb5fdf4843ab4c69bd409",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/executor-graphql-ws": {
+   "severity": "high",
+   "range": "<=3.1.6-alpha-afeb95d5ca8e2de8af2a2bb3a086413badc5e7ea",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils",
+    "ws"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-tools/executor-http": {
+   "severity": "high",
+   "range": "<=3.3.1-alpha-afeb95d5ca8e2de8af2a2bb3a086413badc5e7ea",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-tools/executor-legacy-ws": {
+   "severity": "high",
+   "range": "<=1.1.35",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "GraphQL Tools: TLS Certificate Validation Disabled in Legacy GraphQL WebSocket Executor",
+     "url": "https://github.com/advisories/GHSA-6fw5-9hq8-w87g",
+     "severity": "high",
+     "range": "<=1.1.34"
+    },
+    {
+     "title": "GraphQL Tools: Per-request connection parameters persist into later users' WebSocket authentications",
+     "url": "https://github.com/advisories/GHSA-434m-5hcj-pxf3",
+     "severity": "high",
+     "range": "<=1.1.35"
+    },
+    {
+     "title": "GraphQL Tools: Shared legacy executor routes one subscription's results to a different caller",
+     "url": "https://github.com/advisories/GHSA-mp66-8ww2-pcwm",
+     "severity": "moderate",
+     "range": "<=1.1.35"
+    }
+   ],
+   "via": [
+    "@graphql-tools/utils",
+    "ws"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-tools/merge": {
+   "severity": "high",
+   "range": "<=9.2.3-alpha-20260811213401-1eff5799faeb287f78dcafd6415e2afe144cee07",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/schema": {
+   "severity": "high",
+   "range": "<=10.1.0-alpha-20260811213401-1eff5799faeb287f78dcafd6415e2afe144cee07",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/merge",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/stitch": {
+   "severity": "high",
+   "range": "<=10.2.5 || 10.3.3-alpha-51d2a247dc21a8b0cddf06d9b60743df32eeab31 - 10.4.0-rc-3c9e5f6cbd98c12cc60788537c05e1b8123ea293 || 11.0.0-alpha-034241bcdef6497585e439a2e9a94a59578d53f8 - 11.0.0-alpha-fc299bf1184c7812c130f7b2852e181f26c946d1 || 11.0.1-alpha-20261125132121-e13508215f675f75a5a460d3469b856471abf677 - 12.0.1-alpha-20261208134446-09fc7813dd4ccc1b73c74b235a4cee13c05eb5b6 || 12.0.2-alpha-20261208170122-b4d4b418551432cd19d31da5f906b0b0a48ad0df - 12.0.2-alpha-20261208210020-9e2f5939067b246485f8b9b9a9056fdc88cadf2f || 12.0.3-alpha-20261208221307-373d0fa80ff943b1dff0a19f72ad332b4c0e2646 - 12.0.3-alpha-20261209114819-91e893f76f899d5d2cc78695c92be9ca9ee9d702 || 12.0.4-alpha-20261209201401-6512de19fd3f65138f1b2c52c76037da0fc0bbf8 - 12.0.4-alpha-20261210224240-018282f1a149bf2194e23f5a7f138e783c790563 || 12.0.5-alpha-20261211114033-08cb71ecac9b6eed56b434ee5dc9513a3ca8b6e3 - 12.0.5-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || 12.0.6-alpha-20261212141746-d2d048511e56932344290f08556d90a426bbc56a - 12.0.6-alpha-20261212151556-a18a2b036a4ed1a802d9b4258ac3496ae601def8 || 12.0.7-alpha-20261213060611-f7e304108fef6ce660f92ca2aed8891541bf660d || >=12.0.8-alpha-20261214030132-540d4edb96060cbf73d03a3149c864bb888f0590",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/batch-delegate",
+    "@graphql-tools/delegate",
+    "@graphql-tools/executor",
+    "@graphql-tools/merge",
+    "@graphql-tools/schema",
+    "@graphql-tools/utils",
+    "@graphql-tools/wrap"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/stitching-directives": {
+   "severity": "high",
+   "range": "<=4.0.31-alpha-19e404065a9d88215d1530749b43ce5e39262a56 || 4.1.5-alpha-f4200d760e418b0fdb4cebdecd8dbc6c01e0dcb3 - 4.1.5-rc-a11ec933f8628cb758f4d93e63fc837ac93ec5af || 5.0.0-alpha-034241bcdef6497585e439a2e9a94a59578d53f8 - 5.0.0-alpha-f63dca50406582d06b24512ae230b2a72b262be0 || 5.0.1-alpha-20261125132121-e13508215f675f75a5a460d3469b856471abf677 - 5.0.2-alpha-20261208134446-09fc7813dd4ccc1b73c74b235a4cee13c05eb5b6 || 5.0.3-alpha-20261210122832-0d2ed54ba4c2f4545c898b89f5a884e74f227cb0 - 5.0.3-alpha-20261210224240-018282f1a149bf2194e23f5a7f138e783c790563 || 5.0.4-alpha-20261211174013-3937ba59676a19662f90ec8dcc109626d2a920d1 - 5.0.4-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || >=5.0.5-alpha-20261215142347-a8ee831b023c3a9b0214fb7e6fcb660c293a02b3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/delegate",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/url-loader": {
+   "severity": "high",
+   "range": "<=9.1.7-alpha-20260811213401-1eff5799faeb287f78dcafd6415e2afe144cee07 || 9.1.8-alpha-20260813110053-70e27525d8695e2029e9bc28f95a423a41dee3a6 - 9.1.8-rc-20260907155438-70f93ec122ac510059d67d2c95fa983767d228e4 || 9.1.9-alpha-20260908104518-089926a91b259cc293f60821319b73bb9768d584 - 9.1.9-rc-20260908112455-501eab0b35c6e76223e7ed3d60d6e26c72127f1a",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/delegate",
+    "@graphql-tools/executor-graphql-ws",
+    "@graphql-tools/executor-http",
+    "@graphql-tools/executor-legacy-ws",
+    "@graphql-tools/utils",
+    "@graphql-tools/wrap"
+   ],
+   "fixAvailable": true
+  },
+  "@graphql-tools/utils": {
+   "severity": "high",
+   "range": "<=12.0.0",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "GraphQL Tools has prototype pollution in well-established utility function `mergeDeep`",
+     "url": "https://github.com/advisories/GHSA-7mx3-vvmw-hjmv",
+     "severity": "high",
+     "range": "<=12.0.0"
+    }
+   ],
+   "via": [],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@graphql-tools/wrap": {
+   "severity": "high",
+   "range": "<=11.1.24 || 12.0.0-alpha-034241bcdef6497585e439a2e9a94a59578d53f8 - 12.0.0-alpha-a23c8d929171ec263a126380d3fa58016357b844 || 12.0.1-alpha-20261125132121-e13508215f675f75a5a460d3469b856471abf677 - 12.0.2-alpha-20261208134446-09fc7813dd4ccc1b73c74b235a4cee13c05eb5b6 || 12.0.3-alpha-20261210122832-0d2ed54ba4c2f4545c898b89f5a884e74f227cb0 - 12.0.3-alpha-20261210224240-018282f1a149bf2194e23f5a7f138e783c790563 || 12.0.4-alpha-20261211174013-3937ba59676a19662f90ec8dcc109626d2a920d1 - 12.0.4-alpha-20261212110309-9ab6bd95a06e677af2160afdaf7f47445003fa17 || >=12.0.5-alpha-20261215142347-a8ee831b023c3a9b0214fb7e6fcb660c293a02b3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/delegate",
+    "@graphql-tools/schema",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "@railgun-community/circomlibjs": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3",
+    "web3-utils"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/engine",
+    "version": "5.1.6",
+    "isSemVerMajor": true
+   }
+  },
+  "@railgun-community/engine": {
+   "severity": "moderate",
+   "range": ">=5.1.7",
+   "isDirect": true,
+   "advisories": [],
+   "via": [
+    "@railgun-community/circomlibjs",
+    "ethers"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/engine",
+    "version": "5.1.6",
+    "isSemVerMajor": true
+   }
+  },
+  "@railgun-community/shared-models": {
+   "severity": "moderate",
+   "range": "5.2.0-patched || >=5.2.3",
+   "isDirect": true,
+   "advisories": [],
+   "via": [
+    "ethers"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/shared-models",
+    "version": "5.2.2",
+    "isSemVerMajor": true
+   }
+  },
+  "@railgun-community/wallet": {
+   "severity": "high",
+   "range": "*",
+   "isDirect": true,
+   "advisories": [],
+   "via": [
+    "@graphql-mesh/cache-localforage",
+    "@graphql-mesh/cross-helpers",
+    "@graphql-mesh/graphql",
+    "@graphql-mesh/http",
+    "@graphql-mesh/merger-bare",
+    "@graphql-mesh/merger-stitching",
+    "@graphql-mesh/runtime",
+    "@graphql-mesh/store",
+    "@graphql-mesh/types",
+    "@graphql-mesh/utils",
+    "@railgun-community/engine",
+    "@railgun-community/shared-models",
+    "axios",
+    "crypto-browserify",
+    "ethers"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "axios": {
+   "severity": "high",
+   "range": "1.0.0 - 1.19.0",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "Server-Side Request Forgery in axios",
+     "url": "https://github.com/advisories/GHSA-8hc4-vh64-cxmj",
+     "severity": "high",
+     "range": ">=1.3.2 <=1.7.3"
+    },
+    {
+     "title": "axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL",
+     "url": "https://github.com/advisories/GHSA-jr5f-v2jv-69x6",
+     "severity": "high",
+     "range": ">=1.0.0 <1.8.2"
+    },
+    {
+     "title": "Axios is vulnerable to DoS attack through lack of data size check",
+     "url": "https://github.com/advisories/GHSA-4hjh-wcwx-xvwj",
+     "severity": "high",
+     "range": ">=1.0.0 <1.12.0"
+    },
+    {
+     "title": "Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF",
+     "url": "https://github.com/advisories/GHSA-3p68-rc4w-qgx5",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.0"
+    },
+    {
+     "title": "Axios: Authentication Bypass via Prototype Pollution Gadget in `validateStatus` Merge Strategy",
+     "url": "https://github.com/advisories/GHSA-w9j2-pvgh-6h63",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: Incomplete Fix for CVE-2025-62718 \u2014 NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0",
+     "url": "https://github.com/advisories/GHSA-pmwg-cvhr-8vh7",
+     "severity": "high",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: Invisible JSON Response Tampering via Prototype Pollution Gadget in `parseReviver`",
+     "url": "https://github.com/advisories/GHSA-3w6x-2g7m-8v23",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.2"
+    },
+    {
+     "title": "Axios: Null Byte Injection via Reverse-Encoding in AxiosURLSearchParams",
+     "url": "https://github.com/advisories/GHSA-xhjh-pmcv-23jw",
+     "severity": "low",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: CRLF Injection in multipart/form-data body via unsanitized blob.type in formDataToStream",
+     "url": "https://github.com/advisories/GHSA-445q-vr5w-6q77",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: no_proxy bypass via IP alias allows SSRF",
+     "url": "https://github.com/advisories/GHSA-m7pr-hjqh-92cm",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios' HTTP adapter-streamed uploads bypass maxBodyLength when maxRedirects: 0",
+     "url": "https://github.com/advisories/GHSA-5c9x-8gcm-mpgx",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: HTTP adapter streamed responses bypass maxContentLength",
+     "url": "https://github.com/advisories/GHSA-vf2m-468p-8v99",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking",
+     "url": "https://github.com/advisories/GHSA-pf86-5x62-jrwf",
+     "severity": "high",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: Header Injection via Prototype Pollution",
+     "url": "https://github.com/advisories/GHSA-6chq-wfr3-2hj9",
+     "severity": "high",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: XSRF Token Cross-Origin Leakage via Prototype Pollution Gadget in `withXSRFToken` Boolean Coercion",
+     "url": "https://github.com/advisories/GHSA-xx6v-rp6x-q39c",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios is Vulnerable to Denial of Service via __proto__ Key in mergeConfig",
+     "url": "https://github.com/advisories/GHSA-43fc-jf86-j433",
+     "severity": "high",
+     "range": ">=1.0.0 <=1.13.4"
+    },
+    {
+     "title": "Axios has prototype pollution read-side gadgets in HTTP adapter that allow credential injection and request hijacking",
+     "url": "https://github.com/advisories/GHSA-q8qp-cvcw-x6jj",
+     "severity": "high",
+     "range": ">=1.0.0 <1.15.2"
+    },
+    {
+     "title": "Axios has Unrestricted Cloud Metadata Exfiltration via Header Injection Chain",
+     "url": "https://github.com/advisories/GHSA-fvcv-3m26-pcqx",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.0"
+    },
+    {
+     "title": "Axios: unbounded recursion in toFormData causes DoS via deeply nested request data",
+     "url": "https://github.com/advisories/GHSA-62hf-57xw-28j9",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.15.1"
+    },
+    {
+     "title": "Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection",
+     "url": "https://github.com/advisories/GHSA-hfxv-24rg-xrqf",
+     "severity": "high",
+     "range": ">=1.0.0 <1.16.0"
+    },
+    {
+     "title": "Allocation of Resources Without Limits or Throttling in Axios",
+     "url": "https://github.com/advisories/GHSA-777c-7fjr-54vf",
+     "severity": "high",
+     "range": ">=1.7.0 <1.16.0"
+    },
+    {
+     "title": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter",
+     "url": "https://github.com/advisories/GHSA-p92q-9vqr-4j8v",
+     "severity": "high",
+     "range": ">=1.0.0 <1.16.0"
+    },
+    {
+     "title": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection",
+     "url": "https://github.com/advisories/GHSA-j5f8-grm9-p9fc",
+     "severity": "high",
+     "range": ">=1.0.0 <1.16.0"
+    },
+    {
+     "title": "axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge",
+     "url": "https://github.com/advisories/GHSA-3g43-6gmg-66jw",
+     "severity": "high",
+     "range": ">=1.0.0 <1.15.2"
+    },
+    {
+     "title": "axios Vulnerable to Full Man-in-the-Middle via Prototype Pollution Gadget in `config.proxy`",
+     "url": "https://github.com/advisories/GHSA-35jp-ww65-95wh",
+     "severity": "high",
+     "range": ">=1.0.0 <1.16.0"
+    },
+    {
+     "title": "axios has DoS & Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions",
+     "url": "https://github.com/advisories/GHSA-898c-q2cr-xwhg",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.16.0"
+    },
+    {
+     "title": "Axios: Prototype pollution gadgets can alter axios request construction",
+     "url": "https://github.com/advisories/GHSA-mmx7-hfxf-jppx",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.18.0"
+    },
+    {
+     "title": "Axios: Deep formToJSON Key Recursion Can Cause Denial of Service",
+     "url": "https://github.com/advisories/GHSA-pmv8-rq9r-6j72",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.18.0"
+    },
+    {
+     "title": "Axios: Nested axios option objects can consume polluted prototype values",
+     "url": "https://github.com/advisories/GHSA-7q8q-rj6j-mhjq",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.18.0"
+    },
+    {
+     "title": "Axios: Fetch adapter `ReadableStream` uploads bypass `maxBodyLength`",
+     "url": "https://github.com/advisories/GHSA-jqh4-m9w3-8hp9",
+     "severity": "moderate",
+     "range": ">=1.7.0 <1.18.0"
+    },
+    {
+     "title": "Axios: Excessive recursion in formDataToJSON can cause denial of service",
+     "url": "https://github.com/advisories/GHSA-42h9-826w-cgv3",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.18.0"
+    },
+    {
+     "title": "Axios: Prototype pollution gadget in fetch adapter can alter outbound requests",
+     "url": "https://github.com/advisories/GHSA-vh66-26gq-q6x8",
+     "severity": "moderate",
+     "range": ">=1.7.0 <1.20.0"
+    },
+    {
+     "title": "Axios: Prototype-Pollution Gadget in the Default Instance Allows Inherited Object.prototype.method to Override HTTP Method",
+     "url": "https://github.com/advisories/GHSA-9fr6-4gfg-395g",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.20.0"
+    },
+    {
+     "title": "Axios: Header Injection via Inherited headers After Minimal Interceptor",
+     "url": "https://github.com/advisories/GHSA-j8rh-479h-cp32",
+     "severity": "moderate",
+     "range": ">=1.0.0 <1.20.0"
+    }
+   ],
+   "via": [],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "bfj": {
+   "severity": "high",
+   "range": "7.1.0 - 9.1.2",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "jsonpath"
+   ],
+   "fixAvailable": true
+  },
+  "bn.js": {
+   "severity": "moderate",
+   "range": "<4.12.3",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "bn.js affected by an infinite loop",
+     "url": "https://github.com/advisories/GHSA-378v-28hj-76wf",
+     "severity": "moderate",
+     "range": "<4.12.3"
+    }
+   ],
+   "via": [],
+   "fixAvailable": {
+    "name": "@railgun-community/engine",
+    "version": "5.1.6",
+    "isSemVerMajor": true
+   }
+  },
+  "browserify-sign": {
+   "severity": "low",
+   "range": ">=2.4.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "elliptic"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "create-ecdh": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "elliptic"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "crypto-browserify": {
+   "severity": "low",
+   "range": ">=3.4.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "browserify-sign",
+    "create-ecdh"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "decode-uri-component": {
+   "severity": "high",
+   "range": "<=0.5.0",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "decode-uri-component: Denial of service via exponential decoding of malformed percent-encoded input",
+     "url": "https://github.com/advisories/GHSA-vcc3-ghjq-m6fr",
+     "severity": "moderate",
+     "range": "<=0.4.2"
+    },
+    {
+     "title": "decode-uri-component vulnerable to denial of service via quadratic replacement of percent-encoded runs",
+     "url": "https://github.com/advisories/GHSA-qr28-fpjm-wq7f",
+     "severity": "high",
+     "range": "<=0.5.0"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "elliptic": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "Elliptic Uses a Cryptographic Primitive with a Risky Implementation",
+     "url": "https://github.com/advisories/GHSA-848j-6mx2-7j84",
+     "severity": "low",
+     "range": "<=6.6.1"
+    }
+   ],
+   "via": [],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "eth-lib": {
+   "severity": "high",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "elliptic",
+    "servify",
+    "ws"
+   ],
+   "fixAvailable": true
+  },
+  "ethereum-cryptography": {
+   "severity": "low",
+   "range": "0.1.0 - 0.1.3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "secp256k1"
+   ],
+   "fixAvailable": true
+  },
+  "ethereumjs-util": {
+   "severity": "low",
+   "range": "4.5.1 || 5.2.1 || 6.2.1 || >=7.0.3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "ethereum-cryptography"
+   ],
+   "fixAvailable": true
+  },
+  "ethers": {
+   "severity": "moderate",
+   "range": "5.0.0-beta.119 - 6.16.0",
+   "isDirect": true,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abi",
+    "@ethersproject/abstract-provider",
+    "@ethersproject/abstract-signer",
+    "@ethersproject/contracts",
+    "@ethersproject/hash",
+    "@ethersproject/hdnode",
+    "@ethersproject/json-wallets",
+    "@ethersproject/providers",
+    "@ethersproject/signing-key",
+    "@ethersproject/transactions",
+    "@ethersproject/wallet",
+    "@ethersproject/wordlists",
+    "ws"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "ethjs-unit": {
+   "severity": "moderate",
+   "range": ">=0.1.3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "bn.js",
+    "number-to-bn"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/engine",
+    "version": "5.1.6",
+    "isSemVerMajor": true
+   }
+  },
+  "fets": {
+   "severity": "high",
+   "range": "0.0.11-alpha-20230316111950-642e4ff - 0.4.16-alpha-20231018162425-6a92342",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "zod"
+   ],
+   "fixAvailable": true
+  },
+  "form-data": {
+   "severity": "critical",
+   "range": "<=2.5.5",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "form-data uses unsafe random function in form-data for choosing boundary",
+     "url": "https://github.com/advisories/GHSA-fjxv-7rqg-78g4",
+     "severity": "critical",
+     "range": "<2.5.4"
+    },
+    {
+     "title": "form-data: CRLF injection in form-data via unescaped multipart field names and filenames",
+     "url": "https://github.com/advisories/GHSA-hmw2-7cc7-3qxx",
+     "severity": "high",
+     "range": "<2.5.6"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "graphql-yoga": {
+   "severity": "high",
+   "range": "2.0.0-alpha.0 - 2.0.0-alpha.7 || 2.0.1-canary-02019df.0 - 2.1.0-canary-ff3c2d3.0 || 2.13.14-alpha-20220909051702-ff43b71a - 5.24.3 || 6.0.0-alpha-20260420122826-afff629b648b45dc56cbf71f10a44eb4006be3c3 - 6.0.0-rc-20261022165416-7c29decb398764e6ac3915e1c539c478cbf19237",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@graphql-tools/executor",
+    "@graphql-tools/schema",
+    "@graphql-tools/utils"
+   ],
+   "fixAvailable": true
+  },
+  "jsonpath": {
+   "severity": "high",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "underscore"
+   ],
+   "fixAvailable": true
+  },
+  "number-to-bn": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "bn.js"
+   ],
+   "fixAvailable": true
+  },
+  "qs": {
+   "severity": "moderate",
+   "range": "<=6.15.5",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion",
+     "url": "https://github.com/advisories/GHSA-6rw7-vpxm-498p",
+     "severity": "moderate",
+     "range": "<6.14.1"
+    },
+    {
+     "title": "qs: Denial of Service via Attacker Controlled isBuffer",
+     "url": "https://github.com/advisories/GHSA-4mjr-xmp4-gh2g",
+     "severity": "moderate",
+     "range": ">=2.2.5 <6.16.0"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "query-string": {
+   "severity": "high",
+   "range": "5.0.0 - 9.4.1",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "decode-uri-component"
+   ],
+   "fixAvailable": true
+  },
+  "request": {
+   "severity": "critical",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "Server-Side Request Forgery in Request",
+     "url": "https://github.com/advisories/GHSA-p8p7-x288-28g6",
+     "severity": "moderate",
+     "range": "<=2.88.2"
+    }
+   ],
+   "via": [
+    "form-data",
+    "qs",
+    "tough-cookie",
+    "uuid"
+   ],
+   "fixAvailable": true
+  },
+  "secp256k1": {
+   "severity": "low",
+   "range": ">=2.0.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "elliptic"
+   ],
+   "fixAvailable": true
+  },
+  "servify": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "request"
+   ],
+   "fixAvailable": true
+  },
+  "swarm-js": {
+   "severity": "high",
+   "range": ">=0.1.36",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "eth-lib",
+    "tar"
+   ],
+   "fixAvailable": true
+  },
+  "tar": {
+   "severity": "critical",
+   "range": "<=8.0.1",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "Denial of service while parsing a tar file due to lack of folders count validation",
+     "url": "https://github.com/advisories/GHSA-f5x3-32g6-xq36",
+     "severity": "moderate",
+     "range": "<6.2.1"
+    },
+    {
+     "title": "node-tar Vulnerable to Arbitrary File Creation/Overwrite via Hardlink Path Traversal",
+     "url": "https://github.com/advisories/GHSA-34x7-hfp2-rc4v",
+     "severity": "high",
+     "range": "<7.5.7"
+    },
+    {
+     "title": "node-tar is Vulnerable to Arbitrary File Overwrite and Symlink Poisoning via Insufficient Path Sanitization",
+     "url": "https://github.com/advisories/GHSA-8qq5-rm4j-mr97",
+     "severity": "high",
+     "range": "<=7.5.2"
+    },
+    {
+     "title": "Arbitrary File Read/Write via Hardlink Target Escape Through Symlink Chain in node-tar Extraction",
+     "url": "https://github.com/advisories/GHSA-83g3-92jg-28cx",
+     "severity": "high",
+     "range": "<7.5.8"
+    },
+    {
+     "title": "tar has Hardlink Path Traversal via Drive-Relative Linkpath",
+     "url": "https://github.com/advisories/GHSA-qffp-2rhf-9h96",
+     "severity": "high",
+     "range": "<=7.5.9"
+    },
+    {
+     "title": "node-tar Symlink Path Traversal via Drive-Relative Linkpath",
+     "url": "https://github.com/advisories/GHSA-9ppj-qmqm-q256",
+     "severity": "high",
+     "range": "<=7.5.10"
+    },
+    {
+     "title": "Race Condition in node-tar Path Reservations via Unicode Ligature Collisions on macOS APFS",
+     "url": "https://github.com/advisories/GHSA-r6q2-hw4h-h46w",
+     "severity": "high",
+     "range": "<=7.5.3"
+    },
+    {
+     "title": "node-tar applies PAX size override to intermediary GNU long-name/long-link headers, causing tar parser interpretation differential (file smuggling)",
+     "url": "https://github.com/advisories/GHSA-vmf3-w455-68vh",
+     "severity": "moderate",
+     "range": "<=7.5.15"
+    },
+    {
+     "title": "node-tar: Process crash via PAX numeric path type confusion",
+     "url": "https://github.com/advisories/GHSA-w8wr-v893-vjvp",
+     "severity": "moderate",
+     "range": "<=7.5.17"
+    },
+    {
+     "title": "node-tar: Decompression/parse DoS via unlimited input",
+     "url": "https://github.com/advisories/GHSA-23hp-3jrh-7fpw",
+     "severity": "critical",
+     "range": "<=7.5.18"
+    },
+    {
+     "title": "node-tar: Negative tar entry size causes infinite loop in archive replace",
+     "url": "https://github.com/advisories/GHSA-8x88-c5mf-7j5w",
+     "severity": "high",
+     "range": "<=7.5.17"
+    },
+    {
+     "title": "node-tar: Uncaught Exception DoS via NUL byte in PAX path/linkpath records",
+     "url": "https://github.com/advisories/GHSA-gvwx-54wh-qm9j",
+     "severity": "moderate",
+     "range": "<=7.5.16"
+    },
+    {
+     "title": "node-tar: Uncontrolled recursion in mapHas/filesFilter allows uncatchable stack-overflow DoS via crafted long-path tar with member selection",
+     "url": "https://github.com/advisories/GHSA-r292-9mhp-454m",
+     "severity": "high",
+     "range": "<=7.5.20"
+    },
+    {
+     "title": "node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check)",
+     "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential",
+     "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory",
+     "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes",
+     "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies",
+     "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite \u2192 npm postinstall RCE on Windows)",
+     "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation",
+     "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping",
+     "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp",
+     "severity": "high",
+     "range": "<8.0.2"
+    },
+    {
+     "title": "node-tar PathReservations.getDirs() quadratic memory amplification via unbounded symlink linkpath depth \u2014 uncatchable OOM process kill",
+     "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Decompression within the ratio limit is buffered in memory without backpressure, and zero-size entries queue without bound",
+     "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Denial of service via unbounded memory allocation bypassing maxDecompressionRatio",
+     "url": "https://github.com/advisories/GHSA-9239-v992-p74f",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar async extract: deep symlink linkpath reaches quadratic getDirs, causing uncatchable heap-exhaustion DoS",
+     "url": "https://github.com/advisories/GHSA-5qxq-cgm8-6j7r",
+     "severity": "high",
+     "range": "<8.0.0"
+    },
+    {
+     "title": "node-tar: Uncapped linkpath drives quadratic getDirs in async path reservation causing uncatchable OOM DoS",
+     "url": "https://github.com/advisories/GHSA-343g-5v7x-x325",
+     "severity": "high",
+     "range": "<8.0.0"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "tough-cookie": {
+   "severity": "moderate",
+   "range": "<4.1.3",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "tough-cookie Prototype Pollution vulnerability",
+     "url": "https://github.com/advisories/GHSA-72xf-g2v4-qvf3",
+     "severity": "moderate",
+     "range": "<4.1.3"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "underscore": {
+   "severity": "high",
+   "range": "<=1.13.7",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "Underscore has unlimited recursion in _.flatten and _.isEqual, potential for DoS attack",
+     "url": "https://github.com/advisories/GHSA-qpx9-hpmf-5gmw",
+     "severity": "high",
+     "range": "<=1.13.7"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "uuid": {
+   "severity": "moderate",
+   "range": "<11.1.1",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided",
+     "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+     "severity": "moderate",
+     "range": "<11.1.1"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  },
+  "web3": {
+   "severity": "high",
+   "range": "1.0.0-beta.1 - 3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-bzz",
+    "web3-core",
+    "web3-eth",
+    "web3-eth-personal",
+    "web3-net",
+    "web3-shh",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-bzz": {
+   "severity": "high",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "swarm-js"
+   ],
+   "fixAvailable": true
+  },
+  "web3-core": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core-helpers",
+    "web3-core-method",
+    "web3-core-requestmanager",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-core-helpers": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-eth-iban",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-core-method": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/transactions",
+    "web3-core-helpers",
+    "web3-core-subscriptions",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-core-requestmanager": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core-helpers",
+    "web3-providers-http",
+    "web3-providers-ipc",
+    "web3-providers-ws"
+   ],
+   "fixAvailable": true
+  },
+  "web3-core-subscriptions": {
+   "severity": "moderate",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "web3-core-subscriptions has a Prototype Pollution vulnerability",
+     "url": "https://github.com/advisories/GHSA-hhf6-3xpg-pggx",
+     "severity": "low",
+     "range": "<=2.0.0-alpha.1"
+    }
+   ],
+   "via": [
+    "web3-core-helpers"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core",
+    "web3-core-helpers",
+    "web3-core-method",
+    "web3-core-subscriptions",
+    "web3-eth-abi",
+    "web3-eth-accounts",
+    "web3-eth-contract",
+    "web3-eth-ens",
+    "web3-eth-iban",
+    "web3-eth-personal",
+    "web3-net",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth-abi": {
+   "severity": "moderate",
+   "range": "<=4.1.3-dev.e760667.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethersproject/abi",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth-accounts": {
+   "severity": "moderate",
+   "range": "<=4.0.1-rc.2 || 4.1.3-dev.408125.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "@ethereumjs/common",
+    "@ethereumjs/tx",
+    "eth-lib",
+    "uuid",
+    "web3-core",
+    "web3-core-helpers",
+    "web3-core-method",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth-contract": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core",
+    "web3-core-helpers",
+    "web3-core-method",
+    "web3-core-subscriptions",
+    "web3-eth-abi",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth-ens": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core",
+    "web3-core-helpers",
+    "web3-eth-abi",
+    "web3-eth-contract",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth-iban": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5 || 4.0.8-dev.408125.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-eth-personal": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5 || 4.0.9-dev.408125.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core",
+    "web3-core-helpers",
+    "web3-core-method",
+    "web3-net",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-net": {
+   "severity": "moderate",
+   "range": "<=1.0.0-beta.55 || 1.2.0 - 3.0.0-rc.5 || 4.0.8-dev.408125.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core",
+    "web3-core-method",
+    "web3-utils"
+   ],
+   "fixAvailable": true
+  },
+  "web3-providers-http": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core-helpers"
+   ],
+   "fixAvailable": true
+  },
+  "web3-providers-ipc": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core-helpers"
+   ],
+   "fixAvailable": true
+  },
+  "web3-providers-ws": {
+   "severity": "moderate",
+   "range": "<=3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core-helpers"
+   ],
+   "fixAvailable": true
+  },
+  "web3-shh": {
+   "severity": "low",
+   "range": "*",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "web3-core",
+    "web3-core-method",
+    "web3-core-subscriptions",
+    "web3-net"
+   ],
+   "fixAvailable": true
+  },
+  "web3-utils": {
+   "severity": "moderate",
+   "range": "1.0.0-beta.8 - 3.0.0-rc.5",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "ethjs-unit",
+    "number-to-bn"
+   ],
+   "fixAvailable": {
+    "name": "@railgun-community/engine",
+    "version": "5.1.6",
+    "isSemVerMajor": true
+   }
+  },
+  "ws": {
+   "severity": "high",
+   "range": "<=5.2.7 || 8.0.0 - 8.22.2",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "ws affected by a DoS when handling a request with many HTTP headers",
+     "url": "https://github.com/advisories/GHSA-3h5v-q93c-6h6q",
+     "severity": "high",
+     "range": ">=8.0.0 <8.17.1"
+    },
+    {
+     "title": "ws affected by a DoS when handling a request with many HTTP headers",
+     "url": "https://github.com/advisories/GHSA-3h5v-q93c-6h6q",
+     "severity": "high",
+     "range": ">=2.1.0 <5.2.4"
+    },
+    {
+     "title": "ws: Uninitialized memory disclosure",
+     "url": "https://github.com/advisories/GHSA-58qx-3vcg-4xpx",
+     "severity": "moderate",
+     "range": ">=8.0.0 <8.20.1"
+    },
+    {
+     "title": "ws: Memory exhaustion DoS from tiny fragments and data chunks",
+     "url": "https://github.com/advisories/GHSA-96hv-2xvq-fx4p",
+     "severity": "high",
+     "range": ">=8.0.0 <8.21.0"
+    },
+    {
+     "title": "ws: Memory exhaustion DoS from tiny fragments and data chunks",
+     "url": "https://github.com/advisories/GHSA-96hv-2xvq-fx4p",
+     "severity": "high",
+     "range": ">=1.1.0 <5.2.5"
+    },
+    {
+     "title": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+     "url": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr",
+     "severity": "high",
+     "range": ">=8.0.0 <8.23.0"
+    },
+    {
+     "title": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+     "url": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr",
+     "severity": "high",
+     "range": "<5.2.8"
+    }
+   ],
+   "via": [],
+   "fixAvailable": {
+    "name": "@railgun-community/wallet",
+    "version": "10.0.5",
+    "isSemVerMajor": true
+   }
+  },
+  "xhr-request": {
+   "severity": "high",
+   "range": ">=1.1.0",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "query-string"
+   ],
+   "fixAvailable": true
+  },
+  "xhr-request-promise": {
+   "severity": "high",
+   "range": ">=0.1.3",
+   "isDirect": false,
+   "advisories": [],
+   "via": [
+    "xhr-request"
+   ],
+   "fixAvailable": true
+  },
+  "zod": {
+   "severity": "high",
+   "range": "<4.6.6",
+   "isDirect": false,
+   "advisories": [
+    {
+     "title": "Zod can exhaust memory while validating oversized constrained collections",
+     "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+     "severity": "high",
+     "range": "<4.6.6"
+    }
+   ],
+   "via": [],
+   "fixAvailable": true
+  }
+ }
+}
