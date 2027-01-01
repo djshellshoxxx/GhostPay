@@ -116,4 +116,38 @@ describe('a browser that already has a pool vault', () => {
       asideSpy.mockRestore();
     }
   });
+
+  it('treats headerless leftover records as an existing vault so create is blocked and replace requires confirmation', async () => {
+    const s = setup();
+    await s.storage.set('note:orphan', 'ciphertext');
+    s.view();
+
+    expect(await screen.findByRole('heading', { name: 'Restore a backup over this vault' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create pool vault' })).toBeNull();
+    const replace = await button('Replace with backup');
+    expect((replace as HTMLButtonElement).disabled).toBe(true);
+    expect(await s.storage.get('note:orphan')).toBe('ciphertext');
+  });
+
+  it('refuses unconfirmed restore when another tab creates a vault after mount and flips to confirmation mode', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    const asideSpy = vi.spyOn(s.runtime, 'aside');
+    try {
+      s.view();
+      await user.upload(await screen.findByLabelText('Backup file'), new File(['{}'], 'backup.json', { type: 'application/json' }));
+      await user.type(screen.getByLabelText('Backup password'), PASS);
+
+      // Simulate another tab creating a vault after VaultGate checked empty storage on mount.
+      await s.storage.set('hdr', 'late-vault');
+      await user.click(await enabled('Restore'));
+
+      await find(/The pool vault could not be read/);
+      expect(await screen.findByRole('heading', { name: 'Restore a backup over this vault' })).toBeTruthy();
+      expect(await s.storage.get('hdr')).toBe('late-vault');
+      expect(asideSpy).not.toHaveBeenCalled();
+    } finally {
+      asideSpy.mockRestore();
+    }
+  });
 });

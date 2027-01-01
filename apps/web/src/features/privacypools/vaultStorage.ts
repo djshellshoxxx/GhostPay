@@ -1,5 +1,5 @@
 /** The pool vault's own IndexedDB database. It only ever receives ciphertext (the Vault encrypts before storing). */
-import { MemoryVaultStorage, type Vault, type VaultStorage } from '@ghostpay/external-pools';
+import { MemoryVaultStorage, Vault, type VaultKdf, type VaultStorage } from '@ghostpay/external-pools';
 import { restoreBackup } from '@ghostpay/external-pools-privacypools';
 
 const DB_NAME = 'ghostpay-privacy-pools-v1';
@@ -112,6 +112,17 @@ export function poolVaultStorage(factory: IDBFactory | null = globalThis.indexed
 
 export const poolVaultExists = async (storage: VaultStorage): Promise<boolean> => (await storage.get(HEADER)) !== undefined;
 
+/** True when storage holds any record, including orphaned ciphertext left without a header. */
+export const poolVaultHasRecords = async (storage: VaultStorage): Promise<boolean> => (await storage.keys()).length > 0;
+
+/** Thrown when create or unconfirmed restore encounters non-empty pool vault storage. */
+export class VaultNotEmptyError extends Error {
+  public constructor() {
+    super('target storage is not empty');
+    this.name = 'VaultNotEmptyError';
+  }
+}
+
 function randomAsideId(): string {
   let cryptoApi: Crypto | undefined;
   try { cryptoApi = globalThis.crypto; } catch { cryptoApi = undefined; }
@@ -205,12 +216,28 @@ async function restoreSnapshot(storage: VaultStorage, deleted: ReadonlyMap<strin
  * writer replaces a snapshotted key or `restoreBackup` cannot delete a key it wrote, `restoreSnapshot` leaves that
  * non-empty slot untouched and `aside` retains the full original vault.
  */
-export async function replaceFromBackup(storage: VaultStorage, aside: VaultStorage, text: string, passphrase: string): Promise<Vault> {
+/** Creates a new pool vault only when storage holds no records (under the replace Web Lock). */
+export async function createPoolVault(storage: VaultStorage, passphrase: string, kdf?: VaultKdf | undefined): Promise<Vault> {
+  return await withReplaceLock(async () => {
+    if ((await storage.keys()).length > 0) throw new VaultNotEmptyError();
+    return await Vault.create(storage, passphrase, kdf);
+  });
+}
+
+export async function replaceFromBackup(
+  storage: VaultStorage,
+  aside: VaultStorage,
+  text: string,
+  passphrase: string,
+  options?: { readonly requireEmpty?: boolean } | undefined,
+): Promise<Vault> {
   return await withReplaceLock(async () => {
     if ((await storage.keys()).length === 0) return restoreBackup(storage, text, passphrase);
+    if (options?.requireEmpty === true) throw new VaultNotEmptyError();
     (await restoreBackup(new MemoryVaultStorage(), text, passphrase)).lock();
     const keys = await storage.keys();
     if (keys.length === 0) return restoreBackup(storage, text, passphrase);
+    if (options?.requireEmpty === true) throw new VaultNotEmptyError();
     const snapshot = await copy(storage, aside, keys);
     const currentKeys = await storage.keys();
     if (currentKeys.length !== snapshot.size || currentKeys.some((k) => !snapshot.has(k))) {

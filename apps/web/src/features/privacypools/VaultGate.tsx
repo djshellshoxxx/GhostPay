@@ -1,11 +1,12 @@
 /** Create, unlock or restore the pool vault. It has its own password, separate from the seller keys. */
-import { Vault, type VaultKdf, type VaultStorage } from '@ghostpay/external-pools';
+import { MemoryVaultStorage, Vault, type VaultKdf, type VaultStorage } from '@ghostpay/external-pools';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field } from '../../components/Common';
+import { UserFacingError } from '../../lib/errors';
 import { TaskError } from './common';
 import { BusyContext, useBusyGate, usePoolText, useTask } from './hooks';
 import { backupFileError } from './messages';
-import { poolVaultExists, replaceFromBackup } from './vaultStorage';
+import { VaultNotEmptyError, createPoolVault, poolVaultHasRecords, replaceFromBackup } from './vaultStorage';
 
 /** The vault's own minimum; checked here so the reason can be shown. */
 const MIN_PASSWORD = 10;
@@ -50,7 +51,7 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
 
   useEffect(() => {
     let live = true;
-    poolVaultExists(props.storage).then((e) => { if (live) setExists(e); }, () => { if (live) setExists('error'); });
+    poolVaultHasRecords(props.storage).then((e) => { if (live) setExists(e); }, () => { if (live) setExists('error'); });
     return () => { live = false; };
   }, [props.storage]);
 
@@ -69,7 +70,15 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
     e.preventDefault();
     const wrong = password.length < MIN_PASSWORD ? 'short' : password !== repeat ? 'mismatch' : undefined;
     setProblem(wrong);
-    if (wrong === undefined) open(e, () => Vault.create(props.storage, password, props.kdf));
+    if (wrong === undefined) {
+      open(e, () => createPoolVault(props.storage, password, props.kdf).catch((err: unknown) => {
+        if (err instanceof VaultNotEmptyError) {
+          setExists(true);
+          throw new UserFacingError({ key: 'privacyPools.error.vault' });
+        }
+        throw err;
+      }));
+    }
   };
 
   const restore = (e: FormEvent): void => {
@@ -79,7 +88,21 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
     }
     open(e, async () => {
       const text = await file.text();
-      return replaceFromBackup(props.storage, props.aside(), text, backupPassword).catch(backupFileError);
+      try {
+        return await replaceFromBackup(
+          props.storage,
+          exists ? props.aside() : new MemoryVaultStorage(),
+          text,
+          backupPassword,
+          { requireEmpty: !exists },
+        );
+      } catch (err) {
+        if (err instanceof VaultNotEmptyError) {
+          setExists(true);
+          throw new UserFacingError({ key: 'privacyPools.error.vault' });
+        }
+        return backupFileError(err);
+      }
     });
   };
   const restoreFields = (
