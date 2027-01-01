@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T19:48:36Z",
+  "updated_at": "2027-01-01T20:04:51.055Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4134,15 +4134,17 @@
       "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
       "head_sha": "24d28391",
       "pr": 1363,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T15:11:41.546Z",
-      "heartbeat_at": "2027-01-01T15:11:41.546Z",
+      "heartbeat_at": "2027-01-01T20:04:51.055Z",
       "scope": "Use distinct Node exit code 10 for non-.onion URLs and allow IPv4-mapped IPv6 literals in pre-deploy-check.sh and deploy.sh (Graphify P2 #1/#2 from #1361).",
       "paths": [
         "packages/contracts/scripts/pre-deploy-check.sh",
         "scripts/testnet/deploy.sh",
         "scripts/tests/onion-guards.test.mjs"
-      ]
+      ],
+      "merge_sha": "42886c6fefa90595715ea669b83e2cc840832c6c",
+      "integrated_via": 1363
     },
     {
       "id": "GP-0101-CODEX-RECHECK",
