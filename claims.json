@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T12:29:20.270Z",
+  "updated_at": "2027-01-01T12:32:29.482Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3892,11 +3892,11 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
-      "head_sha": "29e6b88f",
+      "head_sha": "d3c12b2d",
       "pr": 1352,
       "status": "ready_for_review",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2027-01-01T12:29:20.270Z",
+      "heartbeat_at": "2027-01-01T12:32:29.482Z",
       "scope": "Failed Continue Revoke retention (LEDGER:448), S3-19 exact-allowance Revoke (Pay.tsx:2470), idle lock preserving public completed/submitted outcome without seller keys/vault (LEDGER:449).",
       "paths": [
         "apps/web/src/AppShell.tsx",
@@ -4052,6 +4052,22 @@
       "paths": [
         "packages/external-pools-privacypools/src/backup.ts",
         "packages/external-pools-privacypools/src/backup.test.ts"
+      ]
+    },
+    {
+      "id": "GP-0101-AG-BATCH13",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "integration/batch-13-20270101",
+      "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+      "head_sha": "fa5f6d97",
+      "pr": 1360,
+      "status": "integrating",
+      "claimed_at": "2027-01-01T12:32:29.482Z",
+      "heartbeat_at": "2027-01-01T12:32:29.482Z",
+      "scope": "Consolidation Batch 13: #1352-#1359 + #1355 review polish + LEDGER.md updates (lock gen 120).",
+      "paths": [
+        "integration/batch-13-20270101 (#1352-#1359 + Sweep.tsx:801, PRIVACY_THREAT_MODEL.md:17, payment-journal-reader/README.md:12, LEDGER.md)"
       ]
     }
   ],
