@@ -2667,7 +2667,7 @@
     "scanPrivacy.disclosure.rpcParty": "Scan RPC",
     "scanPrivacy.disclosure.rpc": "{ip}; {logs}. The block reads that check your checkpoint and each page still show exactly how far you have scanned. Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. A first scan with an empty start block also asks this RPC, and the second RPC if you use one, for the router's public deployment receipt; that request is the same for every user. Resuming a scan with saved payments reads their blocks again and checks those payments again, so the provider can tell which past blocks hold payments you have saved.",
     "scanPrivacy.disclosure.indexerParty": "Indexer operator",
-    "scanPrivacy.disclosure.indexer": "{ip}; {windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.",
+    "scanPrivacy.disclosure.indexer": "{ip}; {windows}, and when. When you resume a scan, repeated requests can show the indexer which block ranges contain your saved payments. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.",
     "scanPrivacy.disclosure.proxyParty": "Your local proxy",
     "scanPrivacy.disclosure.proxy": "Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.",
     "scanPrivacy.disclosure.torExitParty": "Tor exit",
