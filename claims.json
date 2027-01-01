@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T14:32:23.336Z",
+  "updated_at": "2027-01-01T14:38:25.053Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4108,11 +4108,11 @@
       "worker": "Antigravity autonomous",
       "branch": "integration/batch-13b-20270101",
       "base_sha": "a861004c076152fadf5bf176fb56075e10d0f386",
-      "head_sha": "ae23fda7",
+      "head_sha": "80ffee96",
       "pr": 1362,
       "status": "ready_for_review",
       "claimed_at": "2027-01-01T14:32:23.336Z",
-      "heartbeat_at": "2027-01-01T14:32:23.336Z",
+      "heartbeat_at": "2027-01-01T14:38:25.053Z",
       "scope": "Batch 13B: PPV1 vaultStorage IDB/CSPRNG/WebLock/header-last rollback, VaultGate BusyContext/confirm/aside-order guards, ux-vault overflowCutoffAt now fix.",
       "paths": [
         "apps/web/src/features/privacypools/vaultStorage.ts",
