@@ -457,9 +457,10 @@ is the earlier summary.
     for U+FFF9 to U+FFFB, among others). The check for merchant and file names
     (`apps/web/src/lib/sanitize.ts`) flags fewer mixed scripts than the one in `payment-uri`. Narrowed in
     [batch 12](#batch-12): the markers and the script list are fixed. Issuing now refuses format controls (except the
-    visible prepended marks), private-use characters, noncharacters and U+2800. **Batch 13 (#1357)** also refuses all
-    3,743 non-variation `Default_Ignorable_Code_Point`s (including Hangul fillers and U+034F) at issue; variation
-    selectors remain issuable and accepted on read.
+    visible prepended marks), private-use characters, noncharacters and U+2800. **Batch 13 (#1357)** newly refuses 3,743
+    more non-variation `Default_Ignorable_Code_Point`s (including Hangul fillers and U+034F) at issue — 3,912 of 3,914
+    total refused (169 were already refused); Khmer inherent vowels `U+17B4`–`U+17B5` and variation selectors remain
+    issuable and accepted on read.
   - From the audit of #1292: after a reorg drops re-checked payments, `replayedInAll` in `scanClient.ts` stays too
     high, so one scan can list up to twice `maxMatchesPerScan`. No payment is lost (**fixed in batch 13, #1353**).
   - `runCli` in `chain-evm-extra` refuses `.onion` even with a caller's fetch (**fixed in batch 13, #1354, with explicit `allowOnion` opt-in**); `fetch: null` from untyped code skips the
