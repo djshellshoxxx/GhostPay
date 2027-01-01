@@ -4,6 +4,12 @@
 - Owns `packages/ux-receipts/src/secrets.ts` and `packages/ux-receipts/src/receipt.test.ts` for #1192 duet-17ab9f1be2.
 - Acceptance: the existing mnemonic heuristic warns and refuses disclosure regardless of ASCII capitalization. Withholding the memo remains possible. Focused tests, independent review and exact-head CI before integration.
 
+## GP-0101-CODEX-STORAGE-HINTS · Require visible recovery guidance (2027-01-01)
+
+- Codex D with Codex B running the browser matrix on `codex/standard-0101-storage-hints` from `2ab60405c2a8b4d93251208e2e5e94603eb0fd98`.
+- Owns only C3a, C3b and C4b guidance in `apps/web/e2e/recovery-matrix/storage.matrix.ts`.
+- Require Verify backup in the damaged-vault sweep alert and deletion dialog, and the ledger unlock control's name in the failed scan alert. Preserve exact balances, original records, refusal and discard checks. Require focused browser replay, review and exact-head CI.
+
 ## GP-1231-S8-B11: pull requests 1342 to 1344 and their review fixes (2026-12-31)
 
 - Worker: Claude Code subagent. Branch `s8/b11`, base `e9c8f7034`, with heads `7a1667cdd`, `e1717b550` and `38f098c0c` merged.
