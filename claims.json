@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T18:38:12Z",
+  "updated_at": "2027-01-01T18:43:32Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4186,16 +4186,18 @@
       "worker": "Codex D",
       "branch": "codex/receipt-memo-case-0101",
       "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T18:08:38Z",
-      "heartbeat_at": "2027-01-01T18:17:54Z",
+      "heartbeat_at": "2027-01-01T18:43:32Z",
       "scope": "Receipt memo guard should work with phone capitalization (#1192 duet-17ab9f1be2). Test both warning and receipt creation.",
       "paths": [
         "packages/ux-receipts/src/secrets.ts",
         "packages/ux-receipts/src/receipt.test.ts"
       ],
       "pr": 1364,
-      "head_sha": "fecb40f2a0be1d49af76b86c9dc6110a53f30372"
+      "head_sha": "fecb40f2a0be1d49af76b86c9dc6110a53f30372",
+      "merge_sha": "5b065853d15d8f58344eb7f6f25382cf13e8b55b",
+      "integrated_via": 1364
     },
     {
       "id": "GP-0101-CODEX-E4",
