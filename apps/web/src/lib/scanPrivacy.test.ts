@@ -463,7 +463,9 @@ describe('describeScanDisclosure', () => {
     const tor = describeScanDisclosure({ ...base(), transport: 'tor-browser' }, { hasSecondary: false }).map((r) => r.learns).join(' ');
     expect(tor).toContain('cannot verify');
     const idx = describeScanDisclosure(cases[2]!, { hasSecondary: false });
-    expect(idx.some((r) => /indexer/i.test(r.party) && /omit/i.test(r.learns))).toBe(true);
+    const indexer = idx.find((r) => r.party === 'Indexer operator');
+    expect(indexer?.learns).toMatch(/omit/i);
+    expect(indexer?.learns).toMatch(/resume.*repeated requests.*saved payments/i);
   });
   it('says that block reads still show both RPCs exactly how far the scan got, even with windows (L3-F5)', () => {
     const rows = describeScanDisclosure(base(), { hasSecondary: true });

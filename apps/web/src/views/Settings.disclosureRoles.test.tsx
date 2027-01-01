@@ -40,9 +40,16 @@ describe('Settings preview of scan providers across chains', () => {
     expect(disclosure(secondaries).queryByText('Second RPC:')).toBeNull();
   });
 
+  it('warns about repeated ranges only when the scan can use an indexer', () => {
+    const panel = disclosure({}, indexed);
+    const label = panel.getByText('Indexer operator:');
+    expect(label.parentElement?.textContent).toMatch(/resume.*repeated requests.*saved payments/i);
+  });
+
   it('omits an indexer when a retained blocker prevents reaching its only configured route', () => {
     const panel = disclosure({ 84532: blocked }, indexed);
     expect(panel.queryByText('Indexer operator:')).toBeNull();
+    expect(panel.queryByText(/repeated requests/i)).toBeNull();
     expect(panel.queryByText('Second RPC:')).toBeNull();
   });
 

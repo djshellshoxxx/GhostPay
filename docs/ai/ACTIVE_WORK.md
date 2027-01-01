@@ -1,8 +1,20 @@
+## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
+
+- Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
+- Owns only the scan setup and local tags paragraphs of `docs/user/receive-and-scan.md` plus integration of the exact changes claimed under GP-0101-CODEX-RECHECK and GP-0101-CODEX-INDEXER-COPY.
+- Verify the lean build's label loss and full build's archive availability, explain why duplicate RPCs give no independent check, and preserve the confirmation and lag guidance. Require focused checks, independent review and fresh CI against main.
+
 ## GP-0101-CODEX-RECEIPT-CASE · Receipt memo capitalization (2027-01-01)
 
 - Worker Codex D on `codex/receipt-memo-case-0101` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
 - Owns `packages/ux-receipts/src/secrets.ts` and `packages/ux-receipts/src/receipt.test.ts` for #1192 duet-17ab9f1be2.
 - Acceptance: the existing mnemonic heuristic warns and refuses disclosure regardless of ASCII capitalization. Withholding the memo remains possible. Focused tests, independent review and exact-head CI before integration.
+
+## GP-0101-CODEX-STORAGE-HINTS · Require visible recovery guidance (2027-01-01)
+
+- Codex D with Codex B running the browser matrix on `codex/standard-0101-storage-hints` from `2ab60405c2a8b4d93251208e2e5e94603eb0fd98`.
+- Owns only C3a, C3b and C4b guidance in `apps/web/e2e/recovery-matrix/storage.matrix.ts`.
+- Require Verify backup in the damaged-vault sweep alert and deletion dialog, and the ledger unlock control's name in the failed scan alert. Preserve exact balances, original records, refusal and discard checks. Require focused browser replay, review and exact-head CI.
 
 ## GP-1231-S8-B11: pull requests 1342 to 1344 and their review fixes (2026-12-31)
 
@@ -10,11 +22,23 @@
 - Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.{revokeWarning,approvalRecheck}.test.tsx`, `apps/web/src/AppLean.fragment.test.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `packages/net-transport/src/{fetchTransport.ts,fetchIsolation.test.ts}`, the `RpcFailureError` note in `packages/chain-adapters/src/rpc.ts` and `docs/developer/api/chain-adapters.md`, rows C5R2-PAY-1 and C5-NET-3 of `docs/engineering/SECURITY_FINDINGS.md`, the batch 11 part of the consolidation records and this entry.
 - Acceptance: the new and stricter tests fail before their fix and pass after.
 
+## GP-0101-CODEX-INDEXER-COPY · Explain repeat requests on resume (2027-01-01)
+
+- Worker Codex D on `codex/standard-0101-D` from `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
+- Owns the indexer disclosure only in `apps/web/src/lib/scanPrivacy.ts`, `apps/web/locales/{en,es,ar,ja}.json`, `docs/user/privacy-limits.md`, and tests in `apps/web/src/lib/scanPrivacy.test.ts` and `apps/web/src/views/Settings.disclosureRoles.test.tsx`.
+- Acceptance: the Settings preview and source-English disclosure explain what repeated requests can reveal about saved payments only for a reachable indexer. No scan, provider or routing change. Focused tests, i18n checks, independent review and exact-head CI before integration.
+
 ## GP-1231-S8-B12: consolidation batch 12, #1346 to #1349 with review fixes (2026-12-31)
 
 - Worker: Claude Code, consolidation coordinator and subagents. Branch `nodata/youthful-planck-j4uxic`, base `1ed6a24a0`.
 - Owned paths: the files of #1346 to #1349, the review fixes to them listed in the batch 12 part of the consolidation ledger, the session 8 records and this entry.
 - Acceptance: invoices, profiles and receipts that `main` reads are still read; every code fix has a test that failed first.
+
+## GP-0101-CODEX-RECHECK · Approval warning reset (2027-01-01)
+
+- Worker Codex A on `codex/standard-0101-A`, base `6062979c824bdffc45c95ca6a82ce1fb2a7e9291`.
+- Exclusive path `apps/web/src/views/Pay.approvalRecheck.test.tsx`.
+- Acceptance requires a mismatched approval first observed during Approve-and-send or a later recheck to stay with its own invoice. The next invoice must show its own pending status without the previous warning or a second wallet prompt on recheck.
 
 ## GP-1231-S8-B10-SYMLINK: scripts run nothing through a symlinked checkout (2026-12-31)
 

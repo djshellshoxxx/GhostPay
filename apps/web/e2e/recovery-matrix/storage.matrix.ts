@@ -6,7 +6,7 @@ import { createPagesInvoice, tamperCiphertext } from '../devnet/pages';
 import { identityOf, keysView, nav, reviewToFinalCheck, scanMatches, sweepJournal, sweepView, walletJournal } from '../devnet/ui';
 import { ledger } from '../devnet/erc20Ui';
 import { reviewSweep } from '../sweep-review';
-import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, openDefect, savedDownload, test, type Matrix, type MatrixWallet, type Profile } from './fixtures';
+import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, savedDownload, test, type Matrix, type MatrixWallet, type Profile } from './fixtures';
 
 /*
  * C cases: browser storage that comes back damaged. Bytes are changed while the app is not running: the profile is
@@ -505,8 +505,9 @@ for (const { id, what, change, refusal, namesLoadedKeys } of damagedVaults) {
     await sweepView(again).getByLabel(VAULT_FIELD).fill(VAULT_PASS);
     await review.sign.click();
     await expect(sweepView(again).getByText(refusal, { exact: false })).toBeVisible({ timeout: 60_000 });
-    openDefect('HD-12', 'a sweep refused by a damaged saved vault, and the dialog that deletes that vault, do not say how to get past it',
-      !(await sweepView(again).getByRole('alert').innerText()).includes('Verify backup'));
+    // HD-12: name the recovery action where the sweep failed and again before deletion.
+    const refusalAlert = sweepView(again).getByRole('alert').filter({ hasText: refusal });
+    await expect(refusalAlert).toContainText('Verify backup', { useInnerText: true });
     expect(net.sentRaw).toEqual([]);
     expect(await sweepJournal(again)).toEqual([]);
     expect(await row(again, VAULT_ROW)).toBe(damaged);
@@ -514,6 +515,8 @@ for (const { id, what, change, refusal, namesLoadedKeys } of damagedVaults) {
 
     await openKeys(again);
     await keys.getByRole('button', { name: 'Delete encrypted vault' }).click();
+    const dialog = keys.getByRole('alertdialog', { name: 'Confirm delete encrypted vault' });
+    await expect(dialog).toContainText('Verify backup', { useInnerText: true });
     if (namesLoadedKeys) {
       // The record still names the loaded keys, so deleting it needs a passphrase that no longer opens it (audit L1-02).
       await keys.getByLabel('Passphrase of this vault').fill(VAULT_PASS);
@@ -686,9 +689,11 @@ test('[C4b] a damaged payment ledger blocks the scan result, is exported unchang
   const page = await profile.tab();
   await importKeystore(page, keystore);
   await startScanFromZero(page);
-  await expect(page.getByRole('alert').filter({ hasText: LEDGER_FAILED })).toBeVisible({ timeout: 30_000 });
-  openDefect('HD-13', 'the scan alert about a damaged ledger does not name the button that opens its recovery',
-    !(await page.getByRole('alert').filter({ hasText: LEDGER_FAILED }).innerText()).includes('Unlock encrypted reconciliation vault'));
+  const failure = page.getByRole('alert').filter({ hasText: LEDGER_FAILED });
+  await expect(failure).toBeVisible({ timeout: 30_000 });
+  // HD-13: name the actual recovery button in the scan alert.
+  const unlock = 'Unlock encrypted reconciliation vault';
+  await expect(failure).toContainText(unlock, { useInnerText: true });
   await expect(scanState(page)).toContainText('Interrupted by a recoverable error. The last committed checkpoint is unchanged.');
   await expect(page.getByText(/^Finished\./)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sweep this payment' })).toHaveCount(0);
@@ -696,7 +701,7 @@ test('[C4b] a damaged payment ledger blocks the scan result, is exported unchang
   expect(await row(page, damaged.checkpoint.at)).toBe(damaged.checkpoint.text);
 
   const book = ledger(page);
-  await book.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }).click();
+  await book.getByRole('button', { name: unlock, exact: true }).click();
   const recovery = book.getByRole('group', { name: 'Encrypted reconciliation data cannot be opened' });
   await expect(recovery).toBeVisible({ timeout: 30_000 });
   const discard = recovery.getByRole('button', { name: 'Discard the unreadable data' });

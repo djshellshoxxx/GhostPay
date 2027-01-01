@@ -76,7 +76,11 @@ Do these in roughly this order; each helps with one named risk and none gives an
 
 Scans start in **Direct** mode with fixed 1,000-block announcement windows capped at the chain's log limit.
 Window order is randomized. Added delays and the optional announcement indexer are off by default.
-The app checks indexer block hashes against your RPC. **Tor Browser** uses your browser's existing network route.
+If you use the indexer, the app checks its block hashes against your RPC. When you resume a scan with saved
+payments, the app can request the same ranges from the indexer again. A range that also covers the point where
+you resume may be requested twice in one scan. These repeats can reveal which ranges contain your saved payments.
+
+**Tor Browser** uses your browser's existing network route.
 GhostPay cannot start Tor or check the circuit. **Local proxy** expects a loopback JSON-RPC forwarder. On Pages,
 use a trusted HTTPS forwarder because the page blocks cross-origin HTTP, even on loopback. See
 [Tor and RPC setup](../pages/tor-rpc-compatibility.md).
