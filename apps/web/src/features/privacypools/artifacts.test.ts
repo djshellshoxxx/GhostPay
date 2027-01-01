@@ -21,7 +21,7 @@ function stalled(at: 'headers' | 'body', signal: AbortSignal): Promise<Response>
   })));
 }
 
-function streamed(chunks: readonly Uint8Array[], headers?: Record<string, string>) {
+function streamed(chunks: readonly Uint8Array[], headers: HeadersInit = {}) {
   let cancelled = false;
   let reads = 0;
   const body = new ReadableStream<Uint8Array>({

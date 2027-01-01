@@ -237,7 +237,6 @@ export async function replaceFromBackup(
     (await restoreBackup(new MemoryVaultStorage(), text, passphrase)).lock();
     const keys = await storage.keys();
     if (keys.length === 0) return restoreBackup(storage, text, passphrase);
-    if (options?.requireEmpty === true) throw new VaultNotEmptyError();
     const snapshot = await copy(storage, aside, keys);
     const currentKeys = await storage.keys();
     if (currentKeys.length !== snapshot.size || currentKeys.some((k) => !snapshot.has(k))) {

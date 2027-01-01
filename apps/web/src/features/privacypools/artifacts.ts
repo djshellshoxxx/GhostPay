@@ -13,7 +13,8 @@ export const DEFAULT_MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
 async function readBoundedBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
   const declared = response.headers?.get?.('content-length') ?? null;
   if (declared !== null && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
+    // Do not wait indefinitely on a stalled server's cancel() handler.
+    void response.body?.cancel().catch(() => undefined);
     throw new UserFacingError({ key: 'privacyPools.error.artifacts' });
   }
   if (response.body !== null && typeof response.body.getReader === 'function') {
@@ -27,13 +28,13 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
         const chunk = step.value;
         total += chunk.byteLength;
         if (total > maxBytes) {
-          await reader.cancel().catch(() => undefined);
+          void reader.cancel().catch(() => undefined);
           throw new UserFacingError({ key: 'privacyPools.error.artifacts' });
         }
         chunks.push(chunk);
       }
     } finally {
-      reader.releaseLock();
+      try { reader.releaseLock(); } catch { /* Stream cancellation may still be settling. */ }
     }
     const merged = new Uint8Array(total);
     let offset = 0;

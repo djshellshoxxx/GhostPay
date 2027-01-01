@@ -179,7 +179,7 @@ function historyLocator(p: PoolScan, history: readonly AspDeposit[]): Locator {
         try {
           txLogs = await d.chain.getTransactionLogs(scan.chainId, txHash);
         } catch {
-          // Pruned receipt or bad ASP txHash: fall through to usedPrecommitments + newestFirst.
+          // Pruned receipt or bad ASP txHash: fall through; usedPrecommitments below still fails closed on RPC outages.
           txLogs = [];
         }
         for (const log of txLogs) {
