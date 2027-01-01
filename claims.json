@@ -4326,6 +4326,26 @@
         "packages/external-pools-privacypools/src/asp.test.ts"
       ],
       "updated_at": "2027-01-01T20:34:22.445Z"
+    },
+    {
+      "id": "GP-0101-AG-PPV1-RELAYER",
+      "worker": "Antigravity autonomous",
+      "status": "ready_for_review",
+      "branch": "fix/ppv1-relayer-reconcile-20270101",
+      "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
+      "head_sha": "6ac5d284ef0b07482dad76057c423d958079789c",
+      "pr": 1373,
+      "owned_paths": [
+        "packages/external-pools-privacypools/src/relayer.ts",
+        "packages/external-pools-privacypools/src/relayer.outcome.test.ts",
+        "packages/external-pools-privacypools/src/reconcile.ts",
+        "packages/external-pools-privacypools/src/reconcile.test.ts",
+        "packages/external-pools-privacypools/src/exit-flow.ts",
+        "packages/external-pools-privacypools/src/session.test.ts",
+        "apps/web/src/features/privacypools/invoices.ts",
+        "apps/web/src/features/privacypools/invoices.test.ts"
+      ],
+      "updated_at": "2027-01-01T20:40:45.699Z"
     }
   ],
   "observed_external": [
