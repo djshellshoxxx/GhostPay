@@ -138,10 +138,10 @@ function webLocks(): LockManager | undefined {
   return locks;
 }
 
-function withReplaceLock<T>(action: () => Promise<T>): Promise<T> {
+async function withReplaceLock<T>(action: () => Promise<T>): Promise<T> {
   const locks = webLocks();
   if (locks === undefined) return action();
-  return locks.request(REPLACE_LOCK, { mode: 'exclusive' }, action);
+  return await locks.request(REPLACE_LOCK, { mode: 'exclusive' }, action);
 }
 
 /** Copies every record, the header last, reads each one back, and returns the exact snapshot that was copied. */
