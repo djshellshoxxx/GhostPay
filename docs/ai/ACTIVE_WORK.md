@@ -9162,3 +9162,15 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
 - Held separately: PR #1352 (`d3c12b2d`) and combined Batch 13 PR #1360 (`80989867`) hit `ts-test-web (2)` exit code 1 with CI log blobs blocked from this VM. Batch 13A isolates whether the failure originates solely in #1352 while unblocking the other 7 reviewed PRs.
 - Additional polish: `Sweep.tsx:801` (3 keystore keys), `Sweep.test.tsx:1338` (`30_000` timeout), `vaultStorage.test.ts:157` (`120_000` timeout), `pre-deploy-check.sh:126` & `deploy.sh:146` (fail closed when `node` exits with code != 1), `PRIVACY_THREAT_MODEL.md:17`, `tools/payment-journal-reader/README.md:12`, `LEDGER.md`.
 - Acceptance: full hosted CI green on Batch 13A exact head before merge; all source branches preserved intact on `origin`.
+
+## GP-0101-AG-BATCH13B · PPV1 vaultStorage/VaultGate hardening & ux-vault overflowCutoffAt now fix · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `integration/batch-13b-20270101` (base `origin/main` `a861004c076152fadf5bf176fb56075e10d0f386`)
+- Owned paths:
+  - `apps/web/src/features/privacypools/{vaultStorage.ts,vaultStorage.test.ts,VaultGate.tsx,PoolReplace.test.tsx}`
+  - `apps/web/DEVIATIONS.md` (line 319 aside DB name placeholder)
+  - `packages/ux-vault/src/{reconciliation-portable.ts,reconciliation-overflow-link.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately disjoint from held PR #1352 and `packages/contracts/` (so `mythril` is not triggered). Companion `fix/onion-exit-and-ipv6-20270101` (`4289511f`, touches `pre-deploy-check.sh`) is queued separately.
+- Acceptance: full hosted CI green (including `ts-lint`, `ts-typecheck`, `ts-test-web (1/2)`, `ts-test-web-coverage`, `ts-test`, `Privacy Pools V1 qualification`, `e2e`) on exact Batch 13B head before merge; PPV1 remains Sepolia-only, disabled by default, outside lean beta.

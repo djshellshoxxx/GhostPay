@@ -170,6 +170,45 @@ describe('reconciliation-portable tombstone overflow and mergeImport link safety
     expect((await local.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
   });
 
+  it('sets mergeImport overflow cutoff to at least now when uncovered tombstone recordedAt is earlier than now', async () => {
+    const olderReorged = makeRecord(90, '500', { recordedAt: AT - 500 });
+    const incomingBackup = encryptDocument(
+      emptyDocument({
+        records: [{ ...olderReorged, evidenceStatus: 'invalidated-after-reorg', provenance: 'live-scan' }],
+        tombstones: [olderReorged.id],
+        invalidatedFrom: null,
+        invalidatedAt: null,
+        saturated: false,
+      }),
+    );
+    const localStore = new MemoryCasStore();
+    localStore.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT - 1000,
+          saturated: false,
+        }),
+      ),
+    );
+    const local = await openVault(localStore, { now: () => AT });
+    await local.activateImport(await local.previewImport(incomingBackup));
+    const storedDoc = decryptStored(localStore.data.get(storeKey)!);
+    expect(storedDoc['invalidatedFrom']).toBe('500');
+    expect(storedDoc['invalidatedAt']).toBe(AT);
+
+    // An import observed between recordedAt + 1 (AT - 499) and now (AT) must still be invalidated.
+    await local.clearRecords();
+    const laterObservation = makeRecord(91, '500', { recordedAt: AT - 100 });
+    await local.activateImport(
+      await local.previewImport(encryptDocument(emptyDocument({ records: [{ ...laterObservation, provenance: 'live-scan' }] }))),
+    );
+    expect((await local.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
   it('does not let an invalidated backup record unlock heldHere and double-link one invoice', async () => {
     const inv = makeInvoice(1);
     const r1 = makeRecord(10, '100');
