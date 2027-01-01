@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T20:24:30.291Z",
+  "updated_at": "2027-01-01T21:58:37Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4229,9 +4229,9 @@
       "worker": "Codex D",
       "branch": "codex/standard-0101-reviewed",
       "base_sha": "5b065853d15d8f58344eb7f6f25382cf13e8b55b",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T19:04:02Z",
-      "heartbeat_at": "2027-01-01T20:14:20Z",
+      "heartbeat_at": "2027-01-01T21:58:37Z",
       "scope": "Clarify lean payment label retention and matching RPC operators in the scan guide. Requalify our independently green direct PRs #1365 and #1366 on current main unchanged, with fresh review and CI. No edits to #1127 depth or lag text.",
       "paths": [
         "docs/user/receive-and-scan.md (How scanning works and Local client tags only)",
@@ -4239,7 +4239,9 @@
         "Prior exclusive claims GP-0101-CODEX-RECHECK and GP-0101-CODEX-INDEXER-COPY (integration only)"
       ],
       "pr": 1368,
-      "head_sha": "6cb86e2551bb99e2cadb8593fe364812d96a0c26"
+      "head_sha": "6cb86e2551bb99e2cadb8593fe364812d96a0c26",
+      "merge_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "integrated_via": 1368
     },
     {
       "id": "GP-0101-CODEX-STORAGE-HINTS",
@@ -4247,9 +4249,9 @@
       "worker": "Codex D with B running local matrix",
       "branch": "codex/standard-0101-storage-hints",
       "base_sha": "2ab60405c2a8b4d93251208e2e5e94603eb0fd98",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T19:48:36Z",
-      "heartbeat_at": "2027-01-01T20:14:20Z",
+      "heartbeat_at": "2027-01-01T21:58:37Z",
       "scope": "Promote the existing HD-12 and HD-13 observations to required visible recovery guidance in C3a, C3b and C4b. Test only. #1126 and #1355 integrated. No changes to HD-5/6 or matrix policy.",
       "paths": [
         "apps/web/e2e/recovery-matrix/storage.matrix.ts (HD-12/13 in C3a/b and C4b only)",
@@ -4257,7 +4259,9 @@
       ],
       "pr": 1368,
       "head_sha": "761494503e738f9d5bca6144a3852aabad301d31",
-      "integration_head": "6cb86e2551bb99e2cadb8593fe364812d96a0c26"
+      "integration_head": "6cb86e2551bb99e2cadb8593fe364812d96a0c26",
+      "merge_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "integrated_via": 1368
     },
     {
       "id": "GP-0101-AG-PPV1-HARDEN",
