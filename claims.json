@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-01T21:58:37Z",
+  "updated_at": "2027-01-01T21:58:45Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4156,15 +4156,17 @@
       "worker": "Codex A",
       "branch": "codex/standard-0101-A",
       "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T18:05:42Z",
-      "heartbeat_at": "2027-01-01T18:17:54Z",
+      "heartbeat_at": "2027-01-01T21:58:42Z",
       "scope": "Test Approve-and-send warning reset in isolation (session 8 backlog, no Pay.tsx edits).",
       "paths": [
         "apps/web/src/views/Pay.approvalRecheck.test.tsx"
       ],
       "pr": 1365,
-      "head_sha": "2218ccbdc7dc1d9adc10be0f9a6580a90c3f106f"
+      "head_sha": "2218ccbdc7dc1d9adc10be0f9a6580a90c3f106f",
+      "merge_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "integrated_via": 1368
     },
     {
       "id": "GP-0101-CODEX-INDEXER-COPY",
@@ -4172,9 +4174,9 @@
       "worker": "Codex D",
       "branch": "codex/standard-0101-D",
       "base_sha": "6062979c824bdffc45c95ca6a82ce1fb2a7e9291",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T18:05:42Z",
-      "heartbeat_at": "2027-01-01T18:17:54Z",
+      "heartbeat_at": "2027-01-01T21:58:45Z",
       "scope": "Explain repeated saved-payment ranges on resumed scans in existing operator disclosure and user guide (session 8 item 9). Copy and tests only, no routing or scan behavior change.",
       "paths": [
         "apps/web/src/lib/scanPrivacy.ts (Indexer operator text only)",
@@ -4184,7 +4186,9 @@
         "docs/user/privacy-limits.md (indexer disclosure only)"
       ],
       "pr": 1366,
-      "head_sha": "9f92a03e0f24fa15ca2bca30006a49c534670840"
+      "head_sha": "9f92a03e0f24fa15ca2bca30006a49c534670840",
+      "merge_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "integrated_via": 1368
     },
     {
       "id": "GP-0101-CODEX-RECEIPT-CASE",
