@@ -266,6 +266,21 @@ describe('HD-3 Sweep receipt interleavings', () => {
     await expectJournal(next, neighbors);
   });
 
+  it('hides replacement review and signing when an unknown-after-handoff lock has awaitingRecheck set', async () => {
+    const unknownLock: sweepLib.SweepLock = { ...included, status: 'unknown-after-handoff', awaitingRecheck: 'unknown-after-handoff' };
+    const text = JSON.stringify([unknownLock]);
+    await origin.writeSnapshot(text);
+    origin.shared.set(SWEEP_JOURNAL_KEY, text);
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, text);
+    await refreshSweepAttemptsForTests(true);
+    mountSweep({ balance: HALF_ETH });
+    fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+    await screen.findByText('0.5 ETH');
+    expect(review().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Review replacement' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign a replacement with the same nonce' })).toBeNull();
+  });
+
   it('releases a cancelled check before its receipt returns and ignores the late result after admission', async () => {
     await beginSweepAttempt(included);
     const m = await startHeldCheck(HASH_1);

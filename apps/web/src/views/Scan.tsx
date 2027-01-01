@@ -564,9 +564,11 @@ export function Scan(): ReactNode {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
-        // Another tab can save the first checkpoint after this form rendered without any destinations.
-        // Show the checkpoint and its providers first. Only a fresh Start can authorize that resume.
-        if (!append && savedState !== undefined && !validStart) {
+        // Another tab can save the first checkpoint (or new matched blocks) after this form rendered without disclosing them.
+        // Show the checkpoint, replay disclosure and providers first. Only a fresh Start can authorize that resume.
+        const shownReplayBlocks = new Set((savedPrivateState?.matches ?? []).map((m) => m.announcement.blockNumber));
+        const hasNewReplayBlocks = resume && savedState !== undefined && savedState.matches.some((m) => !shownReplayBlocks.has(m.announcement.blockNumber));
+        if (!append && savedState !== undefined && (!validStart || hasNewReplayBlocks)) {
           setPrivateStatus('interrupted');
           setAutoRescan(false);
           return;

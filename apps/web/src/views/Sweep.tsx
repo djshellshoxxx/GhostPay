@@ -157,7 +157,7 @@ function SweepPanel(): ReactNode {
   // L2-F2: a direct lock whose handoff outcome is unknown may be replaced by a transaction with exactly its nonce (only
   // one can be mined). Not a submitted one (B-R5): the node accepted it and would refuse a replacement at the same fee.
   const replacementLimitReached = (attempt?.otherHashes?.length ?? 0) >= MAX_OTHER_HASHES;
-  const resignNonce = !checking && !replacementLimitReached && !journalBroken && attempt !== undefined && attempt.order === undefined && attempt.status === 'unknown-after-handoff' ? attempt.nonce : undefined;
+  const resignNonce = !checking && !awaitingRecheck && !replacementLimitReached && !journalBroken && attempt !== undefined && attempt.order === undefined && attempt.status === 'unknown-after-handoff' ? attempt.nonce : undefined;
 
   useEffect(() => {
     let live = true;
@@ -553,7 +553,7 @@ function SweepPanel(): ReactNode {
   const resignableLock = (): SweepLock & { readonly nonce: number } => {
     if (isSweepJournalBroken()) throw new SweepJournalUnavailableError();
     const current = getSweepAttempt(chainId, target.owner);
-    if (current === undefined || current.order !== undefined || current.nonce === undefined || current.status !== 'unknown-after-handoff') {
+    if (current === undefined || current.order !== undefined || current.nonce === undefined || current.status !== 'unknown-after-handoff' || current.awaitingRecheck !== undefined) {
       throw new UserFacingError({ key: 'sweep.resign.nothingPending' });
     }
     if ((current.otherHashes?.length ?? 0) >= MAX_OTHER_HASHES) throw new UserFacingError({ key: 'sweep.resign.limit' });
