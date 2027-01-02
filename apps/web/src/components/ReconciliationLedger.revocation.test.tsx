@@ -78,6 +78,37 @@ describe('reconciliation presentation revocation', () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>('Encrypted reconciliation backup').value).toBe('');
   });
 
+  it.each(['manual', 'idle'] as const)('ignores a focus refresh that outlives a %s lock and a newer ledger read', async (reason) => {
+    const user = userEvent.setup();
+    render(panel());
+    const unlock = () => screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' });
+    await user.click(unlock());
+    await screen.findByText(TX);
+    const stale = await vault.readState();
+    const ciphertext = [...data.entries()];
+    let release!: (state: typeof stale) => void;
+    const delayed = new Promise<typeof stale>((resolve) => { release = resolve; });
+    const read = vi.spyOn(vault, 'readState').mockReturnValueOnce(delayed);
+    fireEvent.focus(window);
+    expect(read).toHaveBeenCalledOnce();
+    act(() => { notifyAppLock(reason); });
+    expect(screen.queryByText(TX)).toBeNull();
+    expect(screen.queryByText(ADDRESS)).toBeNull();
+    expect([...data.entries()]).toEqual(ciphertext);
+    await expect(vault.readState()).rejects.toThrow(/locked/i);
+
+    // A newer read after unlocking must win even if the same vault object is reused.
+    await vault.unlock(new Uint8Array(32).fill(7));
+    await vault.invalidateFrom(100n, [], () => Promise.resolve(`0x${'9'.repeat(64)}`));
+    const updated = [...data.entries()];
+    await user.click(unlock());
+    await screen.findByText(/Invalidated after a reorg/);
+    await act(async () => { release(stale); await delayed; });
+    expect(screen.getByText(/Invalidated after a reorg/)).toBeTruthy();
+    expect(screen.queryByText(/Router-verified when scanned/)).toBeNull();
+    expect([...data.entries()]).toEqual(updated);
+  });
+
   it('discards a vault that finishes opening after app lock, preserving its durable evidence', async () => {
     const ciphertext = [...data.entries()];
     let release!: (opened: ReconciliationVault) => void;
