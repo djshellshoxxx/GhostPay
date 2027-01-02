@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T05:52:54Z",
+  "updated_at": "2027-01-02T11:08:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4867,6 +4867,22 @@
       "integrated_via": 1382,
       "merge_sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
       "integrated_at": "2027-01-02T05:21:48Z"
+    },
+    {
+      "id": "GP-INVENTORY-0102",
+      "worker": "Codex",
+      "branch": "engineering/gp-inventory-0102",
+      "base_sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "head_sha": "f037949a30f8ef2df5fbb20badc7e49c8980f164",
+      "claimed_at": "2027-01-02T11:08:30Z",
+      "heartbeat_at": "2027-01-02T11:08:30Z",
+      "status": "ready_for_review",
+      "paths": [
+        "scripts/gp/",
+        ".project/",
+        "docs/ai/GP.md"
+      ],
+      "scope": "PR #1384 CI follow-through and serialized integration, including approved donor #1249. Branch claim in ACTIVE_WORK.md. No payment, recovery, release or testnet product changes."
     }
   ],
   "observed_external": [
