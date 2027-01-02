@@ -492,10 +492,12 @@ async function readAllowanceWithRetry(
   spender: Address,
   chainId: number,
   ok: (allowance: bigint) => boolean,
+  assertCurrent?: () => void,
 ): Promise<bigint> {
   const wait = sleep ?? defaultSleep;
   let after = 0n;
   for (let i = 0; i < ALLOWANCE_READ_ATTEMPTS; i++) {
+    assertCurrent?.();
     after = await readAllowance(rpc, token, account, spender);
     await assertBuyerChain(rpc, chainId);
     if (ok(after)) return after;
@@ -614,8 +616,7 @@ export async function recheckApproval(session: WalletSession, ctx: PayContext, p
   try {
     assertCurrent?.();
     if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheApprovalButDid' });
-    const after = await readAllowance(rt.rpc, plan.token, session.account, plan.spender);
-    await assertBuyerChain(rt.rpc, ctx.chain.chainId);
+    const after = await readAllowanceWithRetry(rt.rpc, rt.sleep, plan.token, session.account, plan.spender, ctx.chain.chainId, (value) => value >= plan.need, assertCurrent);
     if (after < plan.need) throw new UserFacingError({ key: 'error.payExec.theApprovalDidNotTakeEffectNothingWasPaid' });
     return { state: 'confirmed', allowance: after };
   } catch (e) {

@@ -79,8 +79,20 @@ export function resolveCliTorConfig(ctx: Ctx, a: Parsed, forceEnabled = false): 
   const flagEnabled = forceEnabled || a.flags.has('tor') || a.flags.has('tor-strict') || proxyFlag !== undefined;
   const envCfg = parseTorEnv(flagEnabled ? { ...ctx.io.env, GHOSTPAY_TOR_ENABLED: '1' } : ctx.io.env);
   const enabled = flagEnabled || envCfg.enabled;
-  if (!enabled && (isolateFlag !== undefined || timeoutFlag !== undefined || a.flags.has('tor-allow-non-loopback-proxy'))) {
-    throw usageError('TOR_NOT_ENABLED', '--tor-isolate, --tor-timeout-ms and --tor-allow-non-loopback-proxy need --tor, --tor-proxy or GHOSTPAY_TOR_ENABLED=1; refusing a direct connection.');
+  const torOptionEnv = [
+    'GHOSTPAY_TOR_ISOLATE',
+    'GHOSTPAY_TOR_CONNECT_TIMEOUT_MS',
+    'GHOSTPAY_TOR_REQUEST_TIMEOUT_MS',
+    'GHOSTPAY_TOR_RETRIES',
+    'GHOSTPAY_TOR_BASE_DELAY_MS',
+    'GHOSTPAY_TOR_ALLOW_ONION',
+    'GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY',
+  ].some((name) => {
+    const value = ctx.io.env[name];
+    return value !== undefined && value.trim() !== '';
+  });
+  if (!enabled && (isolateFlag !== undefined || timeoutFlag !== undefined || a.flags.has('tor-allow-non-loopback-proxy') || torOptionEnv)) {
+    throw usageError('TOR_NOT_ENABLED', 'Tor options (--tor-isolate, --tor-timeout-ms, --tor-allow-non-loopback-proxy, or GHOSTPAY_TOR_* settings) need --tor, --tor-proxy or GHOSTPAY_TOR_ENABLED=1; refusing a direct connection.');
   }
   const requestTimeoutMs = timeoutFlag === undefined
     ? envCfg.requestTimeoutMs

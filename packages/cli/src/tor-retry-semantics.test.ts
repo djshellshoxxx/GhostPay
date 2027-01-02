@@ -119,6 +119,20 @@ describe('CLI over Tor uses the resilient transport (TOR-WP2)', () => {
       expect(() => cfgFor({ GHOSTPAY_TOR_RETRIES: '6' })).toThrow(/INVALID_CONFIG|out of range/);
       expect(() => cfgFor({ GHOSTPAY_TOR_BASE_DELAY_MS: '0' })).toThrow(/INVALID_CONFIG|out of range/);
     });
+
+    it.each([
+      ['GHOSTPAY_TOR_ISOLATE', 'per-request'],
+      ['GHOSTPAY_TOR_CONNECT_TIMEOUT_MS', '5000'],
+      ['GHOSTPAY_TOR_REQUEST_TIMEOUT_MS', '15000'],
+      ['GHOSTPAY_TOR_RETRIES', '2'],
+      ['GHOSTPAY_TOR_BASE_DELAY_MS', '250'],
+      ['GHOSTPAY_TOR_ALLOW_ONION', '1'],
+      ['GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY', '1'],
+    ] as const)('C5R2-TOR-1: refuses %s when Tor is off instead of connecting directly', (name, value) => {
+      expect(() => cfgFor({ [name]: value }, [])).toThrow(/refusing a direct connection/);
+      expect(() => cfgFor({ GHOSTPAY_TOR_ENABLED: '0', [name]: value }, [])).toThrow(/refusing a direct connection/);
+      expect(cfgFor({ [name]: '' }, []).enabled).toBe(false);
+    });
   });
 
   describe('GHOSTPAY_TOR_STRICT with Tor flags', () => {

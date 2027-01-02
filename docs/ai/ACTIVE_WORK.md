@@ -1,3 +1,14 @@
+## GP-0102-TOR-PAY-FOLLOWUPS · 2027-01-02 · close C5R2-TOR-1 env gap & C5-PAY-1 recheckApproval retry
+
+Autonomous dev worker on `fix/c5r2-tor-1-and-c5-pay-1-20270102` from `origin/main` `713a47be`. Zero overlap with PR #1388 or active PRs #1383–#1387 or held PRs #1134/#1135/#1137/#1139. No new deps, contracts, workflows, or stopped/canceled-feature changes.
+
+- `C5R2-TOR-1`: refuse non-empty `GHOSTPAY_TOR_{ISOLATE,CONNECT_TIMEOUT_MS,REQUEST_TIMEOUT_MS,RETRIES,BASE_DELAY_MS,ALLOW_ONION,ALLOW_NON_LOOPBACK_PROXY}` with `TOR_NOT_ENABLED` when Tor is disabled in `resolveCliTorConfig`.
+- `C5-PAY-1`: reuse `readAllowanceWithRetry` in `recheckApproval` with `assertCurrent` checked before each attempt so lagging post-receipt allowance reads retry cleanly.
+
+Paths: `packages/cli/src/payment-context.ts`, `packages/cli/src/tor-retry-semantics.test.ts`, `apps/web/src/lib/payExec.ts`, `apps/web/src/lib/payExec.recheckApproval.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance: local `scan-secrets.sh`, `check-tx-review-guard.mjs`, `git diff --check`, and green hosted GitHub Actions CI (`node_modules` unavailable in this VM).
+
 ## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
 
 Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.
