@@ -1,13 +1,13 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T02:22:08Z",
-    "main": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+    "checked": "2027-01-02T02:37:43Z",
+    "main": "45e350ce37cd6d26070419dc59905b55fc695f40",
     "newOrChanged": [],
-    "total": 57,
+    "total": 53,
     "refs": 1431,
-    "claims": "85c2b2a90538c7ed700820923d5a6f1e7f371644",
-    "lock": "479fcabf22bf564df5c2b06413110215f69aceb8"
+    "claims": "3eb83cfdd73a611bbf06dc804499809bd42ba205",
+    "lock": "938a46fde4af28a41ede9b59f5a92c1b80b77a24"
   },
   "lanes": {
     "standard": {
@@ -17,7 +17,7 @@
       "pr": 1378,
       "url": "https://github.com/djshellshoxxx/GhostPay/pull/1378",
       "status": "EXTERNALLY BLOCKED",
-      "blocker": "Awaiting exact-head hosted checks and serialized merge verification.",
+      "blocker": "The merge tree matches. The offline profile check failed on the main push. Integration is paused for evidence and fresh verification.",
       "sources": [
         1352,
         1376,
@@ -27,14 +27,31 @@
       "reviewedHead": "dafc9345c649e694f829c9d23159b22d7dad35cd",
       "reviewedPaths": 27,
       "sourceReview": "Independent AI review, no open source findings.",
-      "syntheticMerge": "9acd4a915734aae9ea8d96166e39259a580446cb"
+      "syntheticMerge": "9acd4a915734aae9ea8d96166e39259a580446cb",
+      "checks": {
+        "SUCCESS": 43,
+        "SKIPPED": 3,
+        "NEUTRAL": 2
+      },
+      "main": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "generation": 127,
+      "lockAcquired": "f70a1914aa964c41f609ff4a42a7c3d9fa30d8ca",
+      "lockReleased": "938a46fde4af28a41ede9b59f5a92c1b80b77a24",
+      "mergedAt": "2027-01-02T02:30:37Z",
+      "sourcePinsVerified": true,
+      "restored": [
+        "fix/core-views-sweep-scan-20270101",
+        "fix/core-beta-journal-txguard-ohttp-20270101",
+        "fix/checkout-revoke-s3-19-idle-lock-20261231"
+      ],
+      "failedPushJob": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251/job/164860496159"
     },
     "v1": {
-      "sourceHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
-      "base": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "tree": "fc94594d1213f6e6d2ab8758541d8dc42a52b35d",
+      "sourceHead": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "tree": "5f09beaeadbaf80b0edf635072345945f6c3992b",
       "status": "REPAIRING",
-      "blocker": "Qualify behind #1378 and reconcile both sets of changes to the claim log.",
+      "blocker": "Current-main V1 qualification in progress. Wait for the previous main checks before any further merge.",
       "sources": [
         1375,
         1374,
@@ -44,35 +61,57 @@
         1371
       ],
       "summary": "Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing.",
-      "reviewedHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
+      "reviewedHead": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
       "reviewedPaths": 45,
-      "sourceReview": "Independent AI review of the pre-integration head, with corrections verified."
+      "sourceReview": "Independent AI review of exact current-main composition. All 44 non-claim paths match the earlier reviewed V1 changes.",
+      "initialBase": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "initialHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1"
+    },
+    "recovery": {
+      "name": "Portable recovery test",
+      "initialBase": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "initialHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
+      "base": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "sourceHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
+      "tree": "e3c7fe7f10950eb88f767795d267a10b60c339ec",
+      "reviewedHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
+      "reviewedPaths": 2,
+      "status": "REPAIRING",
+      "blocker": "Recheck on the updated main after the V1 lane. The proof of origin is a port, not a merge of #906.",
+      "sources": [],
+      "ports": [
+        906
+      ],
+      "summary": "Recover the GPA1 inspection and decode call checks from #906, including restore. No runtime, format, cost or dependency change.",
+      "sourceReview": "Independent AI review, no open source findings."
     }
   },
   "mainChecks": {
-    "success": 35
+    "success": 26,
+    "in_progress": 6,
+    "failure": 1
   },
   "mainWorkflows": [
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53205852846",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137253",
       "name": "Hosting kit",
-      "id": 53205852846,
+      "id": 53236137253,
       "status": "completed",
       "conclusion": "success",
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53205852803",
-      "name": "Privacy Pools V1 qualification",
-      "id": 53205852803,
-      "status": "completed",
-      "conclusion": "success",
-      "run_attempt": 1
-    },
-    {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53205852780",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251",
       "name": "CI",
-      "id": 53205852780,
+      "id": 53236137251,
+      "status": "in_progress",
+      "conclusion": null,
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137235",
+      "name": "Privacy Pools V1 qualification",
+      "id": 53236137235,
       "status": "completed",
       "conclusion": "success",
       "run_attempt": 1
