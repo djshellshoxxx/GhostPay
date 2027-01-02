@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:43:20Z",
+  "updated_at": "2027-01-02T13:47:19Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5489,7 +5489,8 @@
     {
       "id": "GP-NIGHT-0102-NB-C3",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "aa28c2dbe3c0d2e37111bd4df41e9a4c601236a2",
       "claimed_at": "2027-01-02T13:40:26Z",
       "base_sha": "1f10193497f49321270850ba3c6dbdbd29f778c6",
       "branch": "secondary/gp-night-0102-nb-c3",
@@ -5497,6 +5498,19 @@
       "paths": [
         "apps/web/src/views/Scan.tsx (Tags list result and read error presentation only)",
         "apps/web/src/views/LocalClientTags.refresh.test.tsx (new post-save refresh error regressions only)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-D2",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:47:19Z",
+      "base_sha": "396485b399943f0821044761e07796873f2ae4e9",
+      "branch": "secondary/gp-night-0102-nb-d2",
+      "scope": "Local only pending #1384 and #1387. Stacked on NB-C. Mark the fallback language and direction of the existing saved payment replay warning in translated views using existing translator support. No text, locale file, scan logic, RPC, or shared helper changes.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (replayDisclosure language and direction only)",
+        "apps/web/e2e/scan-replay-language.spec.ts (new local browser fixture only)"
       ]
     }
   ],
