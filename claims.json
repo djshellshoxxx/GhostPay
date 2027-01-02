@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T14:28:42Z",
+  "updated_at": "2027-01-02T14:32:33Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5363,7 +5363,7 @@
       "branch": "integration/0102b-pay",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:48:31Z",
-      "heartbeat_at": "2027-01-02T14:28:42Z",
+      "heartbeat_at": "2027-01-02T14:32:33Z",
       "status": "active",
       "integration_sources": [
         1392
@@ -5376,7 +5376,7 @@
       ],
       "scope": "Review and integrate released #1392. Checkout unreadable settings and journal resume only. Preserve consent and pending migration or reconciliation errors. Keep Tor handoff, transaction status and other checkout work out. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.",
       "local_review_head": "606c4b132d3eb5ffce38b4a84c7b614acf1fa69b",
-      "updated_at": "2027-01-02T14:28:42Z"
+      "updated_at": "2027-01-02T14:32:33Z"
     },
     {
       "id": "GP-0102B-LEDGER",
@@ -5384,14 +5384,14 @@
       "branch": "docs/consolidation-0102",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:48:31Z",
-      "heartbeat_at": "2027-01-02T14:28:42Z",
+      "heartbeat_at": "2027-01-02T14:32:33Z",
       "status": "active",
       "paths": [
         "docs/consolidation/20270102/continuation/"
       ],
       "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
-      "head_sha": "97fff567e0b27ae25a424d8a2d3c093c194200f5",
-      "updated_at": "2027-01-02T14:28:42Z"
+      "head_sha": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c",
+      "updated_at": "2027-01-02T14:32:33Z"
     },
     {
       "id": "GP-NIGHT-0102-NB-G2",
@@ -5470,7 +5470,7 @@
       "branch": "integration/0102b-provider",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T13:11:17Z",
-      "heartbeat_at": "2027-01-02T14:28:42Z",
+      "heartbeat_at": "2027-01-02T14:32:33Z",
       "status": "active",
       "paths": [
         "scripts/sepolia-provider.test.mjs",
@@ -5481,7 +5481,7 @@
       "source_pins": {
         "integration/session1-testnet-1228": "64f7b6fda143246234bb47338fbf8179a6469b9a"
       },
-      "updated_at": "2027-01-02T14:28:42Z",
+      "updated_at": "2027-01-02T14:32:33Z",
       "local_review_head": "a7e28e4dff51369e152e06883b35cbe5bb2aa3fe"
     },
     {
@@ -5634,7 +5634,7 @@
       "branch": "integration/0102b-timing",
       "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
       "claimed_at": "2027-01-02T14:16:29Z",
-      "heartbeat_at": "2027-01-02T14:28:42Z",
+      "heartbeat_at": "2027-01-02T14:32:33Z",
       "status": "active",
       "paths": [
         "apps/web/e2e/tor-settings.spec.ts"
@@ -5645,7 +5645,7 @@
         1206
       ],
       "local_review_head": "b2e25a29b385aef72bccd88b89382de542bf5950",
-      "updated_at": "2027-01-02T14:28:42Z"
+      "updated_at": "2027-01-02T14:32:33Z"
     },
     {
       "id": "GP-AUTO-0102-EXPORT",
