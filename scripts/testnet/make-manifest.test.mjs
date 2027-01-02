@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { encodeErrorResult, parseAbi } from 'viem';
-import { buildManifest, validateAgainstSchema, validateAll } from './make-manifest.mjs';
+import { buildManifest, readBroadcastForChain, validateAgainstSchema, validateAll } from './make-manifest.mjs';
 
 const schema = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../deployments/schema.json'), 'utf8'));
 const a = (n) => `0x${n.toString(16).padStart(40, '0')}`;
@@ -145,4 +145,42 @@ test('a CCIP-Read revert from the RPC is not followed, so its URL list cannot se
   await assert.rejects(buildManifest({ rpc, broadcastPath }));
   assert.ok(calls.includes('eth_call'), 'the contract read was answered with the revert');
   assert.equal(followed, 0);
+});
+test('policy broadcast must exist and match the RPC chain before any contract read', async (t) => {
+  const calls = [];
+  const rpc = await chainIdRpc(t, calls);
+  const dir = mkdtempSync(join(tmpdir(), 'make-manifest-policy-'));
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+  const create = (contractName, address) => ({ contractName, transactionType: 'CREATE', contractAddress: address, hash: h(1) });
+  const broadcastPath = join(dir, 'run-latest.json');
+  writeFileSync(broadcastPath, JSON.stringify({ chain: 84532, transactions: [create('GhostPayRouter', a(2)), create('GhostPaySweepRelayer', a(3))] }));
+
+  const wrongPolicyPath = join(dir, 'policy-wrong-chain.json');
+  writeFileSync(wrongPolicyPath, JSON.stringify({ chain: 11155111, transactions: [create('PolicyAccount', a(5)), create('PolicyAccountFactory', a(6))] }));
+  await assert.rejects(
+    buildManifest({ rpc, broadcastPath, policyBroadcastPath: wrongPolicyPath }),
+    /policy broadcast chain 11155111 != rpc chain 84532/,
+  );
+
+  const missingPolicyPath = join(dir, 'policy-missing.json');
+  await assert.rejects(
+    buildManifest({ rpc, broadcastPath, policyBroadcastPath: missingPolicyPath }),
+    /policy broadcast file not found:/,
+  );
+
+  assert.deepEqual(calls, ['eth_chainId', 'eth_chainId']);
+});
+test('readBroadcastForChain validates chain when present and preserves omitted chain', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'make-manifest-chain-'));
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+  const write = (name, value) => {
+    const filePath = join(dir, name);
+    writeFileSync(filePath, JSON.stringify(value));
+    return filePath;
+  };
+  assert.equal(readBroadcastForChain(write('match.json', { chain: 84532 }), 84532, 'broadcast').chain, 84532);
+  assert.equal(readBroadcastForChain(write('omitted.json', { transactions: [] }), 84532, 'broadcast').chain, undefined);
+  assert.throws(() => readBroadcastForChain(write('bad.json', { chain: 11155111 }), 84532, 'broadcast'), /broadcast chain 11155111 != rpc chain 84532/);
+  assert.throws(() => readBroadcastForChain(write('null.json', { chain: null }), 84532, 'policy broadcast'), /policy broadcast chain null != rpc chain 84532/);
+  assert.throws(() => readBroadcastForChain(write('empty.json', { chain: '' }), 84532, 'policy broadcast'), /policy broadcast chain  != rpc chain 84532/);
 });

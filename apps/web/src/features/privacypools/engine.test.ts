@@ -1,5 +1,5 @@
 import { TESTNET_MANIFEST, parseManifest, ExternalPoolError, MemoryVaultStorage, Vault } from '@ghostpay/external-pools';
-import { RelayOutcomeUnknownError, RelayerHttpError } from '@ghostpay/external-pools-privacypools';
+import { RelayOutcomeUnknownError, RelayQuoteExpiredError, RelayerBelowMinimumError, RelayerHttpError } from '@ghostpay/external-pools-privacypools';
 import { describe, expect, it } from 'vitest';
 import { UserFacingError } from '../../lib/errors';
 import { poolAvailability } from './availability';
@@ -62,6 +62,8 @@ describe('error messages', () => {
     [new ExternalPoolError('INVALID_INPUT', 'x'), 'privacyPools.error.generic'],
     [new RelayOutcomeUnknownError('timeout'), 'privacyPools.error.relayUnknown'],
     [new PrivatePathError(), 'privacyPools.error.privatePath'],
+    [new RelayerBelowMinimumError(5n), 'privacyPools.error.relayerMinimum'],
+    [new RelayQuoteExpiredError('expired'), 'privacyPools.error.quoteExpired'],
     [new RelayerHttpError(400, 'X', 5n), 'privacyPools.error.relayerMinimum'],
     [new RelayerHttpError(500), 'privacyPools.error.relayer'],
     [new UserFacingError({ key: 'privacyPools.error.funds' }), 'privacyPools.error.funds'],

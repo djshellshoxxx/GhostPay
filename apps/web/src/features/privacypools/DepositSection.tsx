@@ -3,7 +3,7 @@ import { ExternalPoolError, type AssetId } from '@ghostpay/external-pools';
 import type { DepositPlan } from '@ghostpay/external-pools-privacypools';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Address } from 'viem';
-import { Field, Mono } from '../../components/Common';
+import { Field, Mono, Notice } from '../../components/Common';
 import { UserFacingError } from '../../lib/errors';
 import { formatUnits, parseUnits, shortHex } from '../../lib/format';
 import { useServices } from '../../lib/services';
@@ -38,6 +38,7 @@ export function DepositSection(): ReactNode {
   /** The prepared deposit and the fee bound shown with it. */
   const [prepared, setPlan] = useState<{ readonly plan: DepositPlan; readonly maxFeePerGas: bigint }>();
   const [done, setDone] = useState(false);
+  const [linkUnsaved, setLinkUnsaved] = useState(false);
   const [leftover, setLeftover] = useState<Leftover>();
   const [resetDone, setResetDone] = useState(false);
   const info = assetInfo(asset);
@@ -78,6 +79,7 @@ export function DepositSection(): ReactNode {
   const read = (): void => {
     void task.run(async () => {
       setDone(false);
+      setLinkUnsaved(false);
       setResetDone(false);
       setBalances(await readBalances(ws.rpc, asset, payments.map((p) => p.stealthAddress)));
     });
@@ -93,16 +95,36 @@ export function DepositSection(): ReactNode {
   };
   const sign = (): void => {
     void task.run(async () => {
+      setLinkUnsaved(false);
       const { plan: reviewed, maxFeePerGas } = prepared!;
       const from = payment(reviewed.depositor);
       if (from === undefined) throw new UserFacingError({ key: 'privacyPools.error.planStale' });
       const assertAuthorized = await stepUp.authorize();
       let approved = false;
       let deposited = false;
-      let linkPromise: Promise<void> | undefined;
-      const saveLink = (): Promise<void> => {
-        linkPromise ??= linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx }).catch(() => undefined);
-        return linkPromise;
+      let linkPromise: Promise<boolean> | undefined;
+      let linkAttempt = 0;
+      const linkState = { failed: false };
+      const saveLink = (): Promise<boolean> => {
+        if (linkPromise !== undefined) return linkPromise;
+        const attempt = ++linkAttempt;
+        const current = linkInvoice(
+          ws.vault,
+          reviewed.depositor,
+          { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx },
+        ).then(
+          () => {
+            linkState.failed = false;
+            return true;
+          },
+          () => {
+            linkState.failed = true;
+            if (linkAttempt === attempt) linkPromise = undefined;
+            return false;
+          },
+        );
+        linkPromise = current;
+        return current;
       };
       const send = depositorSender({
         rpc: ws.rpc, owner: reviewed.depositor, announcement: from.announcement, reviewed: reviewed.txs, maxFeePerGas,
@@ -117,7 +139,8 @@ export function DepositSection(): ReactNode {
       });
       try {
         await ws.session.deposit(reviewed, send, { signerRef: encodeSignerRef(from.announcement), acknowledged: true });
-        await saveLink();
+        const linkSaved = await saveLink();
+        setLinkUnsaved(!linkSaved);
         setLeftover(undefined);
         setDone(true);
       } catch (e) {
@@ -135,6 +158,7 @@ export function DepositSection(): ReactNode {
         throw new UserFacingError({ key: 'privacyPools.error.approvalOnly' });
       } finally {
         if (linkPromise !== undefined) await linkPromise;
+        if (linkState.failed) setLinkUnsaved(true);
         // A plan is single use, and the balances are now stale whatever happened.
         reset();
         await ws.refresh();
@@ -159,7 +183,7 @@ export function DepositSection(): ReactNode {
         <legend>{t('privacyPools.deposit.asset')}</legend>
         {ASSETS.map((a) => (
           <label className="check" key={a.id}>
-            <input type="radio" name="ppv1-asset" checked={asset === a.id} disabled={task.busy} onChange={() => { setAsset(a.id); reset(); setLeftover(undefined); setResetDone(false); }} />
+            <input type="radio" name="ppv1-asset" checked={asset === a.id} disabled={task.busy} onChange={() => { setAsset(a.id); reset(); setLeftover(undefined); setResetDone(false); setLinkUnsaved(false); }} />
             <span>{a.id === USDC_SEPOLIA ? t('privacyPools.deposit.usdc') : a.symbol}</span>
           </label>
         ))}
@@ -209,6 +233,7 @@ export function DepositSection(): ReactNode {
       )}
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
       {done && <p role="status">{t('privacyPools.deposit.done')}</p>}
+      {linkUnsaved && <Notice kind="warn">{t('privacyPools.deposit.linkUnsaved')}</Notice>}
       {leftover !== undefined && <AllowanceReset key={leftover.depositor} leftover={leftover} onDone={() => { setLeftover(undefined); setResetDone(true); }} />}
       {resetDone && <p role="status">{t('privacyPools.allowance.done')}</p>}
       <TaskError error={task.error} />

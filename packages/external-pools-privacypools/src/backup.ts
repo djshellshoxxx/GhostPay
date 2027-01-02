@@ -22,7 +22,7 @@ const VERIFIED_ID = 'ppv1-backup-verified';
 /** Bundle bytes per record. The vault checks a record's hex with a regex that overflows the stack on a very large one. */
 const CHUNK = 256 * 1024;
 const HEADER_KEY = 'hdr';
-const MAX_FILE = 16 * 1024 * 1024;
+export const MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024;
 
 const corrupt = (): never => fail('VAULT_CORRUPT', 'the backup file is damaged');
 /** Name of record `i` of `n` in the seal. It holds the count, so none can be added or dropped unnoticed. */
@@ -30,7 +30,7 @@ export const bundleRecordId = (i: number, n: number): string => `ppv1-backup:${S
 const same = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && bytesToHex(a) === bytesToHex(b);
 
 function json(text: string): Record<string, unknown> {
-  if (typeof text !== 'string' || text.length > MAX_FILE) return corrupt();
+  if (typeof text !== 'string' || text.length > MAX_BACKUP_FILE_BYTES) return corrupt();
   return assertSafePlainObject(parseSafeJson(text, 'VAULT_CORRUPT', 'the backup file is damaged', 4), 'backup', 'VAULT_CORRUPT');
 }
 
@@ -133,7 +133,7 @@ export async function exportBackup(vault: Vault, passphrase: string): Promise<st
     for (let i = 0; i < n; i++) await seal.putCache(bundleRecordId(i, n), bytes.subarray(i * CHUNK, (i + 1) * CHUNK));
     const file = JSON.stringify({ format: FORMAT, v: VERSION, bundle: await seal.exportBundle() });
     // Never hand out a file that restoring would refuse.
-    if (file.length > MAX_FILE) return fail('NOT_SUPPORTED', 'the vault is too large for a backup file');
+    if (file.length > MAX_BACKUP_FILE_BYTES) return fail('NOT_SUPPORTED', 'the vault is too large for a backup file');
     return file;
   });
 }

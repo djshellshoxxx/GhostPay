@@ -13,7 +13,7 @@ import {
 import { NATIVE_ASSET, decodeRelayData, encodeRelayData, entrypointAbi, erc20Abi, poolAbi } from './abi.js';
 import { assertImplementation, isKnownStateRoot, readContract } from './chain.js';
 import { withEntropy } from './derive.js';
-import { RelayFeeAboveCapError } from './errors.js';
+import { RelayFeeAboveCapError, RelayQuoteExpiredError, RelayerBelowMinimumError } from './errors.js';
 import { DEPOSITED_TOPIC, GAP_LIMIT, SCAN_CHUNK, recoverPoolNotes } from './recovery.js';
 import { decodeNoteData, encodeNoteData } from './note-data.js';
 import { RelayerClient, type FeeCommitment } from './relayer.js';
@@ -458,7 +458,7 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     const det = await client.details(n.chainId, c.asset);
     if (det.chainId !== undefined && det.chainId !== n.chainId) return fail('RELAYER_REJECTED', 'relayer details are for another chain');
     if (det.assetAddress !== undefined) assertSameAddress('relayer asset', c.asset, det.assetAddress);
-    if (det.minWithdrawAmount !== undefined && d.value < det.minWithdrawAmount) return fail('NOT_SUPPORTED', 'amount is below the relayer minimum');
+    if (det.minWithdrawAmount !== undefined && d.value < det.minWithdrawAmount) throw new RelayerBelowMinimumError(det.minWithdrawAmount);
     if (det.feeBPS > BigInt(c.maxRelayFeeBps)) return fail('FEE_TOO_HIGH', 'relayer fee exceeds the pool maximum');
     const quote = await client.quote(n.chainId, d.value, c.asset, dest);
     const fc = quote.feeCommitment;
@@ -468,7 +468,8 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (quote.feeBPS > BigInt(capBps)) throw new RelayFeeAboveCapError(Number(quote.feeBPS), capBps);
     this.checkCommitment(fc, { value: d.value, asset: c.asset, dest, feeReceiver: det.feeReceiverAddress, bps: quote.feeBPS });
     const now = this.clock();
-    if (!Number.isFinite(now) || !(fc.expiration > now)) return fail('RELAYER_REJECTED', 'quote already expired');
+    if (!Number.isFinite(now)) return fail('RELAYER_REJECTED', 'clock is invalid');
+    if (!(fc.expiration > now)) throw new RelayQuoteExpiredError('quote already expired');
     const bps = Number(quote.feeBPS);
     const fee = feeFloor(d.value, bps);
     return {
@@ -635,12 +636,12 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
   ): Promise<FeeCommitment> {
     const quote = await client.quote(chainId, w.value, w.asset, w.dest);
     const fc = quote.feeCommitment;
-    if (fc === undefined) return fail('RELAYER_REJECTED', 'the quote expired and the relayer offered no new one');
+    if (fc === undefined) throw new RelayQuoteExpiredError('the quote expired and the relayer offered no new one');
     this.checkCommitment(fc, w);
     if (quote.feeBPS !== w.bps || fc.withdrawalData.toLowerCase() !== withdrawalData.toLowerCase()) {
-      return fail('RELAYER_REJECTED', 'the quote expired and the terms changed; request a new quote');
+      throw new RelayQuoteExpiredError('the quote expired and the terms changed; request a new quote');
     }
-    if (!(t.now() + QUOTE_MARGIN_MS < fc.expiration)) return fail('RELAYER_REJECTED', 'the replacement quote is already expiring');
+    if (!(t.now() + QUOTE_MARGIN_MS < fc.expiration)) throw new RelayQuoteExpiredError('the replacement quote is already expiring');
     return fc;
   }
 

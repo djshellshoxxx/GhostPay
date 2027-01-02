@@ -1,5 +1,6 @@
 /** Create, unlock or restore the pool vault. It has its own password, separate from the seller keys. */
 import { MemoryVaultStorage, Vault, type VaultKdf, type VaultStorage } from '@ghostpay/external-pools';
+import { MAX_BACKUP_FILE_BYTES } from '@ghostpay/external-pools-privacypools';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field } from '../../components/Common';
 import { UserFacingError } from '../../lib/errors';
@@ -42,6 +43,7 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
   const t = usePoolText();
   const task = useTask();
   const [exists, setExists] = useState<boolean | 'error'>();
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [problem, setProblem] = useState<'short' | 'mismatch'>();
@@ -51,12 +53,20 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
 
   useEffect(() => {
     let live = true;
+    setExists(undefined);
     poolVaultHasRecords(props.storage).then((e) => { if (live) setExists(e); }, () => { if (live) setExists('error'); });
     return () => { live = false; };
-  }, [props.storage]);
+  }, [props.storage, checkAttempt]);
 
   if (exists === undefined) return <p role="status">{t('privacyPools.checking')}</p>;
-  if (exists === 'error') return <TaskError error={{ key: 'privacyPools.error.vault' }} />;
+  if (exists === 'error') {
+    return (
+      <section className="card stack">
+        <TaskError error={{ key: 'privacyPools.vault.storageUnavailable' }} />
+        <button type="button" className="btn btn-secondary" onClick={() => { setExists(undefined); setCheckAttempt((n) => n + 1); }}>{t('privacyPools.retry')}</button>
+      </section>
+    );
+  }
 
   const open = (e: FormEvent, job: () => Promise<Vault>): void => {
     e.preventDefault();
@@ -87,6 +97,7 @@ function VaultGateBody(props: VaultGateProps): ReactNode {
       return;
     }
     open(e, async () => {
+      if (file.size > MAX_BACKUP_FILE_BYTES) throw new UserFacingError({ key: 'privacyPools.error.backup' });
       const text = await file.text();
       try {
         return await replaceFromBackup(

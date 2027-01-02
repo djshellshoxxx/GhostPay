@@ -1,3 +1,20 @@
+## GP-0102-DUET-BATCH · 2027-01-02 · Privacy Pools V1, testnet manifest & scan transport fixes
+
+Autonomous dev worker on `fix/duet-ppv1-and-beta-bugs-20270102` (rebased onto `origin/main` `713a47be`, originally from `8adaf129f9abd1f226d92150bf1d29f470bdf096`). Fix eight verified open issues from `.duetscan.json` (PR #1192) with zero overlap against active PRs #1383–#1387 or held PRs #1134/#1135/#1137/#1139. Privacy Pools V1 changes follow `OWNER_SCOPE_20261230_PPV1.md` (testnet-only, disabled by default, outside lean beta). No new deps, lockfile, contract, workflow, or stopped/canceled-feature changes.
+
+- `duet-1e78ecb607` (medium): settle deposit attempt as `'failed'` when `tx.kind === 'approve'` errors (if vault unlocked) or returns a malformed receipt.
+- `duet-2373dc8f89` (low): typed `RelayerBelowMinimumError` and `RelayQuoteExpiredError` mapped to existing `privacyPools.error.relayerMinimum` / `quoteExpired`.
+- `duet-61e0661c7b` (low): export `MAX_BACKUP_FILE_BYTES` from `@ghostpay/external-pools-privacypools` and enforce before `file.text()` in both `BackupSection.tsx` and `VaultGate.tsx`.
+- `duet-9aa54e6ca8` (low): show storage-unavailable notice with retry (`privacyPools.retry`) when `poolVaultHasRecords` rejects in `VaultGate.tsx`.
+- `duet-de13417eac` (low): retry failed `linkInvoice()` once on deposit completion and show warning notice if link remains unsaved.
+- `duet-8ee5e001d0` (low): show separate `privacyPools.recover.unverified` count/guidance when `result.unverified > 0`, keeping `privacyPools.recover.incomplete` for failures.
+- `duet-1ccd36e0f4` (low): validate `--policy-broadcast` chain id against RPC chain id via shared helper in `scripts/testnet/make-manifest.mjs`.
+- `duet-f2705e1151` (low): parse `Retry-After` on HTTP 429/503 in `packages/net-transport/src/fetchTransport.ts`.
+
+Paths: `packages/external-pools-privacypools/src/{errors,adapter,tx,backup,index}.ts`, `packages/external-pools-privacypools/src/{session,adapter}.test.ts`, `apps/web/src/features/privacypools/{messages,BackupSection,VaultGate,DepositSection,RecoverSection}.{ts,tsx}`, `apps/web/src/features/privacypools/{engine.test.ts,PoolReplace.test.tsx,PoolInvoices.test.tsx,PoolRecovery.test.tsx}`, `apps/web/locales/{en,es,ar,ja}.json`, `apps/web/src/i18n/securityKeys.ts`, `scripts/testnet/make-manifest.{mjs,test.mjs}`, `packages/net-transport/src/{fetchTransport,fetchIsolation.test}.ts`, `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance: local `scan-secrets.sh`, `check-tx-review-guard.mjs`, `i18n/check.mjs`, `git diff --check`, and green hosted GitHub Actions CI across all affected workspaces and Privacy Pools V1 qualification (`registry.npmjs.org` unreachable in this VM; `node_modules` unavailable locally). Preserve existing tests and donor refs.
+
 ## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
 
 Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.

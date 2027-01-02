@@ -198,6 +198,25 @@ describe('fetch transport isolation and bounded failures', () => {
   });
 
   it.each([
+    { label: '429 seconds', status: 429, headers: new Headers({ 'Retry-After': '7' }), retryAfterMs: 7_000 },
+    { label: '503 HTTP-date', status: 503, headers: new Headers({ 'Retry-After': 'Tue, 29 Dec 2026 10:00:04 GMT' }), retryAfterMs: 4_000 },
+    { label: '500 ignored', status: 500, headers: new Headers({ 'Retry-After': '7' }), retryAfterMs: undefined },
+    { label: '429 without headers', status: 429, headers: undefined, retryAfterMs: undefined },
+  ])('preserves parsed Retry-After only for 429/503 ($label)', async ({ status, headers, retryAfterMs }) => {
+    vi.useFakeTimers({ now: Date.parse('Tue, 29 Dec 2026 10:00:00 GMT'), toFake: ['Date'] });
+    const stream = bodyStream('provider-body');
+    const send = vi.fn<FetchLike>(() => Promise.resolve(
+      headers === undefined ? { ok: false, status, body: stream } : { ok: false, status, body: stream, headers },
+    ));
+    const error: unknown = await createFetchTransport({ fetchImpl: send }).send(ENDPOINT, BODY, LIMITS).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RpcHttpError);
+    if (!(error instanceof RpcHttpError)) throw new Error('expected RpcHttpError');
+    expect(error.status).toBe(status);
+    expect(error.retryAfterMs).toBe(retryAfterMs);
+    expect(stream.locked).toBe(false);
+  });
+
+  it.each([
     [true, 0], [true, 100], [true, 600], [true, Number.NaN], [true, 200.5], [true, 503], [false, 200],
   ])('redacts a malformed upstream answer (ok %s, status %s) and calls it unusable, not a lost connection', async (ok, status) => {
     const send: FetchLike = () => Promise.resolve({ ok, status, body: bodyStream('ok') });

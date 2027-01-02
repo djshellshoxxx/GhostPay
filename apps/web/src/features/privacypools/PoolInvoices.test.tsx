@@ -178,4 +178,43 @@ describe('invoice lookup in the local ledger', () => {
       linkSpy.mockRestore();
     }
   }, 60_000);
+
+  it('retries a failed invoice link write after deposit and omits the warning when retry succeeds', async () => {
+    const user = userEvent.setup();
+    const s = setup({ ledger: evidence });
+    await registerInvoice();
+    const linkSpy = vi.spyOn(invoicesModule, 'linkInvoice').mockRejectedValueOnce(new Error('quota'));
+    try {
+      s.view();
+      await createVault(user);
+      await passBackup(user);
+      await signReview(user, await reviewDeposit(user, s));
+      await find('Deposit sent. Save a new encrypted backup.');
+      await find('In the pool');
+      expect(screen.queryByText('The invoice link could not be saved in this browser. Check your storage space; the note can still be found with Recover notes.')).toBeNull();
+      expect(linkSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      linkSpy.mockRestore();
+    }
+  }, 60_000);
+
+  it('warns when the invoice link cannot be saved on either attempt after deposit', async () => {
+    const user = userEvent.setup();
+    const s = setup({ ledger: evidence });
+    await registerInvoice();
+    const linkSpy = vi.spyOn(invoicesModule, 'linkInvoice')
+      .mockRejectedValueOnce(new Error('quota'))
+      .mockRejectedValueOnce(new Error('quota'));
+    try {
+      s.view();
+      await createVault(user);
+      await passBackup(user);
+      await signReview(user, await reviewDeposit(user, s));
+      await find('Deposit sent. Save a new encrypted backup.');
+      await find('The invoice link could not be saved in this browser. Check your storage space; the note can still be found with Recover notes.');
+      expect(linkSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      linkSpy.mockRestore();
+    }
+  }, 60_000);
 });

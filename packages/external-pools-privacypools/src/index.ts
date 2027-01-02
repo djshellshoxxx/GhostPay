@@ -1,5 +1,5 @@
 export { PrivacyPoolsAdapter, encodeNoteData, decodeNoteData, formatProof, DEFAULT_RELAY_FEE_CAP_BPS } from './adapter.js';
-export { RelayerHttpError, RelayOutcomeUnknownError, RelayFeeAboveCapError } from './errors.js';
+export { RelayerHttpError, RelayOutcomeUnknownError, RelayFeeAboveCapError, RelayerBelowMinimumError, RelayQuoteExpiredError } from './errors.js';
 export { createViemPpChainReader, assertImplementation, isKnownStateRoot, EIP1967_IMPLEMENTATION_SLOT, ROOT_HISTORY_SIZE } from './chain.js';
 export type { PpViemLike } from './chain.js';
 export { leanImtRoot, poseidon2 } from './merkle.js';
@@ -22,4 +22,4 @@ export type { Reconciliation } from './reconcile.js';
 export type { Attempt, AttemptKind, AttemptStatus, DepositIntent } from './journal.js';
 export { TxNotSentError } from './tx.js';
 export type { TxSender } from './tx.js';
-export { restoreBackup } from './backup.js';
+export { restoreBackup, MAX_BACKUP_FILE_BYTES } from './backup.js';

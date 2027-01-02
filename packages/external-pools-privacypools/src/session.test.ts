@@ -1,5 +1,5 @@
 /** The facade the web app calls: gated deposits, journalled sends, chain-evidence state (D5, D8, D9, D10, D12). */
-import { D1, D2, MemoryVaultStorage, S1, Vault, type PoolNote, type PreparedTx } from '@ghostpay/external-pools';
+import { D1, D2, MemoryVaultStorage, S1, Vault, type PoolNote, type PreparedTx, type TxReceiptLike } from '@ghostpay/external-pools';
 import { describe, expect, it, vi } from 'vitest';
 import { restoreBackup } from './backup.js';
 import { RelayOutcomeUnknownError } from './errors.js';
@@ -693,6 +693,51 @@ describe('deposit index after a broadcast that did not stick', () => {
     const ask = { ...ASK, asset: TOKEN_ASSET };
     const first = await fails(x, reverted(), ask);
     expect(pre(await x.s.prepareDeposit({ ...ask, depositor: D2 }))).toBe(pre(first));
+  });
+
+  it.each([
+    ['with a hash reported', lost()],
+    ['without a hash reported', lost(false)],
+  ])('clears the pending deposit and keeps the index when token approval outcome is unknown (%s)', async (_name, send) => {
+    const x = await world();
+    const ask = { ...ASK, asset: TOKEN_ASSET };
+    const first = await x.s.prepareDeposit(ask);
+    await expect(x.s.deposit(first, send, SIGN)).rejects.toThrow('receipt timeout');
+    expect(await x.s.pendingDeposits()).toEqual([]);
+    const retry = await x.s.prepareDeposit(ask);
+    expect(pre(retry)).toBe(pre(first));
+    expect(index(retry)).toBe('0');
+    const second = await x.s.prepareDeposit({ ...ask, depositor: D2 });
+    expect(pre(second)).toBe(pre(first));
+    expect(index(second)).toBe('0');
+  });
+
+  it('clears the pending deposit and keeps the index when token approval returns a malformed receipt', async () => {
+    const x = await world();
+    const ask = { ...ASK, asset: TOKEN_ASSET };
+    const first = await x.s.prepareDeposit(ask);
+    const malformed: TxSender = () => Promise.resolve(null as unknown as TxReceiptLike);
+    await expect(x.s.deposit(first, malformed, SIGN)).rejects.toMatchObject({ code: 'RECEIPT_INVALID' });
+    expect(await x.s.pendingDeposits()).toEqual([]);
+    const retry = await x.s.prepareDeposit(ask);
+    expect(pre(retry)).toBe(pre(first));
+    expect(index(retry)).toBe('0');
+    const second = await x.s.prepareDeposit({ ...ask, depositor: D2 });
+    expect(pre(second)).toBe(pre(first));
+    expect(index(second)).toBe('0');
+  });
+
+  it('does not mask an approval error with VAULT_LOCKED when the vault locks before rejection', async () => {
+    const x = await world();
+    const ask = { ...ASK, asset: TOKEN_ASSET };
+    const first = await x.s.prepareDeposit(ask);
+    const lockThenFail: TxSender = () => {
+      x.r.vault.lock();
+      return Promise.reject(new Error('receipt timeout'));
+    };
+    await expect(x.s.deposit(first, lockThenFail, SIGN)).rejects.toThrow('receipt timeout');
+    const { out } = await unlockAndReconcile(x);
+    expect(out.unresolved.map((u) => u.kind)).toEqual(['deposit']);
   });
 
   it('is not sent from a plan prepared before the other address broadcast it', async () => {
