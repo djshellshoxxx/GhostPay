@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:05:14Z",
+  "updated_at": "2027-01-02T13:06:24Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5412,6 +5412,32 @@
       "paths": [
         "apps/web/src/components/CameraImporter.tsx (feedParts complete batch handling only)",
         "apps/web/src/components/CameraImporter.multipart.test.tsx (multi-line trailing part cases only)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-C2",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:06:24Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-c2",
+      "scope": "Local only pending #1384 and #1387. Refresh the local tags list after the selected chain payment card successfully saves a tag. No change to vault access, obsolete tag lookup, recovery or scan behavior.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (successful card save triggers local list refresh only)",
+        "apps/web/e2e/flows.spec.ts (Local client tags post-save and lock assertions only)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-G4",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:06:24Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-g4",
+      "scope": "Local only pending #1384 and #1387. Ignore repeated camera frames of the same refused multipart session before invalidating the host error. Keep invalidation on new attempts. No QR reader, permission or payment changes.",
+      "paths": [
+        "apps/web/src/components/CameraImporter.tsx (refused session guard before camera submit only)",
+        "apps/web/src/components/CameraImporter.multipart.test.tsx (refused session host feedback only)"
       ]
     }
   ],
