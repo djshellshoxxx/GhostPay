@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:22:36Z",
+  "updated_at": "2027-01-02T12:23:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5057,6 +5057,20 @@
         "apps/web/src/lib/scanClient.historicalMatch.test.ts"
       ],
       "scope": "Retain below-cursor historical blocks when a returned ID did not yield a seller match. Verify subsequent healthy resume. Excludes finality tail, provider lag, network, Tor, recovery and scanPresentation tests. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-LANG-713A",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-lang-713a",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:23:25Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/LockNowButton.tsx",
+        "apps/web/src/components/LockNowButton.language.test.tsx",
+        "apps/web/e2e/lock-language.spec.ts"
+      ],
+      "scope": "Presentation only, local pending #1384/#1387. Mark the actual language and direction of the lock button and key-retention explanation, preserving accessible hint and keyboard focus."
     }
   ],
   "observed_external": [
