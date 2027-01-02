@@ -247,6 +247,7 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
   const [emptyWalletGeneration, setEmptyWalletGeneration] = useState<number>();
   // This failure belongs to local storage. Connecting or changing a wallet cannot clear it.
   const [journalError, setJournalError] = useState<DisplayMessage>();
+  const journalErrorSource = useRef<'read' | 'migration' | 'reconcile' | undefined>(undefined);
   // In-memory returned hashes are evidence for this tab only; their details stay behind the owner connection.
   const [returned, setReturned] = useState<readonly WalletAttempt[]>([]);
   const [saving, setSaving] = useState(false);
@@ -275,33 +276,48 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
       try {
         const active = readAttempts();
         setHasEntries(active.length > 0);
-        if (source === 'journal') setJournalError(undefined);
+        if (source === 'journal') {
+          journalErrorSource.current = undefined;
+          setJournalError(undefined);
+        }
         // Even a visible attempt may have gained a hash in another tab. Otherwise only
         // probe when dismissed guards might change the recovery controls or empty state.
         const visible = wallet === undefined ? active.length > 0 :
           active.some((a) => a.account === wallet.account.toLowerCase() && a.chainId === wallet.chainId);
         if (allowBackup && (source === 'resume' || !visible)) {
           // Keep an existing recovery connection available while rechecking. Never reuse a negative result.
+          let stage: 'read' | 'reconcile' = 'read';
           void diagnoseAttemptJournal(wallet).then(async (copies) => {
             if (current !== revision) return;
             if (source === 'resume' && copies.complete && copies.activeMirrorBehind === true) {
               // Another tab committed active evidence but failed to update the mirror. Reconcile under
               // the journal lock without the mount migration that reopens dismissed payments.
+              stage = 'reconcile';
               await withAttemptJournal(() => {
                 if (current !== revision) throw new Error('Wallet history check superseded');
               });
               // The mirror write notifies this view and the connected owner's rows.
               if (current !== revision) return;
             }
+            if (source === 'resume' && copies.complete && journalErrorSource.current === 'read') {
+              journalErrorSource.current = undefined;
+              setJournalError(undefined);
+            }
             setHasDismissed(copies.complete && (copies.dismissedPayments ?? 0) > 0);
             if (copies.complete && copies.ownerHasAttempts === false) setEmptyWalletGeneration(owner.generation);
           }).catch((e: unknown) => {
             if (current !== revision) return;
             setHasDismissed(false);
+            journalErrorSource.current = stage;
             setJournalError(captureUserMessage(e));
           });
         } else setHasDismissed(false);
-      } catch (e) { setHasEntries(true); setHasDismissed(false); setJournalError(captureUserMessage(e)); }
+      } catch (e) {
+        setHasEntries(true);
+        setHasDismissed(false);
+        journalErrorSource.current = 'read';
+        setJournalError(captureUserMessage(e));
+      }
       try { setReturned(readReturnedAttempts()); }
       catch { setReturned([]); }
     };
@@ -323,7 +339,12 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
   useEffect(() => {
     let mounted = true;
     alive.current = true;
-    void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setJournalError(captureUserMessage(e)); });
+    void migrateBrowserAttempts().catch((e: unknown) => {
+      if (mounted) {
+        journalErrorSource.current = 'migration';
+        setJournalError(captureUserMessage(e));
+      }
+    });
     return () => { mounted = false; alive.current = false; };
   }, []);
   const showHistory = hasEntries || (allowBackup && hasDismissed) || error !== undefined || journalError !== undefined;

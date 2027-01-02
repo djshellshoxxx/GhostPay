@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WalletAttempts } from './WalletAttempts';
+import * as journal from '../lib/duplicateAttemptJournal';
 import { ATTEMPT_JOURNAL_KEY, type WalletAttempt } from '../lib/duplicateAttemptJournal';
 import { enablePaymentGuards, readJournalCopies, readJournalSnapshot, updateJournalSnapshot } from '../lib/attemptJournalStorage';
+import { UserFacingError } from '../lib/errors';
 import { clearSession } from '../lib/session';
 
 const BLOCKED = /New transactions are blocked because this browser cannot read the full wallet attempt journal/;
@@ -107,4 +109,70 @@ it('identifies a damaged dismissed list without blaming the readable snapshot or
   for (const detail of [account, hash, dismissed]) expect(document.body.textContent).not.toContain(detail);
   expect(getRpc).not.toHaveBeenCalled();
   expect(await readJournalCopies()).toEqual({ snapshot, dismissed });
+});
+
+it('clears a temporary journal error on focus once diagnosis completes cleanly without writing', async () => {
+  const local = window.localStorage.getItem.bind(window.localStorage);
+  let failOnce = true;
+  const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
+    if (this === window.localStorage && k === ATTEMPT_JOURNAL_KEY && failOnce) {
+      failOnce = false;
+      throw new DOMException('temporarily unavailable', 'SecurityError');
+    }
+    return local(k);
+  });
+  const setItem = vi.spyOn(Storage.prototype, 'setItem');
+  const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+  try {
+    render(<WalletAttempts allowBackup />);
+    expect(await screen.findByText(BLOCKED)).toBeTruthy();
+    window.dispatchEvent(new Event('focus'));
+    await waitFor(() => { expect(screen.queryByText(BLOCKED)).toBeNull(); });
+    expect(setItem).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('keeps the blocked journal error visible on focus while the database copy remains corrupt', async () => {
+  await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[{"id":' }));
+  localStorage.setItem(ATTEMPT_JOURNAL_KEY, '[]');
+  render(<WalletAttempts allowBackup />);
+  expect(await screen.findByText(BLOCKED)).toBeTruthy();
+  const real = journal.diagnoseAttemptJournal;
+  let last: Promise<journal.AttemptJournalDiagnostic> | undefined;
+  const probe = vi.spyOn(journal, 'diagnoseAttemptJournal').mockImplementation((owner) => {
+    last = real(owner);
+    return last;
+  });
+  window.dispatchEvent(new Event('focus'));
+  expect(probe).toHaveBeenCalledOnce();
+  await act(async () => { await last; });
+  expect(screen.getByText(BLOCKED)).toBeTruthy();
+  expect(await readJournalSnapshot()).toBe('[{"id":');
+});
+
+it('does not clear a migration error on focus even when diagnosis completes cleanly', async () => {
+  const migrate = vi.spyOn(journal, 'migrateBrowserAttempts').mockRejectedValueOnce(
+    new UserFacingError('Migration failed'),
+  );
+  const real = journal.diagnoseAttemptJournal;
+  let last: Promise<journal.AttemptJournalDiagnostic> | undefined;
+  try {
+    render(<WalletAttempts allowBackup />);
+    expect(await screen.findByText('Migration failed')).toBeTruthy();
+    const probe = vi.spyOn(journal, 'diagnoseAttemptJournal').mockImplementation((owner) => {
+      last = real(owner);
+      return last;
+    });
+    window.dispatchEvent(new Event('focus'));
+    expect(probe).toHaveBeenCalledOnce();
+    const seen: { complete: boolean | undefined } = { complete: undefined };
+    await act(async () => { seen.complete = (await last)?.complete; });
+    expect(seen.complete).toBe(true);
+    expect(screen.getByText('Migration failed')).toBeTruthy();
+  } finally {
+    migrate.mockRestore();
+  }
 });
