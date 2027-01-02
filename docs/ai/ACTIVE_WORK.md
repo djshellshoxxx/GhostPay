@@ -1,6 +1,6 @@
 ## GP-0102-KEYBOARD · 2027-01-02
 
-Codex integration on `integration/0102-keyboard` from `45e350ce37cd6d26070419dc59905b55fc695f40`. Port the repeated Save focus behavior from `63c628e7ceef3a02a73457d522d9a03d866afbd0`. Own the pending-warning focus request in each direct form in `apps/web/src/views/Settings.tsx`, the Cancel focus effect in `apps/web/src/components/DowngradeConfirm.tsx` and related focus assertions in `apps/web/src/views/Settings.downgrade.test.tsx`. Verify both keyboard and pointer submission, unchanged consent and storage, Escape boundaries and focus return. Preserve all save, readback, retry, display and RPC behavior. Require independent review and green hosted CI.
+Codex integration on `integration/0102-keyboard` from `45e350ce37cd6d26070419dc59905b55fc695f40`. Port the repeated Save focus behavior from `63c628e7ceef3a02a73457d522d9a03d866afbd0`. Own the pending-warning focus request in each direct form in `apps/web/src/views/Settings.tsx`, the Cancel focus effect in `apps/web/src/components/DowngradeConfirm.tsx` and related focus assertions in `apps/web/src/views/Settings.downgrade.test.tsx` and the two direct form cases in `apps/web/e2e/settings-downgrade-confirm.spec.ts`. Verify both keyboard and pointer submission, unchanged consent and storage, Escape boundaries and focus return. Preserve all save, readback, retry, display and RPC behavior. Require independent review and green hosted CI.
 
 ## GP-0102-STANDARD - 2027-01-02
 
