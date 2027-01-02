@@ -540,8 +540,8 @@ describe('GP-1231-AG-CHECKOUT-REVOKE: idle lock without seller keys or unlocked 
   const plainFragment = `#gpi=v1.${encodeBase64Url(new TextEncoder().encode(canonicalize({ alg: 'none' })))}`;
   const pwFragment = `#gpi=v1.${encodeBase64Url(new TextEncoder().encode(canonicalize({ alg: 'A256GCM-PW' })))}`;
 
-  it('suspends a sole copy and notifies listeners even if history refuses to remove the invoice', async () => {
-    const { reasons, services } = armed(false, 'lean', true);
+  it.each([false, true])('locks even if history refuses to remove the invoice (recoverable: %s)', async (recoverable) => {
+    const { reasons, services } = armed(recoverable, 'lean', true);
     const guard = captureSessionGuard();
     const lock = vi.spyOn(services.vault, 'lock');
     setHash(pwFragment);
@@ -556,8 +556,10 @@ describe('GP-1231-AG-CHECKOUT-REVOKE: idle lock without seller keys or unlocked 
     expect(replace).toHaveBeenCalled();
     expect(reasons).toEqual(['idle']);
     expect(lock).toHaveBeenCalled();
-    expect(observedApp?.fragment).toBeUndefined();
-    expect(hasSession()).toBe(true);
+    expect(hasSession()).toBe(!recoverable);
+    // The shell unmounts mainPrelude while a sole copy is suspended.
+    if (recoverable) expect(observedApp?.fragment).toBeUndefined();
+    else expect(document.querySelector('button[data-view="pay"]')?.hasAttribute('disabled')).toBe(true);
     expect(guard).toThrow();
     expect(() => withSessionSecrets(() => undefined)).toThrow();
   });
