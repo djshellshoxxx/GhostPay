@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:10:28Z",
+  "updated_at": "2027-01-02T03:17:35Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4277,9 +4277,9 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/ppv1-hardening-20270101",
       "base_sha": "42886c6fefa90595715ea669b83e2cc840832c6c",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T20:09:59.291Z",
-      "heartbeat_at": "2027-01-01T20:16:53.206Z",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
       "scope": "PPV1 (OWNER_SCOPE_20261230_PPV1.md): guard headerless/late-created pool vault create and unconfirmed restore, fall back in historyLocator on bad/pruned ASP tx receipt or malformed Deposited log, bound artifactProvider response body streaming read.",
       "paths": [
         "apps/web/src/features/privacypools/vaultStorage.ts",
@@ -4294,7 +4294,10 @@
       ],
       "pr": 1369,
       "head_sha": "6c68dc6b51729a2f4b628c0e7e33aa9d0783c6b7",
-      "updated_at": "2027-01-01T20:47:27.627Z"
+      "updated_at": "2027-01-02T03:17:35Z",
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0101-AG-PPV1-FLOWS",
@@ -4302,9 +4305,9 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/ppv1-sender-prover-ui-20270101",
       "base_sha": "42886c6fefa90595715ea669b83e2cc840832c6c",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-01T20:23:32.330Z",
-      "heartbeat_at": "2027-01-01T20:24:30.291Z",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
       "scope": "PPV1 (OWNER_SCOPE_20261230_PPV1.md): require valid status and confirmations for reverted receipts in sender.ts, abort prover worker and post-lock spawn on lock/unmount, guard payment() and defer linkInvoice until deposit succeeds, cap BackupSection file size before file.text().",
       "paths": [
         "apps/web/src/features/privacypools/sender.ts",
@@ -4321,12 +4324,15 @@
       ],
       "pr": 1371,
       "head_sha": "c119a39e4b20f4f22d7118dc50567a692c7cbfd9",
-      "updated_at": "2027-01-01T20:39:48.702Z"
+      "updated_at": "2027-01-02T03:17:35Z",
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0101-AG-PPV1-ADAPTER",
       "worker": "Antigravity autonomous",
-      "status": "ready_for_review",
+      "status": "integrated",
       "branch": "fix/ppv1-adapter-asp-recover-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
       "head_sha": "fd86de44dfdf2b2f076fc8f70e68a71f65041a06",
@@ -4337,12 +4343,16 @@
         "packages/external-pools-privacypools/src/asp.ts",
         "packages/external-pools-privacypools/src/asp.test.ts"
       ],
-      "updated_at": "2027-01-01T20:34:22.445Z"
+      "updated_at": "2027-01-02T03:17:35Z",
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0101-AG-PPV1-RELAYER",
       "worker": "Antigravity autonomous",
-      "status": "ready_for_review",
+      "status": "integrated",
       "branch": "fix/ppv1-relayer-reconcile-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
       "head_sha": "6ac5d284ef0b07482dad76057c423d958079789c",
@@ -4357,12 +4367,16 @@
         "apps/web/src/features/privacypools/invoices.ts",
         "apps/web/src/features/privacypools/invoices.test.ts"
       ],
-      "updated_at": "2027-01-01T20:40:45.699Z"
+      "updated_at": "2027-01-02T03:17:35Z",
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0101-AG-PPV1-CHAIN",
       "worker": "Antigravity autonomous",
-      "status": "ready_for_review",
+      "status": "integrated",
       "branch": "fix/ppv1-chain-tx-warnings-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
       "head_sha": "15931626cff0b3d724d28fafc7d83410fe3f7c63",
@@ -4378,12 +4392,16 @@
         "packages/external-pools-privacypools/src/session.ts",
         "packages/external-pools-privacypools/src/session.test.ts"
       ],
-      "updated_at": "2027-01-01T20:47:27.628Z"
+      "updated_at": "2027-01-02T03:17:35Z",
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0101-AG-EXT-POOLS",
       "worker": "Antigravity autonomous",
-      "status": "ready_for_review",
+      "status": "integrated",
       "branch": "fix/external-pools-and-ppv1-scripts-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
       "head_sha": "948a43c1540117eb5711e1a48f24256fcd78f1a2",
@@ -4396,7 +4414,11 @@
         "scripts/privacy-pools/manifest-pins.mjs",
         "scripts/tests/privacy-pools-deployment.test.mjs"
       ],
-      "updated_at": "2027-01-01T20:46:59.172Z"
+      "updated_at": "2027-01-02T03:17:35Z",
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0101-AG-CORE-FIXES",
@@ -4531,7 +4553,7 @@
       "worker": "Codex integration",
       "branch": "integration/0102-v1",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-02T01:47:35Z",
       "owned_paths": [
         "apps/web/src/features/privacypools/BackupSection.tsx",
@@ -4581,7 +4603,7 @@
       ],
       "scope": "Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI.",
       "head_sha": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
-      "updated_at": "2027-01-02T02:57:49Z",
+      "updated_at": "2027-01-02T03:17:35Z",
       "paths": [
         "apps/web/src/features/privacypools/BackupSection.tsx",
         "apps/web/src/features/privacypools/DepositSection.tsx",
@@ -4628,10 +4650,13 @@
         "scripts/privacy-pools/verify-sepolia-deployment.mjs",
         "scripts/tests/privacy-pools-deployment.test.mjs"
       ],
-      "heartbeat_at": "2027-01-02T02:57:49Z",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
       "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "pr": 1379,
-      "integration_pr": 1379
+      "integration_pr": 1379,
+      "integrated_via": 1379,
+      "merge_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "integrated_at": "2027-01-02T03:17:08Z"
     },
     {
       "id": "GP-0102-INTEGRATE-TESTS",
@@ -4743,9 +4768,9 @@
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "4e36c21bd285c5fbfa26c8aebe966975f2e32b8d",
-      "heartbeat_at": "2027-01-02T03:10:28Z",
-      "updated_at": "2027-01-02T03:10:28Z"
+      "head_sha": "6f36b4236e97a0121e0dd43a6ee062c4edfbed66",
+      "heartbeat_at": "2027-01-02T03:17:35Z",
+      "updated_at": "2027-01-02T03:17:35Z"
     },
     {
       "id": "GP-0102-RECOVERY",
