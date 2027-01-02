@@ -9240,3 +9240,14 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: held PR `#1138` (`packages/external-pools/src/vault.ts`), Codex PR `#1368` and `storage.matrix.ts`, PR `#1352`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: headerless non-empty storage blocks `createPoolVault` and forces replace confirmation in `VaultGate`; late-created vault blocks unconfirmed restore without calling `aside()`; `historyLocator.find` falls back to `usedPrecommitments` + `newestFirst` when `getTransactionLogs` rejects or contains a malformed `Deposited` log from an ASP-pointed tx (keeping strict decoding in log scans); `artifactProvider` enforces bounded streaming reads (`DEFAULT_MAX_ARTIFACT_BYTES`, `Content-Length` early reject, non-stream fallback) before SHA-256 verification.
+
+## GP-0101-AG-PPV1-FLOWS · Privacy Pools V1 sender receipt finality, prover lock cancellation, DepositSection linkInvoice & BackupSection size cap · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-sender-prover-ui-20270101` (base `origin/main` `42886c6fefa90595715ea669b83e2cc840832c6c`)
+- Scope: `OWNER_SCOPE_20261230_PPV1.md` (0xbow Privacy Pools V1 only; testnet-only, disabled by default, outside lean beta).
+- Owned paths:
+  - `apps/web/src/features/privacypools/{sender.ts,sender.test.ts,proverClient.ts,prover.test.ts,runtime.ts,PrivacyPoolsView.tsx,DepositSection.tsx,PoolInvoices.test.tsx,BackupSection.tsx,PrivacyPoolsView.test.tsx}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.
