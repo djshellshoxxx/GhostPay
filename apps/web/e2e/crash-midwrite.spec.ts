@@ -103,20 +103,26 @@ test('encrypted vault: a crash right after "saved" keeps the vault, which unlock
 });
 
 test('encrypted vault: a crash inside the first vault write leaves no vault, never a corrupt one', async () => {
-  // Test-only: once the app issues the vault record write, report it and hold the renderer inside that task, so the
-  // IndexedDB transaction cannot commit before the kill.
-  await profile.context.addInitScript(() => {
+  // A timed renderer stall can expire before the driver kills Chromium. Queue a read after
+  // the real add, then keep that same transaction busy until process death.
+  await profile.context.addInitScript((database) => {
     const add = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'add')?.value as (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['add']>) => IDBRequest<IDBValidKey>;
     IDBObjectStore.prototype.add = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['add']>) {
       const request = add.apply(this, args);
-      if (this.name === 'vault') {
-        console.log('GP_VAULT_WRITE_ISSUED');
-        const end = Date.now() + 60_000;
-        while (Date.now() < end) { /* hold the transaction open */ }
+      if (this.transaction.db.name === database && this.name === 'vault') {
+        const written = this.count(args[1]);
+        written.onsuccess = () => {
+          if (written.result !== 1) throw new Error('The pending vault record must be visible before the crash');
+          const keepOpen = (): void => {
+            this.count().onsuccess = keepOpen;
+          };
+          keepOpen();
+          console.log('GP_VAULT_WRITE_ISSUED');
+        };
       }
       return request;
     };
-  });
+  }, VAULT_DB);
   await profile.page.goto('/');
   await generateKeys(profile.page);
   const issued = profile.page.waitForEvent('console', { predicate: (m) => m.text() === 'GP_VAULT_WRITE_ISSUED', timeout: 90_000 });
