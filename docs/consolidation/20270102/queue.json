@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T03:39:32Z",
+    "checked": "2027-01-02T03:45:03Z",
     "main": "78711f28bfd690dc36f16b86c1e07500aee48686",
     "newOrChanged": [],
     "total": 48,
     "refs": 1432,
-    "claims": "6abcd587cc70c3864ecfe1456ceb964ba0b6d7aa",
+    "claims": "a22ccca2aa838b0f4e530f0f397b4233283a2801",
     "lock": "37b8e131405fbe0cc2b300eed3483d2c5c31c10e"
   },
   "lanes": {
@@ -166,6 +166,50 @@
       },
       "reviewedHead": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
       "sourceReview": "Independent AI review, all five files and both direct forms. No blocking findings."
+    },
+    "interop": {
+      "name": "Offline verification, scan and journal tests",
+      "initialBase": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "initialHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
+      "base": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "sourceHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
+      "tree": "6af42ef43ae0b0fb4dc83ccc6aaae913191065a9",
+      "reviewedHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
+      "reviewedPaths": 5,
+      "status": "REPAIRING",
+      "blocker": "Preliminary exact source review complete. Browser qualification, updated base and hosted checks pending.",
+      "sources": [],
+      "ports": [],
+      "summary": "Check offline signer pins, two scan route changes, per-request cancellation and wallet silence during refused journal admission. No production changes.",
+      "sourceReview": "Independent AI source review found no blocking issues at the tested initial head. A second review is required after reconciliation with main.",
+      "donors": {
+        "test/ghostpay-recovery-interoperability-20261120-9a4ab6": "37760c3655c48fa190c0f2324072cb506cf1b88d",
+        "qa/private-scan-248-baseline-20261128": "18b367457103fb1731a5b4ef5c51faa37a010e47",
+        "ux/nov28-export": "a6244991afd7e8f8310a88901940e0c7d95ed68d",
+        "test/journal-qa-i1-rev-i6-boundaries-20261129": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535"
+      },
+      "selectedTests": {
+        "test/ghostpay-recovery-interoperability-20261120-9a4ab6": {
+          "commit": "f922e3cdf92d50b26ee3574ef7234e5e716d4768",
+          "path": "packages/invoice-schema/src/verificationStatus.test.ts",
+          "contribution": "Plain v1 invoice verification with a required trusted signer and no browser cryptography API."
+        },
+        "qa/private-scan-248-baseline-20261128": {
+          "commit": "797f75ac8d91ae8e5872218028365496e67fc7d3",
+          "path": "apps/web/src/lib/scanPrivacy.clients.test.ts",
+          "contribution": "Revoke a private scan route before opening and between requests."
+        },
+        "ux/nov28-export": {
+          "commit": "a6244991afd7e8f8310a88901940e0c7d95ed68d",
+          "path": "apps/web/src/lib/scanPrivacy.clients.test.ts",
+          "contribution": "Cancel a request after the handshake while the mock endpoint withholds a reply."
+        },
+        "test/journal-qa-i1-rev-i6-boundaries-20261129": {
+          "commit": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535",
+          "path": "apps/web/src/lib/walletJournal.adversarial.test.ts",
+          "contribution": "Require no provider contact during blocked admission, legacy duplicate migration and reopening."
+        }
+      }
     }
   },
   "mainChecks": {

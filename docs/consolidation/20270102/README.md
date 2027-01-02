@@ -1,6 +1,6 @@
 # GhostPay consolidation · January 2, 2027
 
-Updated 2027-01-02T03:39:32Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
+Updated 2027-01-02T03:45:03Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
 
 - Discovery main [`77188aad61f1608da73f7224f53f4c8955e5ed20`](https://github.com/djshellshoxxx/GhostPay/commit/77188aad61f1608da73f7224f53f4c8955e5ed20). The census included 57 open pull requests and 1,430 branch refs.
 - Current main [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686). [Hosted checks](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686/checks) show 35 success.
@@ -9,7 +9,7 @@ Updated 2027-01-02T03:39:32Z. Evidence only. Keep this branch separate from main
 
 ## Serialized queue
 
-Only the coordinator merges through the [integration lock](https://github.com/djshellshoxxx/GhostPay/blob/37b8e131405fbe0cc2b300eed3483d2c5c31c10e/integration-lock.json). The [claim registry](https://github.com/djshellshoxxx/GhostPay/blob/6abcd587cc70c3864ecfe1456ceb964ba0b6d7aa/claims.json) records ownership. Discovery, source and queue pins are separate. A green donor does not qualify a different composition. Reviews are independent AI source checks. They confer no human approval or external audit.
+Only the coordinator merges through the [integration lock](https://github.com/djshellshoxxx/GhostPay/blob/37b8e131405fbe0cc2b300eed3483d2c5c31c10e/integration-lock.json). The [claim registry](https://github.com/djshellshoxxx/GhostPay/blob/a22ccca2aa838b0f4e530f0f397b4233283a2801/claims.json) records ownership. Discovery, source and queue pins are separate. A green donor does not qualify a different composition. Reviews are independent AI source checks. They confer no human approval or external audit.
 
 ### 1. EVM testnet, checkout and recovered tests · [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378)
 
@@ -39,7 +39,7 @@ Only the coordinator merges through the [integration lock](https://github.com/dj
 
 - Isolated port from [#906](https://github.com/djshellshoxxx/GhostPay/pull/906).
 - Base [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686), integration head [`1866289a699020ff9b3756f0a6a993947d50ccd2`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2), tree `30c0ac06eedbffade1c7270055d82d239d2c20e2`.
-- Hosted check rollup on the integration head shows 19 in progress, 14 queued, 1 skipped, 3 success.
+- Hosted check rollup on the integration head shows 13 in progress, 1 neutral, 1 skipped, 24 success.
 - Additional test sources [`af949058e6449e837c19b47fb4d4afd518f434d8`](https://github.com/djshellshoxxx/GhostPay/commit/af949058e6449e837c19b47fb4d4afd518f434d8) and [`3adaf33888672f2a38729a47f80e8ee2ab1ceb74`](https://github.com/djshellshoxxx/GhostPay/commit/3adaf33888672f2a38729a47f80e8ee2ab1ceb74).
 - Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture. Keep the first-write transaction alive with a real IndexedDB read through the crash.
 
@@ -50,6 +50,14 @@ Only the coordinator merges through the [integration lock](https://github.com/dj
 - Isolated port from [`63c628e7ceef3a02a73457d522d9a03d866afbd0`](https://github.com/djshellshoxxx/GhostPay/commit/63c628e7ceef3a02a73457d522d9a03d866afbd0).
 - Base [`45e350ce37cd6d26070419dc59905b55fc695f40`](https://github.com/djshellshoxxx/GhostPay/commit/45e350ce37cd6d26070419dc59905b55fc695f40), integration head `ef1b3df597e158b5c33530a372afd63a5c1a4892`, tree `8881f0d2508ddb875293b1f230aa34616f229df5`.
 - Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions.
+
+### 5. Offline verification, scan and journal tests · local candidate
+
+**REPAIRING**. Preliminary exact source review complete. Browser qualification, updated base and hosted checks pending.
+
+- Isolated port from [`37760c3655c48fa190c0f2324072cb506cf1b88d`](https://github.com/djshellshoxxx/GhostPay/commit/37760c3655c48fa190c0f2324072cb506cf1b88d), [`18b367457103fb1731a5b4ef5c51faa37a010e47`](https://github.com/djshellshoxxx/GhostPay/commit/18b367457103fb1731a5b4ef5c51faa37a010e47), [`a6244991afd7e8f8310a88901940e0c7d95ed68d`](https://github.com/djshellshoxxx/GhostPay/commit/a6244991afd7e8f8310a88901940e0c7d95ed68d), [`4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535`](https://github.com/djshellshoxxx/GhostPay/commit/4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535).
+- Base [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686), integration head `42181a543cc3c01a362bb7351a089a1828d85c35`, tree `6af42ef43ae0b0fb4dc83ccc6aaae913191065a9`.
+- Check offline signer pins, two scan route changes, per-request cancellation and wallet silence during refused journal admission. No production changes.
 
 ## Post-merge verification
 
@@ -80,7 +88,7 @@ Owners include grouped assignments and branch families. Separate claim reference
 
 | PR | Exact source | Decision | GitHub | Checks at source | Disposition |
 |---|---|---|---|---|---|
-| [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380) | [`1866289a69`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2) | EXTERNALLY BLOCKED | OPEN | 19 in progress, 14 queued, 1 skipped, 3 success | Waiting for all applicable hosted checks on the independently reviewed commit. |
+| [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380) | [`1866289a69`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2) | EXTERNALLY BLOCKED | OPEN | 13 in progress, 1 neutral, 1 skipped, 24 success | Waiting for all applicable hosted checks on the independently reviewed commit. |
 | [#1379](https://github.com/djshellshoxxx/GhostPay/pull/1379) | [`7c5f48f1af`](https://github.com/djshellshoxxx/GhostPay/commit/7c5f48f1afbfec560e4c94bdbf365801036f5b2a) | MERGED | MERGED | 1 neutral, 3 skipped, 43 success | Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing. |
 | [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378) | [`dafc9345c6`](https://github.com/djshellshoxxx/GhostPay/commit/dafc9345c649e694f829c9d23159b22d7dad35cd) | MERGED | MERGED | 2 neutral, 3 skipped, 43 success | Keep Revoke and idle lock intact, verify journals and sweep state, pause late scan replays, recover four isolated test ports. |
 | [#1377](https://github.com/djshellshoxxx/GhostPay/pull/1377) | [`f78bd9a7a9`](https://github.com/djshellshoxxx/GhostPay/commit/f78bd9a7a98279ffeaa238299b4f44dc9a244b56) | MERGED | MERGED | 2 failure, 1 neutral, 4 skipped, 33 success | Shard 2 expected Finished when the fixture returned no saved observation. Require the unverified replay warning and pause automatic scans for newly saved blocks. |
