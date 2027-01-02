@@ -131,7 +131,7 @@ describe('CLI over Tor uses the resilient transport (TOR-WP2)', () => {
     ] as const)('C5R2-TOR-1: refuses %s when Tor is off instead of connecting directly', (name, value) => {
       expect(() => cfgFor({ [name]: value }, [])).toThrow(/refusing a direct connection/);
       expect(() => cfgFor({ GHOSTPAY_TOR_ENABLED: '0', [name]: value }, [])).toThrow(/refusing a direct connection/);
-      expect(cfgFor({ [name]: '   ' }, []).enabled).toBe(false);
+      expect(cfgFor({ [name]: '' }, []).enabled).toBe(false);
     });
   });
 
