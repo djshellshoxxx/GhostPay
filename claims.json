@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:34:31Z",
+  "updated_at": "2027-01-02T12:35:20Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5214,6 +5214,33 @@
         "packages/payment-uri/src/eip3770.registry.test.ts"
       ],
       "scope": "Use one EIP-3770 registry snapshot per payment URI parse. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-B",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T12:35:20Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-b",
+      "scope": "Local only pending #1384 and #1387. Match SDK invoice schema token and compressed prefix syntax to existing runtime checks.",
+      "paths": [
+        "packages/sdk/src/schemas.ts (invoice address syntax only)",
+        "packages/sdk/src/schemas.test.ts (invoice address cases)",
+        "packages/sdk/schema/invoice.v1.schema.json (generated address syntax)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-D",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T12:35:20Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-d",
+      "scope": "Local only pending #1384 and #1387. Preserve keyboard focus at inline multipart QR boundaries. Excludes full-screen and downloads.",
+      "paths": [
+        "apps/web/src/components/QrFrame.tsx (inline previous/next focus only)",
+        "apps/web/src/components/QrFrame.test.tsx (inline boundary focus only)"
+      ]
     }
   ],
   "observed_external": [
