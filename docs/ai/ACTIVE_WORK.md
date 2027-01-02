@@ -1,6 +1,12 @@
 ## GP-INVENTORY-0102 · approved #1249 integration and reconciliation
 Codex on engineering/gp-inventory-0102 from a613acfac458756fb5c385d42868adb7d21cf0d8. Own #1249 donor paths, beta inventory and archived terminal claims. Verify ledger pins, session budgets, archive round trip and targeted regressions. Check [terminal claim archive](ACTIVE_WORK.archive-0102.md) for older references.
 
+## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
+
+Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.
+
+Owned paths include packages/chain-adapters/src/rpc{,.test}.ts (paired source identity), scripts/{sepolia-provider.test,testnet/review-sepolia,testnet/review-sepolia.test}.mjs, and web AppShell, settings, scanContacts, Scan, manifest, sepoliaReview, invoiceCreate, CreateInvoice and focused tests. Require duplicate-source refusal before reads and disabled invoice and deployment paths in the isolated sepolia-review mode. Other builds keep their existing payment scope. Require independent review and exact-head CI.
+
 ## Agent long-term context stack, scoped rules & lean plugin defaults (2026-12-28)
 
 Worker: Antigravity (`chore/agent-long-term-context-stack`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.

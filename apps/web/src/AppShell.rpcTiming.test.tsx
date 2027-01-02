@@ -102,6 +102,16 @@ describe('saved Tor Browser timing outside Scan', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it('refuses a duplicate secondary even after caching the primary', async () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      ...DEFAULT_SETTINGS, rpcUrls: { 84532: FIRST }, rpcUrlsSecondary: { 84532: 'https://FIRST.example:443' },
+    }));
+    const { app, createRpc } = shell();
+    await expect(app.getRpc(CHAIN)).resolves.toBeDefined();
+    await expect(app.getSecondaryRpc(CHAIN)).rejects.toMatchObject({ translation: { key: 'manifest.readback.secondRpc' } });
+    expect(createRpc).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshes the primary and secondary clients used by Pay and Sweep without changing destinations', async () => {
     const { app, createRpc } = shell();
     expect(createRpc).not.toHaveBeenCalled();

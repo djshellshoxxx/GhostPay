@@ -375,25 +375,26 @@ describe('Scan privacy (spec 10)', () => {
     for (const c of scans) expect((c.params[0] as { fromBlock: bigint }).fromBlock % 1000n).toBe(0n);
   });
 
-  it('describes both roles on the same endpoint and leaves both client opens to Start', async () => {
+  it.each(['Settings RPC', 'custom endpoint'])('blocks a secondary matching the effective %s before opening either client', async (source) => {
     generateSession();
-    const url = 'https://rpc.test:8443/private-path?token=fixture';
+    const custom = source === 'custom endpoint';
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      rpcUrls: { '84532': url }, rpcUrlsSecondary: { '84532': url },
+      rpcUrls: { '84532': 'https://rpc.test/' },
+      rpcUrlsSecondary: { '84532': custom ? 'https://SCAN.test:443' : 'https://RPC.test:443' },
     }));
-    const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))));
-    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({
+      transport: 'tor-browser', endpoints: custom ? { '84532': 'https://scan.test/' } : {},
+    }));
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    expectNoContacts();
     await user.type(screen.getByLabelText('Start block'), '100');
-    const start = screen.getByRole('button', { name: 'Start scan' });
-    const named = ['Scan RPC: https://rpc.test:8443', 'Second RPC: https://rpc.test:8443'];
-    expect(contacts().getAllByRole('listitem').map((item) => item.textContent)).toEqual(named);
-    expect(screen.getByRole('button', { name: 'Start scan', description: 'RPC privacy ' + named.join(' ') })).toBe(start);
-    expect(disclosure().getByText('Second RPC:')).toBeTruthy();
-    expect(document.body.innerHTML).not.toMatch(/private-path|token=fixture/);
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Scan blocked: the second RPC configured for this chain could not be used/)).toBeTruthy();
     expect(createRpc).not.toHaveBeenCalled();
-    await user.click(start);
-    expect(await screen.findByText(/Finished\./)).toBeTruthy();
-    expect(createRpc.mock.calls.map(([, endpoint]) => endpoint)).toEqual([url, url]);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Finished\./)).toBeNull();
   });
 
   it.each(['tor-browser', 'local-proxy'] as const)('ignores duplicate URLs outside the selected %s path', async (transport) => {

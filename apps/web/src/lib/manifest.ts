@@ -2,6 +2,7 @@ import {
   canonicalAnnouncer,
   createReconciledClient,
   loadDeployment,
+  sharesRpcSource,
   verifyManifestOnChain,
   verifyObjectManifestSignature,
   type DeploymentManifest,
@@ -10,6 +11,7 @@ import {
 import { BUNDLED_MANIFESTS } from './bundledManifests';
 import type { MessageDescriptor } from './errors';
 import { pagesOriginAllowsPayments } from './pagesOrigin';
+import { inSepoliaReview } from './sepoliaReview';
 import { RELEASE_PUBLIC_KEYS } from './releaseKeys';
 
 /**
@@ -50,6 +52,7 @@ export function loadBundledManifest(
   source: Readonly<Record<string, string>> = BUNDLED_MANIFESTS,
   releaseKeys: readonly string[] = RELEASE_PUBLIC_KEYS,
 ): ManifestState {
+  if (inSepoliaReview()) return { status: 'absent' };
   const text = Object.hasOwn(source, String(chainId)) ? source[String(chainId)] : undefined;
   if (text === undefined) return { status: 'absent' };
   if (!pagesOriginAllowsPayments()) return { status: 'invalid', reason: { key: 'app.pagesOriginMismatch' } };
@@ -153,7 +156,7 @@ export async function verifyManifestState(
   if (announcer !== undefined && state.manifest.announcer.toLowerCase() !== announcer.toLowerCase()) return invalid('readback');
   if (client.chainId !== state.manifest.chainId) return invalid('readback');
   if (secondary.kind === 'unavailable') return invalid('second-rpc-unavailable');
-  if (secondary.kind === 'client' && secondary.client.chainId !== client.chainId) return invalid('second-rpc-unavailable');
+  if (secondary.kind === 'client' && (secondary.client.chainId !== client.chainId || sharesRpcSource(client, secondary.client))) return invalid('second-rpc-unavailable');
   let primaryFailed = false;
   let secondFailed = false;
   let primaryReverted = false;

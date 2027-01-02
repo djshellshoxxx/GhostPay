@@ -11,6 +11,7 @@ import {
   type LineItem,
   type RandomSource,
 } from '@ghostpay/invoice-schema';
+import { inSepoliaReview, matchesSepoliaCandidate } from './sepoliaReview';
 import { UserFacingError } from './errors';
 import { fiatDecimals, parseUnits, taxFor } from './format';
 import { getSessionPublic, withSigningKey } from './session';
@@ -92,6 +93,7 @@ function tokenSymbol(chainId: number, token: string): string {
 
 /** Token choices for a chain: native plus allowlisted tokens. */
 export function tokenChoices(chainId: number): readonly { value: string; label: string }[] {
+  if (inSepoliaReview()) return [];
   const chain = findChain(chainId);
   const native = { value: 'native', label: chain?.nativeSymbol ?? 'native' };
   return [native, ...tokensForChain(chainId).map((t) => ({ value: t.address.toLowerCase(), label: t.symbol }))];
@@ -104,6 +106,12 @@ export async function buildInvoiceLink(
   nowSeconds: number,
   rng?: RandomSource,
 ): Promise<CreatedInvoice> {
+  if (inSepoliaReview()) {
+    if (!matchesSepoliaCandidate(form.chainId, form.token)) {
+      throw new UserFacingError({ key: 'error.invoiceCreate.thatTokenIsNotOnTheAllowlistForThisChain' });
+    }
+    throw new UserFacingError({ key: 'pay.error.noManifest' });
+  }
   const pub = getSessionPublic();
   if (pub === undefined) throw new UserFacingError({ key: 'error.invoiceCreate.loadOrGenerateSellerKeysFirstSellerKeys' });
   const chain = findChain(form.chainId);

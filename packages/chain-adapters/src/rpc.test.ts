@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChainAdapterError } from './errors.js';
 import { SEPOLIA } from './fixtures.testutil.js';
 import {
-  RpcHttpError, createClient, createReconciledClient, fetchTransport, parseQuantity, requestWithFallbackCheck, validateRpcUrl, type RpcTransport,
+  RpcHttpError, createClient, createReconciledClient, fetchTransport, parseQuantity, requestWithFallbackCheck, validateRpcUrl, withSignal, type RpcTransport,
 } from './rpc.js';
 import { FakeRpcError, fakeTransport, noSleep } from './rpc.testutil.js';
 
@@ -349,6 +349,16 @@ describe('L2-F1: a node-reported revert is a sanitized flag on the error', () =>
 });
 
 describe('requestWithFallbackCheck', () => {
+  it('refuses a second view of the primary before either read', async () => {
+    const transport = fakeTransport(() => '0xaa36a7');
+    const client = await createClient(SEPOLIA, URL_OK, { transport, ...opts });
+    const send = vi.spyOn(transport, 'send');
+    const view = withSignal(client, new AbortController().signal);
+    await expect(requestWithFallbackCheck(client, view, 'eth_blockNumber', [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    expect(() => createReconciledClient(client, view)).toThrow(/independent/);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('returns the agreed result and detects disagreement / chain mismatch', async () => {
     const mkc = (v: unknown, chain = '0xaa36a7') =>
       createClient(SEPOLIA, URL_OK, { transport: fakeTransport((m) => (m === 'eth_chainId' ? chain : v)), ...opts });
