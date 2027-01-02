@@ -284,13 +284,14 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     const from = assertNonZeroAddress(r.stealth.address, 'stealth.address');
     const signerAddr = assertNonZeroAddress(r.stealth.signer.address, 'stealth.signer.address');
     if (signerAddr.toLowerCase() !== from.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
-    if (typeof r.amount !== 'bigint' || r.amount <= 0n || r.amount > MAX_UINT256) return fail('INVALID_INPUT', 'amount out of range');
+    if (typeof r.amount !== 'bigint' || r.amount <= 0n || r.amount >= MAX_DEPOSIT) return fail('INVALID_INPUT', 'amount out of range');
     if (r.asset !== 'native') assertNonZeroAddress(r.asset, 'asset');
     const k = this.checkQuote(r, q);
     // Re-checked here because this is the last step before signing; the quote may be old.
-    const entry = this.entryFor(r.chainId);
-    await verifyCodeHashes(this.d.chain, entry);
-    await assertImplementation(this.d.chain, entry);
+    const c = await this.resolve(r.chainId, r.asset, { verifyCode: true, requireAlive: true });
+    if (r.amount < c.minimumDeposit) return fail('NOT_SUPPORTED', 'amount is below the pool minimum deposit');
+    const used = (await this.read(r.chainId, c.entrypoint, entrypointAbi, 'usedPrecommitments', [k.precommitment])) as boolean;
+    if (used) return fail('INVALID_INPUT', 'deposit precommitment has already been used');
     if (r.asset === 'native') {
       const data = encodeFunctionData({ abi: entrypointAbi, functionName: 'deposit', args: [k.precommitment] });
       return [{ kind: 'deposit', from, to: k.entrypoint, data, value: r.amount, chainId: r.chainId, description: 'Deposit into Privacy Pools from your one-time address' }];
@@ -511,7 +512,12 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     }
     const { leaves, lastRoot } = await readStateLeaves(this.d.chain, chainId, pool, BigInt(entry.deploymentBlock ?? 0), SCAN_CHUNK);
     const emptyPool = leaves.length === 0 && (await this.read(chainId, pool, poolAbi, 'currentRoot')) === 0n;
-    if (!emptyPool && !(await accepted(lastRoot))) return fail('STATE_UNAVAILABLE', 'state leaves do not match a recent on-chain root; retry');
+    if (!emptyPool) {
+      const computed = this.d.crypto.merkleRoot(leaves);
+      if (computed !== lastRoot || !(await accepted(computed))) {
+        return fail('STATE_UNAVAILABLE', 'state leaves do not match a recent on-chain root; retry');
+      }
+    }
     return leaves;
   }
 
@@ -642,16 +648,20 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
    */
   public async prepareSelfRelayExit(n: PoolNote, q: ExitQuote, from: Address): Promise<PreparedTx[]> {
     assertChainAllowed(n.chainId);
-    if (q.via !== 'self' || q.noteId !== n.noteId || n.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'quote is not a self-broadcast quote for this note');
+    if (q.via !== 'self' || q.noteId !== n.noteId || q.routeId !== 'privacy-pools' || n.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'quote is not a self-broadcast quote for this note');
+    if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
     const sender = assertNonZeroAddress(from, 'from');
     const dest = assertNonZeroAddress(q.destination, 'destination');
     const d = decodeNoteData(n.adapterData);
     const c = await this.resolve(n.chainId, n.asset, { verifyCode: true, requireAlive: false });
     this.checkNoteConsistency(n, d, c);
+    if (q.grossAmount !== d.value || q.feeAmount !== 0n || q.netAmount !== d.value) return fail('ACCOUNTING_MISMATCH', 'quote amounts are inconsistent');
+    assertAccounting(d.value, q.netAmount, q.feeAmount);
     const data = this.encodeData(dest, dest, 0n);
     if ((q.adapterData['withdrawalData'] ?? '').toLowerCase() !== data.toLowerCase()) {
       return fail('RELAYER_REJECTED', 'quote withdrawal data does not match the destination');
     }
+    if (await this.isSpent(n.chainId, c.pool, d.nullifierHash)) return fail('NOTE_STATE', 'note is already spent');
     const { bundle, withdrawal } = await this.buildProof(n, d, c, data);
     const call = encodeFunctionData({ abi: entrypointAbi, functionName: 'relay', args: [withdrawal, formatProof(bundle, 8) as never, d.scope] });
     return [{ kind: 'exit', from: sender, to: c.entrypoint, data: call, value: 0n, chainId: n.chainId, description: 'Withdraw from Privacy Pools to your destination (self-broadcast)' }];
