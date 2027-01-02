@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T02:27:53Z",
+  "updated_at": "2027-01-02T02:31:10Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3894,9 +3894,9 @@
       "base_sha": "8251266dbf7251e26bdcaec156121003e7afa4e8",
       "head_sha": "7fb749997c168c02cd3d930872897393da1264e9",
       "pr": 1352,
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2026-12-31T20:12:53.815Z",
-      "heartbeat_at": "2027-01-01T20:23:04.531Z",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
       "scope": "Failed Continue Revoke retention (LEDGER:448), S3-19 exact-allowance Revoke (Pay.tsx:2470), idle lock preserving public completed/submitted outcome without seller keys/vault (LEDGER:449).",
       "paths": [
         "apps/web/src/AppShell.tsx",
@@ -3909,7 +3909,11 @@
         "apps/web/src/views/Pay.tsx",
         "apps/web/src/views/Pay.test.tsx",
         "apps/web/src/views/Pay.allowance.test.tsx"
-      ]
+      ],
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "integrated_at": "2027-01-02T02:30:37Z",
+      "updated_at": "2027-01-02T02:31:10Z"
     },
     {
       "id": "GP-1231-AG-RECON-REPLAY",
@@ -4397,7 +4401,7 @@
     {
       "id": "GP-0101-AG-CORE-FIXES",
       "worker": "Antigravity autonomous",
-      "status": "ready_for_review",
+      "status": "integrated",
       "branch": "fix/core-beta-journal-txguard-ohttp-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
       "head_sha": "16e4012fc0a67db10566ed53032ab14809550726",
@@ -4412,12 +4416,16 @@
         "packages/net-transport/src/ohttp.ts",
         "packages/net-transport/src/ohttp.test.ts"
       ],
-      "updated_at": "2027-01-01T20:54:05.456Z"
+      "updated_at": "2027-01-02T02:31:10Z",
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "integrated_at": "2027-01-02T02:30:37Z"
     },
     {
       "id": "GP-0101-AG-CORE-VIEWS",
       "worker": "Antigravity autonomous",
-      "status": "ready_for_review",
+      "status": "integrated",
       "branch": "fix/core-views-sweep-scan-20270101",
       "base_sha": "2b8c7afc45de2f0ec102a952d162c270bbca49b0",
       "head_sha": "f78bd9a7a98279ffeaa238299b4f44dc9a244b56",
@@ -4428,14 +4436,18 @@
         "apps/web/src/views/Scan.tsx",
         "apps/web/src/views/Scan.contactResume.test.tsx"
       ],
-      "updated_at": "2027-01-01T21:03:40.229Z"
+      "updated_at": "2027-01-02T02:31:10Z",
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "integrated_at": "2027-01-02T02:30:37Z"
     },
     {
       "id": "GP-0102-INTEGRATE-CORE",
       "worker": "Codex integration",
       "branch": "integration/0102-core",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-02T01:47:35Z",
       "owned_paths": [
         "apps/web/src/lib/backupInventory.sweep.test.ts",
@@ -4453,7 +4465,7 @@
       ],
       "scope": "Integrate released journal, review, sweep and scan changes. Repair CI with focused synthetic tests. Only integration deltas for #1376, #1377. Preserve donors. Require independent review and green composed CI.",
       "head_sha": "fd98abc67e020ff05354ea2abacf63dff383437d",
-      "updated_at": "2027-01-02T02:12:08Z",
+      "updated_at": "2027-01-02T02:31:10Z",
       "integration_pr": 1378,
       "paths": [
         "apps/web/src/lib/backupInventory.sweep.test.ts",
@@ -4468,14 +4480,18 @@
         "apps/web/src/views/Sweep.tsx",
         "packages/net-transport/src/ohttp.test.ts",
         "packages/net-transport/src/ohttp.ts"
-      ]
+      ],
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "integrated_at": "2027-01-02T02:30:37Z"
     },
     {
       "id": "GP-0102-INTEGRATE-CHECKOUT",
       "worker": "Codex integration",
       "branch": "integration/0102-checkout",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-02T01:47:35Z",
       "owned_paths": [
         "apps/web/src/AppShell.idleClock.test.tsx",
@@ -4491,7 +4507,7 @@
       ],
       "scope": "Verify checkout handoff and idle lock cleanup under denied history changes. Only integration deltas for #1352. Preserve donors. Require independent review and green composed CI.",
       "head_sha": "44301c82b87fc7c5d061621186b2b40c7a77d3a5",
-      "updated_at": "2027-01-02T02:12:08Z",
+      "updated_at": "2027-01-02T02:31:10Z",
       "integration_pr": 1378,
       "paths": [
         "apps/web/src/AppShell.idleClock.test.tsx",
@@ -4504,7 +4520,11 @@
         "apps/web/src/views/Pay.allowance.test.tsx",
         "apps/web/src/views/Pay.test.tsx",
         "apps/web/src/views/Pay.tsx"
-      ]
+      ],
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "integrated_at": "2027-01-02T02:30:37Z"
     },
     {
       "id": "GP-0102-INTEGRATE-V1",
@@ -4619,17 +4639,21 @@
         "packages/invoice-schema/src/base64url.test.ts",
         "packages/qr-exchange/src/multipart.test.ts"
       ],
-      "status": "ready_for_review",
+      "status": "integrated",
       "claimed_at": "2027-01-02T01:56:02Z",
       "scope": "Port only unique test assertions from #209 and #906. Verify synthetic recovery and encoding round trips with no runtime or workflow changes.",
       "head_sha": "d40b02d01ed559f22b73d0e822d4bb29ae88a6e4",
-      "updated_at": "2027-01-02T02:12:08Z",
+      "updated_at": "2027-01-02T02:31:10Z",
       "integration_pr": 1378,
       "paths": [
         "apps/web/e2e/recovery.spec.ts",
         "packages/invoice-schema/src/base64url.test.ts",
         "packages/qr-exchange/src/multipart.test.ts"
-      ]
+      ],
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "integrated_at": "2027-01-02T02:30:37Z"
     },
     {
       "id": "GP-0102-STANDARD",
@@ -4637,7 +4661,7 @@
       "branch": "integration/0102-standard",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
       "claimed_at": "2027-01-02T02:03:13Z",
-      "status": "ready_for_review",
+      "status": "integrated",
       "owned_paths": [
         "apps/web/e2e/recovery.spec.ts",
         "apps/web/src/AppShell.idleClock.test.tsx",
@@ -4668,7 +4692,7 @@
       ],
       "scope": "Compose reviewed core, checkout, test-only ports and isolated loopback harness fixture from 2591a2ee3. Require focused tests, review and hosted CI.",
       "head_sha": "dafc9345c649e694f829c9d23159b22d7dad35cd",
-      "updated_at": "2027-01-02T02:12:08Z",
+      "updated_at": "2027-01-02T02:31:10Z",
       "integration_pr": 1378,
       "pr": 1378,
       "paths": [
@@ -4698,7 +4722,11 @@
         "packages/net-transport/src/ohttp.test.ts",
         "packages/net-transport/src/ohttp.ts",
         "packages/qr-exchange/src/multipart.test.ts"
-      ]
+      ],
+      "integrated_via": 1378,
+      "merge_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "integrated_at": "2027-01-02T02:30:37Z"
     },
     {
       "id": "GP-0102-LEDGER",
@@ -4712,8 +4740,8 @@
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
       "head_sha": "bff3944454d4dd973d696e972402594d5b690501",
-      "heartbeat_at": "2027-01-02T02:27:53Z",
-      "updated_at": "2027-01-02T02:27:53Z"
+      "heartbeat_at": "2027-01-02T02:31:10Z",
+      "updated_at": "2027-01-02T02:31:10Z"
     },
     {
       "id": "GP-0102-RECOVERY",
