@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:23:00Z",
+  "updated_at": "2027-01-02T03:29:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4769,8 +4769,8 @@
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
       "head_sha": "dbc2f380e37ded9c114e8b45a00e155fe4cbfc49",
-      "heartbeat_at": "2027-01-02T03:23:00Z",
-      "updated_at": "2027-01-02T03:23:00Z"
+      "heartbeat_at": "2027-01-02T03:29:18Z",
+      "updated_at": "2027-01-02T03:29:18Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4778,8 +4778,8 @@
       "branch": "integration/0102-recovery",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
       "claimed_at": "2027-01-02T02:23:13Z",
-      "heartbeat_at": "2027-01-02T03:23:00Z",
-      "status": "active",
+      "heartbeat_at": "2027-01-02T03:29:18Z",
+      "status": "ready_for_review",
       "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture’s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production’s fresh vault handle. Extend only the existing inside-first-write fixture after a local failure at 8976d813b. Replace the renderer spin with a test-only pending IndexedDB read during the crash. Keep the no-vault and subsequent save expectations, profile cleanup and all production code unchanged.",
       "owned_paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts",
@@ -4791,9 +4791,9 @@
         "apps/web/e2e/crash-midwrite.spec.ts",
         "apps/web/src/components/ReconciliationLedger.revocation.test.tsx"
       ],
-      "head_sha": "8976d813bd7579c2abe765cf9004d6f04b111d03",
+      "head_sha": "1866289a699020ff9b3756f0a6a993947d50ccd2",
       "integration_base_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
-      "updated_at": "2027-01-02T03:23:00Z"
+      "updated_at": "2027-01-02T03:29:18Z"
     },
     {
       "id": "GP-0102-KEYBOARD",
