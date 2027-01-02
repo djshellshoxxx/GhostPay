@@ -49,3 +49,21 @@ Use history for counts, history partial for 14 partial branch decisions, history
 Only 63 sections whose exact leading IDs had terminal registry states and no open same-ID claim moved to ACTIVE_WORK.archive-0102.md. All ambiguous records remain in place. Search both current claims and the archive before relying on a prior assignment. Do not infer a release from the age of a record. Archive positions are zero-based level-two sections of the original ACTIVE_WORK.md before adding the integration and donor notes.
 
 The January 2 owner approval covers #1249 only. The candidate includes the donor history and configuration, corrects the manifest entry and isolates missing and stale entries. Run node scripts/agent/negative-knowledge.mjs --check, node scripts/agent/current-state.mjs --check and node scripts/agent/context-budget.mjs --check after relevant changes.
+
+## Using the command line
+
+In PowerShell, Terminal or a Linux shell, change into the GhostPay checkout containing package.json. Use Node 22+ and Git. Live commands require an authenticated GitHub CLI with access to the repository. No npm installation is needed for this CLI.
+
+```sh
+npm run -s gp -- help
+npm run -s gp -- inventory
+npm run -s gp -- inventory list
+npm run -s gp -- inventory FLOW-5
+npm run -s gp -- maintain
+npm run -s gp -- links 1384
+npm run -s gp -- brief
+```
+
+The inventory rebuilds on each read from the beta tracker, navigation index, privacy control register and reviewed ledger. The 9 areas, 12 acceptance criteria, 5 external gates, 11 lifecycle steps, 29 privacy controls and 27 tasks overlap. Historical statuses, including checked boxes, are not current acceptance evidence. Recheck table mappings when tracker order changes. The operational ledger remains partial until every feature has a reviewed disposition. Dashboard reports source counts separately.
+
+Run maintain once per shared checkout after integration or for a full coordinator refresh. It uses authenticated read-only GitHub requests, retrieves the historical census once, checks live PR file counts and pins, and reuses unchanged file lists. The resulting links are leads for review only. Use links before the next sync. Missing links require inspection. Offline daily reviewers can use metadata and pin comparisons directly without running code. Keep unresolved global claims visible. Only a matching active task, GitHub login, branch, claim timestamp and head may release a recorded handoff. Run sync after each registry change.

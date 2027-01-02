@@ -55,3 +55,12 @@ export function stages(p,main,heads) {
     return {...t,stage:['verified','integrated','implemented'].find(s=>evidence.some(e=>e.stage===s))||'unverified'}
   })
 }
+
+export const globalClaim = row => active(row) && (!Array.isArray(row.paths)||!row.paths.length)
+
+export function validateHandoff(data,row,head,branch){
+  assert(row.status==='active' && row.branch===branch && row.task===data.id && row.worker===data.worker)
+  assert(data.branch===branch && data.head===head && data.claimedAt===row.claimed_at,'handoff does not match this claim')
+  assert(Date.parse(data.at)>=Date.parse(row.claimed_at),'handoff predates claim')
+  return data
+}

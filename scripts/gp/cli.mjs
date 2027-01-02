@@ -1,10 +1,13 @@
+import {inventory,reconcile} from './inventory.mjs'
+import {help} from './help.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
-import {active,validate,delta,classify,conflicts,stages} from './core.mjs'
+import {globalClaim,validateHandoff,active,validate,delta,classify,conflicts,stages} from './core.mjs'
 
 const [cmd='brief',id,worker,branch]=process.argv.slice(2)
+if(['help','--help','-h'].includes(cmd)){console.log(help);process.exit(0)}
 const run=(bin,args,input)=>execFileSync(bin,args,{input,encoding:'utf8',maxBuffer:64*1024*1024}).trim()
 const gh=(...args)=>run('gh',args)
 const git=(...args)=>run('git',args)
@@ -47,7 +50,7 @@ function sync(old) {
   return s
 }
 const old=existsSync(cache)?read(cache):{}
-const s=cmd==='sync'||(cmd==='refresh' && (old.policy!==digest(p)||!old.at||Date.now()-old.at>=900000))?sync(old):old
+const s=['sync','claim','maintain'].includes(cmd)||(cmd==='refresh' && (old.policy!==digest(p)||!old.at||Date.now()-old.at>=900000))?sync(old):old
 const head=git('rev-parse','HEAD')
 const fresh=s.repo===p.repo && s.policy===digest(p) && Date.now()>=s.at && Date.now()-s.at<900000
 const prs=fresh?Object.values(s.prs):[]
@@ -59,12 +62,44 @@ const next=remaining.filter(t=>fresh && t.status==='available' && !t.session && 
   .sort((a,b)=>a.priority.localeCompare(b.priority))[0]
 const summary={scope:p.scope,version:p.version,partial:!p.completeInventory,release:'NO-GO until independent gate review',
   inventory:fresh?new Date(s.at).toISOString():'STALE or absent, run sync',main:fresh?s.main:null,head,
+  globalBlockers:fresh?s.claims.filter(globalClaim).map(x=>x.id):null,
   tracked:tasks.length,implementedWithEvidence:tasks.filter(t=>t.stage!=='unverified').length,
   integratedWithEvidence:tasks.filter(t=>['integrated','verified'].includes(t.stage)).length,verifiedWithEvidence:tasks.length-remaining.length,
   needsEvidence:remaining.length,decisions:remaining.filter(t=>t.status==='decision').length,
   open:fresh?prs.length:null,ready:fresh?prs.filter(x=>x.status==='READY').length:null,next:next?.id||'reconcile holds and evidence'}
 const compact=x=>[x.number,x.status,x.ci,x.headRefOid,x.title]
 function requireFresh(){assert(fresh,'Run sync before using live data')}
+function maintain(){
+  requireFresh()
+  const history=dir+'/branches-'+p.history+'.json'
+  if(!existsSync(history)){
+    const raw=gh('api',prefix+'/contents/docs/consolidation/20270102/branches.jsonl?ref='+p.history,
+      '-H','Accept: application/vnd.github.raw+json')
+    const prior=raw.split('\n').map(JSON.parse).map(({branch,latestHead,decision})=>({branch,latestHead,decision}))
+    assert.equal(prior.length,Object.values(read('.project/history.json').counts).reduce((a,b)=>a+b,0))
+    save(history,prior)
+  }
+  const file=dir+'/review.json'
+  const previous=existsSync(file)?read(file):{}
+  const files={}
+  for(const pr of prs){
+    const key=pr.number+'-'+pr.headRefOid+'-'+pr.baseRefName+'-'+s.main
+    const cached=previous.files?.[pr.number]
+    if(cached?.key===key){ files[pr.number]=cached; continue }
+    const paths=gh('api','--paginate',prefix+'/pulls/'+pr.number+'/files?per_page=100','--jq','.[].filename | @json')
+    const list=paths?paths.split('\n').map(JSON.parse):[]
+    const check=JSON.parse(gh('api',prefix+'/pulls/'+pr.number))
+    assert(check.state==='open' && check.head.sha===pr.headRefOid && check.base.ref===pr.baseRefName &&
+      list.length===check.changed_files,'PR changed or file list incomplete. Retry maintain.')
+    files[pr.number]={key,paths:list}
+  }
+  assert(gh('api',prefix+'/commits/'+p.base,'--jq','.sha')===s.main,'main moved during maintenance')
+  const source=inventory(p)
+  const result=reconcile(source,s,read(history),files)
+  save(file,{at:s.at,main:s.main,files,...result})
+  print({main:s.main,counts:source.counts,prs:prs.length,unmapped:Object.keys(result.linked).filter(n=>!result.linked[n].length),
+    branches:Object.fromEntries(Object.entries(result.branches).map(([k,v])=>[k,v.length])),changes:s.changes.prs})
+}
 function lease(){
   requireFresh()
   assert(task && /^[A-Za-z0-9_-]{1,64}$/.test(worker||''),'supply ID and worker')
@@ -81,11 +116,11 @@ function lease(){
     doc.claims.push({id:key,task:id,worker,branch,base_sha:head,claimed_at:now,heartbeat_at:now,
       expires_at:new Date(Date.now()+7200000).toISOString(),status:'active',paths:task.paths,scope:task.accept})
   }else{
-    assert(row && row.worker===worker && row.branch===git('branch','--show-current'))
+    assert(row && row.status==='active' && row.task===id && row.worker===worker && row.branch===git('branch','--show-current'))
     if(cmd==='release') {
-      assert(existsSync(dir+'/'+key+'.json') && read(dir+'/'+key+'.json').head===head,'record handoff first')
+      const report=validateHandoff(read(dir+'/'+key+'.json'),row,head,git('branch','--show-current'))
       row.status='released'
-      row.handoff=read(dir+'/'+key+'.json')
+      row.handoff=report
     }else row.expires_at=new Date(Date.now()+7200000).toISOString()
     row.heartbeat_at=now
   }
@@ -100,10 +135,14 @@ switch(cmd){
   case 'claim': case 'heartbeat': case 'release': lease();break
   case 'handoff': {
     assert(task && /^[A-Za-z0-9_-]{1,64}$/.test(worker||''))
+    requireFresh()
+    const current=git('branch','--show-current')
+    const claim=s.claims.find(x=>x.id==='gp-'+id+'-'+worker && x.task===id && x.worker===worker && x.branch===current && x.status==='active')
+    assert(claim,'no matching active claim')
     const record=JSON.parse(readFileSync(0,'utf8'))
     for(const k of ['tests','skips','blockers','next','evidence'])assert(typeof record[k]==='string'&&record[k].trim())
     assert(JSON.stringify(record).length<=1800)
-    const data={...record,id,worker,head,at:new Date().toISOString()}
+    const data=validateHandoff({...record,id,worker,head,branch:current,claimedAt:claim.claimed_at,at:new Date().toISOString()},claim,head,current)
     save(dir+'/gp-'+id+'-'+worker+'.json',data)
     print(data);break
   }
@@ -121,11 +160,32 @@ switch(cmd){
     }
     break
   }
-  case 'verify':console.log('Valid ledger, '+tasks.length+' records. Evidence requires independent review.');break
+  case 'maintain':maintain();break
+  case 'links': {
+    requireFresh()
+    assert(existsSync(dir+'/review.json'),'run maintain first')
+    const report=read(dir+'/review.json')
+    assert(report.at===s.at && report.main===s.main,'run maintain first')
+    if(id)print(report.linked[id]||report.branches[id]||[])
+    else print(report.linked)
+    break
+  }
+  case 'inventory': {
+    const {rows,paths,counts}=inventory(p)
+    if(!id)print({counts,uniquePaths:paths.length,coverage:'Overlapping source records. Use inventory list for IDs. No qualification implied.'})
+    else if(id==='list')print(rows.map(x=>[x.id,x.title]))
+    else {
+      const row=rows.find(x=>x.id===id)
+      assert(row,'unknown inventory ID')
+      print({...row,routing:rows.find(x=>x.id===row.area)})
+    }
+    break
+  }
+  case 'verify':inventory(p);console.log('Valid ledger, '+tasks.length+' records. Evidence requires independent review.');break
   case 'remaining':case 'blocked':case 'decisions':
     print(remaining.filter(t=>cmd==='remaining'||(cmd==='blocked'?t.status!=='available':t.status==='decision')).map(t=>[t.id,t.status,t.stage,t.accept]));break
   case 'next':requireFresh();print(next||null);break
-  case 'workers':requireFresh();print(s.claims.filter(x=>!id||x.id.includes(id)||x.task===id).map(x=>[x.id,x.worker||x.coordinator,x.status,x.expires_at&&Date.parse(x.expires_at)<Date.now()?'expired, recheck':x.expires_at]));break
+  case 'workers':requireFresh();print(s.claims.filter(x=>!id||x.id.includes(id)||x.task===id).map(x=>[x.id,x.worker||x.coordinator,x.status,globalClaim(x)?'unscoped blocker':x.paths,x.expires_at&&Date.parse(x.expires_at)<Date.now()?'expired, recheck':x.expires_at]));break
   case 'task':assert(task);print({...task,prs:task.prs.map(n=>s.prs?.[n]&&fresh?compact(s.prs[n]):n),
     claims:fresh?conflicts(task,s.claims).map(x=>x.id):'unknown',memory:p.memory.filter(x=>x.sha===head&&conflicts(task,[x]).length)});break
   case 'delta':requireFresh();print(id?s.changes:{...s.changes,branches:s.changes.branches.length});break
@@ -141,7 +201,7 @@ switch(cmd){
   case 'branches':requireFresh();assert(id,'provide branch substring');print(Object.entries(s.refs).filter(([k])=>k.includes(id)).map(([k,v])=>[k,v,v===s.main?'same tip':prs.find(x=>x.headRefOid===v)?.number||'review']));break
   case 'dashboard':
     console.log('# Beta evidence inventory\n\n```json')
-    print(summary)
+    print({...summary,sourceRecords:inventory(p).counts})
     console.log('```\n\n|ID|Feature|Stage|Action|Acceptance|\n|---|---|---|---|---|')
     for(const t of tasks) console.log('|'+[t.id,t.feature,t.stage,t.status,t.accept].join('|')+'|')
     for(const x of prs) console.log('\n- [#'+x.number+'](https://github.com/'+p.repo+'/pull/'+x.number+') '+x.status+' / '+x.ci)
