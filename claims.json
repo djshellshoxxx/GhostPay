@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:44:46Z",
+  "updated_at": "2027-01-02T03:59:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4768,9 +4768,9 @@
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "5783252771630053e3edf8355a2077f5cffbe68f",
-      "heartbeat_at": "2027-01-02T03:44:46Z",
-      "updated_at": "2027-01-02T03:44:46Z"
+      "head_sha": "2ec228e81c3dec50185660152ba4917348d0deac",
+      "heartbeat_at": "2027-01-02T03:59:25Z",
+      "updated_at": "2027-01-02T03:59:25Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4778,8 +4778,8 @@
       "branch": "integration/0102-recovery",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
       "claimed_at": "2027-01-02T02:23:13Z",
-      "heartbeat_at": "2027-01-02T03:39:17Z",
-      "status": "ready_for_review",
+      "heartbeat_at": "2027-01-02T03:59:25Z",
+      "status": "integrated",
       "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture’s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production’s fresh vault handle. Extend only the existing inside-first-write fixture after a local failure at 8976d813b. Replace the renderer spin with a test-only pending IndexedDB read during the crash. Keep the no-vault and subsequent save expectations, profile cleanup and all production code unchanged.",
       "owned_paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts",
@@ -4793,9 +4793,12 @@
       ],
       "head_sha": "1866289a699020ff9b3756f0a6a993947d50ccd2",
       "integration_base_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
-      "updated_at": "2027-01-02T03:39:17Z",
+      "updated_at": "2027-01-02T03:59:25Z",
       "pr": 1380,
-      "integration_pr": 1380
+      "integration_pr": 1380,
+      "integrated_via": 1380,
+      "merge_sha": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "integrated_at": "2027-01-02T03:59:11Z"
     },
     {
       "id": "GP-0102-KEYBOARD",
