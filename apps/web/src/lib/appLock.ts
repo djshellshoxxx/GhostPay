@@ -19,6 +19,30 @@ const MAX_BROADCAST_ROUNDS = 8;
  */
 const FALLBACK_LOCK_REASON: AppLockReason = 'manual';
 let activeLockDepth = 0;
+let pendingLockReason: AppLockReason | undefined;
+let broadcastingLock = false;
+
+/** Marks `reason` as the active app-lock transition while `fn` revokes session authority and notifies listeners. */
+export function runWithAppLockReason<T>(reason: AppLockReason, fn: () => T): T {
+  const effective: AppLockReason = reason === 'idle' || reason === 'manual' ? reason : FALLBACK_LOCK_REASON;
+  const previous = pendingLockReason;
+  pendingLockReason = effective;
+  try {
+    return fn();
+  } finally {
+    pendingLockReason = previous;
+  }
+}
+
+/** Reason for the app lock currently in progress (including synchronous `suspendSession` notifications), if any. */
+export function getPendingAppLockReason(): AppLockReason | undefined {
+  return pendingLockReason;
+}
+
+/** True while `notifyAppLock` is invoking lock listeners (as opposed to the preceding `suspendSession` call). */
+export function isAppLockBroadcasting(): boolean {
+  return broadcastingLock;
+}
 
 /** Runs `listener` on every app lock until the returned function is called. */
 export function subscribeAppLock(listener: Listener): () => void {
@@ -40,22 +64,27 @@ export function notifyAppLock(reason: AppLockReason): void {
   const effective: AppLockReason = reason === 'idle' || reason === 'manual' ? reason : FALLBACK_LOCK_REASON;
   if (activeLockDepth >= MAX_LOCK_DEPTH) return;
   activeLockDepth += 1;
+  const prevBroadcasting = broadcastingLock;
+  broadcastingLock = true;
   try {
-    const locked = new Set<Listener>();
-    for (let round = 0; round < MAX_BROADCAST_ROUNDS; round += 1) {
-      const pending = [...listeners].filter((listener) => !locked.has(listener));
-      if (pending.length === 0) break;
-      for (const listener of pending) {
-        if (!listeners.has(listener)) continue;
-        locked.add(listener);
-        try {
-          listener(effective);
-        } catch {
-          // Best effort per view; the remaining views still lock.
+    runWithAppLockReason(effective, () => {
+      const locked = new Set<Listener>();
+      for (let round = 0; round < MAX_BROADCAST_ROUNDS; round += 1) {
+        const pending = [...listeners].filter((listener) => !locked.has(listener));
+        if (pending.length === 0) break;
+        for (const listener of pending) {
+          if (!listeners.has(listener)) continue;
+          locked.add(listener);
+          try {
+            listener(effective);
+          } catch {
+            // Best effort per view; the remaining views still lock.
+          }
         }
       }
-    }
+    });
   } finally {
+    broadcastingLock = prevBroadcasting;
     activeLockDepth -= 1;
   }
 }
