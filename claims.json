@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:20:19Z",
+  "updated_at": "2027-01-02T13:23:29Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5399,7 +5399,8 @@
     {
       "id": "GP-NIGHT-0102-NB-B2",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "2630a5b3308559c1fadbb7b217d6fa2f79590e94",
       "claimed_at": "2027-01-02T13:05:14Z",
       "base_sha": "3aa89fac0edb0985ea82fa0f8978889998f8b9a9",
       "branch": "secondary/gp-night-0102-nb-b2",
@@ -5413,7 +5414,8 @@
     {
       "id": "GP-NIGHT-0102-NB-G3",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "3a0ffeaab53a363f58274752413148bd85f76d65",
       "claimed_at": "2027-01-02T13:05:14Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-g3",
@@ -5426,7 +5428,8 @@
     {
       "id": "GP-NIGHT-0102-NB-C2",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "1f10193497f49321270850ba3c6dbdbd29f778c6",
       "claimed_at": "2027-01-02T13:06:24Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-c2",
@@ -5439,7 +5442,8 @@
     {
       "id": "GP-NIGHT-0102-NB-G4",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "e94f018d393584389d7ccb08a77101f445ec7565",
       "claimed_at": "2027-01-02T13:06:24Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-g4",
