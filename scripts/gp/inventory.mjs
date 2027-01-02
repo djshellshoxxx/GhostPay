@@ -77,8 +77,10 @@ export function reconcile({rows},snapshot,prior,files){
         paths.add(file.slice(0,slash+1))
       }
     }
+    const matched=new Set(rows.filter(row=>
+      [...row.paths||[],...row.tests||[]].some(path=>paths.has(path))).map(row=>row.id))
     linked[pr.number]=rows.filter(row=>row.prs?.includes(pr.number) ||
-      [...row.paths||[],...row.tests||[]].some(path=>paths.has(path))).map(row=>row.id)
+      matched.has(row.id) || matched.has(row.area)).map(row=>row.id)
   }
   return {branches,linked}
 }

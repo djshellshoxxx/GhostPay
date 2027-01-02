@@ -80,3 +80,25 @@ test('maintenance counts API entries and links both sides of a rename',()=>{
   check.changed_files=3
   assert.throws(()=>reviewPaths(gh,'repos/example',pr,snapshot),/incomplete/)
 })
+
+test('tracker links follow area sources and tests without crossing into other areas',()=>{
+  const source=inventory(p)
+  const tracker=source.rows.filter(row=>row.area)
+  assert.equal(tracker.length,28)
+  const snapshot={refs:{},prs:[{number:1},{number:2},{number:3}]}
+  const files={1:{paths:['apps/web/src/views/Pay.tsx']},
+    2:{paths:['scripts/pages/verify-pages-site.test.mjs']},3:{paths:['unrelated.txt']}}
+  const {linked}=reconcile(source,snapshot,[],files)
+  for(const id of ['AREA-payment','AC-2','FLOW-3'])assert.ok(linked[1].includes(id),id)
+  assert.ok(!linked[1].includes('GATE-1'))
+  assert.ok(linked[2].includes('GATE-1'))
+  assert.ok(!linked[2].includes('AC-2'))
+  assert.deepEqual(linked[3],[])
+  for(const area of source.rows.filter(row=>row.id.startsWith('AREA-'))){
+    const expected=tracker.filter(row=>row.area===area.id)
+    for(const path of [area.paths[0],area.tests[0]]){
+      const links=reconcile(source,{refs:{},prs:[{number:1}]},[],{1:{paths:[path]}}).linked[1]
+      for(const row of expected)assert.ok(links.includes(row.id),row.id+' via '+path)
+    }
+  }
+})

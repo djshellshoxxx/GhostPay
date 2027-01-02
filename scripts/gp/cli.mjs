@@ -70,6 +70,8 @@ const summary={scope:p.scope,version:p.version,partial:!p.completeInventory,rele
   open:fresh?prs.length:null,ready:fresh?prs.filter(x=>x.status==='READY').length:null,next:next?.id||'reconcile holds and evidence'}
 const compact=x=>[x.number,x.status,x.ci,x.headRefOid,x.title]
 function requireFresh(){assert(fresh,'Run sync before using live data')}
+// Rebuild older link reports while keeping valid per-PR file lists.
+const linkVersion=2
 function maintain(){
   requireFresh()
   const history=dir+'/branches-'+p.history+'.json'
@@ -95,7 +97,7 @@ function maintain(){
   }
   const source=inventory(p)
   const result=reconcile(source,s,read(history),files)
-  save(file,{at:s.at,main:s.main,files,...result})
+  save(file,{linkVersion,at:s.at,main:s.main,files,...result})
   print({main:s.main,counts:source.counts,prs:prs.length,unmapped:Object.keys(result.linked).filter(n=>!result.linked[n].length),
     branches:Object.fromEntries(Object.entries(result.branches).map(([k,v])=>[k,v.length])),changes:s.changes.prs})
 }
@@ -164,7 +166,7 @@ switch(cmd){
     requireFresh()
     assert(existsSync(dir+'/review.json'),'run maintain first')
     const report=read(dir+'/review.json')
-    assert(report.at===s.at && report.main===s.main &&
+    assert(report.linkVersion===linkVersion && report.at===s.at && report.main===s.main &&
       prs.every(pr=>report.files?.[pr.number]?.key===fileCacheKey(pr,s)),'run maintain first')
     if(id)print(report.linked[id]||report.branches[id]||[])
     else print(report.linked)
