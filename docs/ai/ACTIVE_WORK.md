@@ -1,3 +1,8 @@
+## GP-0102B-HOME · 2027-01-02
+
+Codex integration on `integration/0102b-home` from `713a47beb603a12bf8d5db144301fd0796528328`. Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.
+Own only `apps/web/src/lib/release.test.ts`, `apps/web/src/lib/release.ts`, `apps/web/src/views/Home.release.test.tsx`, `apps/web/src/views/Home.tsx`, `docs/consolidation/session8-20261230/LEDGER.md`, `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md`, `packages/invoice-schema/src/receipts.test.ts` and additive claim reconciliation.
+
 ## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
 
 Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.
