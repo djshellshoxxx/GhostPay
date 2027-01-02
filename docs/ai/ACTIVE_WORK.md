@@ -1,3 +1,9 @@
+## GP-0102-INTEGRATE-V1 · 2027-01-02
+
+Codex integration on `integration/0102-v1` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI.
+
+Paths: `apps/web/src/features/privacypools/BackupSection.tsx`, `apps/web/src/features/privacypools/DepositSection.tsx`, `apps/web/src/features/privacypools/ExitWarnings.tsx`, `apps/web/src/features/privacypools/PoolExitWarnings.test.tsx`, `apps/web/src/features/privacypools/PoolInvoices.test.tsx`, `apps/web/src/features/privacypools/PoolReplace.test.tsx`, `apps/web/src/features/privacypools/PrivacyPoolsView.test.tsx`, `apps/web/src/features/privacypools/PrivacyPoolsView.tsx`, `apps/web/src/features/privacypools/VaultGate.tsx`, `apps/web/src/features/privacypools/artifacts.test.ts`, `apps/web/src/features/privacypools/artifacts.ts`, `apps/web/src/features/privacypools/chain.test.ts`, `apps/web/src/features/privacypools/chain.ts`, `apps/web/src/features/privacypools/invoices.test.ts`, `apps/web/src/features/privacypools/invoices.ts`, `apps/web/src/features/privacypools/prover.test.ts`, `apps/web/src/features/privacypools/proverClient.ts`, `apps/web/src/features/privacypools/runtime.ts`, `apps/web/src/features/privacypools/sender.test.ts`, `apps/web/src/features/privacypools/sender.ts`, `apps/web/src/features/privacypools/vaultStorage.test.ts`, `apps/web/src/features/privacypools/vaultStorage.ts`, `packages/external-pools-privacypools/src/adapter.safety.test.ts`, `packages/external-pools-privacypools/src/adapter.ts`, `packages/external-pools-privacypools/src/asp.test.ts`, `packages/external-pools-privacypools/src/asp.ts`, `packages/external-pools-privacypools/src/chain.test.ts`, `packages/external-pools-privacypools/src/chain.ts`, `packages/external-pools-privacypools/src/exit-flow.ts`, `packages/external-pools-privacypools/src/reconcile.test.ts`, `packages/external-pools-privacypools/src/reconcile.ts`, `packages/external-pools-privacypools/src/recovery.test.ts`, `packages/external-pools-privacypools/src/recovery.ts`, `packages/external-pools-privacypools/src/relayer.outcome.test.ts`, `packages/external-pools-privacypools/src/relayer.ts`, `packages/external-pools-privacypools/src/session.test.ts`, `packages/external-pools-privacypools/src/session.ts`, `packages/external-pools-privacypools/src/tx.ts`, `packages/external-pools/src/hardening.test.ts`, `packages/external-pools/src/planner.ts`, `scripts/privacy-pools/bytecode-match.mjs`, `scripts/privacy-pools/manifest-pins.mjs`, `scripts/privacy-pools/verify-sepolia-deployment.mjs`, `scripts/tests/privacy-pools-deployment.test.mjs`.
+
 ## GP-0102-STANDARD - 2027-01-02
 
 Codex integration on `integration/0102-standard` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose the three reviewed lanes below and recover the loopback fixture from `2591a2ee3` in `packages/net-harness/src/harness.test.ts`. Require the full harness suite to pass. Preserve all claims, verify the union of their paths and blobs, exercise synthetic checkout, scanning, recovery and encoding, and require hosted checks before integration.
@@ -9257,3 +9263,26 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: held PR #1135 (`Pay.tsx` finished-payment-status hunks, `Pay.attemptReorg.test.tsx`, `WalletAttempts.tsx`, `WalletDisclosure.tsx`), `Pay.tsx:2419` reverted-approval text (overlaps #1135 hunk), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: failed `Continue` (both RPC error and `checked.status !== 'loaded'`) after an expired buffer quote keeps amounts and `Revoke approval` visible and revocable while forcing read-back if `onSend` ever runs after a failed refresh; a reopened invoice with `allowance === amount due` offers `Revoke approval` (S3-19); idle timeout with no seller session and no unlocked tag vault keeps a completed/submitted public payment hash and proof while still disconnecting the wallet, revoking temporary reveals, clearing private invoices/QR/file previews, and skipping the false `app.idle.tagsLocked` announcement.
+
+## GP-0101-AG-PPV1-HARDEN · Privacy Pools V1 vaultStorage/VaultGate, historyLocator & artifactProvider hardening · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-hardening-20270101` (base `origin/main` `42886c6fefa90595715ea669b83e2cc840832c6c`)
+- Scope: `OWNER_SCOPE_20261230_PPV1.md` (0xbow Privacy Pools V1 only; testnet-only, disabled by default, outside lean beta).
+- Owned paths:
+  - `apps/web/src/features/privacypools/{vaultStorage.ts,vaultStorage.test.ts,VaultGate.tsx,PoolReplace.test.tsx,artifacts.ts,artifacts.test.ts}`
+  - `packages/external-pools-privacypools/src/{recovery.ts,recovery.test.ts}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: held PR `#1138` (`packages/external-pools/src/vault.ts`), Codex PR `#1368` and `storage.matrix.ts`, PR `#1352`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: headerless non-empty storage blocks `createPoolVault` and forces replace confirmation in `VaultGate`; late-created vault blocks unconfirmed restore without calling `aside()`; `historyLocator.find` falls back to `usedPrecommitments` + `newestFirst` when `getTransactionLogs` rejects or contains a malformed `Deposited` log from an ASP-pointed tx (keeping strict decoding in log scans); `artifactProvider` enforces bounded streaming reads (`DEFAULT_MAX_ARTIFACT_BYTES`, `Content-Length` early reject, non-stream fallback) before SHA-256 verification.
+
+## GP-0101-AG-PPV1-FLOWS · Privacy Pools V1 sender receipt finality, prover lock cancellation, DepositSection linkInvoice & BackupSection size cap · 2027-01-01
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/ppv1-sender-prover-ui-20270101` (base `origin/main` `42886c6fefa90595715ea669b83e2cc840832c6c`)
+- Scope: `OWNER_SCOPE_20261230_PPV1.md` (0xbow Privacy Pools V1 only; testnet-only, disabled by default, outside lean beta).
+- Owned paths:
+  - `apps/web/src/features/privacypools/{sender.ts,sender.test.ts,proverClient.ts,prover.test.ts,runtime.ts,PrivacyPoolsView.tsx,DepositSection.tsx,PoolInvoices.test.tsx,BackupSection.tsx,PrivacyPoolsView.test.tsx}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.

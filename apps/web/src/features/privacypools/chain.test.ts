@@ -41,4 +41,21 @@ describe('pool chain reader over the app RPC client', () => {
     const { chain } = reader({ eth_getCode: '0x' });
     await expect(chain.getCode(84532, A)).rejects.toThrow();
   });
+
+  it('rejects malformed block numbers, receipt statuses, and coerced log quantities', async () => {
+    for (const badQty of ['', 'false', '-5', '0x', '123', null, true]) {
+      await expect(reader({ eth_blockNumber: badQty }).chain.getBlockNumber(11155111)).rejects.toThrow();
+    }
+    const log = { address: A, topics: [H], data: '0x', logIndex: '0x0', blockNumber: '0x7', transactionHash: H };
+    for (const badReceipt of [
+      { status: '0x2', logs: [log] },
+      { status: undefined, logs: [log] },
+      { status: '0x1', logs: 'bad' },
+      { status: '0x1', logs: [{ ...log, logIndex: '' }] },
+      { status: '0x1', logs: [{ ...log, blockNumber: '-5' }] },
+      { status: '0x1', logs: [null] },
+    ]) {
+      await expect(reader({ eth_getTransactionReceipt: badReceipt }).chain.getTransactionLogs(11155111, H)).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE' });
+    }
+  });
 });

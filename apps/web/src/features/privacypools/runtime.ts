@@ -11,7 +11,7 @@ import { asideStorage, poolVaultStorage } from './vaultStorage';
 
 export interface PoolRuntime {
   readonly manifest: PoolManifest;
-  createCrypto(fetchFn: FetchFn, pageUrl: string): Promise<PrivacyPoolsCrypto>;
+  createCrypto(fetchFn: FetchFn, pageUrl: string, getSignal?: () => AbortSignal): Promise<PrivacyPoolsCrypto>;
   storage(): VaultStorage;
   /** Where a replaced vault is kept: a new, empty store each time. */
   aside(): VaultStorage;
@@ -21,11 +21,11 @@ export interface PoolRuntime {
 
 export const browserRuntime: PoolRuntime = {
   manifest: TESTNET_MANIFEST,
-  async createCrypto(fetchFn, pageUrl) {
+  async createCrypto(fetchFn, pageUrl, getSignal) {
     const pins = findEntry(TESTNET_MANIFEST, 'privacy-pools', SEPOLIA)?.artifactSha256 ?? {};
     const artifacts = artifactProvider(fetchFn, pageUrl, pins);
     const { createSdkCrypto } = await import('@ghostpay/external-pools-privacypools/sdk-crypto');
-    return webCrypto(await createSdkCrypto(artifacts), artifacts);
+    return webCrypto(await createSdkCrypto(artifacts), artifacts, undefined, undefined, getSignal);
   },
   storage: () => poolVaultStorage(),
   aside: asideStorage,

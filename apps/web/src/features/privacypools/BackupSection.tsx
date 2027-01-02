@@ -1,10 +1,14 @@
 /** D5: deposits stay off until a saved backup has been read back and compared with the vault. */
 import { useState, type ReactNode } from 'react';
 import { Field, Notice, downloadText } from '../../components/Common';
+import { UserFacingError } from '../../lib/errors';
 import { TaskError } from './common';
 import { usePoolText, useTask } from './hooks';
 import { backupExportError, backupFileError } from './messages';
 import { useWorkspace } from './workspace';
+
+/** Matches `MAX_FILE` in `@ghostpay/external-pools-privacypools` `backup.ts`. */
+const MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024;
 
 export function BackupSection(): ReactNode {
   const t = usePoolText();
@@ -20,7 +24,9 @@ export function BackupSection(): ReactNode {
   };
   const verify = (): void => {
     void task.run(async () => {
-      await ws.session.verifyBackup(await file!.text(), password).catch(backupFileError);
+      if (file === undefined) return;
+      if (file.size > MAX_BACKUP_FILE_BYTES) throw new UserFacingError({ key: 'privacyPools.error.backup' });
+      await ws.session.verifyBackup(await file.text(), password).catch(backupFileError);
       setPassword('');
       await ws.refresh();
     });

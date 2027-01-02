@@ -56,15 +56,26 @@ export default function PrivacyPoolsView(): ReactNode {
   const open = useRef<Vault | undefined>(undefined);
   /** Moves on with every lock and when the view closes. */
   const locks = useRef(0);
+  const proverAbort = useRef<AbortController | null>(null);
+  const getProverSignal = useCallback((): AbortSignal => {
+    proverAbort.current ??= new AbortController();
+    return proverAbort.current.signal;
+  }, []);
 
   const lock = useCallback(() => {
     locks.current += 1;
+    proverAbort.current?.abort();
+    proverAbort.current = new AbortController();
     open.current?.lock();
     open.current = undefined;
     setVault(undefined);
   }, []);
   useEffect(() => subscribeAppLock(lock), [lock]);
-  useEffect(() => () => { locks.current += 1; open.current?.lock(); }, []);
+  useEffect(() => () => {
+    locks.current += 1;
+    proverAbort.current?.abort();
+    open.current?.lock();
+  }, []);
   /** Taken before an unlock starts: a vault that arrives after a lock, or after the view closed, is locked and dropped. */
   const opening = useCallback(() => {
     const started = locks.current;
@@ -101,7 +112,7 @@ export default function PrivacyPoolsView(): ReactNode {
       // The shell replaces a client it has revoked. With the same one, and no retry asked for, nothing is rebuilt.
       if (rpc !== undefined && rpc === built.current?.rpc && attempt === built.current.attempt) return undefined;
       if (rpc === undefined) return { availability: await poolAvailability({ manifest, chains: services.chains, adapter: undefined }) };
-      const crypto = await runtime.createCrypto(services.fetchFn, services.baseUrl());
+      const crypto = await runtime.createCrypto(services.fetchFn, services.baseUrl(), getProverSignal);
       const engine = poolEngine({
         manifest, rpc, crypto, fetchFn: services.fetchFn, assertMayConnect, nowMs: services.nowMs, ...(runtime.sources === undefined ? {} : { sources: runtime.sources }),
       });
@@ -122,7 +133,7 @@ export default function PrivacyPoolsView(): ReactNode {
       (e: unknown) => { if (live) setFailed(poolMessage(e)); },
     );
     return () => { live = false; };
-  }, [allowed, tab, attempt, saves, rpcUrl, getRpc, runtime, services, assertMayConnect]);
+  }, [allowed, tab, attempt, saves, rpcUrl, getRpc, runtime, services, assertMayConnect, getProverSignal]);
 
   const retry = (
     <button
