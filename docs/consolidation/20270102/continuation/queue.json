@@ -1,5 +1,5 @@
 {
-  "asOf": "2027-01-02T13:16:05Z",
+  "asOf": "2027-01-02T13:43:03Z",
   "initialVerified": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
   "resumedFrom": "713a47beb603a12bf8d5db144301fd0796528328",
   "main": "713a47beb603a12bf8d5db144301fd0796528328",
@@ -9,7 +9,7 @@
   "mainActions": {
     "SUCCESS": 3
   },
-  "registry": "09a8e6c215f3fd76e364afcbaf2dcc075f9c1ba8",
+  "registry": "0a1a306c4ea14957987c1175f6f5719b10d5b245",
   "coordination": "3ab8b3716e41b6fbf601f23339ed22e21c62e025",
   "lease": {
     "owner": "GP-0102-MERGE-1382",
@@ -18,7 +18,7 @@
     "released_at": "2027-01-02T05:21:50Z",
     "expires_at": "2027-01-02T05:51:34.652Z"
   },
-  "evidenceParent": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+  "evidenceParent": "88b894552ba751cbc7a4e2276fc1ac5b5e49c5e3",
   "open": 57,
   "prs": 73,
   "openDecisions": {
@@ -42,8 +42,8 @@
   },
   "branchRecords": 1447,
   "registeredLocalClaims": {
-    "active": 12,
-    "ready_for_review": 17
+    "active": 10,
+    "ready_for_review": 21
   },
   "submitted": {
     "home": {

@@ -1,0 +1,11 @@
+diff --git a/scripts/tests/network-isolation-native.test.mjs b/scripts/tests/network-isolation-native.test.mjs
+index fae843a88..3656c0e88 100644
+--- a/scripts/tests/network-isolation-native.test.mjs
++++ b/scripts/tests/network-isolation-native.test.mjs
+@@ -73,5 +73,5 @@ test('browser transport boundaries against controlled native HTTP endpoints', {
+   }, sourceHashes);
+   const chainExports = join(output, 'chain-adapters', 'index.js');
+-  await writeFile(chainExports, "export { ChainAdapterError } from './errors.js';\nexport { RpcFailureError, RpcHttpError, isUnroutableOnionFetch, validateRpcUrl } from './rpc.js';\n");
++  await writeFile(chainExports, "export { ChainAdapterError } from './errors.js';\nexport { RpcFailureError, RpcHttpError, isUnroutableOnionFetch, parseRetryAfter, validateRpcUrl } from './rpc.js';\n");
+   const solana = await compile(output, 'solana-stealth', {
+     rpc: 'packages/solana-stealth/src/rpc.ts', errors: 'packages/solana-stealth/src/errors.ts',

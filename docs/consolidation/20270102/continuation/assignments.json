@@ -11,7 +11,7 @@
       "apps/web/src/lib/receipts.ts (receiptInvoiceFragment only)",
       "apps/web/src/lib/invoicePasteBoundary.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -25,7 +25,7 @@
       "apps/web/src/components/ReconciliationLedger.tsx (MatchLedgerAction identity label only)",
       "apps/web/src/components/ReconciliationLedger.invoices.test.tsx (payment selection only)"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -41,7 +41,7 @@
       "apps/web/src/views/SellerPairing.tsx (onFile empty selection only)",
       "apps/web/src/views/SellerPairing.test.tsx (cancel only)"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -57,7 +57,7 @@
       "apps/web/src/lib/qrMultipart.ts (display input validation)",
       "apps/web/src/lib/qrMultipart.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -97,7 +97,7 @@
       "packages/sdk/src/builder.ts (encodeCheckoutLink only)",
       "packages/sdk/src/invoiceLinks.test.ts (URL size boundaries)"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -111,7 +111,7 @@
       "apps/web/src/lib/scanSpam.ts (estimateSimilarTransfers only)",
       "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -125,7 +125,7 @@
       "apps/web/src/lib/scanClient.ts (historical replay after provider agreement before onPageMatches only)",
       "apps/web/src/lib/scanClient.historicalMatch.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -155,7 +155,7 @@
       "apps/web/locales/{ar,en,es,ja}.json (ledger.noSearchResults only)",
       "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
     ],
-    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "heartbeat_at": "2027-01-02T13:35:06Z",
     "publishedTip": null
   },
   {
@@ -363,20 +363,23 @@
       "apps/web/src/views/Pay.privacy.test.tsx",
       "apps/web/src/views/Pay.tsx"
     ],
-    "heartbeat_at": "2027-01-02T12:48:31Z",
+    "heartbeat_at": "2027-01-02T13:20:19Z",
+    "updated_at": "2027-01-02T13:20:19Z",
     "publishedTip": null
   },
   {
     "id": "GP-0102B-LEDGER",
     "branch": "docs/consolidation-0102",
     "status": "active",
+    "head_sha": "88b894552ba751cbc7a4e2276fc1ac5b5e49c5e3",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
     "paths": [
       "docs/consolidation/20270102/continuation/"
     ],
-    "heartbeat_at": "2027-01-02T12:48:31Z",
-    "publishedTip": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    "heartbeat_at": "2027-01-02T13:20:19Z",
+    "updated_at": "2027-01-02T13:20:19Z",
+    "publishedTip": "88b894552ba751cbc7a4e2276fc1ac5b5e49c5e3"
   },
   {
     "id": "GP-NIGHT-0102-NB-G2",
@@ -394,7 +397,8 @@
   {
     "id": "GP-NIGHT-0102-NB-B2",
     "branch": "secondary/gp-night-0102-nb-b2",
-    "status": "active",
+    "status": "ready_for_review",
+    "head_sha": "2630a5b3308559c1fadbb7b217d6fa2f79590e94",
     "base_sha": "3aa89fac0edb0985ea82fa0f8978889998f8b9a9",
     "scope": "Local only pending #1384 and #1387. Stacked on NB-B. Reject control characters in portable v1 invoice descriptions and memos per validatePrivatePart, preserving LF in memos. No validator or signing changes.",
     "paths": [
@@ -407,7 +411,8 @@
   {
     "id": "GP-NIGHT-0102-NB-G3",
     "branch": "secondary/gp-night-0102-nb-g3",
-    "status": "active",
+    "status": "ready_for_review",
+    "head_sha": "3a0ffeaab53a363f58274752413148bd85f76d65",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Local only pending #1384 and #1387. Validate all pasted GPQ1 lines before delivering a complete transfer. Preserve the draft on trailing errors and accept identical repeated parts. No readback, camera or invoice parsing changes.",
     "paths": [
@@ -419,7 +424,8 @@
   {
     "id": "GP-NIGHT-0102-NB-C2",
     "branch": "secondary/gp-night-0102-nb-c2",
-    "status": "active",
+    "status": "ready_for_review",
+    "head_sha": "1f10193497f49321270850ba3c6dbdbd29f778c6",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Local only pending #1384 and #1387. Refresh the local tags list after the selected chain payment card successfully saves a tag. No change to vault access, obsolete tag lookup, recovery or scan behavior.",
     "paths": [
@@ -431,7 +437,8 @@
   {
     "id": "GP-NIGHT-0102-NB-G4",
     "branch": "secondary/gp-night-0102-nb-g4",
-    "status": "active",
+    "status": "ready_for_review",
+    "head_sha": "e94f018d393584389d7ccb08a77101f445ec7565",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Local only pending #1384 and #1387. Ignore repeated camera frames of the same refused multipart session before invalidating the host error. Keep invalidation on new attempts. No QR reader, permission or payment changes.",
     "paths": [
@@ -451,8 +458,32 @@
       "scripts/testnet/sepolia-provider.test.mjs",
       "apps/web/src/AppShell.settingsSync.test.tsx"
     ],
-    "heartbeat_at": "2027-01-02T13:14:13Z",
-    "updated_at": "2027-01-02T13:14:13Z",
+    "heartbeat_at": "2027-01-02T13:20:19Z",
+    "updated_at": "2027-01-02T13:20:19Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-OP",
+    "branch": "secondary/gp-night-0102-op",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Align offline product invoice link verification with Pay and receipts when URL parsing would silently drop controls. Preserve JSON and newer-version diagnostics. No engineering CLI or priority paths. Local only, held until #1384 and #1387 integrate.",
+    "paths": [
+      "packages/cli/src/commands/invoice.ts (parseInvoiceInput URL normalization guard only)",
+      "packages/cli/src/invoice-parity.test.ts (URL control and whitespace boundaries only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-C3",
+    "branch": "secondary/gp-night-0102-nb-c3",
+    "status": "active",
+    "base_sha": "1f10193497f49321270850ba3c6dbdbd29f778c6",
+    "scope": "Local only pending #1384 and #1387. Stacked on NB-C2. Dismiss a prior local list read error on successful post-save refresh without hiding other action errors. Presentation only, no changes to vault, access, lookup cancellation, scan results, provider or payment logic.",
+    "paths": [
+      "apps/web/src/views/Scan.tsx (Tags list result and read error presentation only)",
+      "apps/web/src/views/LocalClientTags.refresh.test.tsx (new post-save refresh error regressions only)"
+    ],
     "publishedTip": null
   }
 ]
