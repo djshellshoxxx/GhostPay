@@ -1,3 +1,7 @@
+#!/usr/bin/env node
+import {pool} from './pool.mjs'
+import {commands} from './extensions.mjs'
+import {parse,usage,emit} from './runtime.mjs'
 import {inventory,reconcile,fileCacheKey} from './inventory.mjs'
 import {help} from './help.mjs'
 import {execFileSync} from 'node:child_process'
@@ -6,10 +10,38 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {globalClaim,validateHandoff,active,validate,delta,classify,conflicts,stages} from './core.mjs'
 
-const [cmd='brief',id,worker,branch]=process.argv.slice(2)
-if(['help','--help','-h'].includes(cmd)){console.log(help);process.exit(0)}
+process.on('uncaughtException',e=>{
+  console.error('gp: '+e.message)
+  process.exit(1)
+})
+const parsed=parse(process.argv.slice(2))
+const {args,flags}=parsed
+const [id,worker,branch]=args
+const cmd=parsed.cmd||'brief'
+if(cmd==='swarm'&&/^\d+$/.test(id||'')||cmd==='prompt'&&id==='swarm'&&/^\d+$/.test(worker||'')){
+  assert(flags.parallel===undefined,'choose a swarm size or --parallel, never both')
+}
+if(cmd==='help'||flags.help){
+  emit(usage(help,commands,cmd==='help'?id:parsed.cmd),flags)
+  process.exit(0)
+}
+if(cmd==='shell')assert(!Object.keys(flags).length&&!args.length,'shell takes no options. Supply options on each command.')
+if(flags.poll)assert(['watch','monitor','dashboard'].includes(cmd)&&!flags.offline&&!flags['dry-run']&&!flags.web,'poll is for online terminal monitoring')
+const extension=cmd==='budget'&&id==='set'?'allowance':cmd==='dashboard'&&(flags.web||flags.live)?'monitor':cmd
+if(flags.execute){
+  const opts=['execute','json','quiet','offline']
+  if(['swarm','worker','unattended','continue'].includes(cmd))opts.push('provider','login','parallel','until-blocked')
+  for(const k of Object.keys(flags))assert(opts.includes(k),'unsupported execution option --'+k)
+}
+assert(!flags.execute||['worker','swarm','unattended','continue','test','qualify','coverage','release-check','verify-all','reproduce'].includes(cmd),'execution unavailable for this command')
+assert(!flags.budget||cmd==='simulate','budget is a simulation input only, no provider spending cap available')
+if(['claim','heartbeat','release','handoff'].includes(cmd)){
+  assert(!Object.keys(flags).length,'Coordination commands do not accept options. No change made.')
+}
+if(flags.offline)assert(!['maintain','sync','refresh'].includes(cmd)&&!(cmd==='worker'&&flags.execute),'network disabled')
+if(flags['dry-run'])assert(!['maintain','sync','refresh'].includes(cmd),'Use brief to avoid refreshing the cache')
 const run=(bin,args,input)=>execFileSync(bin,args,{input,encoding:'utf8',maxBuffer:64*1024*1024}).trim()
-const gh=(...args)=>run('gh',args)
+const gh=(...args)=>{assert(!flags.offline,'network disabled');return run('gh',args)}
 const git=(...args)=>run('git',args)
 const read=f=>JSON.parse(readFileSync(f,'utf8'))
 const p=read('.project/beta.json')
@@ -50,7 +82,7 @@ function sync(old) {
   return s
 }
 const old=existsSync(cache)?read(cache):{}
-const s=['sync','claim','maintain'].includes(cmd)||(cmd==='refresh' && (old.policy!==digest(p)||!old.at||Date.now()-old.at>=900000))?sync(old):old
+const s=['sync','claim','maintain'].includes(cmd)||(cmd==='refresh' && (old.repo!==p.repo||Date.now()<old.at||old.policy!==digest(p)||!old.at||Date.now()-old.at>=900000))?sync(old):old
 const head=git('rev-parse','HEAD')
 const fresh=s.repo===p.repo && s.policy===digest(p) && Date.now()>=s.at && Date.now()-s.at<900000
 const prs=fresh?Object.values(s.prs):[]
@@ -135,7 +167,15 @@ function lease(){
   save(cache,{...s,at:0})
   console.log('Registry updated. Run sync.')
 }
-switch(cmd){
+if(commands[extension]){
+  const ctx={args,flags,cmd:extension,p,tasks,source:inventory(p),s,fresh,dir,head,git,gh,save,summary,policy:digest(p),sync:()=>sync(existsSync(cache)?read(cache):{})}
+  const result=flags.execute&&['swarm','unattended','continue'].includes(cmd)
+    ?await pool(ctx):await commands[extension].run(ctx)
+  if(result!==undefined){
+    if(result.prompt&&!flags.json&&!flags.quiet)for(const n of result.notices||[])console.error(n)
+    emit(!flags.json&&result.prompt?result.prompt:result,flags)
+  }
+}else switch(cmd){
   case 'claim': case 'heartbeat': case 'release': lease();break
   case 'handoff': {
     assert(task && /^[A-Za-z0-9_-]{1,64}$/.test(worker||''))
@@ -151,7 +191,7 @@ switch(cmd){
     print(data);break
   }
   case 'refresh': case 'sync': case 'status': case 'brief': print(summary);break
-  case 'budget':print({briefBytes:Buffer.byteLength(JSON.stringify(summary,null,2)+'\n'),targetBytes:2000,
+  case 'budget':assert(!id,'Provider limits unavailable. Use simulate --budget N');print({briefBytes:Buffer.byteLength(JSON.stringify(summary,null,2)+'\n'),targetBytes:2000,
     instructionsBytes:readFileSync('AGENTS.md').length,unit:'bytes, not billed tokens'});break
   case 'history': {
     const history=read('.project/history.json')

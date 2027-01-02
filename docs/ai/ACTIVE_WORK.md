@@ -1,3 +1,6 @@
+## GP-PORTABLE-0102 · Codex · engineering/gp-portable-cli-0102 · base f037949a30f8ef2df5fbb20badc7e49c8980f164
+Own additive scripts/gp modules, command routing, nested executable package, tests and docs/ai/GP*.md. Stacked on #1384, no donor branch changes. Verify offline commands, provider refusals, tests and help. No payment code, workflows or deployment.
+
 ## GP-INVENTORY-0102 · approved #1249 integration and reconciliation
 Codex on engineering/gp-inventory-0102 from a613acfac458756fb5c385d42868adb7d21cf0d8. Own #1249 donor paths, beta inventory and archived terminal claims. Verify ledger pins, session budgets, archive round trip and targeted regressions. Check [terminal claim archive](ACTIVE_WORK.archive-0102.md) for older references.
 

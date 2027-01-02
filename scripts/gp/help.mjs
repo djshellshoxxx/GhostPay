@@ -1,4 +1,6 @@
 export const help = `GhostPay • run from the repository root
+  gp COMMAND [arguments]  •  PowerShell: gp.cmd or ghostpay-dev
+  gp help COMMAND         •  gp shell
   npm run -s gp -- COMMAND [arguments]
   node scripts/gp/cli.mjs COMMAND [arguments]
 
