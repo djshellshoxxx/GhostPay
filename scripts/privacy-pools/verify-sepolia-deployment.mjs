@@ -54,9 +54,10 @@ function options(argv, env) {
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
       throw new Error('an RPC setting is not an http(s) URL');
-    if (parsed.hostname.replace(/\.+$/, '').toLowerCase().endsWith('.onion'))
+    const host = parsed.hostname.replace(/\.+$/, '').toLowerCase();
+    if (host.endsWith('.onion'))
       throw new Error('an RPC setting must not use a .onion host');
-    return parsed.hostname;
+    return host;
   });
   if (hosts[0] === hosts[1]) throw new Error('the two RPCs must be on different hosts');
   return { ...values, urls, hosts };

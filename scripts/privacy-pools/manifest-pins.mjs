@@ -13,10 +13,16 @@ export const ARTIFACT_NAMES = Object.freeze([
   'withdraw.zkey',
 ]);
 
+const stripComments = (source) =>
+  source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) =>
+    m.startsWith('/') ? ' ' : m,
+  );
+
 /** `{ name: sha256 }` for the six circuit files. Throws if any is missing or listed with two digests. */
 export function readArtifactPins(source = readFileSync(MANIFEST, 'utf8')) {
+  const code = stripComments(source);
   const pins = {};
-  for (const [, name, digest] of source.matchAll(
+  for (const [, name, digest] of code.matchAll(
     /['"]((?:commitment|withdraw)\.(?:wasm|vkey|zkey))['"]\s*:\s*['"]([0-9a-f]{64})['"]/g,
   )) {
     if (pins[name] !== undefined && pins[name] !== digest)
@@ -30,8 +36,8 @@ export function readArtifactPins(source = readFileSync(MANIFEST, 'utf8')) {
 
 /** Every 0x address or hash outside the other routes' entries, so shared constants are covered too. */
 export function privacyPoolsHexValues(source) {
-  return source
-    .split(/(?=\broute:\s*['"])/)
-    .filter((part) => !part.startsWith('route:') || /^route:\s*['"]privacy-pools['"]/.test(part))
+  return stripComments(source)
+    .split(/(?=['"]?\broute\b['"]?\s*:\s*)/)
+    .filter((part) => !/^['"]?route['"]?\s*:/.test(part) || /^['"]?route['"]?\s*:\s*['"]privacy-pools['"]/.test(part))
     .flatMap((part) => part.match(/0x[0-9a-fA-F]{40,64}/g) ?? []);
 }

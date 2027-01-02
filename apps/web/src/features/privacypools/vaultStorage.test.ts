@@ -4,7 +4,7 @@ import { PrivacyPoolsSession } from '@ghostpay/external-pools-privacypools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb, installOpenFactory } from '../../test/fakeIndexedDb';
 import { installTestLocks, removeTestLocks } from '../../test/locks';
-import { asideStorage, poolVaultExists, poolVaultStorage, replaceFromBackup } from './vaultStorage';
+import { VaultNotEmptyError, asideStorage, createPoolVault, poolVaultExists, poolVaultHasRecords, poolVaultStorage, replaceFromBackup } from './vaultStorage';
 
 const KDF = { N: 1 << 14, r: 8, p: 1 };
 
@@ -614,5 +614,36 @@ describe('restoring a backup where a vault already is', () => {
     } finally {
       installTestLocks();
     }
+  }, 120_000);
+
+  it('blocks createPoolVault and requireEmpty restore when storage has headerless or late-created records', async () => {
+    const headerless = new MemoryVaultStorage();
+    await headerless.set('note:orphan', 'ciphertext');
+    expect(await poolVaultExists(headerless)).toBe(false);
+    expect(await poolVaultHasRecords(headerless)).toBe(true);
+
+    await expect(createPoolVault(headerless, PASSWORD, KDF)).rejects.toBeInstanceOf(VaultNotEmptyError);
+    expect(await headerless.get('hdr')).toBeUndefined();
+    expect(await headerless.get('note:orphan')).toBe('ciphertext');
+
+    const aside = new MemoryVaultStorage();
+    const asideSet = vi.spyOn(aside, 'set');
+    const importSpy = vi.spyOn(Vault, 'importBundle');
+    try {
+      await expect(replaceFromBackup(headerless, aside, '{}', PASSWORD, { requireEmpty: true })).rejects.toBeInstanceOf(VaultNotEmptyError);
+      expect(asideSet).not.toHaveBeenCalled();
+      expect(importSpy).not.toHaveBeenCalled();
+      expect(await headerless.get('note:orphan')).toBe('ciphertext');
+    } finally {
+      importSpy.mockRestore();
+      asideSet.mockRestore();
+    }
+
+    const empty = new MemoryVaultStorage();
+    expect(await poolVaultHasRecords(empty)).toBe(false);
+    const created = await createPoolVault(empty, PASSWORD, KDF);
+    created.lock();
+    expect(await poolVaultHasRecords(empty)).toBe(true);
+    expect(await poolVaultExists(empty)).toBe(true);
   }, 120_000);
 });

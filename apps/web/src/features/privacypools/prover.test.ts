@@ -45,6 +45,37 @@ describe('prover client', () => {
     await expect(crypto.verifyWithdrawal(bundle)).rejects.toThrow(/proof/i);
     expect(worker.terminated).toBe(true);
   });
+
+  it('does not spawn a worker when aborted while loading artifacts', async () => {
+    const controller = new AbortController();
+    const spawn = vi.fn(() => fakeWorker().worker);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const slowArtifacts = async (circuit: string, kind: string) => {
+      await held;
+      return new TextEncoder().encode(`${circuit}.${kind}`);
+    };
+    const crypto = webCrypto(base, slowArtifacts, spawn, 60_000, () => controller.signal);
+    const pending = crypto.proveRagequit({ value: 1n, label: 2n, nullifier: 3n, secret: 4n });
+    try {
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it('terminates an in-flight worker immediately when aborted before timeoutMs', async () => {
+    const controller = new AbortController();
+    const { worker } = fakeWorker(undefined);
+    const crypto = webCrypto(base, artifacts, () => worker, 60_000, () => controller.signal);
+    const pending = crypto.proveRagequit({ value: 1n, label: 2n, nullifier: 3n, secret: 4n });
+    await vi.waitFor(() => { expect(worker.onmessage).not.toBeNull(); });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(worker.terminated).toBe(true);
+  });
 });
 
 describe('prover worker', () => {

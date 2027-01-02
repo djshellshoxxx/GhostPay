@@ -122,10 +122,12 @@ export class OxbowAsp implements AspSource, PpStateSource, PpDepositHistory {
     const found = new Map<bigint, AspDeposit>();
     for (let page = 1; page <= MAX_PAGES; page++) {
       const env = object(await this.get(chainId, scope, `events?page=${String(page)}&perPage=${String(PAGE_SIZE)}`, MAX_EVENTS_BYTES), 'events page', ['page', 'perPage', 'total', 'events']);
+      const returnedPage = count(env['page'], 'page', 0);
       const total = count(env['total'], 'total', 0);
       const perPage = Math.min(count(env['perPage'], 'perPage', 1), PAGE_SIZE);
       if (total > MAX_EVENTS) return bad('event list is too long');
       const events = list(env['events'], 'events', PAGE_SIZE);
+      if (events.length > 0 && returnedPage !== page - 1) return bad('events page mismatch');
       for (const raw of events) {
         const type = object(raw, 'event')['type'];
         if (typeof type !== 'string') return bad('event has no type');

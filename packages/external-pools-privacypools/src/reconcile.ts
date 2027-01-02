@@ -52,7 +52,12 @@ async function fromReceipt(run: Run, seed: SecretBox, intent: DepositIntent, dep
   const logs = await deps.chain.getTransactionLogs(intent.chainId, txHash).catch(() => []);
   for (const log of logs) {
     if (log.address.toLowerCase() !== pool.toLowerCase() || log.topics[0]?.toLowerCase() !== DEPOSITED_TOPIC.toLowerCase()) continue;
-    const { args } = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: log.data, topics: [...log.topics] as [Hex, Hex] });
+    let args: { _precommitmentHash: bigint; _depositor: `0x${string}`; _value: bigint; _label: bigint; _commitment: bigint };
+    try {
+      args = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: log.data, topics: [...log.topics] as [Hex, Hex] }).args;
+    } catch {
+      continue;
+    }
     if (args._precommitmentHash !== dep.precommitment) continue;
     if (args._depositor.toLowerCase() !== intent.depositor.toLowerCase()) return notOurs();
     const c = commitmentOf(deps.crypto, args._value, args._label, dep.nullifier, dep.secret);

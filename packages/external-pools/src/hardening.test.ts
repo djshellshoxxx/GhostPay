@@ -314,6 +314,18 @@ describe('hardening regressions (TDD)', () => {
           (await inner.prepareEntry(r, q)).map((t) => ({ ...t, value: r.amount + 1n })),
       });
       expect(await codeOfAsync(() => planRoute(excessValReg, req, 'mock-pool'))).toBe('ACCOUNTING_MISMATCH');
+
+      const approveValReg = wrap({
+        prepareEntry: async (r, q): Promise<PreparedTx[]> =>
+          (await inner.prepareEntry(r, q)).map((t) => ({ ...t, kind: 'approve', value: 1n })),
+      });
+      expect(await codeOfAsync(() => planRoute(approveValReg, req, 'mock-pool'))).toBe('ACCOUNTING_MISMATCH');
+
+      const erc20ValReg = wrap({
+        prepareEntry: async (r, q): Promise<PreparedTx[]> =>
+          (await inner.prepareEntry(r, q)).map((t) => ({ ...t, value: 1n })),
+      });
+      expect(await codeOfAsync(() => planRoute(erc20ValReg, { ...req, asset: '0x0000000000000000000000000000000000000001' }, 'mock-pool'))).toBe('ACCOUNTING_MISMATCH');
     });
 
     it('registry rejects unknown adapter ids and non-allowlisted chains in get()', () => {

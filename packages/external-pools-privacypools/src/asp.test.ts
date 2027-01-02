@@ -163,6 +163,14 @@ describe('OxbowAsp deposit list', () => {
     await bad(asp(() => body).a.getDeposits(31337, 111n));
   });
 
+  it('refuses a non-empty page whose returned index does not match the requested page', async () => {
+    const repeated = (url: URL): unknown => {
+      const requested = Number(url.searchParams.get('page'));
+      return { page: 0, perPage: 1, total: 2, events: [deposit(BigInt(requested))] };
+    };
+    await bad(asp(repeated).a.getDeposits(31337, 111n));
+  });
+
   it('gives up on a server that never finishes', async () => {
     const x = asp(() => ({ page: 0, perPage: 1, total: 100_000, events: [deposit(1n)] }));
     await bad(x.a.getDeposits(31337, 111n));
