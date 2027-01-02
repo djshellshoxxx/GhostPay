@@ -4,6 +4,10 @@ Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf0
 
 Owned paths include packages/chain-adapters/src/rpc{,.test}.ts (paired source identity), scripts/{sepolia-provider.test,testnet/review-sepolia,testnet/review-sepolia.test}.mjs, and web AppShell, settings, scanContacts, Scan, manifest, sepoliaReview, invoiceCreate, CreateInvoice and focused tests. Require duplicate-source refusal before reads and disabled invoice and deployment paths in the isolated sepolia-review mode. Other builds keep their existing payment scope. Require independent review and exact-head CI.
 
+## GP-P0-RELEASE-0102 - 2027-01-02 - scoped Q8 and Q18 approval
+
+Codex on `gp-p0-release-0102-approved` from `8adaf129f9abd1f226d92150bf1d29f470bdf096` owns only `.github/workflows/release.yml` and this claim. Verify compiler identity, sponsor prerequisites, complete workspace test dispatch, public-key propagation and verify-only timeout. Preserve missing-fixture refusal, all trust gates and deferred scope. No release or deployment. Independent review and exact-head CI required for integration.
+
 ## GP-0102-INTEROP · 2027-01-02 · shared encrypted vault test
 
 Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`, prior test head `66caafb5330f5af824c50acb2bf9d2124dff09da`. Recover the two-tab seller vault regression from #914. Check that a second tab starts locked and can unlock the same saved vault after the first wipes its in-memory keys. Keep the current backup acknowledgement and all existing tests. No runtime change. Require lean and full Chromium runs, independent review and exact hosted checks. This addition covers `apps/web/e2e/passphrase-vault.spec.ts`.

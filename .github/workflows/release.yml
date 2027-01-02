@@ -28,7 +28,7 @@ jobs:
   verify:
     name: Verify (tests on a clean checkout)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -73,19 +73,64 @@ jobs:
           version: v1.8.5
       - run: npm ci --ignore-scripts
       - run: npm run build:libs
+      - name: Provision verified Solidity compiler
+        shell: bash
+        run: |
+          compiler="$RUNNER_TEMP/solc-0.8.28"
+          curl --fail --silent --show-error --retry 3 --output "$compiler" \
+            'https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.28+commit.7893614a'
+          echo "9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  $compiler" | sha256sum --check -
+          chmod 755 "$compiler"
+          echo "FOUNDRY_SOLC=$compiler" >> "$GITHUB_ENV"
+          echo "SOLC_BIN=$compiler" >> "$GITHUB_ENV"
       - name: Contract build, tests and anvil artifacts
         working-directory: packages/contracts
         run: |
           forge fmt --check
           forge build --sizes
           forge test
+      - name: Compile sponsor test prerequisites
+        working-directory: packages/payer-hiding-contracts
+        run: |
+          npm_config_ignore_scripts=true bash scripts/fetch-entrypoint.sh
+          forge build --sizes
       - name: Locate anvil
         run: echo "ANVIL_BIN=$(command -v anvil)" >> "$GITHUB_ENV"
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
-        env:
-          REQUIRE_ANVIL: "1"
+      - name: Run workspace tests with required local EVM checks
+        shell: bash
+        run: |
+          test -x "$ANVIL_BIN"
+          test -x "$SOLC_BIN"
+          "$SOLC_BIN" --version | grep -F 'Version: 0.8.28+commit.7893614a'
+          unset REQUIRE_ANVIL
+          npm query .workspace > "$RUNNER_TEMP/workspaces.json"
+          node --input-type=module - "$RUNNER_TEMP/workspaces.json" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          const strict = new Set([
+            'apps/relayer', 'apps/web', 'packages/amount-blur', 'packages/chain-adapters',
+            'packages/external-pools', 'packages/external-pools-privacypools',
+            'packages/external-pools-railgun', 'packages/light-indexer',
+            'packages/payer-sponsor', 'packages/policy-scheme'
+          ]);
+          const rows = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const expected = Object.keys(lock.packages).filter(p => /^(apps|packages)[/][^/]+$/.test(p));
+          const found = new Set(rows.map(w => w.location));
+          if (rows.length !== expected.length || [...expected, ...strict].some(p => !found.has(p)))
+            throw new Error('Release workspace inventory mismatch');
+          const ordinary = rows.filter(w => !strict.has(w.location));
+          function run(args, env) {
+            const result = spawnSync('npm', ['run', 'test', ...args], { env, stdio: 'inherit' });
+            if (result.error) throw result.error;
+            if (result.status !== 0) process.exitCode = 1;
+          }
+          if (ordinary.length) run(['--if-present', ...ordinary.map(w => '--workspace=' + w.location)], process.env);
+          // Missing integration fixtures must still fail the release gate.
+          run([...strict].map(w => '--workspace=' + w), { ...process.env, REQUIRE_ANVIL: '1' });
+          NODE
       - name: Release tooling tests (verify-tag, verify-release, manifest channel)
         run: node --test scripts/tests/release-*.test.mjs
       - run: bash scripts/scan-secrets.sh
@@ -195,6 +240,7 @@ jobs:
       # records tools.forge as not-installed, and tools are not compared across builds.
       - name: Deterministic release build
         env:
+          GHOSTPAY_RELEASE_PUBKEYS: ${{ vars.GHOSTPAY_RELEASE_PUBKEYS }}
           VERSION: ${{ github.ref_name }}
           OUT_DIR: ${{ github.workspace }}/release-out
           GP_REQUIRE_RELEASE: "1"   # fail unless the manifest channel is "release" (tagged commit, clean tree)
