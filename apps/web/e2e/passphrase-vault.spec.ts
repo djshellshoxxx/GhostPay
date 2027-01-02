@@ -79,6 +79,8 @@ test('a second tab starts locked and can unlock the saved vault after the first 
     await other.goto('/');
     await other.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Seller keys', exact: true }).click();
     await expect(other.getByRole('heading', { name: 'Encrypted seller vault saved in this browser' })).toBeVisible();
+    // The backup gate can hide an address even when a session is loaded.
+    await expect(other.getByRole('button', { name: 'Generate new keys', exact: true })).toBeVisible();
     await expect(other.locator('code', { hasText: /^st:eth:0x/ })).toHaveCount(0);
     await expect(page.getByText(metaAddress, { exact: true })).toBeVisible();
 
@@ -90,6 +92,7 @@ test('a second tab starts locked and can unlock the saved vault after the first 
     await acknowledgeBackupWaiver(other);
     await expect(other.getByText(metaAddress, { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(other.getByLabel('Vault passphrase', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Generate new keys', exact: true })).toBeVisible();
     await expect(page.locator('code', { hasText: /^st:eth:0x/ })).toHaveCount(0);
   } finally {
     await other.close();
