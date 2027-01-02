@@ -132,6 +132,7 @@ export function Settings(): ReactNode {
   const [checks, setChecks] = useState<Record<string, DisplayMessage>>({});
   // A save that would lower a protection waits here for an explicit confirmation (no silent downgrades).
   const saveButton = useRef<HTMLButtonElement>(null);
+  const [downgradeFocus, setDowngradeFocus] = useState(0);
   // A public summary intentionally omits endpoint URLs. Invalidate even an identical summary if a field changed.
   const revision = useMemo(() => ({}), [s, rpc, rpc2, sessionOnly, relayer, minSec, maxSec, lock, theme, clipboardDelaySec, autoClear, pins]);
   const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly revision: object }>();
@@ -197,7 +198,10 @@ export function Settings(): ReactNode {
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
     // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
-    if (downgrade !== undefined) return;
+    if (downgrade !== undefined) {
+      setDowngradeFocus((n) => n + 1);
+      return;
+    }
     save(undefined);
   };
 
@@ -443,7 +447,7 @@ export function Settings(): ReactNode {
           </Field>
           <p className="hint">{t('settings.pins.count', { count: pinnedSigners.length })}</p>
         </fieldset>
-        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} focusRequest={downgradeFocus} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.save')}</button>
         {dirty && <p role="status">{t('settings.unsaved')}</p>}
         {message !== undefined && (message.kind !== 'ok' || !dirty) && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
@@ -738,6 +742,7 @@ function ScanPrivacySection({ saveRef, onDirty }: {
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   // A save that lowers scan privacy or cover waits for an explicit confirmation, with the saved values Cancel restores.
   const saveButton = useRef<HTMLButtonElement>(null);
+  const [downgradeFocus, setDowngradeFocus] = useState(0);
   const revision = useMemo(() => ({}), [cfg, lanes]);
   const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly before: ScanPrivacySettings; readonly revision: object }>();
   const set = (patch: Partial<ScanPrivacySettings>): void => { setCfg((c) => ({ ...c, ...patch })); setMessage(undefined); };
@@ -747,7 +752,10 @@ function ScanPrivacySection({ saveRef, onDirty }: {
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
     // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
-    if (downgrade !== undefined) return;
+    if (downgrade !== undefined) {
+      setDowngradeFocus((n) => n + 1);
+      return;
+    }
     save(undefined);
   };
 
@@ -937,7 +945,7 @@ function ScanPrivacySection({ saveRef, onDirty }: {
           <button type="button" className="btn" onClick={() => { set(applyParanoidPreset(cfg)); }}>{t('settings.scanPrivacy.paranoid')}</button>
           <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.scanPrivacy.save')}</button>
         </div>
-        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} focusRequest={downgradeFocus} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
       </fieldset>
     </form>
