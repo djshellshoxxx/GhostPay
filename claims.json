@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:17:10Z",
+  "updated_at": "2027-01-02T12:18:36Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4955,6 +4955,32 @@
         "apps/web/src/lib/qrMultipart.test.ts"
       ],
       "scope": "Refuse empty and invalid display QR inputs. Refuse sparse invoice draft items before sealing and verify the draft round trip. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-REPLAY-713A",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-replay-713a",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:18:36Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/scanPresentation.resume.test.ts"
+      ],
+      "scope": "Local only pending #1384 and #1387. Test interrupted and repeated scan presentation with distinct same-address transfers, omission and finality via synthetic providers only"
+    },
+    {
+      "id": "GP-NIGHT-0102-PRINT-713A",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-print-713a",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:18:36Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/usePrintTarget.ts",
+        "apps/web/src/lib/usePrintTarget.test.tsx",
+        "apps/web/e2e/print-mask.spec.ts"
+      ],
+      "scope": "Local only pending #1384 and #1387. Revoke stale print selection on masking without dropping live document state. Require red/green portal regression and browser checks. D extension. Verify masking, keyboard focus and fresh bill printing in lean Chromium."
     }
   ],
   "observed_external": [
