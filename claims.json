@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T14:32:33Z",
+  "updated_at": "2027-01-02T14:35:49Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5634,8 +5634,8 @@
       "branch": "integration/0102b-timing",
       "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
       "claimed_at": "2027-01-02T14:16:29Z",
-      "heartbeat_at": "2027-01-02T14:32:33Z",
-      "status": "active",
+      "heartbeat_at": "2027-01-02T14:35:49Z",
+      "status": "ready_for_review",
       "paths": [
         "apps/web/e2e/tor-settings.spec.ts"
       ],
@@ -5645,7 +5645,11 @@
         1206
       ],
       "local_review_head": "b2e25a29b385aef72bccd88b89382de542bf5950",
-      "updated_at": "2027-01-02T14:32:33Z"
+      "updated_at": "2027-01-02T14:35:49Z",
+      "head_sha": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "integration_base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "pr": 1394,
+      "integration_pr": 1394
     },
     {
       "id": "GP-AUTO-0102-EXPORT",
