@@ -44,6 +44,7 @@ describe('Settings direct downgrade confirmation (main form)', () => {
     expect(screen.queryByText('Settings saved.')).toBeNull();
     await user.click(within(dialog()).getByRole('button', { name: 'Save the weaker settings' }));
     expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save settings' }));
     expect((JSON.parse(storedText(SETTINGS_KEY) ?? '{}') as { lockTimeoutMin?: number }).lockTimeoutMin).toBe(60);
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
@@ -53,7 +54,12 @@ describe('Settings direct downgrade confirmation (main form)', () => {
     const before = storedText(SETTINGS_KEY);
     await user.selectOptions(screen.getByLabelText('Theme'), 'light');
     await raiseLock(user, '90');
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    await user.click(save);
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(storedText(SETTINGS_KEY)).toBe(before);
     await user.click(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(document.activeElement).toBe(save);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(storedText(SETTINGS_KEY)).toBe(before);
     expect(lockField().value).toBe('15');
@@ -71,7 +77,7 @@ describe('Settings direct downgrade confirmation (main form)', () => {
     await user.keyboard('{Enter}');
     expect(storedText(SETTINGS_KEY)).toBe(before);
     expect(dialog()).toBeTruthy();
-    within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }).focus();
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(storedText(SETTINGS_KEY)).toBe(before);
@@ -286,9 +292,13 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     const box = dialog();
     expect(within(box).getByText('Switching from Local proxy on this computer to Direct can expose your connecting IP address to scan providers.')).toBeTruthy();
     expect(within(box).getByText('Turning off the private path requirement lets a scan contact providers directly.')).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Save scan privacy' });
+    await user.click(save);
+    expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Cancel and keep the current settings' }));
     expect(storedText(SCAN_PRIVACY_KEY)).toBe(before);
 
     await user.click(within(box).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(document.activeElement).toBe(save);
     expect(transport.value).toBe('local-proxy');
     expect(require.checked).toBe(true);
     // Only the lowered options go back; the cleared endpoint stays an unsaved edit and the saved one is untouched.
@@ -301,6 +311,7 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     await user.click(screen.getByRole('button', { name: 'Save scan privacy' }));
     await user.click(within(dialog()).getByRole('button', { name: 'Save the weaker settings' }));
     expect(await screen.findByText('Scan privacy settings saved. They apply to the next scan.')).toBeTruthy();
+    expect(document.activeElement).toBe(save);
     expect(JSON.parse(storedText(SCAN_PRIVACY_KEY) ?? '{}')).toMatchObject({ transport: 'direct', requireProxy: false });
   });
 
@@ -342,6 +353,9 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     await user.keyboard('{Enter}');
     expect(storedText(SCAN_PRIVACY_KEY)).toBe(privacy);
     expect(storedText(SCAN_LANES_KEY)).toBe(lanes);
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    // Escape outside the nonmodal warning still leaves it open.
+    windowField.focus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('alertdialog')).not.toBeNull();
     within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }).focus();

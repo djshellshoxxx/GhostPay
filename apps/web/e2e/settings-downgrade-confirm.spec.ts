@@ -41,7 +41,7 @@ test(`keyboard only: unticking a session-only RPC is asked, Enter on the default
   // Submitting again from the field while asking never saves.
   await field.press('Enter');
   expect(await stored(page, SETTINGS)).toBe(before);
-  await cancel.focus();
+  await expect(cancel).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(tick).toBeChecked();
@@ -75,6 +75,9 @@ test(`scan privacy: Tor Browser to Direct is asked, Escape keeps the saved trans
     'Switching from Tor Browser (you run it) to Direct can expose your connecting IP address to scan providers.',
     'Turning off the private path requirement lets a scan contact providers directly.',
   ]);
+  await page.getByRole('button', { name: 'Save scan privacy', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Cancel and keep the current settings' })).toBeFocused();
+  expect(await stored(page, SCAN_PRIVACY)).toBe(before);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(transport).toHaveValue('tor-browser');
