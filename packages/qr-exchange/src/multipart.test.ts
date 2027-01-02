@@ -6,6 +6,8 @@ import { QrExchangeError } from './errors.js';
 import {
   MAX_CHUNKS,
   MAX_CHUNK_CHARS,
+  MAX_CHUNK_TEXT_LEN,
+  MIN_CHUNK_CHARS,
   MAX_PAYLOAD_BYTES,
   crc32Ascii,
   encodeMultipart,
@@ -79,6 +81,35 @@ describe('encode', () => {
       expect(code(() => encodeMultipart(bytes(10), { chunkChars }))).toBe('BAD_INPUT');
     }
     expect(code(() => encodeMultipart(bytes(MAX_PAYLOAD_BYTES), { chunkChars: 100 }))).toBe('TOO_MANY_CHUNKS');
+  });
+});
+
+describe('multipart encoding across chunk sizes', () => {
+  it('round-trips canonical GPQ1 text and refuses payloads requiring too many chunks', () => {
+    fc.assert(
+      fc.property(
+        fc.uint8Array({ minLength: 1, maxLength: 3000, size: 'max' }),
+        fc.integer({ min: MIN_CHUNK_CHARS, max: MAX_CHUNK_CHARS }),
+        (payload, chunkChars) => {
+          const total = Math.ceil(b64urlEncode(payload).length / chunkChars);
+          if (total > MAX_CHUNKS) {
+            expect(code(() => encodeMultipart(payload, { chunkChars }))).toBe('TOO_MANY_CHUNKS');
+            return;
+          }
+          const chunks = encodeMultipart(payload, { chunkChars });
+          expect(chunks).toHaveLength(total);
+          for (const [index, text] of chunks.entries()) {
+            expect(text.length).toBeLessThanOrEqual(MAX_CHUNK_TEXT_LEN);
+            const { session, data } = parseChunk(text);
+            const header = `${session}/${String(index)}/${String(total)}`;
+            const crc = crc32Ascii(`${header}/${data}`).toString(16).padStart(8, '0');
+            expect(text).toBe(`GPQ1/${header}/${crc}/${data}`);
+          }
+          expect(feed(chunks)).toEqual(payload);
+        },
+      ),
+      { seed: 20261203, numRuns: 300 },
+    );
   });
 });
 
