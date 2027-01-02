@@ -365,6 +365,10 @@ export function AppShell(props: AppShellProps): ReactNode {
         if (stillCurrent()) retainedNotice(reason);
       });
     };
+    // Browser history writes may be refused. Never let URL cleanup interrupt lock or sole-copy handling.
+    const clearLockFragment = (): void => {
+      try { clearFragment(window.location, window.history); } catch { /* The hash may remain in the address bar. */ }
+    };
     // A deliberate lock (this tab's Lock now, or another tab's) takes the same path as inactivity (#286 item 3).
     const lock = (reason: AppLockReason = 'idle'): void => {
       if (!active) return;
@@ -380,7 +384,7 @@ export function AppShell(props: AppShellProps): ReactNode {
           setMatches([]);
           selectForSweep(undefined);
           setFragment(undefined);
-          if (readInvoiceFragment(window.location) !== undefined) clearFragment(window.location, window.history);
+          if (readInvoiceFragment(window.location) !== undefined) clearLockFragment();
           if (!hasSession()) setLive({ key: 'app.lock.tagsLocked' });
         }
         return;
@@ -401,7 +405,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       const hashFragment = readInvoiceFragment(window.location);
       const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
       if (hashFragment !== undefined && !(keepPlainInPay && isPlainInvoice(hashFragment))) {
-        clearFragment(window.location, window.history);
+        clearLockFragment();
       }
       preservePlainOnIdleRef.current = keepPlainInPay;
       try {
@@ -421,7 +425,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       if (current === expected) current.preservedPlain = stillPreserve;
       const postHash = readInvoiceFragment(window.location);
       if (postHash !== undefined && !(stillPreserve && isPlainInvoice(postHash))) {
-        clearFragment(window.location, window.history);
+        clearLockFragment();
       }
       if (!stillPreserve) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.

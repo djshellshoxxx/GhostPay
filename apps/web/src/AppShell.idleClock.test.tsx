@@ -540,6 +540,28 @@ describe('GP-1231-AG-CHECKOUT-REVOKE: idle lock without seller keys or unlocked 
   const plainFragment = `#gpi=v1.${encodeBase64Url(new TextEncoder().encode(canonicalize({ alg: 'none' })))}`;
   const pwFragment = `#gpi=v1.${encodeBase64Url(new TextEncoder().encode(canonicalize({ alg: 'A256GCM-PW' })))}`;
 
+  it('suspends a sole copy and notifies listeners even if history refuses to remove the invoice', async () => {
+    const { reasons, services } = armed(false, 'lean', true);
+    const guard = captureSessionGuard();
+    const lock = vi.spyOn(services.vault, 'lock');
+    setHash(pwFragment);
+    act(() => { observedApp?.setFragment(pwFragment); });
+    expect(observedApp?.fragment).toBe(pwFragment);
+    const replace = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+      throw new DOMException('History unavailable', 'SecurityError');
+    });
+    wall += 61_000;
+    await resume('focus');
+
+    expect(replace).toHaveBeenCalled();
+    expect(reasons).toEqual(['idle']);
+    expect(lock).toHaveBeenCalled();
+    expect(observedApp?.fragment).toBeUndefined();
+    expect(hasSession()).toBe(true);
+    expect(guard).toThrow();
+    expect(() => withSessionSecrets(() => undefined)).toThrow();
+  });
+
   it('keeps an open plain public fragment in Pay and omits the false tags-locked announcement on idle timeout', async () => {
     clearSession();
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ lockTimeoutMin: 1 }));

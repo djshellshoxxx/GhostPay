@@ -621,7 +621,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setCtx(undefined);
       setNeedsPassphrase(false);
       setInvoicePassphrase('');
-      if (window.location.hash === fragment) clearFragment(window.location, window.history);
+      if (window.location.hash === fragment) {
+        try { clearFragment(window.location, window.history); } catch { /* Still clear the in-memory checkout. */ }
+      }
       app.setFragment(undefined);
       setCtxError(undefined);
       setPhase('input');
