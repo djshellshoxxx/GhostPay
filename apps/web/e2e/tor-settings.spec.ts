@@ -153,7 +153,7 @@ for (const target of [0, 1] as const) {
       const delays: number[] = [];
       // Playwright can deliver route callbacks late. Measure dispatch in the browser that runs the retry timers.
       const starts: number[] = [];
-      window.fetch = new Proxy(window.fetch, {
+      window.fetch = new Proxy(window.fetch.bind(window), {
         apply(fn, receiver, args: Parameters<typeof window.fetch>) {
           const input = args[0];
           if ((input instanceof Request ? input.url : String(input)) === url) starts.push(performance.now());
