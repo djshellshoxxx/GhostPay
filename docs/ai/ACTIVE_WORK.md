@@ -1,3 +1,7 @@
+## GP-0102B-LEDGER · 2027-01-02
+
+Codex integration on `docs/consolidation-0102` from evidence `a44e803d2b0dab000efc78a2e18bbc99b1f016e5` against main `713a47beb603a12bf8d5db144301fd0796528328`. Own only `docs/consolidation/20270102/continuation/` and this claim. Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch. Require exact branch and PR pins, verified outcomes and named blockers.
+
 ## GP-0102-LEDGER · 2027-01-02
 
 Codex integration on `docs/consolidation-0102` from `77188aad61f1608da73f7224f53f4c8955e5ed20` owns only `docs/consolidation/20270102/`. Preserve source pins, classify each branch and PR, and reconcile the serialized queue with verified main. Evidence only. Do not merge this branch.
