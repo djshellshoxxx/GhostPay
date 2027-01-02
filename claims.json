@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:21:46.745Z",
+  "updated_at": "2027-01-02T12:22:36Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5044,6 +5044,19 @@
       ],
       "claimed_at": "2027-01-02T12:21:46.745Z",
       "heartbeat_at": "2027-01-02T12:21:46.745Z"
+    },
+    {
+      "id": "GP-NIGHT-0102-HIST",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-hist",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:22:36Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/scanClient.ts (historical replay after provider agreement before onPageMatches only)",
+        "apps/web/src/lib/scanClient.historicalMatch.test.ts"
+      ],
+      "scope": "Retain below-cursor historical blocks when a returned ID did not yield a seller match. Verify subsequent healthy resume. Excludes finality tail, provider lag, network, Tor, recovery and scanPresentation tests. Local only, secondary integration held for #1384 and #1387."
     }
   ],
   "observed_external": [
