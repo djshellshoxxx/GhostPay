@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:35:06Z",
+  "updated_at": "2027-01-02T13:40:26Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5485,6 +5485,19 @@
         "packages/cli/src/invoice-parity.test.ts (URL control and whitespace boundaries only)"
       ],
       "scope": "Align offline product invoice link verification with Pay and receipts when URL parsing would silently drop controls. Preserve JSON and newer-version diagnostics. No engineering CLI or priority paths. Local only, held until #1384 and #1387 integrate."
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-C3",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:40:26Z",
+      "base_sha": "1f10193497f49321270850ba3c6dbdbd29f778c6",
+      "branch": "secondary/gp-night-0102-nb-c3",
+      "scope": "Local only pending #1384 and #1387. Stacked on NB-C2. Dismiss a prior local list read error on successful post-save refresh without hiding other action errors. Presentation only, no changes to vault, access, lookup cancellation, scan results, provider or payment logic.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (Tags list result and read error presentation only)",
+        "apps/web/src/views/LocalClientTags.refresh.test.tsx (new post-save refresh error regressions only)"
+      ]
     }
   ],
   "observed_external": [
