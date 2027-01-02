@@ -1,6 +1,6 @@
 ## GP-0102-STANDARD - 2027-01-02
 
-Codex integration on `integration/0102-standard` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose only the three reviewed lanes below. Preserve all claims, verify the union of their paths and blobs, exercise synthetic checkout, scanning, recovery and encoding, and require hosted checks before integration.
+Codex integration on `integration/0102-standard` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose the three reviewed lanes below and recover the loopback fixture from `2591a2ee3` in `packages/net-harness/src/harness.test.ts`. Require the full harness suite to pass. Preserve all claims, verify the union of their paths and blobs, exercise synthetic checkout, scanning, recovery and encoding, and require hosted checks before integration.
 
 ## GP-0102-INTEGRATE-TESTS · 2027-01-02
 
