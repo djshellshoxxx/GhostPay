@@ -167,6 +167,57 @@ describe('the deployment is checked again just before signing', () => {
     r.env.codes[changed.toLowerCase()] = '0x00';
     expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('CODE_HASH_MISMATCH');
   });
+
+  it('requires a new review after a fee change and rejects inconsistent deposit quotes', async () => {
+    const r = rig();
+    const q = await r.adapter.quoteEntry(r.req);
+    expect(await code(r.adapter.prepareEntry(r.req, { ...q, creditedAmount: q.creditedAmount + 1n }))).toBe('INVALID_INPUT');
+    expect(await code(r.adapter.prepareEntry(r.req, { ...q, feeAmount: q.feeAmount + 1n }))).toBe('INVALID_INPUT');
+    expect(await code(r.adapter.prepareEntry(r.req, { ...q, adapterData: { ...q.adapterData, scope: '999' } }))).toBe('INVALID_INPUT');
+    r.env.config.vetting += 100n;
+    expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('INVALID_INPUT');
+    const fresh = await r.adapter.quoteEntry(r.req);
+    expect(fresh.creditedAmount).toBeLessThan(q.creditedAmount);
+    await expect(r.adapter.prepareEntry(r.req, fresh)).resolves.toHaveLength(1);
+  });
+
+  it('refuses prepareEntry when the pool winds down, raises its minimum, or consumes the precommitment after the quote', async () => {
+    const r = rig();
+    const q = await r.adapter.quoteEntry(r.req);
+    expect(await code(r.adapter.prepareEntry({ ...r.req, amount: (1n << 128n) - 1n }, { ...q, amount: (1n << 128n) - 1n }))).toBe('INVALID_INPUT');
+    r.env.dead = true;
+    expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('POOL_NOT_ACTIVE');
+    r.env.dead = false;
+    r.env.config.min = r.req.amount + 1n;
+    expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('NOT_SUPPORTED');
+    r.env.config.min = 1000n;
+    r.env.used.add(BigInt(q.adapterData['precommitment']!));
+    expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('INVALID_INPUT');
+  });
+
+  it('refuses state leaves from logs when LeafInserted._leaf does not match LeafInserted._root', async () => {
+    const r = rig();
+    const note = await r.enter();
+    r.env.logs = r.env.logs.map((l) => {
+      if (l.address.toLowerCase() !== POOL.toLowerCase() || l.logIndex !== 0) return l;
+      const leaf = BigInt(`0x${l.data.slice(66, 130)}`);
+      const fake = (leaf === 1n ? 2n : 1n).toString(16).padStart(64, '0');
+      return { ...l, data: `0x${l.data.slice(2, 66)}${fake}${l.data.slice(130)}` as Hex };
+    });
+    expect(await code(r.adapter.noteState(note))).toBe('STATE_UNAVAILABLE');
+  });
+
+  it('checks routeId, note state, zero-fee accounting, and spent nullifier in prepareSelfRelayExit', async () => {
+    const r = rig();
+    const note = await r.enter();
+    const q = await r.adapter.quoteExit(note, { destination: D1, selfBroadcast: true, ackN3: true });
+    expect(await code(r.adapter.prepareSelfRelayExit(note, { ...q, routeId: 'mock-pool' }, D2))).toBe('NOTE_STATE');
+    expect(await code(r.adapter.prepareSelfRelayExit({ ...note, state: 'exited' }, q, D2))).toBe('NOTE_STATE');
+    expect(await code(r.adapter.prepareSelfRelayExit(note, { ...q, feeAmount: 1n, netAmount: q.grossAmount - 1n }, D2))).toBe('ACCOUNTING_MISMATCH');
+    expect(await code(r.adapter.prepareSelfRelayExit(note, { ...q, grossAmount: q.grossAmount + 1n }, D2))).toBe('ACCOUNTING_MISMATCH');
+    r.env.spent.add(decodeNoteData(note.adapterData).nullifierHash);
+    expect(await code(r.adapter.prepareSelfRelayExit(note, q, D2))).toBe('NOTE_STATE');
+  });
 });
 
 describe('deposit bounds and pool health', () => {

@@ -486,4 +486,21 @@ describe('another tab saves while the view is open', () => {
     await s.adopted(1);
     expect(screen.queryByText(/require the private path/)).toBeNull();
   }, 60_000);
+
+  it('rejects backup files over 16 MiB in BackupSection without calling file.text()', async () => {
+    const user = userEvent.setup();
+    const s = await inShell(user);
+    await createVault(user);
+    await s.adopted(0);
+
+    const oversized = new File(['{}'], 'huge.json', { type: 'application/json' });
+    Object.defineProperty(oversized, 'size', { value: 16 * 1024 * 1024 + 1 });
+    const textSpy = vi.spyOn(oversized, 'text');
+    await user.type(await screen.findByLabelText('Backup password'), PASS);
+    await user.upload(screen.getByLabelText('Saved backup file'), oversized);
+    await user.click(screen.getByRole('button', { name: 'Check saved backup' }));
+
+    await find('This backup file could not be used. Check the file and its password.');
+    expect(textSpy).not.toHaveBeenCalled();
+  }, 60_000);
 });

@@ -57,6 +57,25 @@ describe('reconcile: deposits without a note', () => {
     expect((await run(r)).updated).toEqual([{ noteId: d.id, state: 'confirmed' }]);
   });
 
+  it('skips malformed Deposited logs in the receipt and still confirms from valid logs or state', async () => {
+    const r = await vaultRig();
+    const d = await journalledDeposit(r);
+    const receipt = d.mine();
+    await recordTxHash(r.vault, d.id, receipt.transactionHash);
+    const orig = r.deps.chain.getTransactionLogs.bind(r.deps.chain);
+    r.deps = {
+      ...r.deps,
+      chain: {
+        ...r.deps.chain,
+        getTransactionLogs: async (c, h) => {
+          const logs = await orig(c, h);
+          return logs.map((l, i) => (i === 1 ? { ...l, data: '0x1234' as const } : l));
+        },
+      },
+    };
+    expect((await run(r)).updated).toEqual([{ noteId: d.id, state: 'confirmed' }]);
+  });
+
   it('keeps a mined deposit open while neither a receipt nor the list shows it', async () => {
     const r = await vaultRig();
     const d = await journalledDeposit(r);

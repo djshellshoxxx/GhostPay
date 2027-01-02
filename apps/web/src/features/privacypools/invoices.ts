@@ -5,7 +5,7 @@
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import type { PublicAnnouncement } from '@ghostpay/core-crypto';
 import type { AssetId, NoteState, PoolNote, Vault } from '@ghostpay/external-pools';
-import { encodeFunctionData, parseAbi, type Address, type Hex } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, parseAbi, type Address, type Hex } from 'viem';
 import { checkpointKeyId, type ScanMatch } from '../../lib/scanClient';
 import { proposeInvoiceMatch, type RegisteredInvoice } from '../../lib/reconciliationMatch';
 import { recordFromObservedMatch } from '../../lib/reconciliationLedger';
@@ -48,13 +48,21 @@ export function poolPayments(matches: readonly ScanMatch[], asset: AssetId): Poo
 }
 
 const balanceOfAbi = parseAbi(['function balanceOf(address owner) view returns (uint256)']);
+const NATIVE_HEX = /^0x[0-9a-fA-F]{1,64}$/;
+const WORD_HEX = /^0x[0-9a-fA-F]{64}$/;
 
 export async function readBalances(rpc: Pick<RpcClient, 'request'>, asset: AssetId, addresses: readonly Address[]): Promise<Map<Address, bigint>> {
   return new Map(await Promise.all(addresses.map(async (a) => {
     const raw = asset === 'native'
       ? await rpc.request('eth_getBalance', [a, 'latest'])
       : await rpc.request('eth_call', [{ to: asset, data: encodeFunctionData({ abi: balanceOfAbi, functionName: 'balanceOf', args: [a] }) }, 'latest']);
-    return [a, BigInt(raw as Hex)] as const;
+    if (typeof raw !== 'string') throw new Error('malformed balance response');
+    if (asset === 'native') {
+      if (!NATIVE_HEX.test(raw)) throw new Error('malformed balance response');
+      return [a, BigInt(raw)] as const;
+    }
+    if (!WORD_HEX.test(raw)) throw new Error('malformed balance response');
+    return [a, decodeFunctionResult({ abi: balanceOfAbi, functionName: 'balanceOf', data: raw as Hex })] as const;
   })));
 }
 
