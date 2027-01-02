@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T02:58:33Z",
+  "updated_at": "2027-01-02T03:02:13Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4753,9 +4753,9 @@
       "branch": "integration/0102-recovery",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
       "claimed_at": "2027-01-02T02:23:13Z",
-      "heartbeat_at": "2027-01-02T02:58:33Z",
+      "heartbeat_at": "2027-01-02T03:02:13Z",
       "status": "active",
-      "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes.",
+      "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture’s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production’s fresh vault handle.",
       "owned_paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts",
         "apps/web/e2e/crash-midwrite.spec.ts",
@@ -4768,7 +4768,7 @@
       ],
       "head_sha": "b130db9e364403a8a8a4d707009c7a17f420a206",
       "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
-      "updated_at": "2027-01-02T02:58:33Z"
+      "updated_at": "2027-01-02T03:02:13Z"
     }
   ],
   "observed_external": [
