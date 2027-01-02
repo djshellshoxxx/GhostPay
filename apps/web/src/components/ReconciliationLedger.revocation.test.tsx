@@ -27,6 +27,7 @@ const match = {
 } as unknown as ScanMatch;
 let keyId: string;
 let vault: ReconciliationVault;
+let openVault: () => Promise<ReconciliationVault>;
 let data: Map<string, string>;
 const panel = () => <ReconciliationLedger chainId={84532} sellerKeyId={keyId} matches={[]} scanMatchesCurrentScope />;
 
@@ -43,8 +44,12 @@ beforeEach(async () => {
       data.set(key, next); return Promise.resolve(true);
     },
   };
-  vault = new ReconciliationVault(store, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
-  await vault.unlock(new Uint8Array(32).fill(7));
+  openVault = async () => {
+    const opened = new ReconciliationVault(store, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
+    await opened.unlock(new Uint8Array(32).fill(7));
+    return opened;
+  };
+  vault = await openVault();
   await vault.save(recordFromVerifiedMatch(match, keyId));
   factory.create.mockResolvedValue(vault);
 });
@@ -61,8 +66,14 @@ describe('reconciliation presentation revocation', () => {
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
     expect(await screen.findByText(TX)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Encrypted reconciliation backup'), { target: { value: 'private unfinished backup draft' } });
+    // The preview can report an error before the follow-up check of the stored vault finishes.
+    const stored = await vault.inspectStored();
+    let release!: (state: typeof stored) => void;
+    const inspection = new Promise<typeof stored>((resolve) => { release = resolve; });
+    const inspect = vi.spyOn(vault, 'inspectStored').mockReturnValueOnce(inspection);
     await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
     await screen.findByRole('alert');
+    expect(inspect).toHaveBeenCalledOnce();
     act(() => { notifyAppLock(reason); });
     expect(screen.queryByText(TX)).toBeNull();
     expect(screen.queryByText(ADDRESS)).toBeNull();
@@ -72,7 +83,10 @@ describe('reconciliation presentation revocation', () => {
     expect(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' })).toBeTruthy();
     expect([...data.entries()]).toEqual(ciphertext);
     expect(localStorage.getItem(RECONCILIATION_LEDGER_DATA_KEY)).toBe(legacy);
-    await vault.unlock(new Uint8Array(32).fill(7));
+    // As in createCurrentReconciliationVault, reopen the same store with a fresh handle.
+    factory.create.mockResolvedValueOnce(await openVault());
+    await act(async () => { release(stored); await inspection; });
+    await expect(vault.readState()).rejects.toThrow(/locked/i);
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
     await screen.findByText(TX);
     expect(screen.getByLabelText<HTMLTextAreaElement>('Encrypted reconciliation backup').value).toBe('');
