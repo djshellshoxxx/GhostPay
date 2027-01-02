@@ -1,7 +1,7 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T04:22:33Z",
+    "checked": "2027-01-02T04:27:42Z",
     "main": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
     "newOrChanged": [],
     "total": 47,
@@ -122,8 +122,8 @@
       "tree": "30c0ac06eedbffade1c7270055d82d239d2c20e2",
       "reviewedHead": "1866289a699020ff9b3756f0a6a993947d50ccd2",
       "reviewedPaths": 4,
-      "status": "EXTERNALLY BLOCKED",
-      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
+      "status": "MERGED",
+      "blocker": null,
       "sources": [],
       "ports": [
         906
@@ -159,7 +159,14 @@
       "lockReleased": "ffc5e5caf05507a9bd8ad03701f3410dd98913dc",
       "mergedAt": "2027-01-02T03:59:11Z",
       "sourcePinsVerified": true,
-      "restored": []
+      "restored": [],
+      "mainChecks": {
+        "SUCCESS": 35
+      },
+      "allCheckRunsAtVerification": {
+        "SUCCESS": 35
+      },
+      "mainChecked": "2027-01-02T04:27:29Z"
     },
     "keyboard": {
       "name": "Settings warning focus",
@@ -226,8 +233,7 @@
     }
   },
   "mainChecks": {
-    "success": 33,
-    "in_progress": 1
+    "success": 35
   },
   "mainWorkflows": [
     {
@@ -250,8 +256,8 @@
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228250",
       "name": "CI",
       "id": 53245228250,
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     }
   ]

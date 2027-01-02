@@ -1,9 +1,9 @@
 # GhostPay consolidation · January 2, 2027
 
-Updated 2027-01-02T04:22:33Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
+Updated 2027-01-02T04:27:42Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
 
 - Discovery main [`77188aad61f1608da73f7224f53f4c8955e5ed20`](https://github.com/djshellshoxxx/GhostPay/commit/77188aad61f1608da73f7224f53f4c8955e5ed20). The census included 57 open pull requests and 1,430 branch refs.
-- Current main [`c22bde59d0c56bc1afa6332c97068e5f4494f215`](https://github.com/djshellshoxxx/GhostPay/commit/c22bde59d0c56bc1afa6332c97068e5f4494f215). [Hosted checks](https://github.com/djshellshoxxx/GhostPay/commit/c22bde59d0c56bc1afa6332c97068e5f4494f215/checks) show 1 in progress, 33 success.
+- Current main [`c22bde59d0c56bc1afa6332c97068e5f4494f215`](https://github.com/djshellshoxxx/GhostPay/commit/c22bde59d0c56bc1afa6332c97068e5f4494f215). [Hosted checks](https://github.com/djshellshoxxx/GhostPay/commit/c22bde59d0c56bc1afa6332c97068e5f4494f215/checks) show 35 success.
 - GitHub reports 47 open PRs and 1,431 live branches. The tables preserve the original pins, including closed PRs and any disposable integration refs GitHub removes.
 - Original PRs by decision at this checkpoint include 5 deferred, 2 duplicate, 41 held, 9 merged.
 
@@ -35,7 +35,7 @@ Only the coordinator merges through the [integration lock](https://github.com/dj
 
 ### 3. Recovery tests · [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380)
 
-**EXTERNALLY BLOCKED**. Merged with the reviewed tree. Awaiting the resulting main checks.
+**MERGED**. Result verified on main.
 
 - Isolated port from [#906](https://github.com/djshellshoxxx/GhostPay/pull/906).
 - Base [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686), integration head [`1866289a699020ff9b3756f0a6a993947d50ccd2`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2), tree `30c0ac06eedbffade1c7270055d82d239d2c20e2`.
@@ -92,7 +92,7 @@ Owners include grouped assignments and branch families. Separate claim reference
 
 | PR | Exact source | Decision | GitHub | Checks at source | Disposition |
 |---|---|---|---|---|---|
-| [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380) | [`1866289a69`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2) | EXTERNALLY BLOCKED | MERGED | 1 neutral, 3 skipped, 39 success | Merged with the reviewed tree. Awaiting the resulting main checks. |
+| [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380) | [`1866289a69`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2) | MERGED | MERGED | 1 neutral, 3 skipped, 39 success | Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture. Keep the first-write transaction alive with a real IndexedDB read through the crash. |
 | [#1379](https://github.com/djshellshoxxx/GhostPay/pull/1379) | [`7c5f48f1af`](https://github.com/djshellshoxxx/GhostPay/commit/7c5f48f1afbfec560e4c94bdbf365801036f5b2a) | MERGED | MERGED | 1 neutral, 3 skipped, 43 success | Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing. |
 | [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378) | [`dafc9345c6`](https://github.com/djshellshoxxx/GhostPay/commit/dafc9345c649e694f829c9d23159b22d7dad35cd) | MERGED | MERGED | 2 neutral, 3 skipped, 43 success | Keep Revoke and idle lock intact, verify journals and sweep state, pause late scan replays, recover four isolated test ports. |
 | [#1377](https://github.com/djshellshoxxx/GhostPay/pull/1377) | [`f78bd9a7a9`](https://github.com/djshellshoxxx/GhostPay/commit/f78bd9a7a98279ffeaa238299b4f44dc9a244b56) | MERGED | MERGED | 2 failure, 1 neutral, 4 skipped, 33 success | Web shard 2 exited 1. Locally the donor test expected Finished when the fixture returned no saved observation. Require the unverified replay warning and pause automatic scans for newly saved blocks. |
