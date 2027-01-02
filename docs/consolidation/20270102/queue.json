@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T04:27:42Z",
+    "checked": "2027-01-02T04:28:33Z",
     "main": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
     "newOrChanged": [],
-    "total": 47,
-    "refs": 1431,
-    "claims": "96e224e9dac2ad931f5ed60096664453f88148eb",
+    "total": 48,
+    "refs": 1432,
+    "claims": "507a6b15484d46747913aae2f2161520f911d50b",
     "lock": "ffc5e5caf05507a9bd8ad03701f3410dd98913dc"
   },
   "lanes": {
@@ -178,14 +178,16 @@
       "tree": "5b3ed4a6b7e00a7fbf862cb1258a971635cd5d63",
       "sources": [],
       "ports": [],
-      "status": "REPAIRING",
-      "blocker": "Local checks and review complete. Waiting for verification of #1380 on main before hosted PR checks.",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Waiting for all applicable hosted checks on the independently reviewed commit.",
       "summary": "Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions.",
       "donors": {
         "fix/settings-downgrade-confirm-20261203": "63c628e7ceef3a02a73457d522d9a03d866afbd0"
       },
       "reviewedHead": "c6e7e0ef54a058dc526b119ebade64e8df99ac36",
-      "sourceReview": "Independent AI comparison of the exact reconciled tree against main and the first pin found no issues."
+      "sourceReview": "Independent AI comparison of the exact reconciled tree against main and the first pin found no issues.",
+      "pr": 1381,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1381"
     },
     "interop": {
       "name": "Offline verification, scan and journal tests",
