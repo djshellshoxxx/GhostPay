@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:04:44Z",
+  "updated_at": "2027-01-02T03:05:43Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4769,6 +4769,26 @@
       "head_sha": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
       "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "updated_at": "2027-01-02T03:04:44Z"
+    },
+    {
+      "id": "GP-0102-KEYBOARD",
+      "worker": "Codex integration",
+      "branch": "integration/0102-keyboard",
+      "base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "status": "active",
+      "claimed_at": "2027-01-02T03:05:43Z",
+      "heartbeat_at": "2027-01-02T03:05:43Z",
+      "paths": [
+        "apps/web/src/components/DowngradeConfirm.tsx",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/views/Settings.downgrade.test.tsx"
+      ],
+      "owned_paths": [
+        "apps/web/src/components/DowngradeConfirm.tsx",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/views/Settings.downgrade.test.tsx"
+      ],
+      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms’ pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI."
     }
   ],
   "observed_external": [
