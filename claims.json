@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T02:23:13Z",
+  "updated_at": "2027-01-02T02:27:53Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4712,8 +4712,8 @@
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
       "head_sha": "bff3944454d4dd973d696e972402594d5b690501",
-      "heartbeat_at": "2027-01-02T02:23:13Z",
-      "updated_at": "2027-01-02T02:23:13Z"
+      "heartbeat_at": "2027-01-02T02:27:53Z",
+      "updated_at": "2027-01-02T02:27:53Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4721,15 +4721,18 @@
       "branch": "integration/0102-recovery",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
       "claimed_at": "2027-01-02T02:23:13Z",
-      "heartbeat_at": "2027-01-02T02:23:13Z",
-      "status": "active",
+      "heartbeat_at": "2027-01-02T02:27:53Z",
+      "status": "ready_for_review",
       "scope": "Port only the GPA1 inspection and decode call assertions from #906. Use the existing mock and real round trip. Verify no key derivation on inspection, one decode with header parameters and preserved wipe checks. No production, format, parameter, workflow or dependency change.",
       "owned_paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts"
       ],
       "paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts"
-      ]
+      ],
+      "head_sha": "b130db9e364403a8a8a4d707009c7a17f420a206",
+      "integration_base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "updated_at": "2027-01-02T02:27:53Z"
     }
   ],
   "observed_external": [
