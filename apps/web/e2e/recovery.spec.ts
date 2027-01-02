@@ -93,7 +93,7 @@ async function webStorageContains(page: Page, secret: string): Promise<boolean> 
   return page.evaluate((s) => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]).includes(s), secret);
 }
 
-function checkEnvelope(text: string, id: Identity): void {
+function checkEnvelope(text: string, id: Identity): { salt: string; iv: string } {
   expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(MAX_KEYSTORE_BYTES);
   const k = JSON.parse(text) as {
     v: number; kdf: string; kdfParams: { N: number; r: number; p: number; salt: string };
@@ -110,6 +110,7 @@ function checkEnvelope(text: string, id: Identity): void {
   expect(typeof k.ciphertext).toBe('string');
   expect(k.meta.metaAddress).toBe(id.meta);
   expect(k.meta.signer).toBe(id.signer);
+  return { salt: k.kdfParams.salt, iv: k.iv };
 }
 
 async function identityOf(page: Page): Promise<Identity> {
@@ -241,10 +242,10 @@ test('cross-browser recovery: A backup -> independent B, B re-encrypts under a n
     const vaultA = await readVault(a.page);
     expect(vaultA).not.toBeNull();
     const digestA = sha256(vaultA ?? '');
-    checkEnvelope(vaultA ?? '', idA);
+    const original = checkEnvelope(vaultA ?? '', idA);
 
     const backup = await exportBackup(a.page, PASS_A);
-    checkEnvelope(backup, idA);
+    const exported = checkEnvelope(backup, idA);
     expect(backup.includes(PASS_A)).toBe(false);
     expect((vaultA ?? '').includes(PASS_A)).toBe(false);
     expect(await webStorageContains(a.page, PASS_A)).toBe(false);
@@ -270,7 +271,11 @@ test('cross-browser recovery: A backup -> independent B, B re-encrypts under a n
     expect(vaultB).not.toBeNull();
     const digestB = sha256(vaultB ?? '');
     expect(digestB).not.toBe(digestA);
-    checkEnvelope(vaultB ?? '', idA);
+    expect(digestB).not.toBe(sha256(backup));
+    const restored = checkEnvelope(vaultB ?? '', idA);
+    // Re-encryption must use fresh parameters independently of the passphrase change.
+    expect(new Set([original.salt, exported.salt, restored.salt]).size).toBe(3);
+    expect(new Set([original.iv, exported.iv, restored.iv]).size).toBe(3);
     expect((vaultB ?? '').includes(PASS_A)).toBe(false);
     expect((vaultB ?? '').includes(PASS_B)).toBe(false);
     expect(await webStorageContains(b.page, PASS_A)).toBe(false);

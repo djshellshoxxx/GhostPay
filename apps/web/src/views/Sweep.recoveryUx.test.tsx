@@ -10,7 +10,9 @@ import { clearSession, generateSession } from '../lib/session';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
 import { MAX_SWEEP_ATTEMPTS, SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
+import * as appState from '../state';
 import { AppContext, beginSweepAttempt, getSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, type AppState } from '../state';
+import type { SweepAttemptView } from '../lib/sweepAttemptStore';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { makeServices } from '../test/render';
 import { createSweepOrigin, journalRecords, type SweepOrigin } from '../test/sweepTabs';
@@ -264,6 +266,30 @@ describe('HD-3 Sweep receipt interleavings', () => {
     await expectJournal(successor, neighbors);
     await act(async () => { await expect(beginSweepAttempt(next)).resolves.toEqual(next); });
     await expectJournal(next, neighbors);
+  });
+
+  it('hides replacement review and signing when an unknown-after-handoff lock has awaitingRecheck set', async () => {
+    const unknownLock: sweepLib.SweepLock = { ...included, status: 'unknown-after-handoff' };
+    const text = JSON.stringify([unknownLock]);
+    await origin.writeSnapshot(text);
+    origin.shared.set(SWEEP_JOURNAL_KEY, text);
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, text);
+    await refreshSweepAttemptsForTests(true);
+    const heldView: SweepAttemptView = { ...unknownLock, awaitingRecheck: 'unknown-after-handoff' };
+    const viewSpy = vi.spyOn(appState, 'useSweepAttempt').mockReturnValue(heldView);
+    const getSpy = vi.spyOn(appState, 'getSweepAttempt').mockReturnValue(heldView);
+    try {
+      mountSweep({ balance: HALF_ETH });
+      expect(appState.isSweepJournalBroken()).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+      await screen.findByText('0.5 ETH');
+      expect(review().disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Review replacement' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign a replacement with the same nonce' })).toBeNull();
+    } finally {
+      viewSpy.mockRestore();
+      getSpy.mockRestore();
+    }
   });
 
   it('releases a cancelled check before its receipt returns and ignores the late result after admission', async () => {
