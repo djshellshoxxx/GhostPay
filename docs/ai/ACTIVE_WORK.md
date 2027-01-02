@@ -1,3 +1,8 @@
+## GP-0102B-HOME · 2027-01-02
+
+Codex integration on `integration/0102b-home` from `713a47beb603a12bf8d5db144301fd0796528328`. Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.
+Own only `apps/web/src/lib/release.test.ts`, `apps/web/src/lib/release.ts`, `apps/web/src/views/Home.release.test.tsx`, `apps/web/src/views/Home.tsx`, `docs/consolidation/session8-20261230/LEDGER.md`, `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md`, `packages/invoice-schema/src/receipts.test.ts` and additive claim reconciliation.
+
 ## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
 
 Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.
@@ -9316,3 +9321,26 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.
+
+## GP-0102-AG-RELEASE-HASH-ONCE · Port computeReleaseHashOnce adapted for no-cache revalidation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `perf/home-release-hash-once-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `apps/web/src/lib/{release.ts,release.test.ts}`
+  - `apps/web/src/views/{Home.tsx,Home.release.test.tsx}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `computeReleaseHash` accepts optional `{ cache?: RequestCache }` defaulting to `'no-store'`; `computeReleaseHashOnce` caches per `fetchFn`, cache mode, and fragment-free resolved script URL and evicts rejections; `Home` passes `services.fetchFn` directly with `{ cache: 'no-cache' }` so repeated Home visits do not re-fetch while preserving Firefox revalidation on the first read.
+
+## GP-0102-AG-RECEIPT-DOCS · Off-curve SIGNER_KEY regression tests and post-merge status reconciliation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/receipt-signer-key-tests-and-doc-reconcile-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `packages/invoice-schema/src/receipts.test.ts` (one regression test only)
+  - `docs/consolidation/session8-20261230/LEDGER.md` (lines 448–449 only)
+  - `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md` (item 18 only)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, `#1390`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `validateReceiptPayload`, `canonicalReceiptPayload`, and `receiptDigest` assert `SignedReceiptError('SIGNER_KEY')` for off-curve and bad-prefix 66-hex keys; `LEDGER.md` marks PR `#1352` items fixed (`7fb74999`); `COMPLETION_REPORT.md` item 18 reflects PR `#1356` (`0287d555`, 3× on empty vault, 6× on non-empty replace).
