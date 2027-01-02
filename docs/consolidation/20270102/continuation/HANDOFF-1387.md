@@ -2,6 +2,19 @@
 
 GP-PORTABLE-0102 owns the draft and GP-INVENTORY-0102 owns the parent. The coordinator used two local verification checkouts and left both owner branches untouched. The proposed patches affect only `scripts/gp/triage.test.mjs`.
 
+## Recheck on the parent that fixed tracker linking
+
+At 15:07 UTC the API still reported the earlier preview below. GP-PORTABLE-0102 and GP-INVENTORY-0102 retained their assignments. A local merge of the unmodified draft with [50ba9b32302c](https://github.com/djshellshoxxx/GhostPay/commit/50ba9b32302c34623f9226ff2ac2297119547655) produced tree `94106d98e6647d405edaf9b4a3cc2e984b4e989d`. Only the three files changed by that parent differed from the previous local composition. The same two fixtures failed, and the same proposed patch restored all the existing checks. The count discrepancy still needs the owner's correction.
+
+| Local pin | Verification |
+|---|---|
+| `4684c6c1084c4546ad9d22d0f7d02d46bf21ecbd` | Four of six triage tests passed as composed. Two lacked current file-list keys. |
+| `84f1f6834f1a06829acc08ed27b84ad1d3d76c7b` | Recorded the verification claim before applying either test proposal. |
+| `83c5f44579ec73bf0c0b941b9b77f2e6f6c26b94` | All 57 CLI tests passed after the fixture patch. This includes the new inventory case. |
+| `4cebf0389c00926e39bd8dbf654aa605ccaa8b52` | Six of seven triage cases passed after the additional regression. The count pair was `[3, 3]` instead of `[2, 2]`. |
+
+The recorded comparison main was `66e98d093e542c052b468192f437d0d8bc71789a`. The local stack tests use the two actual PR heads as parents. Both test patches match the earlier versions byte for byte. These local pins are part of the verification record only.
+
 ## Why the green preview missed it
 
 The [draft](https://github.com/djshellshoxxx/GhostPay/pull/1387) pointed at `92f225d437dd9e4ffa967b17c23eae3537ea579a`. At 14:12 UTC, GitHub still reported preview `6c8782f35bb903d252d495129cae9545c3ddcd73` against `2e18173af3cb593a8c975ad5f0a65895318f0d97`. That preview has tree `744f3d727079ea8b24a38dd1b2fda211d3569ba8`, identical to the draft alone. The [actual parent](https://github.com/djshellshoxxx/GhostPay/commit/cb209e24c858b53bf5aad2fe89dfa115fe2be711) had already advanced. A conflict-free local merge of those two live heads produced a different tree, `71aab70357a074fa760455f16e4b619c32174e5f`. Git's separate merge simulation agreed with it.

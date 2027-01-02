@@ -1,40 +1,39 @@
 {
-  "asOf": "2027-01-02T14:42:33Z",
+  "asOf": "2027-01-02T15:17:53Z",
   "initialVerified": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
   "resumedFrom": "713a47beb603a12bf8d5db144301fd0796528328",
-  "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+  "main": "66e98d093e542c052b468192f437d0d8bc71789a",
   "mainJobs": {
-    "SUCCESS": 35
+    "SUCCESS": 22,
+    "IN_PROGRESS": 5
   },
   "mainActions": {
-    "SUCCESS": 3
+    "IN_PROGRESS": 1
   },
-  "registry": "4cc50cdf25e093b923eab1b5d28192bc4d0bbd47",
-  "coordination": "77faa3780abdb274674fe9039bb2da5711d0d172",
+  "registry": "c7fcb4a53901ce500dd99ed5c958d62feba9a7cd",
+  "coordination": "d0200b6d78a275a0874d3fc531c4c37b2cf566ad",
   "lease": {
-    "owner": "GP-0102-MERGE-1393",
-    "generation": 133,
+    "owner": "GP-0102-MERGE-1394",
+    "generation": 134,
     "status": "released",
-    "released_at": "2027-01-02T14:01:16Z",
-    "expires_at": "2027-01-02T14:30:51.488Z"
+    "released_at": "2027-01-02T15:04:16Z",
+    "expires_at": "2027-01-02T15:33:58.822Z"
   },
-  "evidenceParent": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c",
-  "open": 55,
+  "evidenceParent": "8d9175e1a608918d1c17f5ba1cdeada454c09b93",
+  "open": 54,
   "prs": 74,
   "openDecisions": {
-    "EXTERNALLY BLOCKED": 1,
     "REPAIRING": 1,
     "ACTIVE": 6,
     "HELD": 41,
     "DEFERRED": 5,
     "DUPLICATE": 1
   },
-  "liveBranches": 1442,
+  "liveBranches": 1441,
   "branchComparison": {
     "ancestor": 727,
-    "diverged": 708,
+    "diverged": 710,
     "no common base": 3,
-    "ahead": 3,
     "main": 1
   },
   "liveBranchDecisions": {
@@ -44,12 +43,11 @@
     "DUPLICATE": 65,
     "PARTIALLY INTEGRATED": 14,
     "ACTIVE": 10,
-    "REPAIRING": 1,
-    "EXTERNALLY BLOCKED": 1
+    "REPAIRING": 1
   },
   "branchRecords": 1449,
   "registeredLocalClaims": {
-    "active": 10,
+    "active": 11,
     "ready_for_review": 29
   },
   "submitted": {
@@ -128,11 +126,20 @@
       "pr": 1394,
       "url": "https://github.com/djshellshoxxx/GhostPay/pull/1394",
       "status": "EXTERNALLY BLOCKED",
-      "blocker": "Waiting for hosted checks on the composed tree and final coordination.",
+      "blocker": "Reviewed tree merged. Awaiting checks on the resulting main commit.",
       "created": "2027-01-02T14:35:46Z",
       "claims": [
         "GP-0102B-TIMING"
-      ]
+      ],
+      "qualifiedAt": "2027-01-02T15:03:38Z",
+      "main": "66e98d093e542c052b468192f437d0d8bc71789a",
+      "mergedAt": "2027-01-02T15:04:14Z",
+      "syntheticMerge": "1a8ca35478722208bd2138913d91c42c7b417a76",
+      "generation": 134,
+      "lockAcquired": "d2aa563c1d75bfb415a24926354060c72093f1d0",
+      "lockReleased": "d0200b6d78a275a0874d3fc531c4c37b2cf566ad",
+      "sourcePinsVerified": true,
+      "restored": []
     }
   }
 }

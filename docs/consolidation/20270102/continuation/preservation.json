@@ -1,0 +1,330 @@
+{
+  "main": "66e98d093e542c052b468192f437d0d8bc71789a",
+  "checked": "2027-01-02T15:19:52Z",
+  "liveSourceCount": 26,
+  "full": 11,
+  "selected": 17,
+  "sources": [
+    {
+      "type": "full",
+      "pr": 1352,
+      "branch": "fix/checkout-revoke-s3-19-idle-lock-20261231",
+      "sha": "7fb749997c168c02cd3d930872897393da1264e9",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "7fb749997c168c02cd3d930872897393da1264e9"
+    },
+    {
+      "type": "full",
+      "pr": 1376,
+      "branch": "fix/core-beta-journal-txguard-ohttp-20270101",
+      "sha": "16e4012fc0a67db10566ed53032ab14809550726",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "16e4012fc0a67db10566ed53032ab14809550726"
+    },
+    {
+      "type": "full",
+      "pr": 1377,
+      "branch": "fix/core-views-sweep-scan-20270101",
+      "sha": "f78bd9a7a98279ffeaa238299b4f44dc9a244b56",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "f78bd9a7a98279ffeaa238299b4f44dc9a244b56"
+    },
+    {
+      "type": "selection",
+      "branch": "claude/ghostpay-completion-audit-ot5jjm",
+      "sha": "b5e2ea3e5030b56c79063eb1f91c8a634ee5d740",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "b5e2ea3e5030b56c79063eb1f91c8a634ee5d740"
+    },
+    {
+      "type": "selection",
+      "branch": "integration/consolidation-batch3-20261209",
+      "sha": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "d57edadaf8f98a9ea32d4d65333d5501afff0843"
+    },
+    {
+      "type": "selection",
+      "branch": "fix/test-flakes-20261203",
+      "sha": "c530b0ef0b6b095fa881d5e04cd586b2c63b89b9",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "c530b0ef0b6b095fa881d5e04cd586b2c63b89b9"
+    },
+    {
+      "type": "selection",
+      "branch": "fix/parser-fuzz-r2-20261203",
+      "sha": "62665386cb01b656a673d1f8fed33cb84901b930",
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "via": 1378,
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "retainedAs": "62665386cb01b656a673d1f8fed33cb84901b930"
+    },
+    {
+      "type": "full",
+      "pr": 1375,
+      "branch": "fix/external-pools-and-ppv1-scripts-20270101",
+      "sha": "948a43c1540117eb5711e1a48f24256fcd78f1a2",
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "via": 1379,
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "retainedAs": "948a43c1540117eb5711e1a48f24256fcd78f1a2"
+    },
+    {
+      "type": "full",
+      "pr": 1374,
+      "branch": "fix/ppv1-chain-tx-warnings-20270101",
+      "sha": "15931626cff0b3d724d28fafc7d83410fe3f7c63",
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "via": 1379,
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "retainedAs": "15931626cff0b3d724d28fafc7d83410fe3f7c63"
+    },
+    {
+      "type": "full",
+      "pr": 1372,
+      "branch": "fix/ppv1-adapter-asp-recover-20270101",
+      "sha": "fd86de44dfdf2b2f076fc8f70e68a71f65041a06",
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "via": 1379,
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "retainedAs": "fd86de44dfdf2b2f076fc8f70e68a71f65041a06"
+    },
+    {
+      "type": "full",
+      "pr": 1373,
+      "branch": "fix/ppv1-relayer-reconcile-20270101",
+      "sha": "6ac5d284ef0b07482dad76057c423d958079789c",
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "via": 1379,
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "retainedAs": "6ac5d284ef0b07482dad76057c423d958079789c"
+    },
+    {
+      "type": "full",
+      "pr": 1369,
+      "branch": "fix/ppv1-hardening-20270101",
+      "sha": "6c68dc6b51729a2f4b628c0e7e33aa9d0783c6b7",
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "via": 1379,
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "retainedAs": "6c68dc6b51729a2f4b628c0e7e33aa9d0783c6b7"
+    },
+    {
+      "type": "full",
+      "pr": 1371,
+      "branch": "fix/ppv1-sender-prover-ui-20270101",
+      "sha": "c119a39e4b20f4f22d7118dc50567a692c7cbfd9",
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "via": 1379,
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "retainedAs": "c119a39e4b20f4f22d7118dc50567a692c7cbfd9"
+    },
+    {
+      "type": "selection",
+      "branch": "fix/beta-rows-9-10-20261203",
+      "sha": "af949058e6449e837c19b47fb4d4afd518f434d8",
+      "head": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "via": 1380,
+      "result": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "retainedAs": "af949058e6449e837c19b47fb4d4afd518f434d8"
+    },
+    {
+      "type": "selection",
+      "branch": "fix/286-account-vault-privacy",
+      "sha": "63f40efac175e5ee49563326dbef930aafb14235",
+      "head": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "via": 1380,
+      "result": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "retainedAs": "63f40efac175e5ee49563326dbef930aafb14235"
+    },
+    {
+      "type": "selection",
+      "branch": "automation/20261125T0841Z/qa/private-scan-presentation",
+      "sha": "1dcd5a25130b9db6afc4d224c619cd4dbcf0307c",
+      "head": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "via": 1380,
+      "result": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "retainedAs": "1dcd5a25130b9db6afc4d224c619cd4dbcf0307c"
+    },
+    {
+      "type": "selection",
+      "branch": "fix/parser-fuzz-r2-20261203",
+      "sha": "62665386cb01b656a673d1f8fed33cb84901b930",
+      "head": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "via": 1380,
+      "result": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "retainedAs": "62665386cb01b656a673d1f8fed33cb84901b930"
+    },
+    {
+      "type": "selection",
+      "branch": "integration/consolidation-batch3-20261209",
+      "sha": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+      "head": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "via": 1380,
+      "result": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "retainedAs": "d57edadaf8f98a9ea32d4d65333d5501afff0843"
+    },
+    {
+      "type": "selection",
+      "branch": "fix/settings-downgrade-confirm-20261203",
+      "sha": "63c628e7ceef3a02a73457d522d9a03d866afbd0",
+      "head": "c6e7e0ef54a058dc526b119ebade64e8df99ac36",
+      "via": 1381,
+      "result": "9cc90d2de40796061a87a3ba06d687eb2ed82fae",
+      "retainedAs": "63c628e7ceef3a02a73457d522d9a03d866afbd0"
+    },
+    {
+      "type": "selection",
+      "branch": "test/ghostpay-recovery-interoperability-20261120-9a4ab6",
+      "sha": "37760c3655c48fa190c0f2324072cb506cf1b88d",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "37760c3655c48fa190c0f2324072cb506cf1b88d"
+    },
+    {
+      "type": "selection",
+      "branch": "qa/private-scan-248-baseline-20261128",
+      "sha": "18b367457103fb1731a5b4ef5c51faa37a010e47",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "18b367457103fb1731a5b4ef5c51faa37a010e47"
+    },
+    {
+      "type": "selection",
+      "branch": "ux/nov28-export",
+      "sha": "a6244991afd7e8f8310a88901940e0c7d95ed68d",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "a6244991afd7e8f8310a88901940e0c7d95ed68d"
+    },
+    {
+      "type": "selection",
+      "branch": "test/journal-qa-i1-rev-i6-boundaries-20261129",
+      "sha": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535"
+    },
+    {
+      "type": "selection",
+      "branch": "automation/20261129-fee-boundary/root/gross-for-net",
+      "sha": "ce2b3418fb620ff5632adc1391d08073c06af7c0",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "ce2b3418fb620ff5632adc1391d08073c06af7c0"
+    },
+    {
+      "type": "selection",
+      "branch": "review/gp-system-invariants-b2",
+      "sha": "afadc3015a7c02a93a8267986f251c014bc9d9e7",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "afadc3015a7c02a93a8267986f251c014bc9d9e7"
+    },
+    {
+      "type": "selection",
+      "branch": "feat/c03-vault-state-session-locking",
+      "sha": "a364e421cb22eac60d387c87c7edc20a01fac4bf",
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "via": 1382,
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "retainedAs": "a364e421cb22eac60d387c87c7edc20a01fac4bf"
+    },
+    {
+      "type": "full",
+      "pr": 1390,
+      "branch": "perf/home-release-hash-once-20270102",
+      "sha": "90c328ca2ee37dcc96b887e000ba69bb21ee39e2",
+      "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "via": 1393,
+      "result": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "retainedAs": "90c328ca2ee37dcc96b887e000ba69bb21ee39e2"
+    },
+    {
+      "type": "full",
+      "pr": 1391,
+      "branch": "fix/receipt-signer-key-tests-and-doc-reconcile-20270102",
+      "sha": "25918a9608615abdf063c3404a4cfcfb51919283",
+      "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "via": 1393,
+      "result": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "retainedAs": "25918a9608615abdf063c3404a4cfcfb51919283"
+    }
+  ],
+  "retired": [
+    {
+      "pr": 1394,
+      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "role": "source merged by another session",
+      "result": "66e98d093e542c052b468192f437d0d8bc71789a",
+      "branch": "integration/0102b-timing"
+    },
+    {
+      "pr": 1393,
+      "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "role": "retired integration branch",
+      "result": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "branch": "integration/0102b-home"
+    },
+    {
+      "pr": 1385,
+      "head": "a760ef9562fd02ff8bdd89a489af00477d7d93b8",
+      "role": "source merged by another session",
+      "result": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "gp-p0-testnet-0102-approved"
+    },
+    {
+      "pr": 1382,
+      "head": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "role": "retired integration branch",
+      "result": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "branch": "integration/0102-interop"
+    },
+    {
+      "pr": 1381,
+      "head": "c6e7e0ef54a058dc526b119ebade64e8df99ac36",
+      "role": "retired integration branch",
+      "result": "9cc90d2de40796061a87a3ba06d687eb2ed82fae",
+      "branch": "integration/0102-keyboard"
+    },
+    {
+      "pr": 1380,
+      "head": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "role": "retired integration branch",
+      "result": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "branch": "integration/0102-recovery"
+    },
+    {
+      "pr": 1379,
+      "head": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
+      "role": "retired integration branch",
+      "result": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "branch": "integration/0102-v1"
+    },
+    {
+      "pr": 1378,
+      "head": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "role": "retired integration branch",
+      "result": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "branch": "integration/0102-standard"
+    }
+  ]
+}

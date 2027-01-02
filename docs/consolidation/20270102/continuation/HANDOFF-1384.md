@@ -1,6 +1,18 @@
 # Inventory links for #1384
 
-**GP-INVENTORY-0102 retains integration control.** The [open review](https://github.com/djshellshoxxx/GhostPay/pull/1384#discussion_r5122720624) reproduced on [the reviewed head](https://github.com/djshellshoxxx/GhostPay/commit/cb209e24c858b53bf5aad2fe89dfa115fe2be711) with main `854a48c6aaa64f5a532252accbb04260eb69c4df`. GitHub reported 37 successful checks, three skips and one neutral check. The owner should resolve the missing links and obtain current review and hosted checks on the final head.
+**Owner correction verified on [50ba9b32302c](https://github.com/djshellshoxxx/GhostPay/commit/50ba9b32302c34623f9226ff2ac2297119547655).** At this pin, the owner added tracker matching through the area IDs and tagged link reports with version 2. The previous area-link discussion was resolved when checked. Integration remains with GP-INVENTORY-0102.
+
+The isolated checkout `verification/0102b-links-2` used the owner's exact tree `ae88554d208fe59ee9a4378ef1418f6b9b138d83`. Its nine inventory cases and 18 core cases passed. The [same external suite](1384-links.mjs) now passed all seven checks, including all 28 rows through each sampled path type. These checks use local metadata and synthetic PRs. They do not exercise live synchronization or provide release approval.
+
+## Cache transition
+
+The [external CLI fixture](1384-cache.mjs) ran the old and new CLI across one private cache in a disposable clone. The former inventory produced an unversioned report with an area match and no AC-2 or FLOW-3. With the same cache the updated CLI rejected the old report. Maintenance produced a version 2 report, reused the complete file list and linked each of the three IDs once. On changing the synthetic head, maintenance fetched a new file list and removed those links. This is one passing test. The first setup failed before any service calls because the temporary executable used CommonJS in an ES module. The corrected test uses the Node built-in module API.
+
+To reproduce from a checkout with both commits, create a fresh disposable clone on a local path, create branch `verification/0102b-links-cache-before` there at `cb209e24c858b53bf5aad2fe89dfa115fe2be711` and run `node --test /absolute/path/to/1384-cache.mjs` from its root. The test expects Node 24 on Linux. It creates its own second branch, mock service executable and cache. It refuses an existing cache, a linked worktree with a shared Git directory or an unexpected branch. The CLI sees synthetic responses only. The history fixture contains no prior branches.
+
+## Earlier reproduction at cb209e24c858
+
+**GP-INVENTORY-0102 retains integration control.** The [original review](https://github.com/djshellshoxxx/GhostPay/pull/1384#discussion_r5122720624) reproduced on [the reviewed head](https://github.com/djshellshoxxx/GhostPay/commit/cb209e24c858b53bf5aad2fe89dfa115fe2be711) with main `854a48c6aaa64f5a532252accbb04260eb69c4df`. GitHub reported 37 successful checks, three skips and one neutral check. The owner should resolve the missing links and obtain current review and hosted checks on the final head.
 
 The [inventory builder](https://github.com/djshellshoxxx/GhostPay/blob/cb209e24c858b53bf5aad2fe89dfa115fe2be711/scripts/gp/inventory.mjs#L30-L45) assigns an area to each of 12 acceptance criteria, five gates and 11 lifecycle rows. The [matcher](https://github.com/djshellshoxxx/GhostPay/blob/cb209e24c858b53bf5aad2fe89dfa115fe2be711/scripts/gp/inventory.mjs#L70-L84) checks direct PR numbers, paths and tests. The area reference never contributes its files.
 

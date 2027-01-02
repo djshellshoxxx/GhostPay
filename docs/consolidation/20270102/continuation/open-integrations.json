@@ -1,48 +1,13 @@
 {
-  "asOf": "2027-01-02T14:42:33Z",
-  "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+  "asOf": "2027-01-02T15:17:53Z",
+  "main": "66e98d093e542c052b468192f437d0d8bc71789a",
   "description": "Open additions since the original snapshot. Git merge-tree against the observed target. For a stacked PR the target can differ from main. No candidate with unresolved conflicts has a mergeable tree recorded here.",
   "sources": {
-    "1394": {
-      "number": 1394,
-      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
-      "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
-      "comparisonBases": [
-        "854a48c6aaa64f5a532252accbb04260eb69c4df"
-      ],
-      "observedConflicts": [],
-      "targetState": "UNSTABLE",
-      "ci": {
-        "SUCCESS": 24,
-        "SKIPPED": 3,
-        "IN_PROGRESS": 8,
-        "NEUTRAL": 1
-      },
-      "ownership": "GP-0102B-TIMING",
-      "workflow": "EXTERNALLY BLOCKED",
-      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1394",
-      "simulatedTree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
-      "sourceClaims": {
-        "intact": true,
-        "addedAbove": 5,
-        "addedBelow": 0
-      },
-      "targetClaims": {
-        "intact": true,
-        "addedAbove": 0,
-        "addedBelow": 0
-      },
-      "otherSharedPaths": [],
-      "untouchedProductFiles": 2,
-      "disjointFilesVerified": true,
-      "action": "Obtain fresh review and CI on the composed head. No right to integrate is implied by this simulation."
-    },
     "1392": {
       "number": 1392,
       "head": "e6f22ce84144212a0b1f53a904e22192867abd27",
       "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "targetHead": "66e98d093e542c052b468192f437d0d8bc71789a",
       "comparisonBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -65,7 +30,7 @@
       },
       "targetClaims": {
         "intact": true,
-        "addedAbove": 5,
+        "addedAbove": 10,
         "addedBelow": 23
       },
       "otherSharedPaths": [],
@@ -77,7 +42,7 @@
       "number": 1389,
       "head": "5512e01a37ca1ad34715f95b2200a854ddb3f758",
       "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "targetHead": "66e98d093e542c052b468192f437d0d8bc71789a",
       "comparisonBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -101,7 +66,7 @@
       },
       "targetClaims": {
         "intact": true,
-        "addedAbove": 5,
+        "addedAbove": 10,
         "addedBelow": 23
       },
       "otherSharedPaths": [],
@@ -113,7 +78,7 @@
       "number": 1388,
       "head": "873266471e59221cf524dd2f63980f8fa340f0e9",
       "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "targetHead": "66e98d093e542c052b468192f437d0d8bc71789a",
       "comparisonBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -137,7 +102,7 @@
       },
       "targetClaims": {
         "intact": true,
-        "addedAbove": 5,
+        "addedAbove": 10,
         "addedBelow": 23
       },
       "otherSharedPaths": [],
@@ -149,7 +114,7 @@
       "number": 1387,
       "head": "92f225d437dd9e4ffa967b17c23eae3537ea579a",
       "target": "engineering/gp-inventory-0102",
-      "targetHead": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "targetHead": "50ba9b32302c34623f9226ff2ac2297119547655",
       "comparisonBases": [
         "2e18173af3cb593a8c975ad5f0a65895318f0d97"
       ],
@@ -162,7 +127,7 @@
       "ownership": "GP-PORTABLE-0102",
       "workflow": "ACTIVE",
       "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1387",
-      "simulatedTree": "71aab70357a074fa760455f16e4b619c32174e5f",
+      "simulatedTree": "94106d98e6647d405edaf9b4a3cc2e984b4e989d",
       "sourceClaims": {
         "intact": true,
         "addedAbove": 3,
@@ -183,7 +148,7 @@
       "number": 1386,
       "head": "fd5c21a2ddda7c4c75672475261f5bce5a30692c",
       "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "targetHead": "66e98d093e542c052b468192f437d0d8bc71789a",
       "comparisonBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -196,7 +161,7 @@
       "ownership": "GP-P0-RELEASE-0102",
       "workflow": "ACTIVE",
       "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1386",
-      "simulatedTree": "8d721be33baa9f9442d383067564c462f62b1e94",
+      "simulatedTree": "158d2cb247f237abc3c1c4a91f5ae1afcebc496f",
       "sourceClaims": {
         "intact": false,
         "inserted": 4,
@@ -204,7 +169,7 @@
       },
       "targetClaims": {
         "intact": true,
-        "addedAbove": 5,
+        "addedAbove": 10,
         "addedBelow": 23
       },
       "otherSharedPaths": [],
@@ -214,23 +179,25 @@
     },
     "1384": {
       "number": 1384,
-      "head": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "head": "50ba9b32302c34623f9226ff2ac2297119547655",
       "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "targetHead": "66e98d093e542c052b468192f437d0d8bc71789a",
       "comparisonBases": [
         "854a48c6aaa64f5a532252accbb04260eb69c4df"
       ],
-      "observedConflicts": [],
-      "targetState": "CLEAN",
+      "observedConflicts": [
+        "docs/ai/ACTIVE_WORK.md"
+      ],
+      "targetState": "DIRTY",
       "ci": {
-        "SUCCESS": 37,
+        "SUCCESS": 35,
         "SKIPPED": 3,
+        "IN_PROGRESS": 1,
         "NEUTRAL": 1
       },
       "ownership": "GP-INVENTORY-0102",
       "workflow": "ACTIVE",
       "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1384",
-      "simulatedTree": "98fcc47d16b09fc693a73697ef5cac09c60e37f4",
       "sourceClaims": {
         "intact": false,
         "inserted": 10,
@@ -238,19 +205,19 @@
       },
       "targetClaims": {
         "intact": true,
-        "addedAbove": 0,
+        "addedAbove": 5,
         "addedBelow": 0
       },
       "otherSharedPaths": [],
-      "untouchedProductFiles": 31,
+      "untouchedProductFiles": 30,
       "disjointFilesVerified": true,
-      "action": "Obtain fresh review and CI on the composed head. No right to integrate is implied by this simulation."
+      "action": "The inventory owner keeps the reviewed archive and adds the new main claims above and below the original log. Check the 14 cited knowledge pins on the resulting tree, address the open threads and obtain hosted tests."
     },
     "1383": {
       "number": 1383,
       "head": "b958ce817ac52257ce666b1e34407909476e8c06",
       "target": "main",
-      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "targetHead": "66e98d093e542c052b468192f437d0d8bc71789a",
       "comparisonBases": [
         "8adaf129f9abd1f226d92150bf1d29f470bdf096"
       ],
@@ -273,7 +240,7 @@
       },
       "targetClaims": {
         "intact": true,
-        "addedAbove": 11,
+        "addedAbove": 16,
         "addedBelow": 23
       },
       "otherSharedPaths": [],

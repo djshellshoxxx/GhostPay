@@ -1,6 +1,6 @@
 {
-  "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
-  "asOf": "2027-01-02T14:42:33Z",
+  "main": "66e98d093e542c052b468192f437d0d8bc71789a",
+  "asOf": "2027-01-02T15:17:53Z",
   "firstSnapshot": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
   "earlierGraph": "https://github.com/djshellshoxxx/GhostPay/tree/a44e803d2b0dab000efc78a2e18bbc99b1f016e5/docs/consolidation/20270102",
   "newFirstParentSequence": [
@@ -29,6 +29,19 @@
       "generation": 133,
       "mergeRef": "38707afaf39acd9944055f82f13791a2890f38c8",
       "review": "reviews/home-composed.md"
+    },
+    {
+      "pr": 1394,
+      "previousMain": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "result": "66e98d093e542c052b468192f437d0d8bc71789a",
+      "tree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
+      "otherPRHeadsAdded": [],
+      "heldOrDeferredPRsRetainingScope": [],
+      "actor": "Consolidation",
+      "generation": 134,
+      "mergeRef": "1a8ca35478722208bd2138913d91c42c7b417a76",
+      "review": "reviews/timing-composed.md"
     }
   ],
   "scope": "Each edge names Git reachability, shared review paths or source coordination. A shared path alone does not establish a dependency or conflict. PR paths exclude the shared active-work log. The direct comparison uses PR paths at the target for that source. For each open head the second comparison uses the union of changes from every current merge base with main, with renames shown as delete and add. This can include effects of unmerged parent branches and histories reported differently to GitHub. Reachability includes all merge parents. Scope decisions are recorded independently.",
@@ -42,11 +55,11 @@
       ],
       "target": "main",
       "status": "EXTERNALLY BLOCKED",
-      "currentState": "OPEN",
+      "currentState": "MERGED",
       "branch": "integration/0102b-timing",
-      "branchTip": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "branchTip": null,
       "qualification": 1394,
-      "result": null,
+      "result": "66e98d093e542c052b468192f437d0d8bc71789a",
       "scope": "Test-only browser timing",
       "owner": "GP-0102B-TIMING",
       "review": "Independent AI review in reviews/timing-composed.md. Controls in timing-controls.json.",
@@ -62,18 +75,6 @@
       "paths": [
         "apps/web/e2e/tor-settings.spec.ts"
       ],
-      "allMainBases": {
-        "comparisons": [
-          {
-            "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
-            "count": 1,
-            "pathDigest": "21b46a98518e9f8269f65a1ea635889c074ae962e8434afc39ad6af168d3321d"
-          }
-        ],
-        "paths": [
-          "apps/web/e2e/tor-settings.spec.ts"
-        ]
-      },
       "reachablePRHeads": [
         1073,
         1352,
@@ -95,13 +96,9 @@
         1391,
         1393
       ],
-      "headOnMain": false,
+      "headOnMain": true,
       "otherChangesSharingPaths": [
         1252
-      ],
-      "overlappingOpenSources": [
-        1252,
-        1284
       ]
     },
     "1393": {
@@ -178,7 +175,7 @@
     "1392": {
       "number": 1392,
       "head": "e6f22ce84144212a0b1f53a904e22192867abd27",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -408,7 +405,7 @@
     "1389": {
       "number": 1389,
       "head": "5512e01a37ca1ad34715f95b2200a854ddb3f758",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -503,7 +500,7 @@
     "1388": {
       "number": 1388,
       "head": "873266471e59221cf524dd2f63980f8fa340f0e9",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -669,7 +666,7 @@
     "1387": {
       "number": 1387,
       "head": "92f225d437dd9e4ffa967b17c23eae3537ea579a",
-      "base": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "base": "50ba9b32302c34623f9226ff2ac2297119547655",
       "mergeBases": [
         "2e18173af3cb593a8c975ad5f0a65895318f0d97"
       ],
@@ -817,7 +814,7 @@
     "1386": {
       "number": 1386,
       "head": "fd5c21a2ddda7c4c75672475261f5bce5a30692c",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "713a47beb603a12bf8d5db144301fd0796528328"
       ],
@@ -993,8 +990,8 @@
     },
     "1384": {
       "number": 1384,
-      "head": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "head": "50ba9b32302c34623f9226ff2ac2297119547655",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "854a48c6aaa64f5a532252accbb04260eb69c4df"
       ],
@@ -1002,12 +999,12 @@
       "status": "ACTIVE",
       "currentState": "OPEN",
       "branch": "engineering/gp-inventory-0102",
-      "branchTip": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "branchTip": "50ba9b32302c34623f9226ff2ac2297119547655",
       "qualification": null,
       "result": null,
       "scope": "Approved tooling and archive work only",
       "owner": "GP-INVENTORY-0102",
-      "review": "Prior review in reviews/ownership-update.md. New merge and current thread status recorded separately.",
+      "review": "See reviews/inventory-links.md and HANDOFF-1384.md. The previous area-link discussion was resolved.",
       "recordsToConsult": [
         1249,
         1385
@@ -1146,7 +1143,7 @@
     "1383": {
       "number": 1383,
       "head": "b958ce817ac52257ce666b1e34407909476e8c06",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "8adaf129f9abd1f226d92150bf1d29f470bdf096"
       ],
@@ -2123,7 +2120,7 @@
     "1330": {
       "number": 1330,
       "head": "3df47468de528b024bd2fb97e624176f09a71b90",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "50d67fb93cb7fbea552dfae9eafd7bb1132161a9"
       ],
@@ -2202,7 +2199,7 @@
     "1319": {
       "number": 1319,
       "head": "a9b760e9ee711e447d794460130ce5442d60e6de",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "c0877c475475e57b64480d52cc9bfc6eccf1b959"
       ],
@@ -2631,7 +2628,7 @@
     "1294": {
       "number": 1294,
       "head": "d109abec155b922e43176b1bf23e93657e2f5a6e",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "1ed6a24a0c984fd9a3daf8910c8a7b903aa5f72e"
       ],
@@ -3784,7 +3781,7 @@
     "1284": {
       "number": 1284,
       "head": "e58f3e7f2038e9436a7a161c90cd9b153a36c707",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "6deec10b0d89909f70e57fc72a2728a711217a92",
         "a7fb74d566fdfe84203d7dc49c09731b4fd4c391",
@@ -4386,14 +4383,13 @@
         1294,
         1388,
         1389,
-        1392,
-        1394
+        1392
       ]
     },
     "1252": {
       "number": 1252,
       "head": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "4871a77a3f6e93dbf3777c7c80aaea012f30bc64",
         "b612ed91245ec5f107290f241248908afc9f5172",
@@ -6455,14 +6451,13 @@
         1387,
         1388,
         1389,
-        1392,
-        1394
+        1392
       ]
     },
     "1249": {
       "number": 1249,
       "head": "87e377a32630947ac2d0992c0fa740ecdd8ea879",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "50d67fb93cb7fbea552dfae9eafd7bb1132161a9"
       ],
@@ -6557,7 +6552,7 @@
     "1234": {
       "number": 1234,
       "head": "75124f05eac9a0cd6599e350b0b25d8564a4d61a",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "50d67fb93cb7fbea552dfae9eafd7bb1132161a9"
       ],
@@ -8399,7 +8394,7 @@
     "1192": {
       "number": 1192,
       "head": "b0852bbb41d393909923aa9a6d115db693179c92",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "b07732f0455ed2d4960c511c3b62a9592fdfc2cd"
       ],
@@ -10130,7 +10125,7 @@
     "1187": {
       "number": 1187,
       "head": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d",
         "914b9efedaf86235aaa5af9f462bb54583de41ca"
@@ -13267,7 +13262,7 @@
     "1152": {
       "number": 1152,
       "head": "fc7f71d75cd96226400eecd8530fe0e8ad52d9cd",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "693ce8f17765176276158e32e0f99a8e3840a45e",
         "358f25bb45697f5ee77a5754f321968e102057b0",
@@ -14886,7 +14881,7 @@
     "1148": {
       "number": 1148,
       "head": "078ff611ba53335e25868d2f7223b5d61b8d3067",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "35071c230cb864f19aaf614d417c34ca58a18fbd"
       ],
@@ -15021,7 +15016,7 @@
     "1139": {
       "number": 1139,
       "head": "04a3b343287d2e23e3749ae5794a471740289cd2",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "50d67fb93cb7fbea552dfae9eafd7bb1132161a9"
       ],
@@ -15116,7 +15111,7 @@
     "1138": {
       "number": 1138,
       "head": "0ebf45e1746d93f84727c90b20ffbf091a9428ea",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "35071c230cb864f19aaf614d417c34ca58a18fbd"
       ],
@@ -15220,7 +15215,7 @@
     "1137": {
       "number": 1137,
       "head": "8fecaec3ee2fdc3671528c51e3d676ed5eebe5dc",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "50d67fb93cb7fbea552dfae9eafd7bb1132161a9"
       ],
@@ -15297,7 +15292,7 @@
     "1135": {
       "number": 1135,
       "head": "84d38f710bd661fddb5ce1c3b372b0fa102c514f",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "8b0e0c462a45bf439c41a6ef45c6ed11230b8bf7"
       ],
@@ -15406,7 +15401,7 @@
     "1134": {
       "number": 1134,
       "head": "c58b7c34a068a8570c989a7f01e565e16db606ed",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "330568a855b5c6b7f2a820a243530ac0e83b2e71"
       ],
@@ -15489,7 +15484,7 @@
     "1133": {
       "number": 1133,
       "head": "1070d76a27057754ca6f46034de2f5df5e73b527",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "b74c9345d3ff3adc7441396b59f04941fc8ac0a3",
         "ba0b06cb0828f123465ae0c94a865a73f360f899",
@@ -16792,7 +16787,7 @@
     "1132": {
       "number": 1132,
       "head": "aa25cdaac5cf371e31935ddcf4b21de20e4e35c5",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "35071c230cb864f19aaf614d417c34ca58a18fbd"
       ],
@@ -16830,7 +16825,7 @@
     "1127": {
       "number": 1127,
       "head": "05ea6e58d20ead888f7fe5bd04e726c913df1063",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "51d46e50d0204bd219e947fbab138817e28f0aa0"
       ],
@@ -17035,7 +17030,7 @@
     "1125": {
       "number": 1125,
       "head": "59380fab44c9a419da85b998eb5416be7913c753",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "51d46e50d0204bd219e947fbab138817e28f0aa0"
       ],
@@ -17197,7 +17192,7 @@
     "1124": {
       "number": 1124,
       "head": "9fd5738f47f7aa96fad99791903e5af1913cfab2",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "51d46e50d0204bd219e947fbab138817e28f0aa0"
       ],
@@ -17331,7 +17326,7 @@
     "1121": {
       "number": 1121,
       "head": "da8d140f669088f31afa534b71f3cc4af0d187f0",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "51d46e50d0204bd219e947fbab138817e28f0aa0"
       ],
@@ -17463,7 +17458,7 @@
     "1105": {
       "number": 1105,
       "head": "b25aaaaf9a34e30a8106dca32af377c9b76762be",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "7c72d5dab32ac600a59aa4e72dff73e094c8b3d2",
         "c46c013ba5590ad011e949f8d72a09261c00073f"
@@ -17807,7 +17802,7 @@
     "1103": {
       "number": 1103,
       "head": "f418cf74963a34de614637408f4b517bae247d40",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "b6904ba9ff0c4cf42a29376a1470f15f244e77fb"
       ],
@@ -17919,7 +17914,7 @@
     "1091": {
       "number": 1091,
       "head": "e31ba9dfa8d8927c8f02578b7978f888ef134368",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "211f0f8efb82dd2c8a08eca4044f4f10f9e822e3"
       ],
@@ -18060,7 +18055,7 @@
     "1087": {
       "number": 1087,
       "head": "3d21f3d28f66513ddc3d9270c41f7e7cf43611e5",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "211f0f8efb82dd2c8a08eca4044f4f10f9e822e3"
       ],
@@ -18285,7 +18280,7 @@
     "1082": {
       "number": 1082,
       "head": "35ab7c0f8357d284a53ae1a0d3c2c09cf855e318",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "211f0f8efb82dd2c8a08eca4044f4f10f9e822e3"
       ],
@@ -18595,7 +18590,7 @@
     "1071": {
       "number": 1071,
       "head": "bdb95b2acaa114fa76f90e9a299699ac3837f598",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "b07732f0455ed2d4960c511c3b62a9592fdfc2cd"
       ],
@@ -18660,7 +18655,7 @@
     "1065": {
       "number": 1065,
       "head": "30758d4e636ac3281fad129c1e45addeebffae5d",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "e751d7f61a019ad056b3d5e659b6c87a456a05a7"
       ],
@@ -19089,7 +19084,7 @@
     "906": {
       "number": 906,
       "head": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "27b2acd0ea2098636ec3c8c69916eb649faa5bf1"
       ],
@@ -20166,7 +20161,7 @@
     "835": {
       "number": 835,
       "head": "1b091ad86182e61f167327815cbee27a32c22d2f",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "685930d84136e6f309854dae97490371d83c4484"
       ],
@@ -20467,7 +20462,7 @@
     "789": {
       "number": 789,
       "head": "8ce1298ffe1aeec26525e8da42921593b489e6af",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "0934ea094cb1db90293b74d2d1e9d9324e09a883"
       ],
@@ -22790,7 +22785,7 @@
     "217": {
       "number": 217,
       "head": "986f744fcd8abf9364944e6c6a2a05c766800806",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39"
       ],
@@ -22858,7 +22853,7 @@
     "212": {
       "number": 212,
       "head": "632d3819fb19150f355d2ee6f3e05b9e9a83a3fa",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39"
       ],
@@ -22925,7 +22920,7 @@
     "209": {
       "number": 209,
       "head": "b5e2ea3e5030b56c79063eb1f91c8a634ee5d740",
-      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "base": "66e98d093e542c052b468192f437d0d8bc71789a",
       "mergeBases": [
         "5467c158069c5bab264b6a653ac56e89e13f3e13"
       ],
@@ -32141,7 +32136,7 @@
       "sharedPaths": [
         "apps/web/e2e/tor-settings.spec.ts"
       ],
-      "bothOpen": true
+      "bothOpen": false
     },
     {
       "first": 1284,
@@ -41316,16 +41311,6 @@
       "sha256": "aad7648ea037c558b36898356c08a15778866b95996c6fa8d38aa189fbbc93c7"
     },
     {
-      "first": 1252,
-      "second": 1394,
-      "count": 1,
-      "inDirectComparison": true,
-      "sample": [
-        "apps/web/e2e/tor-settings.spec.ts"
-      ],
-      "sha256": "21b46a98518e9f8269f65a1ea635889c074ae962e8434afc39ad6af168d3321d"
-    },
-    {
       "first": 1284,
       "second": 1294,
       "count": 17,
@@ -41377,16 +41362,6 @@
         "apps/web/src/views/Pay.tsx"
       ],
       "sha256": "aad7648ea037c558b36898356c08a15778866b95996c6fa8d38aa189fbbc93c7"
-    },
-    {
-      "first": 1284,
-      "second": 1394,
-      "count": 1,
-      "inDirectComparison": false,
-      "sample": [
-        "apps/web/e2e/tor-settings.spec.ts"
-      ],
-      "sha256": "21b46a98518e9f8269f65a1ea635889c074ae962e8434afc39ad6af168d3321d"
     },
     {
       "first": 1294,
@@ -41463,5 +41438,5 @@
     "1369": 1379,
     "1352": 1378
   },
-  "openSharedPathPairs": 411
+  "openSharedPathPairs": 410
 }

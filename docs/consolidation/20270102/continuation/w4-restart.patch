@@ -1,0 +1,37 @@
+diff --git a/apps/web/src/views/Settings.torNetwork.test.tsx b/apps/web/src/views/Settings.torNetwork.test.tsx
+index 7bfe5d4d5..3795a94f2 100644
+--- a/apps/web/src/views/Settings.torNetwork.test.tsx
++++ b/apps/web/src/views/Settings.torNetwork.test.tsx
+@@ -129,3 +129,32 @@ describe('Settings wss:// and URL-key disclosures', () => {
+     expect(hint.textContent).not.toMatch(/anonymous|anonymi[sz]e|untraceable|secure/i);
+   });
+ });
++
++describe('Settings RPC progress after restarting the same test', () => {
++  it.each([7_999, 8_000])('waits eight seconds on the new attempt when restarted at %i ms', async (elapsed) => {
++    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.example' } }));
++    vi.useFakeTimers();
++    const requests: Array<(rpc: ReturnType<typeof mockRpc>) => void> = [];
++    renderApp(makeServices({ createRpc: () => new Promise((resolve) => { requests.push(resolve); }) }));
++    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Settings' }));
++    const test = screen.getByRole('button', { name: 'Test Base Sepolia' });
++    const line = (): string => screen.getAllByRole('status').map((n) => n.textContent ?? '').join(' | ');
++    fireEvent.click(test);
++    act(() => { vi.advanceTimersByTime(elapsed); });
++    expect(requests).toHaveLength(1);
++    expect(line()).toMatch(/Checking…/);
++    expect(line().includes('Still working')).toBe(elapsed >= 8_000);
++    fireEvent.click(test);
++    expect(requests).toHaveLength(2);
++    expect(line()).toMatch(/Checking…/);
++    act(() => { vi.advanceTimersByTime(1); });
++    expect(line()).not.toMatch(/Still working/);
++    act(() => { vi.advanceTimersByTime(7_998); });
++    expect(line()).not.toMatch(/Still working/);
++    act(() => { vi.advanceTimersByTime(1); });
++    expect(line()).toMatch(/Checking….*Still working/);
++    await act(async () => { requests[1]?.(mockRpc(84532, () => '0x')); await Promise.resolve(); });
++    expect(line()).toMatch(/Connected/);
++    expect(line()).not.toMatch(/Still working/);
++  });
++});

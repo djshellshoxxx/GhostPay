@@ -337,6 +337,138 @@
       "section": 1
     },
     {
+      "commit": "66d8c4a67f0cfeed7b49c7b07bfcdca1b4204549",
+      "tree": "2325914d0e4fbe5384fc8c4a34284fd1398a1299",
+      "area": "Unsubmitted offline guard · existing tests",
+      "runner": "Node",
+      "passed": 2,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "c1cd7bbdf77b06f4ad0d28dd5b359afb04a5053d15df0d693fa6c12de6a7f105",
+      "section": 1
+    },
+    {
+      "commit": "66d8c4a67f0cfeed7b49c7b07bfcdca1b4204549",
+      "tree": "2325914d0e4fbe5384fc8c4a34284fd1398a1299",
+      "area": "Unsubmitted offline guard · recovery unit tests",
+      "runner": "Node",
+      "passed": 29,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "0f1ab73717aa00231a1faafffa037d52c82f9c7dff3380687d76170462d60775",
+      "section": 1
+    },
+    {
+      "commit": "66d8c4a67f0cfeed7b49c7b07bfcdca1b4204549",
+      "tree": "2325914d0e4fbe5384fc8c4a34284fd1398a1299",
+      "area": "Journal · separate in-memory check",
+      "runner": "Node",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Supplemental only. Local test copy checked the bundle digest and served it from a synthetic browser route.",
+      "localOutputSha256": "e00e9b78194fd93d44daab47098c6e4252fa7293a84a2d12dac550b1c89b19bd",
+      "section": 1
+    },
+    {
+      "commit": "66d8c4a67f0cfeed7b49c7b07bfcdca1b4204549",
+      "tree": "2325914d0e4fbe5384fc8c4a34284fd1398a1299",
+      "area": "Recovery · in-memory scenarios, 2 viewports",
+      "runner": "Playwright · Chromium",
+      "passed": 20,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Ten scenarios at each width. Supplemental evidence only. Original file navigation was blocked by browser policy.",
+      "localOutputSha256": "8b3048503d19ea672631a6c7743e86d2519018ff7c58484206c473de078ffffc",
+      "section": 1
+    },
+    {
+      "commit": "a00b55dbbf5288ab8b0fd6a908f4d553a28e8271",
+      "tree": "0a1314603c3dc0ad94a37c59f53010ec75dea9f7",
+      "area": "Invoice form · current suite",
+      "runner": "Vitest",
+      "passed": 11,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "ddc702cd06bd8a65669269c9340054abe806749e732533654f42dbd085cb4712",
+      "section": 1
+    },
+    {
+      "commit": "96556d84f3d0c7bd922000d41a8e3d1d2a7f3ee0",
+      "tree": "816106ba385563c7de513798d8729b83eccbb453",
+      "area": "Invoice form · historical test file",
+      "runner": "Vitest",
+      "passed": 12,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Unchanged historical test from 492f1641. Verification and handoff only.",
+      "localOutputSha256": "bacb7165e8a73a7a37f6c15c2b124b74f76e44d1ef99136d2a468e29b4a53c5b",
+      "section": 1
+    },
+    {
+      "commit": "50ba9b32302c34623f9226ff2ac2297119547655",
+      "tree": "ae88554d208fe59ee9a4378ef1418f6b9b138d83",
+      "area": "Inventory owner #1384 · CLI report migration",
+      "runner": "Node",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Reused file-list key between cb209e24 and 50ba9b32, rebuilt report, refetched on changed head. Private Git directory, synthetic responses. First harness failed before service simulation because the temporary executable used CommonJS syntax.",
+      "localOutputSha256": "3c053b2fe54f5ccfb745f9219b286a7bed560e61c5180e2c0664a06784e3ee0e",
+      "section": 1
+    },
+    {
+      "commit": "83c5f44579ec73bf0c0b941b9b77f2e6f6c26b94",
+      "tree": "5512df470de3f687d6283424f3bda5b581025644",
+      "area": "Local #1387 · full tool group after fixture update",
+      "runner": "Node",
+      "passed": 57,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Unmodified prior test fixture patch, including the additional #1384 inventory test.",
+      "localOutputSha256": "ff3066b2e2e5cd6e784185df77d2680cc784b3f5e3d19f22f6f1f1ef962d6c9b",
+      "section": 1
+    },
+    {
+      "commit": "50ba9b32302c34623f9226ff2ac2297119547655",
+      "tree": "ae88554d208fe59ee9a4378ef1418f6b9b138d83",
+      "area": "Inventory owner #1384 · updated inventory",
+      "runner": "Node",
+      "passed": 9,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "13ec84fa94351665177811a9b03d8402f6533ab87c5af497b28a0d46d3bd6a2d",
+      "section": 1
+    },
+    {
+      "commit": "50ba9b32302c34623f9226ff2ac2297119547655",
+      "tree": "ae88554d208fe59ee9a4378ef1418f6b9b138d83",
+      "area": "Inventory owner #1384 · unchanged external area links",
+      "runner": "Node",
+      "passed": 7,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Same seven external examples. Both source and test samples linked all 28 tracker criteria.",
+      "localOutputSha256": "0820becbea2a7dec708431c41b83b3e659117d39343827d138020f913655320c",
+      "section": 1
+    },
+    {
+      "commit": "50ba9b32302c34623f9226ff2ac2297119547655",
+      "tree": "ae88554d208fe59ee9a4378ef1418f6b9b138d83",
+      "area": "Inventory owner #1384 · core on updated checkout",
+      "runner": "Node",
+      "passed": 18,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "37fc838cdc438cfba6a81504c284f1feab45c81cff68bfba1bd92070c612d011",
+      "section": 1
+    },
+    {
       "commit": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
       "tree": "98fcc47d16b09fc693a73697ef5cac09c60e37f4",
       "area": "Inventory owner #1384 · existing tests",
@@ -431,6 +563,66 @@
       "detail": "Same hash-checked bundle and unmodified five source specs, original permitted port, no retries.",
       "localOutputSha256": "662d7674a772cd6a9a78db9dcb7828f20d347e4cb3f6728a82aeabd5a0556938",
       "section": 1
+    },
+    {
+      "commit": "6741c18ab387e0859a273729821fe80f16d81b78",
+      "tree": "03e88fe2a2dc3b0d34ccd0f16b4fad359fe4d424",
+      "area": "Checkout and wallet attempts after #1394",
+      "runner": "Vitest",
+      "passed": 453,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "aecdbe266deb2d04f231dadbaea63c93564f7e8ec50f059223580507c6e96433",
+      "section": 1
+    },
+    {
+      "commit": "6741c18ab387e0859a273729821fe80f16d81b78",
+      "tree": "03e88fe2a2dc3b0d34ccd0f16b4fad359fe4d424",
+      "area": "Earlier payment regressions after #1394",
+      "runner": "Vitest",
+      "passed": 258,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "ce083cd8f94c94ce109cdee62d252e62e04a5ba5066b0fe85333afe49c6e3e76",
+      "section": 1
+    },
+    {
+      "commit": "6741c18ab387e0859a273729821fe80f16d81b78",
+      "tree": "03e88fe2a2dc3b0d34ccd0f16b4fad359fe4d424",
+      "area": "Checkout after #1394 · lean",
+      "runner": "Playwright · Chromium",
+      "passed": 13,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "f97ac81856d91e4bfa03aa799ad676124f3feedd956af8559ba3b56c765fac5b",
+      "section": 1
+    },
+    {
+      "commit": "6741c18ab387e0859a273729821fe80f16d81b78",
+      "tree": "03e88fe2a2dc3b0d34ccd0f16b4fad359fe4d424",
+      "area": "Checkout after #1394 · full",
+      "runner": "Playwright · Chromium",
+      "passed": 13,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "01b6d822ef65bc3c7e54a6f4c8fba899ee7e98d63d5dab259c3b415b322017ee",
+      "section": 1
+    },
+    {
+      "commit": "bcbed9b4d14f7efd555b10878ae27f284c185e30",
+      "tree": "0675c3be25d1552e9535e86f3bd832d0a13582e6",
+      "area": "W4 historical progress notice",
+      "runner": "Vitest",
+      "passed": 19,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "90fcb2b838b3dddf045f93889a261d1775f03df10a3ebcddefac708fe2c0c5b9",
+      "section": 1
     }
   ],
   "observedFailures": [
@@ -482,6 +674,42 @@
       "failed": 1,
       "detail": "The raw exception is wrapped after approval broadcast.",
       "localOutputSha256": "d89858ca3f25aa22c46d06544d5c4e5a68f2e7823fdea457884f564c88b41013",
+      "section": 1
+    },
+    {
+      "commit": "66d8c4a67f0cfeed7b49c7b07bfcdca1b4204549",
+      "tree": "2325914d0e4fbe5384fc8c4a34284fd1398a1299",
+      "area": "Journal · restriction and file tests",
+      "runner": "Node",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 1,
+      "detail": "Admin policy blocked file navigation. In-memory restrictions test passed.",
+      "localOutputSha256": "1c664225159e230641fe9db3893d43cc7106c890e1a7326de745a6ae9bea1a6e",
+      "section": 1
+    },
+    {
+      "commit": "4684c6c1084c4546ad9d22d0f7d02d46bf21ecbd",
+      "tree": "94106d98e6647d405edaf9b4a3cc2e984b4e989d",
+      "area": "Draft #1387 · triage after updated tracker links",
+      "runner": "Node",
+      "passed": 4,
+      "skipped": 0,
+      "failed": 2,
+      "detail": "Original test metadata lacks the current key on the 50ba9b32 parent.",
+      "localOutputSha256": "411cbd8701e846963d78b08e09f15689ca99c11fe006e31400f57a642220b9d4",
+      "section": 1
+    },
+    {
+      "commit": "4cebf0389c00926e39bd8dbf654aa605ccaa8b52",
+      "tree": "68f4c99023c1ef33578426ee07849928217c495f",
+      "area": "Local #1387 · rename count after updated tracker links",
+      "runner": "Node",
+      "passed": 6,
+      "skipped": 0,
+      "failed": 1,
+      "detail": "Two changed files under three paths. Both counts still report three. Local proposal only.",
+      "localOutputSha256": "6b8aee3c5be14658cf2cfeeada0cbd586c4ef8cdba08cb8323c5e26f79ae83f2",
       "section": 1
     },
     {
@@ -542,6 +770,18 @@
       "failed": 9,
       "detail": "Diagnostic run on port 4194. The shared payment mocks allow only localhost port 4173. Rejected root navigation in all nine cases. Excluded from qualification.",
       "localOutputSha256": "5fd4c8dd5170757cdcded16f71dddcc9f2e1dc815769e6220efc82dcdcc37e14",
+      "section": 1
+    },
+    {
+      "commit": "a3046d92107f593a8dec0ca46656e15584bdd326",
+      "tree": "b038b4c9d64cccc979c9a086e011c3d42419723f",
+      "area": "W4 historical notice · same-slot restart",
+      "runner": "Vitest",
+      "passed": 19,
+      "skipped": 0,
+      "failed": 2,
+      "detail": "A new attempt still showed the slow notice after only one millisecond at both restart points. Historical test proposal only. See HANDOFF-W4.md.",
+      "localOutputSha256": "f2cb72674a0acae7d464dd7dcc67035192a15762d8e504198f161768cd48790f",
       "section": 1
     }
   ],

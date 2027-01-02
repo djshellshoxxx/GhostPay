@@ -1,0 +1,40 @@
+diff --git a/apps/web/src/views/CreateInvoice.stale.test.tsx b/apps/web/src/views/CreateInvoice.stale.test.tsx
+index cd574cf645599813ccff7282cb8e6b63b078b43a..b400152c9057684c9fcf73de837520818489998e 100644
+--- a/apps/web/src/views/CreateInvoice.stale.test.tsx
++++ b/apps/web/src/views/CreateInvoice.stale.test.tsx
+@@ -1,4 +1,5 @@
+ // @vitest-environment jsdom
++import { parseFragment } from '@ghostpay/invoice-schema';
+ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+@@ -104,4 +105,29 @@ describe('CreateInvoice stale signed-invoice invalidation (G03-D1)', () => {
+     }
+   });
+
++  it('rapid edit/submit stress cycle never renders a link whose terms disagree with the latest submitted form', async () => {
++    generateWaivedSession();
++    const user = userEvent.setup();
++    renderApp(makeServices());
++    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Create invoice' }));
++    await user.type(screen.getByLabelText('Item 1 description'), 'Stress item');
++    await user.type(screen.getByLabelText('Item 1 unit price'), '1.00');
++    const amount = screen.getByLabelText<HTMLInputElement>('Token amount');
++    const policy = screen.getByLabelText<HTMLSelectElement>('Who pays the 0.25 % checkout fee');
++    for (let i = 1; i <= 25; i++) {
++      const nextAmt = `${i}.25`;
++      const nextPol = i % 2 === 0 ? 'payer_pays' : 'seller_pays';
++      fireEvent.change(amount, { target: { value: nextAmt } });
++      fireEvent.change(policy, { target: { value: nextPol } });
++      assertResultCleared();
++      await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
++      const link = await screen.findByLabelText<HTMLTextAreaElement>('Link');
++      const parsed = await parseFragment(link.value.slice('https://app.test/'.length));
++      expect(parsed.invoice.feePolicy).toBe(nextPol);
++      expect(parsed.invoice.amountPolicy).toEqual({
++        mode: 'fixed_token',
++        tokenAmount: `${BigInt(i) * 10n ** 18n + 25n * 10n ** 16n}`,
++      });
++    }
++  });
+ });

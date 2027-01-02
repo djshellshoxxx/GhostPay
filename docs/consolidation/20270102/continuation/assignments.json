@@ -11,7 +11,7 @@
       "apps/web/src/lib/receipts.ts (receiptInvoiceFragment only)",
       "apps/web/src/lib/invoicePasteBoundary.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -25,7 +25,7 @@
       "apps/web/src/components/ReconciliationLedger.tsx (MatchLedgerAction identity label only)",
       "apps/web/src/components/ReconciliationLedger.invoices.test.tsx (payment selection only)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -41,7 +41,7 @@
       "apps/web/src/views/SellerPairing.tsx (onFile empty selection only)",
       "apps/web/src/views/SellerPairing.test.tsx (cancel only)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -57,7 +57,7 @@
       "apps/web/src/lib/qrMultipart.ts (display input validation)",
       "apps/web/src/lib/qrMultipart.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -97,7 +97,7 @@
       "packages/sdk/src/builder.ts (encodeCheckoutLink only)",
       "packages/sdk/src/invoiceLinks.test.ts (URL size boundaries)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -111,7 +111,7 @@
       "apps/web/src/lib/scanSpam.ts (estimateSimilarTransfers only)",
       "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -125,7 +125,7 @@
       "apps/web/src/lib/scanClient.ts (historical replay after provider agreement before onPageMatches only)",
       "apps/web/src/lib/scanClient.historicalMatch.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -155,7 +155,7 @@
       "apps/web/locales/{ar,en,es,ja}.json (ledger.noSearchResults only)",
       "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -363,23 +363,23 @@
       "apps/web/src/views/Pay.privacy.test.tsx",
       "apps/web/src/views/Pay.tsx"
     ],
-    "heartbeat_at": "2027-01-02T14:32:33Z",
-    "updated_at": "2027-01-02T14:32:33Z",
+    "heartbeat_at": "2027-01-02T14:44:25Z",
+    "updated_at": "2027-01-02T14:44:25Z",
     "publishedTip": null
   },
   {
     "id": "GP-0102B-LEDGER",
     "branch": "docs/consolidation-0102",
     "status": "active",
-    "head_sha": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c",
+    "head_sha": "8d9175e1a608918d1c17f5ba1cdeada454c09b93",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
     "paths": [
       "docs/consolidation/20270102/continuation/"
     ],
-    "heartbeat_at": "2027-01-02T14:32:33Z",
-    "updated_at": "2027-01-02T14:32:33Z",
-    "publishedTip": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c"
+    "heartbeat_at": "2027-01-02T14:44:25Z",
+    "updated_at": "2027-01-02T14:44:25Z",
+    "publishedTip": "8d9175e1a608918d1c17f5ba1cdeada454c09b93"
   },
   {
     "id": "GP-NIGHT-0102-NB-G2",
@@ -458,8 +458,8 @@
       "scripts/testnet/sepolia-provider.test.mjs",
       "apps/web/src/AppShell.settingsSync.test.tsx"
     ],
-    "heartbeat_at": "2027-01-02T14:32:33Z",
-    "updated_at": "2027-01-02T14:32:33Z",
+    "heartbeat_at": "2027-01-02T14:44:25Z",
+    "updated_at": "2027-01-02T14:44:25Z",
     "publishedTip": null
   },
   {
@@ -473,7 +473,7 @@
       "packages/cli/src/commands/invoice.ts (parseInvoiceInput URL normalization guard only)",
       "packages/cli/src/invoice-parity.test.ts (URL control and whitespace boundaries only)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -513,7 +513,7 @@
       "apps/web/locales/{ar,en,es,ja}.json (scan.checkpoint.notRechecked value only)",
       "apps/web/src/i18n/scanCheckpoint.test.ts (new warning semantics only)"
     ],
-    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "heartbeat_at": "2027-01-02T15:00:46Z",
     "publishedTip": null
   },
   {
@@ -607,6 +607,18 @@
     "pr": 1394,
     "heartbeat_at": "2027-01-02T14:35:49Z",
     "updated_at": "2027-01-02T14:35:49Z",
-    "publishedTip": "b2e25a29b385aef72bccd88b89382de542bf5950"
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-FOCUS",
+    "branch": "secondary/gp-night-0102-focus",
+    "status": "active",
+    "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+    "scope": "Keep keyboard focus on the replacement action after normal vault unlock and manual lock. Respect user focus moves, app lock and recovery. No changes to storage, authorization or payment state. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/ReconciliationLedger.tsx (normal unlock and lock focus transfer only)",
+      "apps/web/src/components/ReconciliationLedger.focus.test.tsx (new)"
+    ],
+    "publishedTip": null
   }
 ]
