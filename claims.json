@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:57:58Z",
+  "updated_at": "2027-01-02T13:59:21Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4875,7 +4875,7 @@
       "base_sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
       "head_sha": "853f2323408c985ddb58ecc14c8a556ef2ddf2f3",
       "claimed_at": "2027-01-02T11:08:30Z",
-      "heartbeat_at": "2027-01-02T13:02:25Z",
+      "heartbeat_at": "2027-01-02T13:59:21Z",
       "status": "ready_for_review",
       "paths": [
         "scripts/gp/",
