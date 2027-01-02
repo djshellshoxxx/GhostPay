@@ -1,0 +1,81 @@
+{
+  "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+  "snapshot": {
+    "checked": "2027-01-02T02:22:08Z",
+    "main": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+    "newOrChanged": [],
+    "total": 57,
+    "refs": 1431,
+    "claims": "85c2b2a90538c7ed700820923d5a6f1e7f371644",
+    "lock": "479fcabf22bf564df5c2b06413110215f69aceb8"
+  },
+  "lanes": {
+    "standard": {
+      "sourceHead": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "base": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "tree": "de6758b67a728ab40318f65caf535e5d8c86f5e3",
+      "pr": 1378,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1378",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Awaiting exact-head hosted checks and serialized merge verification.",
+      "sources": [
+        1352,
+        1376,
+        1377
+      ],
+      "summary": "Keep Revoke and idle lock intact, verify journals and sweep state, pause late scan replays, recover four isolated test ports.",
+      "reviewedHead": "dafc9345c649e694f829c9d23159b22d7dad35cd",
+      "reviewedPaths": 27,
+      "sourceReview": "Independent AI review, no open source findings.",
+      "syntheticMerge": "9acd4a915734aae9ea8d96166e39259a580446cb"
+    },
+    "v1": {
+      "sourceHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
+      "base": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "tree": "fc94594d1213f6e6d2ab8758541d8dc42a52b35d",
+      "status": "REPAIRING",
+      "blocker": "Qualify behind #1378 and reconcile both sets of changes to the claim log.",
+      "sources": [
+        1375,
+        1374,
+        1372,
+        1373,
+        1369,
+        1371
+      ],
+      "summary": "Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing.",
+      "reviewedHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
+      "reviewedPaths": 45,
+      "sourceReview": "Independent AI review of the pre-integration head, with corrections verified."
+    }
+  },
+  "mainChecks": {
+    "success": 35
+  },
+  "mainWorkflows": [
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53205852846",
+      "name": "Hosting kit",
+      "id": 53205852846,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53205852803",
+      "name": "Privacy Pools V1 qualification",
+      "id": 53205852803,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53205852780",
+      "name": "CI",
+      "id": 53205852780,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    }
+  ]
+}
