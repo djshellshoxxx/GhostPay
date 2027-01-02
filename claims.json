@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T04:32:12Z",
+  "updated_at": "2027-01-02T04:42:38Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4768,9 +4768,9 @@
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "9f3da72389575beda1871f01e2a376bf53e6d091",
-      "heartbeat_at": "2027-01-02T04:32:12Z",
-      "updated_at": "2027-01-02T04:32:12Z"
+      "head_sha": "5881b54665c4ee95cf434109702546eda817899e",
+      "heartbeat_at": "2027-01-02T04:42:38Z",
+      "updated_at": "2027-01-02T04:42:38Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4833,10 +4833,11 @@
       "branch": "integration/0102-interop",
       "base_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
       "claimed_at": "2027-01-02T03:37:58Z",
-      "heartbeat_at": "2027-01-02T04:32:12Z",
-      "status": "ready_for_review",
-      "scope": "Recover isolated V1 invoice, scan route and payment journal test assertions. Only exercise existing behavior. No runtime, rollback, headroom or effective block window changes. Test offline required pins, route revocation, individual request cancellation and no provider contact during unsafe admission. Independent review and exact CI required. Extend this unsubmitted test-only batch with the full-range payment amount properties from #796 and one fresh-to-resumed payment replay check from #942. No customer code, fee rule, scan behavior, approvals or durable records change. Preserve every existing assertion. Repeat targeted tests and independent review, then hosted qualification on the exact combined head.",
+      "heartbeat_at": "2027-01-02T04:42:38Z",
+      "status": "active",
+      "scope": "Recover isolated V1 invoice, scan route and payment journal test assertions. Only exercise existing behavior. No runtime, rollback, headroom or effective block window changes. Test offline required pins, route revocation, individual request cancellation and no provider contact during unsafe admission. Independent review and exact CI required. Extend this unsubmitted test-only batch with the full-range payment amount properties from #796 and one fresh-to-resumed payment replay check from #942. No customer code, fee rule, scan behavior, approvals or durable records change. Preserve every existing assertion. Repeat targeted tests and independent review, then hosted qualification on the exact combined head. Recover the two-tab seller vault regression from #914. Check that a second tab starts locked and can unlock the same saved vault after the first wipes its in-memory keys. Keep the current backup acknowledgement and all existing tests. No runtime change. Require lean and full Chromium runs, independent review and exact hosted checks.",
       "owned_paths": [
+        "apps/web/e2e/passphrase-vault.spec.ts",
         "apps/web/src/lib/duplicateAttemptJournal.policy.test.ts",
         "apps/web/src/lib/reconciliationVault.replay.fuzz.test.ts",
         "apps/web/src/lib/scanPrivacy.clients.test.ts",
@@ -4846,6 +4847,7 @@
         "packages/invoice-schema/src/errorClasses.test.ts"
       ],
       "paths": [
+        "apps/web/e2e/passphrase-vault.spec.ts",
         "apps/web/src/lib/duplicateAttemptJournal.policy.test.ts",
         "apps/web/src/lib/reconciliationVault.replay.fuzz.test.ts",
         "apps/web/src/lib/scanPrivacy.clients.test.ts",
@@ -4856,7 +4858,7 @@
       ],
       "head_sha": "66caafb5330f5af824c50acb2bf9d2124dff09da",
       "integration_base_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
-      "updated_at": "2027-01-02T04:32:12Z"
+      "updated_at": "2027-01-02T04:42:38Z"
     }
   ],
   "observed_external": [
