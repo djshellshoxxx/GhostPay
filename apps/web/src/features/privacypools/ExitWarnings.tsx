@@ -29,16 +29,21 @@ const SLOT_SEC = 12;
 /** The head read is advice only: a node that does not answer it must not hold the quote back while the quote expires. */
 const HEAD_TIMEOUT_MS = 3000;
 
+const HEX_QTY = /^0x[0-9a-fA-F]+$/;
+
 /**
  * When the deposit was made, counted back from the head block. No read names the deposit's block: that would be one
  * more hint connecting it to this withdrawal. Undefined when the block is not known (0) or the head cannot be read in time.
  */
 async function depositTime(rpc: Pick<RpcClient, 'request'>, block: bigint, now: number): Promise<number | undefined> {
-  if (block === 0n) return undefined;
+  if (block <= 0n) return undefined;
   try {
     const head = await rpc.request('eth_blockNumber', [], AbortSignal.timeout(HEAD_TIMEOUT_MS));
-    const age = BigInt(head as string) - block;
-    return age < 0n ? undefined : now - Number(age) * SLOT_SEC;
+    if (typeof head !== 'string' || !HEX_QTY.test(head)) return undefined;
+    const age = BigInt(head) - block;
+    if (age < 0n) return undefined;
+    const depositedAt = now - Number(age) * SLOT_SEC;
+    return Number.isSafeInteger(depositedAt) && depositedAt > 0 ? depositedAt : undefined;
   } catch {
     return undefined;
   }

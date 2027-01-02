@@ -154,6 +154,9 @@ describe('deposit', () => {
     x.w.fail = (_tx, mine) => Promise.resolve({ ...mine(), status: 'reverted' as const });
     await expect(x.s.deposit(await x.s.prepareDeposit(ASK), x.w.send, SIGN)).rejects.toMatchObject({ code: 'RECEIPT_INVALID' });
     expect(await x.s.pendingDeposits()).toEqual([]);
+    x.w.fail = (_tx, mine) => Promise.resolve({ ...mine(), status: 'pending' as unknown as 'success' });
+    await expect(x.s.deposit(await x.s.prepareDeposit(ASK), x.w.send, SIGN)).rejects.toMatchObject({ code: 'RECEIPT_INVALID' });
+    expect(await x.s.pendingDeposits()).toHaveLength(1);
   });
 
   it('leaves the attempt open when the receipt cannot be read, for reconcile to finish', async () => {
@@ -339,6 +342,7 @@ describe('a vault locked while something is on its way', () => {
     const running = x.s.exit(note.noteId, quote);
     await proving;
     expect((await x.s.reconcile()).unresolved).toEqual([{ id: note.noteId, kind: 'exit' }]);
+    await expect(x.s.abandon(note.noteId)).rejects.toMatchObject({ code: 'NOTE_STATE' });
     release();
     await expect(running).resolves.toMatchObject({ newState: 'exited' });
     expect(posts(x.r)).toBe(1);

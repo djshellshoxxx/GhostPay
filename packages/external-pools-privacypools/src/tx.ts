@@ -41,7 +41,10 @@ export async function sendJournalled(vault: Vault, id: string, kind: AttemptKind
     if (e instanceof TxNotSentError) await settleAttempts(vault, id, 'failed', kind);
     throw e;
   }
-  if (receipt.status !== 'success') {
+  if (receipt === null || typeof receipt !== 'object' || (receipt.status !== 'success' && receipt.status !== 'reverted')) {
+    return fail('RECEIPT_INVALID', 'malformed transaction receipt');
+  }
+  if (receipt.status === 'reverted') {
     // A reverted transaction is on chain for anyone to read, whether or not the sender reported its hash.
     await record(receipt.transactionHash);
     await settleAttempts(vault, id, 'failed', kind);
