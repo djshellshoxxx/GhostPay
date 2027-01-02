@@ -1,3 +1,7 @@
+## GP-0102-INTEROP · 2027-01-02 · shared encrypted vault test
+
+Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`, prior test head `66caafb5330f5af824c50acb2bf9d2124dff09da`. Recover the two-tab seller vault regression from #914. Check that a second tab starts locked and can unlock the same saved vault after the first wipes its in-memory keys. Keep the current backup acknowledgement and all existing tests. No runtime change. Require lean and full Chromium runs, independent review and exact hosted checks. This addition covers `apps/web/e2e/passphrase-vault.spec.ts`.
+
 ## GP-0102-INTEROP · 2027-01-02 · additional checks
 
 Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`, prior test head `42181a543cc3c01a362bb7351a089a1828d85c35`. Extend this unsubmitted test-only batch with the full-range payment amount properties from #796 and one fresh-to-resumed payment replay check from #942. No customer code, fee rule, scan behavior, approvals or durable records change. Preserve every existing assertion. Repeat targeted tests and independent review, then hosted qualification on the exact combined head. Additional paths are `apps/web/src/lib/reconciliationVault.replay.fuzz.test.ts`, `packages/chain-adapters/src/fees.test.ts`, `packages/chain-adapters/src/fee-callers.regression.test.ts`.
