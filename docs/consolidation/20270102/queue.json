@@ -1,13 +1,13 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T05:03:43Z",
-    "main": "9cc90d2de40796061a87a3ba06d687eb2ed82fae",
+    "checked": "2027-01-02T05:22:28Z",
+    "main": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
     "newOrChanged": [],
-    "total": 48,
-    "refs": 1432,
-    "claims": "5a2da688a32777b60da878d15b0b5e0a0a02dd13",
-    "lock": "4e97cd5cb447a8bfdfc257c4c78ef6ce58d225d3"
+    "total": 47,
+    "refs": 1431,
+    "claims": "103b8952a1de70de6d19d8fd3c6ba67078ee7c7b",
+    "lock": "3ab8b3716e41b6fbf601f23339ed22e21c62e025"
   },
   "lanes": {
     "standard": {
@@ -219,7 +219,7 @@
       "reviewedHead": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
       "reviewedPaths": 9,
       "status": "EXTERNALLY BLOCKED",
-      "blocker": "Waiting for all applicable hosted checks on the independently reviewed commit.",
+      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
       "sources": [],
       "ports": [],
       "summary": "Check offline signer pins, payment amounts, late replay, route changes, cancellation, wallet silence during refused admission and two-tab vault recovery. Eight test files and an additive claim only.",
@@ -237,7 +237,8 @@
         "test/ghostpay-recovery-interoperability-20261120-9a4ab6": {
           "commit": "f922e3cdf92d50b26ee3574ef7234e5e716d4768",
           "path": "packages/invoice-schema/src/verificationStatus.test.ts",
-          "contribution": "Plain v1 invoice verification with a required trusted signer and no browser cryptography API."
+          "contribution": "Plain v1 invoice verification with a required trusted signer and no browser cryptography API.",
+          "targetPath": "packages/invoice-schema/src/errorClasses.test.ts"
         },
         "qa/private-scan-248-baseline-20261128": {
           "commit": "797f75ac8d91ae8e5872218028365496e67fc7d3",
@@ -247,12 +248,15 @@
         "ux/nov28-export": {
           "commit": "a6244991afd7e8f8310a88901940e0c7d95ed68d",
           "path": "apps/web/src/lib/scanPrivacy.clients.test.ts",
-          "contribution": "Cancel a request after the handshake while the mock endpoint withholds a reply."
+          "contribution": "Cancel a request after the handshake while the mock endpoint withholds a reply.",
+          "sourcePR": 771
         },
         "test/journal-qa-i1-rev-i6-boundaries-20261129": {
           "commit": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535",
           "path": "apps/web/src/lib/walletJournal.adversarial.test.ts",
-          "contribution": "Require no provider contact during blocked admission, legacy duplicate migration and reopening."
+          "contribution": "Require no provider contact during blocked admission, legacy duplicate migration and reopening.",
+          "sourcePR": 800,
+          "additionalPath": "apps/web/src/lib/duplicateAttemptJournal.policy.test.ts"
         },
         "automation/20261129-fee-boundary/root/gross-for-net": {
           "commit": "ce2b3418fb620ff5632adc1391d08073c06af7c0",
@@ -284,35 +288,50 @@
       "priorSupplement": "83088a533ecb500341d0228993d7f3443c63cd36",
       "priorSupplementTree": "86b39f38aaccd4a4f17eef8c8fe269fa12eebe43",
       "pr": 1382,
-      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1382"
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1382",
+      "checks": {
+        "SUCCESS": 42,
+        "SKIPPED": 3,
+        "NEUTRAL": 1
+      },
+      "syntheticMerge": "36fca7127765d1065b808d8e36ff6fc7714182de",
+      "main": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "generation": 131,
+      "lockAcquired": "f098441e9921052fbef73da816cee9860e425005",
+      "lockReleased": "3ab8b3716e41b6fbf601f23339ed22e21c62e025",
+      "mergedAt": "2027-01-02T05:21:48Z",
+      "sourcePinsVerified": true,
+      "restored": []
     }
   },
   "mainChecks": {
-    "success": 35
+    "queued": 11,
+    "in_progress": 19,
+    "success": 2
   },
   "mainWorkflows": [
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131690",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53253590055",
       "name": "Hosting kit",
-      "id": 53250131690,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53253590055,
+      "status": "in_progress",
+      "conclusion": null,
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131718",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53253589364",
       "name": "Privacy Pools V1 qualification",
-      "id": 53250131718,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53253589364,
+      "status": "in_progress",
+      "conclusion": null,
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131644",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53253589308",
       "name": "CI",
-      "id": 53250131644,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53253589308,
+      "status": "queued",
+      "conclusion": null,
       "run_attempt": 1
     }
   ]
