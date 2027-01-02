@@ -9316,3 +9316,14 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.
+
+## GP-0102-AG-PAY-JOURNAL · Show unreadable scan privacy error in checkout and clear stale journal errors on resume · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/pay-unreadable-privacy-and-journal-resume-20270102` (base `origin/main` `713a47beb603a12bf8d5db144301fd0796528328`)
+- Owned paths:
+  - `apps/web/src/views/{Pay.tsx,Pay.privacy.test.tsx}` (`duet-646f2b087d`)
+  - `apps/web/src/components/{WalletAttempts.tsx,WalletAttempts.journalBlocked.test.tsx}` (`duet-8a8e303e29`)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: `apps/web/locales/*.json`, `packages/contracts/`, active PRs `#1383`–`#1389`, `GP-NIGHT-0102-B/C/D/G`, and all stopped/paused/frozen/canceled scopes.
+- Acceptance: unreadable saved scan privacy settings show `scanPrivacy.blocked.settingsUnreadable` in `Pay.tsx` before offering direct RPC consent (and block stale clicks, `captureRoute`, and `assertSameSettings` while keeping `pay.error.reviewChanged` for mid-dialog storage read failures); `WalletAttempts.tsx` clears stale `journalError` on a complete `resume` diagnosis without clearing on wallet connect/change or incomplete checks; regression tests and hosted CI green before serialized merge.

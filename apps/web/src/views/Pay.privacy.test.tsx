@@ -292,9 +292,8 @@ describe('Pay behind a required private path', () => {
 describe('Pay while the transaction disclosure is open', () => {
   const twoProviders = { ...DEFAULT_SCAN_PRIVACY, transport: 'tor-browser', requireProxy: true };
 
-  async function connect(route: 'private' | 'both' | 'rechecked' | 'unreadable') {
-    if (route === 'unreadable') window.localStorage.setItem(SCAN_PRIVACY_KEY, '{');
-    else if (route !== 'both') requirePrivatePath();
+  async function connect(route: 'private' | 'both' | 'rechecked') {
+    if (route !== 'both') requirePrivatePath();
     const m = await open(NATIVE, route === 'private');
     if (route !== 'both') await m.user.click(await screen.findByRole('button', { name: ALLOW }));
     await waitFor(() => { expect(continueButton().disabled).toBe(false); });
@@ -353,11 +352,34 @@ describe('Pay while the transaction disclosure is open', () => {
     await expectRefusal(m);
   });
 
-  it('does not treat two unreadable privacy snapshots as matching consent', async () => {
-    const m = await connect('unreadable');
-    await m.user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
-    await screen.findByText(en.messages['pay.error.reviewChanged']);
-    expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull();
+  it('blocks checkout with the unreadable privacy settings notice before offering direct connection and recovers once saved', async () => {
+    const unreadable = en.messages['scanPrivacy.blocked.settingsUnreadable'];
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, '{');
+    const m = await open();
+    expect(await screen.findByText(unreadable)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+    expect(screen.queryByRole('button', { name: ALLOW_SECOND })).toBeNull();
+    await settle();
+    expect(m.opened()).toEqual([]);
+    expect(m.requests).toEqual([]);
+    expect(continueButton().disabled).toBe(true);
+
+    act(() => { saveElsewhere(SCAN_PRIVACY_KEY, { ...DEFAULT_SCAN_PRIVACY, requireProxy: false }); });
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    expect(screen.queryByText(unreadable)).toBeNull();
+  });
+
+  it('refuses a stale direct-connection click if scan privacy becomes unreadable before the storage event arrives', async () => {
+    requirePrivatePath();
+    const m = await open();
+    const allow = await screen.findByRole('button', { name: ALLOW });
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, '{');
+    fireEvent.click(allow);
+    expect(await screen.findByText(en.messages['scanPrivacy.blocked.settingsUnreadable'])).toBeTruthy();
+    await settle();
+    expect(m.opened()).toEqual([]);
+    expect(m.requests).toEqual([]);
+    expect(continueButton().disabled).toBe(true);
   });
 
   it.each([SETTINGS_KEY, SCAN_PRIVACY_KEY])('refuses if the browser stops allowing reads of %s', async (key) => {

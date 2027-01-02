@@ -669,6 +669,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const walletRoute = wallet === undefined ? undefined : savedRpcSelection();
   const assertSameSettings = (): void => {
     if (latest.current.settings !== app.settings || !walletRoute?.readable || !sameRpcSelection(walletRoute)) {
+      if (walletRoute !== undefined && !walletRoute.readable && loadScanPrivacy(browserStorage()).unreadable === true) {
+        throw new UserFacingError({ key: 'scanPrivacy.blocked.settingsUnreadable' });
+      }
       throw new UserFacingError({ key: 'pay.error.reviewChanged' });
     }
   };
@@ -717,6 +720,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const route = directRoute(invoice.chainId);
     const builtPrivate = privatePathForbidsDirect(loadScanPrivacy(browserStorage()));
     const assert = (): void => {
+      if (loadScanPrivacy(browserStorage()).unreadable === true) {
+        directConsent.current = undefined;
+        throw new UserFacingError({ key: 'scanPrivacy.blocked.settingsUnreadable' });
+      }
       if (directNeedsClick(invoice)) throw new UserFacingError({ key: 'pay.direct.blocked' });
       if ((builtPrivate || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))) && directRoute(invoice.chainId) !== route) {
         throw new UserFacingError({ key: 'pay.direct.routeChanged' });
@@ -1974,6 +1981,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const offeredRoute = held && parsed !== undefined ? directRoute(parsed.invoice.chainId) : undefined;
   const allowDirect = (): void => {
     if (parsed === undefined || offeredRoute === undefined) return;
+    if (loadScanPrivacy(browserStorage()).unreadable === true) {
+      directConsent.current = undefined;
+      setTick((n) => n + 1);
+      return;
+    }
     // A save can be visible before its storage event. Only authorize the route the warning described.
     if (latest.current.parsed === parsed && offeredRoute === directRoute(parsed.invoice.chainId)) {
       directConsent.current = { invoice: parsed.invoice, route: offeredRoute };
@@ -2077,6 +2089,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   }
 
   const inv = parsed.invoice;
+  const scanPrivacyUnreadable = loadScanPrivacy(browserStorage()).unreadable === true;
   const warnSecond = held && usesSecondary(inv);
   // Pins only label the signer, never block. An invoice held open (see heldPins) is not opened again for newer pins, so
   // its label follows the pins saved now.
@@ -2127,11 +2140,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
         : <Notice kind="error">{displayMessage(ctxError, t)}{isRpcFailureMessage(ctxError) ? ` ${t('manifest.readback.rpcUnreadable')}` : ''}{' '}{ctxRetry}</Notice>)}
       {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && held && (
-        <Notice kind="warn">
-          {t(warnSecond ? 'pay.direct.warningSecond' : 'pay.direct.warning')}
-          <br />
-          <button type="button" className="btn" disabled={!online || phase === 'busy'} onClick={allowDirect}>{t(warnSecond ? 'pay.direct.buttonSecond' : 'pay.direct.button')}</button>
-        </Notice>
+        scanPrivacyUnreadable
+          ? <Notice kind="error">{t('scanPrivacy.blocked.settingsUnreadable')}</Notice>
+          : (
+            <Notice kind="warn">
+              {t(warnSecond ? 'pay.direct.warningSecond' : 'pay.direct.warning')}
+              <br />
+              <button type="button" className="btn" disabled={!online || phase === 'busy'} onClick={allowDirect}>{t(warnSecond ? 'pay.direct.buttonSecond' : 'pay.direct.button')}</button>
+            </Notice>
+          )
       )}
       {review.warnings.length > 0 && (
         <Notice kind="warn" title={t('pay.checkAmount')}>
