@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T11:08:30Z",
+  "updated_at": "2027-01-02T11:26:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4883,6 +4883,21 @@
         "docs/ai/GP.md"
       ],
       "scope": "PR #1384 CI follow-through and serialized integration, including approved donor #1249. Branch claim in ACTIVE_WORK.md. No payment, recovery, release or testnet product changes."
+    },
+    {
+      "id": "GP-PORTABLE-0102",
+      "worker": "Codex",
+      "branch": "engineering/gp-portable-cli-0102",
+      "base_sha": "f037949a30f8ef2df5fbb20badc7e49c8980f164",
+      "claimed_at": "2027-01-02T11:26:02Z",
+      "heartbeat_at": "2027-01-02T11:26:02Z",
+      "status": "active",
+      "paths": [
+        "scripts/gp/extensions.mjs",
+        "scripts/gp/cli.mjs (new commands above #1384 only)",
+        "docs/ai/GP.md (portable command guide only)"
+      ],
+      "scope": "Portable CLI follow-up on separate branch, additive tooling, tests and GP documentation. No #1384 edits or product changes."
     }
   ],
   "observed_external": [
