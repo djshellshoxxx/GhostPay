@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T05:03:24Z",
+  "updated_at": "2027-01-02T05:22:04Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4768,9 +4768,9 @@
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "aaf6a79524dd458ce2b765a761e61e03737f9d77",
-      "heartbeat_at": "2027-01-02T05:03:24Z",
-      "updated_at": "2027-01-02T05:03:24Z"
+      "head_sha": "8f410b2af5679f72ce4abc0161846aa92a9b4b96",
+      "heartbeat_at": "2027-01-02T05:22:04Z",
+      "updated_at": "2027-01-02T05:22:04Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4836,8 +4836,8 @@
       "branch": "integration/0102-interop",
       "base_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
       "claimed_at": "2027-01-02T03:37:58Z",
-      "heartbeat_at": "2027-01-02T05:03:24Z",
-      "status": "ready_for_review",
+      "heartbeat_at": "2027-01-02T05:22:04Z",
+      "status": "integrated",
       "scope": "Recover isolated V1 invoice, scan route and payment journal test assertions. Only exercise existing behavior. No runtime, rollback, headroom or effective block window changes. Test offline required pins, route revocation, individual request cancellation and no provider contact during unsafe admission. Independent review and exact CI required. Extend this unsubmitted test-only batch with the full-range payment amount properties from #796 and one fresh-to-resumed payment replay check from #942. No customer code, fee rule, scan behavior, approvals or durable records change. Preserve every existing assertion. Repeat targeted tests and independent review, then hosted qualification on the exact combined head. Recover the two-tab seller vault regression from #914. Check that a second tab starts locked and can unlock the same saved vault after the first wipes its in-memory keys. Keep the current backup acknowledgement and all existing tests. No runtime change. Require lean and full Chromium runs, independent review and exact hosted checks.",
       "owned_paths": [
         "apps/web/e2e/passphrase-vault.spec.ts",
@@ -4861,9 +4861,12 @@
       ],
       "head_sha": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
       "integration_base_sha": "9cc90d2de40796061a87a3ba06d687eb2ed82fae",
-      "updated_at": "2027-01-02T05:03:24Z",
+      "updated_at": "2027-01-02T05:22:04Z",
       "pr": 1382,
-      "integration_pr": 1382
+      "integration_pr": 1382,
+      "integrated_via": 1382,
+      "merge_sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "integrated_at": "2027-01-02T05:21:48Z"
     }
   ],
   "observed_external": [
