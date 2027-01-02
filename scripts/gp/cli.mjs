@@ -1,0 +1,139 @@
+import {execFileSync} from 'node:child_process'
+import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import assert from 'node:assert/strict'
+import {active,validate,delta,classify,conflicts,stages} from './core.mjs'
+
+const [cmd='brief',id,worker,branch]=process.argv.slice(2)
+const run=(bin,args,input)=>execFileSync(bin,args,{input,encoding:'utf8',maxBuffer:64*1024*1024}).trim()
+const gh=(...args)=>run('gh',args)
+const git=(...args)=>run('git',args)
+const read=f=>JSON.parse(readFileSync(f,'utf8'))
+const p=read('.project/beta.json')
+validate(p)
+const print=x=>console.log(JSON.stringify(x,null,2))
+const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+const dir=git('rev-parse','--path-format=absolute','--git-common-dir')+'/gp'
+mkdirSync(dir,{recursive:true})
+const cache=dir+'/inventory.json'
+function save(path,data) {
+  const tmp=path+'.'+process.pid
+  writeFileSync(tmp,JSON.stringify(data),{flag:'wx',mode:0o600})
+  renameSync(tmp,path)
+}
+const prefix='repos/'+p.repo
+function registry() {
+  const r=JSON.parse(gh('api',prefix+'/contents/claims.json?ref='+encodeURIComponent(p.registry)))
+  const doc=JSON.parse(Buffer.from(r.content,'base64').toString())
+  assert(doc.format==='ghostpay-work-claims/1' && Array.isArray(doc.claims))
+  return {sha:r.sha,doc}
+}
+function sync(old) {
+  const refs=Object.fromEntries(gh('api','--paginate',prefix+'/branches?per_page=100','--jq',
+    '.[] | [.name,.commit.sha] | @tsv').split('\n').map(x=>x.split('\t')))
+  const main=refs[p.base]
+  assert(/^[a-f0-9]{40}$/.test(main))
+  const fields='number,title,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,mergeStateStatus,mergeable,statusCheckRollup,updatedAt'
+  const list=JSON.parse(gh('pr','list','--repo',p.repo,'--limit','1000','--state','open','--json',fields))
+  assert(list.length<1000,'PR limit reached')
+  const prs=Object.fromEntries(list.map(x=>[x.number,{...x,...classify(x,p,main)}]))
+  const reg=registry()
+  assert(main===gh('api',prefix+'/commits/'+p.base,'--jq','.sha'),'main moved, retry')
+  const policy=digest(p)
+  const changes={fullReview:old.main!==main||old.policy!==policy||old.registry!==reg.sha,
+    prs:delta(old.prs,prs),branches:delta(old.refs,refs)}
+  const s={at:Date.now(),repo:p.repo,main,refs,prs,policy,registry:reg.sha,claims:reg.doc.claims.filter(active),changes}
+  save(cache,s)
+  return s
+}
+const old=existsSync(cache)?read(cache):{}
+const s=cmd==='sync'||(cmd==='refresh' && (old.policy!==digest(p)||!old.at||Date.now()-old.at>=900000))?sync(old):old
+const head=git('rev-parse','HEAD')
+const fresh=s.repo===p.repo && s.policy===digest(p) && Date.now()>=s.at && Date.now()-s.at<900000
+const prs=fresh?Object.values(s.prs):[]
+const tasks=stages(p,fresh?s.main:null,prs.map(x=>x.headRefOid))
+const remaining=tasks.filter(t=>t.stage!=='verified')
+const task=tasks.find(t=>t.id===id)
+const next=remaining.filter(t=>fresh && t.status==='available' && !t.session && !conflicts(t,s.claims).length &&
+  (t.depends||[]).every(d=>!remaining.some(x=>x.id===d)) && !t.prs.some(n=>s.prs[n]||p.holds.some(h=>h.number===n)))
+  .sort((a,b)=>a.priority.localeCompare(b.priority))[0]
+const summary={scope:p.scope,version:p.version,partial:!p.completeInventory,release:'NO-GO until independent gate review',
+  inventory:fresh?new Date(s.at).toISOString():'STALE or absent, run sync',main:fresh?s.main:null,head,
+  tracked:tasks.length,implementedWithEvidence:tasks.filter(t=>t.stage!=='unverified').length,
+  integratedWithEvidence:tasks.filter(t=>['integrated','verified'].includes(t.stage)).length,verifiedWithEvidence:tasks.length-remaining.length,
+  needsEvidence:remaining.length,decisions:remaining.filter(t=>t.status==='decision').length,
+  open:fresh?prs.length:null,ready:fresh?prs.filter(x=>x.status==='READY').length:null,next:next?.id||'reconcile holds and evidence'}
+const compact=x=>[x.number,x.status,x.ci,x.headRefOid,x.title]
+function requireFresh(){assert(fresh,'Run sync before using live data')}
+function lease(){
+  requireFresh()
+  assert(task && /^[A-Za-z0-9_-]{1,64}$/.test(worker||''),'supply ID and worker')
+  const {doc,sha}=registry()
+  assert(worker===gh('api','user','--jq','.login'),'worker must match authenticated login')
+  const key='gp-'+id+'-'+worker
+  const row=doc.claims.find(x=>x.id===key && active(x))
+  const now=new Date().toISOString()
+  if(cmd==='claim'){
+    assert(!doc.claims.some(x=>x.id===key),'existing ID, reconcile registry first')
+    assert(next?.id===id && !row && branch===git('branch','--show-current') && branch!==p.base)
+    assert(!conflicts(task,doc.claims).length && sha===s.registry)
+    assert(head===s.main && gh('api',prefix+'/commits/'+p.base,'--jq','.sha')===head)
+    doc.claims.push({id:key,task:id,worker,branch,base_sha:head,claimed_at:now,heartbeat_at:now,
+      expires_at:new Date(Date.now()+7200000).toISOString(),status:'active',paths:task.paths,scope:task.accept})
+  }else{
+    assert(row && row.worker===worker && row.branch===git('branch','--show-current'))
+    if(cmd==='release') {
+      assert(existsSync(dir+'/'+key+'.json') && read(dir+'/'+key+'.json').head===head,'record handoff first')
+      row.status='released'
+      row.handoff=read(dir+'/'+key+'.json')
+    }else row.expires_at=new Date(Date.now()+7200000).toISOString()
+    row.heartbeat_at=now
+  }
+  doc.updated_at=now
+  const body={branch:p.registry,sha,message:'coordination: '+cmd+' '+key,
+    content:Buffer.from(JSON.stringify(doc,null,2)+'\n').toString('base64')}
+  run('gh',['api','--method','PUT',prefix+'/contents/claims.json','--input','-'],JSON.stringify(body))
+  save(cache,{...s,at:0})
+  console.log('Registry updated. Run sync.')
+}
+switch(cmd){
+  case 'claim': case 'heartbeat': case 'release': lease();break
+  case 'handoff': {
+    assert(task && /^[A-Za-z0-9_-]{1,64}$/.test(worker||''))
+    const record=JSON.parse(readFileSync(0,'utf8'))
+    for(const k of ['tests','skips','blockers','next','evidence'])assert(typeof record[k]==='string'&&record[k].trim())
+    assert(JSON.stringify(record).length<=1800)
+    const data={...record,id,worker,head,at:new Date().toISOString()}
+    save(dir+'/gp-'+id+'-'+worker+'.json',data)
+    print(data);break
+  }
+  case 'refresh': case 'sync': case 'status': case 'brief': print(summary);break
+  case 'budget':print({briefBytes:Buffer.byteLength(JSON.stringify(summary,null,2)+'\n'),targetBytes:2000,
+    instructionsBytes:readFileSync('AGENTS.md').length,unit:'bytes, not billed tokens'});break
+  case 'verify':console.log('Valid ledger, '+tasks.length+' records. Evidence requires independent review.');break
+  case 'remaining':case 'blocked':case 'decisions':
+    print(remaining.filter(t=>cmd==='remaining'||(cmd==='blocked'?t.status!=='available':t.status==='decision')).map(t=>[t.id,t.status,t.stage,t.accept]));break
+  case 'next':requireFresh();print(next||null);break
+  case 'workers':requireFresh();print(s.claims.filter(x=>!id||x.id.includes(id)||x.task===id).map(x=>[x.id,x.worker||x.coordinator,x.status,x.expires_at&&Date.parse(x.expires_at)<Date.now()?'expired, recheck':x.expires_at]));break
+  case 'task':assert(task);print({...task,prs:task.prs.map(n=>s.prs?.[n]&&fresh?compact(s.prs[n]):n),
+    claims:fresh?conflicts(task,s.claims).map(x=>x.id):'unknown',memory:p.memory.filter(x=>x.sha===head&&conflicts(task,[x]).length)});break
+  case 'delta':requireFresh();print(id?s.changes:{...s.changes,branches:s.changes.branches.length});break
+  case 'ready':case 'failing':case 'prs':requireFresh();print(prs.filter(x=>cmd==='prs'||x.status==='READY'&&cmd==='ready'||x.ci==='FAILING'&&cmd==='failing').map(compact));break
+  case 'compare': {
+    requireFresh()
+    const tip=s.refs[id]
+    assert(typeof tip==='string' && /^[0-9a-f]{40}$/.test(tip),'unknown branch')
+    const rows=git('cherry',s.main,tip).split('\n').filter(Boolean)
+    print({tip,main:s.main,classification:!rows.length?'check ancestry and merges':rows.every(x=>x.startsWith('-'))?'patch-equivalent candidate':'inspect unique patches',unique:rows.filter(x=>x.startsWith('+')).length,equivalent:rows.filter(x=>x.startsWith('-')).length})
+    break
+  }
+  case 'branches':requireFresh();assert(id,'provide branch substring');print(Object.entries(s.refs).filter(([k])=>k.includes(id)).map(([k,v])=>[k,v,v===s.main?'same tip':prs.find(x=>x.headRefOid===v)?.number||'review']));break
+  case 'dashboard':
+    console.log('# Beta evidence inventory\n\n```json')
+    print(summary)
+    console.log('```\n\n|ID|Feature|Stage|Action|Acceptance|\n|---|---|---|---|---|')
+    for(const t of tasks) console.log('|'+[t.id,t.feature,t.stage,t.status,t.accept].join('|')+'|')
+    for(const x of prs) console.log('\n- [#'+x.number+'](https://github.com/'+p.repo+'/pull/'+x.number+') '+x.status+' / '+x.ci)
+    break
+  default:throw Error('Unknown command. See docs/ai/GP.md')
+}

@@ -1,0 +1,726 @@
+{
+  "version": 1,
+  "repo": "djshellshoxxx/GhostPay",
+  "base": "main",
+  "scope": "Lean EVM testnet payments and recovery only",
+  "completeInventory": false,
+  "baseline": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+  "registry": "automation/ghostpay-work-claims",
+  "history": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+  "tasks": [
+    {
+      "id": "RR-11",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "No independent security review. AI and self review don't count",
+      "owner": "External",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record independent external security review and resolve blockers"
+    },
+    {
+      "id": "RR-05",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "No testnet deployment of record, signed manifest or release public key. Payments stay disabled",
+      "owner": "Owner and external",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "packages/chain-adapters/src/config"
+      ],
+      "prs": [
+        1127,
+        1134,
+        1139
+      ],
+      "status": "reconcile",
+      "accept": "Verify authorized deployment, signed manifest and pinned key",
+      "session": "GP-P0-TESTNET-0102"
+    },
+    {
+      "id": "RR-04",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "No release signing key is pinned, so `release.yml` rejects every tag",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Verify authorized signer pin and rejection of untrusted tags"
+    },
+    {
+      "id": "RR-15",
+      "feature": "release",
+      "priority": "P0",
+      "gap": "The `release.yml` test step fails. It sets `REQUIRE_ANVIL=1` for every workspace and gives no `solc`",
+      "owner": "Owner (workflow)",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        ".github/workflows/release.yml"
+      ],
+      "prs": [
+        1156,
+        1091
+      ],
+      "status": "reconcile",
+      "accept": "Replay pinned solc and workspace Anvil provisioning on disposable inputs",
+      "session": "GP-P0-RELEASE-0102"
+    },
+    {
+      "id": "RR-16",
+      "feature": "release",
+      "priority": "P0",
+      "gap": "The release build never gets the release public keys. With a manifest committed, the build fails",
+      "owner": "Owner (workflow)",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        ".github/workflows/release.yml"
+      ],
+      "prs": [
+        1156,
+        1091
+      ],
+      "status": "reconcile",
+      "accept": "Verify public keys in release build and reject invalid manifests",
+      "session": "GP-P0-RELEASE-0102"
+    },
+    {
+      "id": "RR-06",
+      "feature": "release",
+      "priority": "P0",
+      "gap": "66 release matrix cells are unverified across the seven enabled testnets. This also stops the `release.yml` build job",
+      "owner": "External evidence, or owner disables chains",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "packages/chain-adapters/src/config"
+      ],
+      "prs": [
+        1127,
+        1134,
+        1139
+      ],
+      "status": "reconcile",
+      "accept": "Qualify approved Sepolia asset and prove unqualified routes disabled under approved scope",
+      "session": "GP-P0-TESTNET-0102"
+    },
+    {
+      "id": "RR-03",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "`main` has no branch protection and there are no rulesets: no required checks or reviews, no enforced code owner rule, no `v*` tag rule",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Verify required checks and independent reviews are enforced"
+    },
+    {
+      "id": "RR-07",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "No current host. A Pages run on 2026-11-28 published a build with no manifests; Pages is off now and the URL returned 404 on 2026-12-31. The shared origin question (GP-PAGES-01) is open",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record approved host and smoke results for exact build"
+    },
+    {
+      "id": "RR-12",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "ADR-0029 is still Proposed, and a release needs the owner's separate publication authorization",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record ADR decision and separate publication approval"
+    },
+    {
+      "id": "RR-14",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "Fee recipient not chosen; no custody, independent RPC arrangement or operator rehearsal on record. Contracts can't be changed later, and two findings bear on the choice: M-01 (a recipient that is blacklisted or can't take ETH makes router payments in the affected asset, of 400 base units or more, revert) and M-03 (a fee token failure can freeze funds sent to policy accounts not yet created)",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record fee recipient, independent RPC and rehearsal evidence"
+    },
+    {
+      "id": "RR-17",
+      "feature": "release",
+      "priority": "P0",
+      "gap": "The `release.yml` `verify` job has a 45 minute limit. Its run steps took about 53 minutes locally on 4 CPUs (tests alone 40), and the same work in CI adds up to 63 to 68 minutes",
+      "owner": "Owner (workflow)",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        ".github/workflows/release.yml"
+      ],
+      "prs": [
+        1156,
+        1091
+      ],
+      "status": "reconcile",
+      "accept": "Measure complete verification within approved job budget with all gates intact",
+      "session": "GP-P0-RELEASE-0102"
+    },
+    {
+      "id": "RR-09",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "Real device, third party or hardware wallet, funded testnet, and Firefox and Tor Browser private window results are still required. Current passes use emulated engines and local fixtures",
+      "owner": "External and owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record required device, wallet, Firefox and Tor qualification"
+    },
+    {
+      "id": "RR-08",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "Legal review, terms and privacy notice not done",
+      "owner": "Owner and external",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record approved legal review, terms and notice"
+    },
+    {
+      "id": "RR-13",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "SonarCloud rating D is unresolved, with no accepted Security Rating A. The cited run is from 2026-11-07",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Record accepted Security Rating A evidence"
+    },
+    {
+      "id": "RR-10",
+      "feature": "release",
+      "priority": "P1",
+      "gap": "Security contact, response targets and incident roles are still placeholders. Private vulnerability reporting is enabled",
+      "owner": "Owner",
+      "source": "docs/consolidation/session8-20261230/RELEASE_READINESS.md",
+      "paths": [
+        "docs/consolidation/session8-20261230/RELEASE_READINESS.md"
+      ],
+      "prs": [],
+      "status": "decision",
+      "accept": "Verify approved contact, response targets and incident roles"
+    },
+    {
+      "id": "HD-6",
+      "feature": "payment",
+      "accept": "After reorg clear stale inclusion on open tab in R4a, R4b and R5b",
+      "prs": [
+        1135,
+        1225
+      ],
+      "paths": [
+        "apps/web/src/views/Pay.tsx"
+      ],
+      "depends": [],
+      "session": "GP-P0-RECOVERY-0102",
+      "status": "decision",
+      "priority": "P0",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    },
+    {
+      "id": "HD-5",
+      "feature": "payment",
+      "accept": "Reproduce and resolve HD-5 timing condition with deterministic regression test",
+      "prs": [],
+      "paths": [
+        "apps/web/src/lib"
+      ],
+      "depends": [],
+      "session": "GP-P0-RECOVERY-0102",
+      "status": "reconcile",
+      "priority": "P0",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    },
+    {
+      "id": "GP-MATRIX",
+      "feature": "recovery",
+      "accept": "82/82 strict cases, no skips or retries on pinned candidate",
+      "prs": [
+        1380
+      ],
+      "paths": [
+        "apps/web"
+      ],
+      "depends": [
+        "HD-6"
+      ],
+      "session": "GP-P0-RECOVERY-0102",
+      "status": "reconcile",
+      "priority": "P0",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    },
+    {
+      "id": "GP-BACKUP-1260",
+      "feature": "recovery",
+      "accept": "Verify GPVT, GPVB1, legacy limits, atomic writes, interruption and concurrency",
+      "prs": [
+        1265,
+        1301,
+        1305,
+        1308,
+        1328,
+        1353,
+        1355,
+        1362,
+        1087
+      ],
+      "paths": [
+        "packages/ux-vault",
+        "packages/cli"
+      ],
+      "depends": [],
+      "session": "GP-P0-RECOVERY-0102",
+      "status": "reconcile",
+      "priority": "P0",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    },
+    {
+      "id": "GP-READERS",
+      "feature": "recovery",
+      "accept": "Both offline readers recover independently in clean profiles and refuse corruption and wrong passphrases",
+      "prs": [],
+      "paths": [
+        "tools/offline-recovery",
+        "tools/payment-journal-reader"
+      ],
+      "depends": [
+        "GP-BACKUP-1260"
+      ],
+      "session": "GP-P0-RECOVERY-0102",
+      "status": "reconcile",
+      "priority": "P0",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    },
+    {
+      "id": "GP-INT-1378",
+      "feature": "payment",
+      "priority": "P1",
+      "status": "review",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+      "paths": [
+        "apps/web"
+      ],
+      "accept": "Integrate checkout and EVM testnet regression coverage",
+      "prs": [
+        1378
+      ]
+    },
+    {
+      "id": "GP-INT-1380",
+      "feature": "recovery",
+      "priority": "P1",
+      "status": "review",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+      "paths": [
+        "apps/web"
+      ],
+      "accept": "Integrate isolated recovery tests",
+      "prs": [
+        1380
+      ]
+    },
+    {
+      "id": "GP-INT-1381",
+      "feature": "wallet",
+      "priority": "P1",
+      "status": "review",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+      "paths": [
+        "apps/web"
+      ],
+      "accept": "Integrate settings warning focus correction",
+      "prs": [
+        1381
+      ]
+    },
+    {
+      "id": "GP-INT-1382",
+      "feature": "payment",
+      "priority": "P1",
+      "status": "review",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+      "paths": [
+        "apps/web"
+      ],
+      "accept": "Integrate offline invoice, scan replay, fee and vault regression coverage",
+      "prs": [
+        1382
+      ]
+    }
+  ],
+  "holds": [
+    {
+      "number": 209,
+      "head": "b5e2ea3e5030b56c79063eb1f91c8a634ee5d740",
+      "decision": "HELD",
+      "reason": "Old workflow, dependency and attestation decisions remain held under Q8 and Q12–13. Selected browser recovery assertions in #1378."
+    },
+    {
+      "number": 212,
+      "head": "632d3819fb19150f355d2ee6f3e05b9e9a83a3fa",
+      "decision": "HELD",
+      "reason": "only the `.github/dependabot.yml` change remains: scan the composite actions too (Q12)"
+    },
+    {
+      "number": 217,
+      "head": "986f744fcd8abf9364944e6c6a2a05c766800806",
+      "decision": "HELD",
+      "reason": "fee-token freeze acknowledgement in contract deploy script"
+    },
+    {
+      "number": 246,
+      "head": "509a800439f2feb6173b20d2543746c3d74e9a42",
+      "decision": "HELD",
+      "reason": "relayer hardenings, the fee-token freeze check and privacy features (Q2, Q12, Q19 to Q25, Q28); TM12 and TM15 are owner-deferred (D11c)"
+    },
+    {
+      "number": 789,
+      "head": "8ce1298ffe1aeec26525e8da42921593b489e6af",
+      "decision": "DUPLICATE",
+      "reason": "Independent review found the recovery picker test byte-identical (blob 4438bda8b444530448fa1d8325dfe57edfde38fc). Earlier receipt, validation and help changes are represe"
+    },
+    {
+      "number": 835,
+      "head": "1b091ad86182e61f167327815cbee27a32c22d2f",
+      "decision": "HELD",
+      "reason": "the owner-held Tor static kit and a Dependabot change (Q12, Q26). The bidi source guard is on `main` (#1305) and the Foundry test gate is not needed"
+    },
+    {
+      "number": 906,
+      "head": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+      "decision": "HELD",
+      "reason": "Device lab checks landed in batch 10. #1378 contains selected encoding and harness tests. #1380 covers GPA1 inspection and early refusal. The fee-token decision, Tor kit "
+    },
+    {
+      "number": 1065,
+      "head": "30758d4e636ac3281fad129c1e45addeebffae5d",
+      "decision": "HELD",
+      "reason": "Breaking dependency set spans cancelled and frozen workspaces. No repair or major upgrade authorized."
+    },
+    {
+      "number": 1071,
+      "head": "bdb95b2acaa114fa76f90e9a299699ac3837f598",
+      "decision": "HELD",
+      "reason": "Q11 covers the action pin in two workflows. Keep #1105 separate."
+    },
+    {
+      "number": 1082,
+      "head": "35ab7c0f8357d284a53ae1a0d3c2c09cf855e318",
+      "decision": "HELD",
+      "reason": "two doc fixes ported in batch 10; left: manifest signer, recovery readers, release keys in workflows (Q16 to Q18)"
+    },
+    {
+      "number": 1087,
+      "head": "3d21f3d28f66513ddc3d9270c41f7e7cf43611e5",
+      "decision": "HELD",
+      "reason": "Q17 covers release and Pages packaging of two offline recovery readers."
+    },
+    {
+      "number": 1091,
+      "head": "e31ba9dfa8d8927c8f02578b7978f888ef134368",
+      "decision": "HELD",
+      "reason": "Q18 covers release public keys in four workflows. The release workflow also appears in Q8."
+    },
+    {
+      "number": 1103,
+      "head": "f418cf74963a34de614637408f4b517bae247d40",
+      "decision": "HELD",
+      "reason": "C2 retains ownership. Workflow approval required. On a newer base, recheck beta-acceptance path coverage with scripts/tests/ci-qualification-workflows.test.mjs."
+    },
+    {
+      "number": 1104,
+      "head": "e156b7c9b131f0b6a4108cf5ea7b467e3ba476be",
+      "decision": "HELD",
+      "reason": "C2 retains ownership. Workflow approval and resolution of #1091 are required."
+    },
+    {
+      "number": 1105,
+      "head": "b25aaaaf9a34e30a8106dca32af377c9b76762be",
+      "decision": "HELD",
+      "reason": "The release register, parser and patch updates have newer equivalents. The residual action bump depends on held #1071. Retain current Pages checks."
+    },
+    {
+      "number": 1121,
+      "head": "da8d140f669088f31afa534b71f3cc4af0d187f0",
+      "decision": "DEFERRED",
+      "reason": "Non-EVM scan changes remain outside approved scope. Preserve as source only."
+    },
+    {
+      "number": 1124,
+      "head": "9fd5738f47f7aa96fad99791903e5af1913cfab2",
+      "decision": "DEFERRED",
+      "reason": "Non-EVM scan changes remain outside approved scope. Preserve as source only."
+    },
+    {
+      "number": 1125,
+      "head": "59380fab44c9a419da85b998eb5416be7913c753",
+      "decision": "DEFERRED",
+      "reason": "Non-EVM scan changes remain outside approved scope. Preserve as source only."
+    },
+    {
+      "number": 1127,
+      "head": "05ea6e58d20ead888f7fe5bd04e726c913df1063",
+      "decision": "HELD",
+      "reason": "finality depths and chain matrix evidence (Q14, Q15); author asks not to merge from that branch"
+    },
+    {
+      "number": 1132,
+      "head": "aa25cdaac5cf371e31935ddcf4b21de20e4e35c5",
+      "decision": "DEFERRED",
+      "reason": "Draft claim only. No chain-evidence implementation to qualify."
+    },
+    {
+      "number": 1133,
+      "head": "1070d76a27057754ca6f46034de2f5df5e73b527",
+      "decision": "HELD",
+      "reason": "the owner's 2026-12-24 answer is ported in batch 10; what is left is carried from #1082, #1103, #1105, #1121, #1124 and #1127 (Q10, Q11, Q14 to Q18, Q28)"
+    },
+    {
+      "number": 1134,
+      "head": "c58b7c34a068a8570c989a7f01e565e16db606ed",
+      "decision": "HELD",
+      "reason": "Q1 covers the lag limit for a second RPC in web scans and the relayer check. Retain the newer draft and the separate #1229 test branch."
+    },
+    {
+      "number": 1135,
+      "head": "84d38f710bd661fddb5ce1c3b372b0fa102c514f",
+      "decision": "HELD",
+      "reason": "R4a, R4b and R5b still show stale inclusion after a reorganization on final main. Resolve Q3 before taking the HD-6 checkout correction and its tests separately."
+    },
+    {
+      "number": 1137,
+      "head": "8fecaec3ee2fdc3671528c51e3d676ed5eebe5dc",
+      "decision": "HELD",
+      "reason": "Q5 asks whether to include dormant individual payment history. Keep #1165 and #1232 with their owners until resolved."
+    },
+    {
+      "number": 1138,
+      "head": "0ebf45e1746d93f84727c90b20ffbf091a9428ea",
+      "decision": "HELD",
+      "reason": "Owner Q6 covers verifier finality from chain settings, provider-boundary.ts, snapshot-restore.ts and Vault.importBundle cleanup. Deployment script hardening and documenta"
+    },
+    {
+      "number": 1139,
+      "head": "04a3b343287d2e23e3749ae5794a471740289cd2",
+      "decision": "HELD",
+      "reason": "Q7 covers second-RPC helpers, ENS loading and WebKit fixtures. The fallback-text helper is unused. The original draft requires approval."
+    },
+    {
+      "number": 1148,
+      "head": "078ff611ba53335e25868d2f7223b5d61b8d3067",
+      "decision": "HELD",
+      "reason": "Q27 covers the browser qualification workflow and development dependency. #1191 carries a separate fixture correction."
+    },
+    {
+      "number": 1152,
+      "head": "fc7f71d75cd96226400eecd8530fe0e8ad52d9cd",
+      "decision": "HELD",
+      "reason": "the Bitcoin regtest sentence is ported in batch 10; the rest is held content (Q1, Q2, Q5 to Q7, Q10, Q14 to Q18, Q27, Q28). Do not merge the head"
+    },
+    {
+      "number": 1156,
+      "head": "f3c8d0b8c40cd71536bd8686be2a7632baf6b4da",
+      "decision": "HELD",
+      "reason": "The HD-6 checkout correction, the release test step and the #1152 stack remain held under Q3 and Q8. The release keys come from the parent and overlap #1091. RR-06 still "
+    },
+    {
+      "number": 1159,
+      "head": "d7fab826c3be6258829d236b8e5d2506a18fae43",
+      "decision": "HELD",
+      "reason": "the HD-6 checkout half (Q3), plus what #1152 carries. Do not take its `release.yml` form. The lock rule gap recorded earlier is not real (read, not run)"
+    },
+    {
+      "number": 1165,
+      "head": "919c883876c5af34bb25622bdf44cda10c74f605",
+      "decision": "HELD",
+      "reason": "Q5 and held #1137 precede payment activity history. Review the inherited stack with its owner before considering #1232."
+    },
+    {
+      "number": 1187,
+      "head": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
+      "decision": "HELD",
+      "reason": "only same or older copies of #1134, #1135 and #1139 (Q1 to Q4, Q7). Do not merge the head"
+    },
+    {
+      "number": 1188,
+      "head": "af7afdb70dcabcac5f2687df7baea0c24f35a2ed",
+      "decision": "HELD",
+      "reason": "#1187's content, the #1138 verifier part, older #1103 workflow changes and a Tor path filter (Q1 to Q4, Q6, Q7, Q9, Q10). Do not merge the head"
+    },
+    {
+      "number": 1189,
+      "head": "0a7afa8bf067cb3ee59c9bb3082723f8352e51eb",
+      "decision": "HELD",
+      "reason": "nothing of its own is missing from `main`; it carries #1188 (Q1 to Q4, Q6, Q7, Q9, Q10). Do not merge the head"
+    },
+    {
+      "number": 1190,
+      "head": "a6276a5fb252657114f8e883d93246d5aaa07080",
+      "decision": "HELD",
+      "reason": "its dormant activity history is #1137 (Q5); the rest is carried stack content (Q1 to Q4, Q6, Q7, Q9, Q10). Do not merge the head"
+    },
+    {
+      "number": 1191,
+      "head": "f65e40c0b718b8c41d5d39305d008fba41029793",
+      "decision": "HELD",
+      "reason": "Qualification harness repair on held #1148. The workflow and dependency are inherited. Both remain under Q27."
+    },
+    {
+      "number": 1192,
+      "head": "a343970e9ded848b1eaae8354172c2cace9fb579",
+      "decision": "DEFERRED",
+      "reason": "Permanent tracker. Only .duetscan.json changed on the refreshed head."
+    },
+    {
+      "number": 1229,
+      "head": "2535907a3e0f855fb59cfba0eb69fc4042de960c",
+      "decision": "HELD",
+      "reason": "Held #1134 is the named base. This test branch diverged at ff8813c24412c48113db4aad60f59d0cc6d77c77 and lacks the current #1134 head. Reconcile with its owner before test"
+    },
+    {
+      "number": 1232,
+      "head": "f8f5e090504c8bd38f6e65f473eaf172b6739d6a",
+      "decision": "HELD",
+      "reason": "Q5 depends on #1137. Retain #1165 owner review of payment history and #1165 and #1159 review of the inherited interrupted-sweep fixture."
+    },
+    {
+      "number": 1233,
+      "head": "0b9c94501c52c0584e7078325987a958f312b8a3",
+      "decision": "HELD",
+      "reason": "nothing of its own is missing from `main`; it carries held drafts and the Tor path filter (Q1 to Q7, Q9, Q10). Do not merge the head"
+    },
+    {
+      "number": 1234,
+      "head": "75124f05eac9a0cd6599e350b0b25d8564a4d61a",
+      "decision": "HELD",
+      "reason": "Q33 covers adding two-tab IndexedDB checks to browser CI. Workflow approval is outstanding."
+    },
+    {
+      "number": 1249,
+      "head": "87e377a32630947ac2d0992c0fa740ecdd8ea879",
+      "decision": "HELD",
+      "reason": "Q34 covers the agent configuration change. Three unresolved review threads remain."
+    },
+    {
+      "number": 1252,
+      "head": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
+      "decision": "HELD",
+      "reason": "The coordination issue #1250 rules out merging this cumulative head. Its authorized parts were ported separately."
+    },
+    {
+      "number": 1284,
+      "head": "e58f3e7f2038e9436a7a161c90cd9b153a36c707",
+      "decision": "HELD",
+      "reason": "Ported through #1296 except the non-EVM scan work from #1121, #1124 and #1125. No whole-branch merge."
+    },
+    {
+      "number": 1294,
+      "head": "d109abec155b922e43176b1bf23e93657e2f5a6e",
+      "decision": "HELD",
+      "reason": "RAILGUN remains held under Q36. The branch also carries part of Q6. No integration or repair."
+    },
+    {
+      "number": 1319,
+      "head": "a9b760e9ee711e447d794460130ce5442d60e6de",
+      "decision": "HELD",
+      "reason": "Owner review of frozen workspace manifests needed. Duplicate viem versions and missing coverage plugin in old lockfile. See Session 8 Q29 to Q31."
+    },
+    {
+      "number": 1330,
+      "head": "3df47468de528b024bd2fb97e624176f09a71b90",
+      "decision": "HELD",
+      "reason": "Q35 covers switching both AI workflows to manual dispatch. This would remove their schedules."
+    },
+    {
+      "number": 1383,
+      "head": "b958ce817ac52257ce666b1e34407909476e8c06",
+      "decision": "BLOCKED",
+      "reason": "Post-census addition. Needs scope, review and check reconciliation."
+    }
+  ],
+  "clearances": [],
+  "evidence": [
+    {
+      "id": "GP-INT-1378",
+      "stage": "integrated",
+      "sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "accept": "Integrate checkout and EVM testnet regression coverage",
+      "reviewer": "January 2 consolidation record, integration only",
+      "url": "https://github.com/djshellshoxxx/GhostPay/blob/a44e803d2b0dab000efc78a2e18bbc99b1f016e5/docs/consolidation/20270102/README.md"
+    },
+    {
+      "id": "GP-INT-1380",
+      "stage": "integrated",
+      "sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "accept": "Integrate isolated recovery tests",
+      "reviewer": "January 2 consolidation record, integration only",
+      "url": "https://github.com/djshellshoxxx/GhostPay/blob/a44e803d2b0dab000efc78a2e18bbc99b1f016e5/docs/consolidation/20270102/README.md"
+    },
+    {
+      "id": "GP-INT-1381",
+      "stage": "integrated",
+      "sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "accept": "Integrate settings warning focus correction",
+      "reviewer": "January 2 consolidation record, integration only",
+      "url": "https://github.com/djshellshoxxx/GhostPay/blob/a44e803d2b0dab000efc78a2e18bbc99b1f016e5/docs/consolidation/20270102/README.md"
+    },
+    {
+      "id": "GP-INT-1382",
+      "stage": "integrated",
+      "sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "accept": "Integrate offline invoice, scan replay, fee and vault regression coverage",
+      "reviewer": "January 2 consolidation record, integration only",
+      "url": "https://github.com/djshellshoxxx/GhostPay/blob/a44e803d2b0dab000efc78a2e18bbc99b1f016e5/docs/consolidation/20270102/README.md"
+    }
+  ],
+  "memory": [
+    {
+      "paths": [
+        "apps/web"
+      ],
+      "sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+      "note": "79/82 at 45e350ce, no qualification. Check HD-6 hold and HD-5.",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    }
+  ]
+}

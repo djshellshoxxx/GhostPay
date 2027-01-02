@@ -2,6 +2,8 @@
 
 Before changing code, read this file and follow the [workflow](docs/ai/WORKFLOW.md) for required owner sections and relevant [handoff](docs/ai/HANDOFF.md) entries. Start with `node scripts/agent/find.mjs` for task names. Check source, branch heads, open PRs and CI before acting. A dated handoff is evidence for its pin only.
 
+After mandatory scope checks use `npm run -s gp -- brief` and `npm run -s gp -- task ID` ([guide](docs/ai/GP.md)). Reuse fresh evidence, check claims and #1250, and record a compact handoff. Never infer approval from the queue.
+
 ## Fast start & navigation (token/context efficiency)
 - **Session start:** Follow [docs/ai/SESSION_START.md](docs/ai/SESSION_START.md) first (`git status -sb`, `git rev-parse HEAD`, `node scripts/agent/nav-index.mjs --freshness`). Read only the top ~60 lines of [docs/ai/HANDOFF.md](docs/ai/HANDOFF.md) unless tracing history.
 - **Do not read `docs/ai/ACTIVE_WORK.md` in full** (~984 KB); query claims via `node scripts/agent/search.mjs --claims <path-or-term>`. Inspect open PRs with metadata-only `gh pr list` before opening individual PR diffs.
