@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T03:18:40Z",
+    "checked": "2027-01-02T03:35:46Z",
     "main": "78711f28bfd690dc36f16b86c1e07500aee48686",
     "newOrChanged": [],
     "total": 47,
     "refs": 1431,
-    "claims": "f8c42f87a4ab2ab6ffab4f00efe1d1970ff41f04",
+    "claims": "460006b474b1e23d5dba6d49c67aff23b05121c1",
     "lock": "37b8e131405fbe0cc2b300eed3483d2c5c31c10e"
   },
   "lanes": {
@@ -58,8 +58,8 @@
       "sourceHead": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
       "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "tree": "5f09beaeadbaf80b0edf635072345945f6c3992b",
-      "status": "EXTERNALLY BLOCKED",
-      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
+      "status": "MERGED",
+      "blocker": null,
       "sources": [
         1375,
         1374,
@@ -107,25 +107,29 @@
         "fix/ppv1-adapter-asp-recover-20270101",
         "fix/ppv1-sender-prover-ui-20270101",
         "fix/ppv1-hardening-20270101"
-      ]
+      ],
+      "mainChecks": {
+        "SUCCESS": 35
+      },
+      "mainChecked": "2027-01-02T03:35:34Z"
     },
     "recovery": {
       "name": "Recovery tests",
       "initialBase": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "initialHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
       "base": "78711f28bfd690dc36f16b86c1e07500aee48686",
-      "sourceHead": "8976d813bd7579c2abe765cf9004d6f04b111d03",
-      "tree": "dc2b80a19ecff06d489e161850887c8133c2bcf9",
-      "reviewedHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
+      "sourceHead": "1866289a699020ff9b3756f0a6a993947d50ccd2",
+      "tree": "30c0ac06eedbffade1c7270055d82d239d2c20e2",
+      "reviewedHead": "1866289a699020ff9b3756f0a6a993947d50ccd2",
       "reviewedPaths": 4,
       "status": "REPAIRING",
-      "blocker": "Updated to current main. Exact-head qualification and independent review pending.",
+      "blocker": "Corrected first-write fixture passed three consecutive lean Chromium runs. Broader local testing remains in progress before hosted CI.",
       "sources": [],
       "ports": [
         906
       ],
-      "summary": "Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture.",
-      "sourceReview": "Independent AI source review of the four-file candidate. No blocking findings. Repeat on the advanced head.",
+      "summary": "Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture. Keep the first-write transaction alive with a real IndexedDB read through the crash.",
+      "sourceReview": "Independent AI review of the four-file candidate after main advanced, including the corrected real IndexedDB transaction hold. No blockers. Held cleanup and all production code unchanged.",
       "portHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
       "sweepDonor": "af949058e6449e837c19b47fb4d4afd518f434d8",
       "refreshDonor": "3adaf33888672f2a38729a47f80e8ee2ab1ceb74",
@@ -136,7 +140,11 @@
         "automation/20261125T0841Z/qa/private-scan-presentation": "1dcd5a25130b9db6afc4d224c619cd4dbcf0307c",
         "fix/parser-fuzz-r2-20261203": "62665386cb01b656a673d1f8fed33cb84901b930",
         "integration/consolidation-batch3-20261209": "d57edadaf8f98a9ea32d4d65333d5501afff0843"
-      }
+      },
+      "priorHead": "8976d813bd7579c2abe765cf9004d6f04b111d03",
+      "priorTree": "dc2b80a19ecff06d489e161850887c8133c2bcf9",
+      "fixtureCorrection": "484cbcf94ea9e6a772dd66972da2ed62288b7d26",
+      "priorFailure": "Lean Chromium completed 11 of 12. The original 60-second stall expired before the crash and the first vault write persisted. Replaced the stall with an in-transaction record check and a pending read. No storage implementation, process cleanup or restart assertions changed."
     },
     "keyboard": {
       "name": "Settings warning focus",
@@ -159,33 +167,31 @@
     }
   },
   "mainChecks": {
-    "queued": 7,
-    "in_progress": 19,
-    "success": 6
+    "success": 35
   },
   "mainWorkflows": [
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945482",
-      "name": "CI",
-      "id": 53240945482,
-      "status": "queued",
-      "conclusion": null,
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945486",
+      "name": "Hosting kit",
+      "id": 53240945486,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945509",
       "name": "Privacy Pools V1 qualification",
       "id": 53240945509,
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945486",
-      "name": "Hosting kit",
-      "id": 53240945486,
-      "status": "in_progress",
-      "conclusion": null,
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945482",
+      "name": "CI",
+      "id": 53240945482,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     }
   ]
