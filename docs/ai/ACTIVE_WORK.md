@@ -1,3 +1,7 @@
+## GP-0102-STANDARD - 2027-01-02
+
+Codex integration on `integration/0102-standard` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose only the three reviewed lanes below. Preserve all claims, verify the union of their paths and blobs, exercise synthetic checkout, scanning, recovery and encoding, and require hosted checks before integration.
+
 ## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
 
 - Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
