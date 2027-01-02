@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T14:10:53Z",
+  "updated_at": "2027-01-02T14:16:29Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5616,6 +5616,23 @@
         "apps/web/src/components/PaymentRequestFileInput.test.tsx (local field errors only)"
       ],
       "scope": "Associate local payment request file errors with the picker through Field. No tooltip, file parsing or parent changes. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-0102B-TIMING",
+      "worker": "Codex integration",
+      "branch": "integration/0102b-timing",
+      "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "claimed_at": "2027-01-02T14:16:29Z",
+      "heartbeat_at": "2027-01-02T14:16:29Z",
+      "status": "active",
+      "paths": [
+        "apps/web/e2e/tor-settings.spec.ts"
+      ],
+      "scope": "Diagnose a local retry timing failure in the synthetic browser fixture. If confirmed, measure at the correct boundary. Retain every delay and tolerance, endpoint, no-egress and cancellation check. Require both profiles and independent review. No product, provider, Tor routing or authorization edits.",
+      "prior_delivered": [
+        1199,
+        1206
+      ]
     }
   ],
   "observed_external": [
