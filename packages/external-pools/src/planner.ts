@@ -148,6 +148,9 @@ export async function planRoute(
     if (typeof tx.value !== 'bigint' || tx.value < 0n) {
       return fail('ACCOUNTING_MISMATCH', 'prepared transaction value must be a non-negative bigint');
     }
+    if ((req.asset !== 'native' || tx.kind === 'approve') && tx.value !== 0n) {
+      return fail('ACCOUNTING_MISMATCH', 'non-native or approval transaction must carry zero native value');
+    }
     totalValue += tx.value;
     if (totalValue > req.amount) {
       return fail('ACCOUNTING_MISMATCH', 'prepared transaction value exceeds request amount');
