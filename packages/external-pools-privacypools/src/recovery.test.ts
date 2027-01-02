@@ -181,7 +181,7 @@ describe('recovery from the ASP deposit list', () => {
     const withMalformed = {
       ...reader,
       getTransactionLogs: (_chainId: number, txHash: Hex) => txHash === badTx
-        ? Promise.resolve([{ ...realLog, transactionHash: badTx, data: '0x' as Hex, topics: [realLog.topics[0]!] }])
+        ? Promise.resolve([{ ...realLog, transactionHash: badTx, data: '0x' as const, topics: [realLog.topics[0]!] }])
         : reader.getTransactionLogs(_chainId, txHash),
     };
     expect(byId(await recovered(r, { chain: withMalformed }))).toEqual({ [note.noteId]: 'confirmed' });
