@@ -74,12 +74,20 @@ async function lateCheckpoint(value: string, matches: readonly scanClient.ScanMa
     expect(screen.getByRole('button', { name: 'Start scan', description: 'RPC privacy ' + roles.join(' ') })).toBe(start);
     expectNoDispatch();
     fireEvent.click(start);
-    await screen.findByText(/Finished\./);
+    if (matches.length === 0) {
+      await screen.findByText(/Finished\./);
+    } else {
+      // This RPC fixture has no logs. It must not report the saved observation as verified.
+      await screen.findByText(/1 saved payment observations were not re-checked in this run/);
+      expect(screen.queryByText(/Finished\./)).toBeNull();
+      expect(run.mock.calls[0]![0].replayBlocks).toEqual([20n]);
+      expect(run.mock.calls[0]![0].replayExpected).toEqual([{ blockNumber: 20n, id: matches[0]!.announcement.id }]);
+    }
     expect(createRpc.mock.calls.map(([, url]) => url)).toEqual([primary, secondary]);
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0].cursor).toEqual(cursor);
   };
-  return { store, start, input, auto, expectNoDispatch, resume };
+  return { store, start, input, auto, expectNoDispatch, resume, open, run, createRpc, fetchFn, write };
 }
 
 describe('Scan contact disclosure when a private checkpoint appears after render', () => {
@@ -108,18 +116,19 @@ describe('Scan contact disclosure when a private checkpoint appears after render
     await resume();
   });
 
+  const match: scanClient.ScanMatch = {
+    chainId: 84532,
+    stealthAddress: `0x${'78'.repeat(20)}`,
+    announcement: {
+      schemeId: 1n, stealthAddress: `0x${'78'.repeat(20)}`, caller: `0x${'34'.repeat(20)}`,
+      ephemeralPublicKey: '0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+      metadata: '0x01', blockNumber: 20n, blockHash: blockHash(20) as Hex, logIndex: 1,
+      transactionHash: `0x${'bc'.repeat(32)}`, blockTimestamp: '1800000000', id: `${blockHash(20)}:1`,
+    },
+    metadata: undefined, viaRouter: true, tagMatches: true, receipt: 'verified',
+  };
+
   it('pauses for replayDisclosure when a late checkpoint introduces saved matches on a valid start', async () => {
-    const match: scanClient.ScanMatch = {
-      chainId: 84532,
-      stealthAddress: `0x${'78'.repeat(20)}`,
-      announcement: {
-        schemeId: 1n, stealthAddress: `0x${'78'.repeat(20)}`, caller: `0x${'34'.repeat(20)}`,
-        ephemeralPublicKey: '0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
-        metadata: '0x01', blockNumber: 20n, blockHash: blockHash(20) as Hex, logIndex: 1,
-        transactionHash: `0x${'bc'.repeat(32)}`, blockTimestamp: '1800000000', id: `${blockHash(20)}:1`,
-      },
-      metadata: undefined, viaRouter: true, tagMatches: true, receipt: 'verified',
-    };
     const { start, auto, expectNoDispatch, resume } = await lateCheckpoint('', [match]);
     fireEvent.click(auto);
     fireEvent.click(start);
@@ -128,6 +137,27 @@ describe('Scan contact disclosure when a private checkpoint appears after render
     expect(auto.checked).toBe(false);
     expect(screen.getByText(/Resuming rechecks saved payments\./)).toBeTruthy();
     await resume();
+  });
+
+  it('pauses an automatic check before replaying a block newly saved in another tab', async () => {
+    const { store, auto, resume, open, run, createRpc, fetchFn, write, expectNoDispatch } = await lateCheckpoint('');
+    await resume();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const timers = vi.spyOn(window, 'setTimeout');
+    fireEvent.click(auto);
+    const tick = timers.mock.calls.find(([, delay]) => delay !== undefined && delay >= 60_000 && delay <= 90_000)?.[0];
+    if (typeof tick !== 'function') throw new Error('Missing automatic scan timer');
+    const peer = await lifecycle.openCurrentPrivateScanVault(open.mock.calls[0]![0], store, () => undefined);
+    try {
+      const saved = await peer.load();
+      if (saved === undefined) throw new Error('Missing saved checkpoint');
+      await peer.save({ ...saved, matches: [match] });
+    } finally { peer.lock(); }
+    for (const spy of [run, createRpc, fetchFn, write]) spy.mockClear();
+    await act(async () => { tick(); await Promise.resolve(); });
+    await screen.findByText(/Resuming rechecks saved payments\./);
+    await waitFor(() => expect(auto.checked).toBe(false));
+    expectNoDispatch();
   });
 
   it('disarms and ignores the late checkpoint when cancelled during the read', async () => {

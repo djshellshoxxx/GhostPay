@@ -567,8 +567,9 @@ export function Scan(): ReactNode {
         // Another tab can save the first checkpoint (or new matched blocks) after this form rendered without disclosing them.
         // Show the checkpoint, replay disclosure and providers first. Only a fresh Start can authorize that resume.
         const shownReplayBlocks = new Set((savedPrivateState?.matches ?? []).map((m) => m.announcement.blockNumber));
-        const hasNewReplayBlocks = resume && savedState !== undefined && savedState.matches.some((m) => !shownReplayBlocks.has(m.announcement.blockNumber));
-        if (!append && savedState !== undefined && (!validStart || hasNewReplayBlocks)) {
+        const hasNewReplayBlocks = savedState?.matches.some((m) => !shownReplayBlocks.has(m.announcement.blockNumber));
+        if (savedState !== undefined && ((!append && !validStart) || hasNewReplayBlocks === true)) {
+          if (append) setResume(true);
           setPrivateStatus('interrupted');
           setAutoRescan(false);
           return;
