@@ -1,4 +1,4 @@
-import {inventory,reconcile} from './inventory.mjs'
+import {inventory,reconcile,fileCacheKey} from './inventory.mjs'
 import {help} from './help.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs'
@@ -83,17 +83,21 @@ function maintain(){
   const previous=existsSync(file)?read(file):{}
   const files={}
   for(const pr of prs){
-    const key=pr.number+'-'+pr.headRefOid+'-'+pr.baseRefName+'-'+s.main
+    const key=fileCacheKey(pr,s)
     const cached=previous.files?.[pr.number]
     if(cached?.key===key){ files[pr.number]=cached; continue }
     const paths=gh('api','--paginate',prefix+'/pulls/'+pr.number+'/files?per_page=100','--jq','.[].filename | @json')
     const list=paths?paths.split('\n').map(JSON.parse):[]
     const check=JSON.parse(gh('api',prefix+'/pulls/'+pr.number))
     assert(check.state==='open' && check.head.sha===pr.headRefOid && check.base.ref===pr.baseRefName &&
+      check.base.sha===s.refs[pr.baseRefName] &&
       list.length===check.changed_files,'PR changed or file list incomplete. Retry maintain.')
     files[pr.number]={key,paths:list}
   }
-  assert(gh('api',prefix+'/commits/'+p.base,'--jq','.sha')===s.main,'main moved during maintenance')
+  for(const base of new Set([p.base,...prs.map(pr=>pr.baseRefName)])){
+    assert(gh('api',prefix+'/commits/'+encodeURIComponent(base),'--jq','.sha')===s.refs[base],
+      'base moved during maintenance, retry maintain')
+  }
   const source=inventory(p)
   const result=reconcile(source,s,read(history),files)
   save(file,{at:s.at,main:s.main,files,...result})
