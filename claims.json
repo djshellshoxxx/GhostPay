@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T14:09:57Z",
+  "updated_at": "2027-01-02T14:10:53Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5506,7 +5506,8 @@
     {
       "id": "GP-NIGHT-0102-NB-D2",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "8d1d685298e4b5ed79c97d84d6fbaab7bcce7df5",
       "claimed_at": "2027-01-02T13:47:19Z",
       "base_sha": "396485b399943f0821044761e07796873f2ae4e9",
       "branch": "secondary/gp-night-0102-nb-d2",
@@ -5576,7 +5577,8 @@
     {
       "id": "GP-NIGHT-0102-NB-B3",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "ebadd9ac6b47d10071d1d1a3047d1750b51c01a8",
       "claimed_at": "2027-01-02T13:54:33Z",
       "base_sha": "2630a5b3308559c1fadbb7b217d6fa2f79590e94",
       "branch": "secondary/gp-night-0102-nb-b3",
