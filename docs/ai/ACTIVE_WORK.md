@@ -9316,3 +9316,14 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.
+
+## GP-0102-AG-RELEASE-HASH-ONCE · Port computeReleaseHashOnce adapted for no-cache revalidation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `perf/home-release-hash-once-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `apps/web/src/lib/{release.ts,release.test.ts}`
+  - `apps/web/src/views/{Home.tsx,Home.release.test.tsx}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `computeReleaseHash` accepts optional `{ cache?: RequestCache }` defaulting to `'no-store'`; `computeReleaseHashOnce` caches per `fetchFn`, cache mode, and fragment-free resolved script URL and evicts rejections; `Home` passes `services.fetchFn` directly with `{ cache: 'no-cache' }` so repeated Home visits do not re-fetch while preserving Firefox revalidation on the first read.

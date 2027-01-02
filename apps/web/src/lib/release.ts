@@ -22,6 +22,7 @@ export async function computeReleaseHash(
   scriptUrl: string,
   fetchFn: (url: string, init: RequestInit) => Promise<Response>,
   baseUrl: string,
+  opts: { readonly cache?: RequestCache } = {},
 ): Promise<{ readonly file: string; readonly sha256: string }> {
   let base: URL;
   let u: URL;
@@ -49,7 +50,7 @@ export async function computeReleaseHash(
   }, HASH_TIMEOUT_MS);
   try {
     const pending = fetchFn(u.href, {
-      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+      cache: opts.cache ?? 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
       redirect: 'error', mode: 'same-origin', signal: controller.signal,
     }).then((res) => {
       // A custom fetch may resolve after our deadline; dispose of its body without starting a read.
@@ -98,6 +99,45 @@ export async function computeReleaseHash(
     }
     try { reader?.releaseLock(); } catch { /* Cleanup must not expose custom stream errors. */ }
   }
+}
+
+type ReleaseHash = { readonly file: string; readonly sha256: string };
+
+// Per page load, per fetch function and cache mode: `computeReleaseHash` reads the whole entry bundle (about 1.5 MiB),
+// and Home asks for it on every mount. The running release cannot change during one page load, so the answer is read
+// once. A failure is never kept: the next mount tries again.
+const readOnce = new WeakMap<object, Map<string, Promise<ReleaseHash>>>();
+
+/**
+ * Same result as {@link computeReleaseHash}, but the script is fetched once per page load for a given fetch function,
+ * cache mode and URL; callers that arrive while it is fetching share that request. The cache key uses the resolved
+ * script URL, so the document's fragment (which may hold an invoice link) is never kept and never splits the cache.
+ */
+export function computeReleaseHashOnce(
+  scriptUrl: string,
+  fetchFn: (url: string, init: RequestInit) => Promise<Response>,
+  baseUrl: string,
+  opts: { readonly cache?: RequestCache } = {},
+): Promise<ReleaseHash> {
+  let resolved: string;
+  try {
+    resolved = new URL(scriptUrl, new URL(baseUrl)).href;
+  } catch {
+    return computeReleaseHash(scriptUrl, fetchFn, baseUrl, opts);
+  }
+  const key = `${opts.cache ?? 'no-store'}\0${resolved}`;
+  let known = readOnce.get(fetchFn);
+  if (known === undefined) {
+    known = new Map();
+    readOnce.set(fetchFn, known);
+  }
+  const hit = known.get(key);
+  if (hit !== undefined) return hit;
+  const pending = computeReleaseHash(scriptUrl, fetchFn, baseUrl, opts);
+  const cache = known;
+  cache.set(key, pending);
+  void pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
+  return pending;
 }
 
 /** URL of the first module script on the page (the app entry), or undefined. */
