@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:35:20Z",
+  "updated_at": "2027-01-02T12:36:23Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5240,6 +5240,19 @@
       "paths": [
         "apps/web/src/components/QrFrame.tsx (inline previous/next focus only)",
         "apps/web/src/components/QrFrame.test.tsx (inline boundary focus only)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-C",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T12:36:23Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-c",
+      "scope": "Local only pending #1384 and #1387. Keep saved-payment replay disclosure visible during automatic private scan resumption. No scan, route or finality changes.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (replayDisclosure condition only)",
+        "apps/web/src/views/Scan.privateCheckpoint.test.tsx (automatic disclosure fixture only)"
       ]
     }
   ],
