@@ -128,10 +128,19 @@ async function logLocator(p: PoolScan): Promise<Locator> {
 function historyLocator(p: PoolScan, history: readonly AspDeposit[]): Locator {
   const { d, scan, pool, head } = p;
   const listed = new Map(history.map((x) => [x.precommitment, x.txHash]));
-  const isDepositOf = (log: LogLike, precommitment: bigint): Deposit | undefined => {
+  const isDepositOf = (log: LogLike, precommitment: bigint, allowMalformed = false): Deposit | undefined => {
     // The ASP chose the transaction: only an event of the pinned pool itself counts.
     if (log.address.toLowerCase() !== pool.toLowerCase() || log.topics[0]?.toLowerCase() !== DEPOSITED_TOPIC.toLowerCase()) return undefined;
-    const hit = decodeDeposit(log);
+    let hit: Deposit;
+    if (allowMalformed) {
+      try {
+        hit = decodeDeposit(log);
+      } catch {
+        return undefined;
+      }
+    } else {
+      hit = decodeDeposit(log);
+    }
     return hit.ev._precommitmentHash === precommitment ? hit : undefined;
   };
   const wanted = (hit: Deposit): Deposit | undefined => {
@@ -143,7 +152,7 @@ function historyLocator(p: PoolScan, history: readonly AspDeposit[]): Locator {
       const from = to - SCAN_CHUNK + 1n > scan.fromBlock ? to - SCAN_CHUNK + 1n : scan.fromBlock;
       for (const depositor of p.mine) {
         for (const log of await depositLogs(p, depositor, from, to)) {
-          const hit = isDepositOf(log, precommitment);
+          const hit = isDepositOf(log, precommitment, false);
           if (hit !== undefined) return wanted(hit);
         }
       }
@@ -166,8 +175,15 @@ function historyLocator(p: PoolScan, history: readonly AspDeposit[]): Locator {
     async find(precommitment) {
       const txHash = listed.get(precommitment);
       if (txHash !== undefined) {
-        for (const log of await d.chain.getTransactionLogs(scan.chainId, txHash)) {
-          const hit = isDepositOf(log, precommitment);
+        let txLogs: readonly LogLike[];
+        try {
+          txLogs = await d.chain.getTransactionLogs(scan.chainId, txHash);
+        } catch {
+          // Pruned receipt or bad ASP txHash: fall through; usedPrecommitments below still fails closed on RPC outages.
+          txLogs = [];
+        }
+        for (const log of txLogs) {
+          const hit = isDepositOf(log, precommitment, true);
           if (hit !== undefined) return wanted(hit);
         }
       }

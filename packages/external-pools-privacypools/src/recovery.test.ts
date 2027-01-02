@@ -159,6 +159,33 @@ describe('recovery from the ASP deposit list', () => {
     edit.down = true;
     expect(byId(await recovered(r))).toEqual(expected(notes));
   });
+
+  it('falls back to newest-first log scan when getTransactionLogs rejects (pruned or bad ASP txHash)', async () => {
+    const { r } = setup();
+    const notes = await threeNotes(r);
+    const reader = r.env.reader();
+    const flaky = {
+      ...reader,
+      getTransactionLogs: () => Promise.reject(new Error('receipt pruned')),
+    };
+    expect(byId(await recovered(r, { chain: flaky }))).toEqual(expected(notes));
+  });
+
+  it('falls back to newest-first log scan when the ASP-pointed transaction contains a malformed Deposited log from the pool', async () => {
+    const { r, edit } = setup();
+    const note = await r.enter();
+    const badTx: Hex = `0x${'d'.repeat(64)}`;
+    const realLog = r.env.logs.find((l) => l.address === POOL)!;
+    edit.list = (d) => d.map((x) => ({ ...x, txHash: badTx }));
+    const reader = r.env.reader();
+    const withMalformed = {
+      ...reader,
+      getTransactionLogs: (_chainId: number, txHash: Hex) => txHash === badTx
+        ? Promise.resolve([{ ...realLog, transactionHash: badTx, data: '0x' as Hex, topics: [realLog.topics[0]!] }])
+        : reader.getTransactionLogs(_chainId, txHash),
+    };
+    expect(byId(await recovered(r, { chain: withMalformed }))).toEqual({ [note.noteId]: 'confirmed' });
+  });
 });
 
 describe('a used deposit that cannot be attributed', () => {
