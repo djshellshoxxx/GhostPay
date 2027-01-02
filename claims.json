@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:40:15Z",
+  "updated_at": "2027-01-02T12:41:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5266,6 +5266,19 @@
       "paths": [
         "apps/web/src/lib/invoiceCreate.ts (protection settings and returned flags only)",
         "apps/web/src/lib/invoiceCreate.test.ts (in-flight form mutation only)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-G",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T12:41:44Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-g",
+      "scope": "Local only pending #1384 and #1387. Cancel an outstanding manual QR import when Start over clears a partial transfer. Preserve ongoing camera scanning, Tor readback and focus behavior.",
+      "paths": [
+        "apps/web/src/components/CameraImporter.tsx (multipart startOver manual import cancellation only)",
+        "apps/web/src/components/CameraImporter.multipart.test.tsx (late manual import after Start over only)"
       ]
     }
   ],
