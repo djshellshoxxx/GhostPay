@@ -1,9 +1,9 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "scanned": {
-    "main": "8251266dbf7251e26bdcaec156121003e7afa4e8",
+    "main": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
     "prs": {
       "1187": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
       "1165": "919c883876c5af34bb25622bdf44cda10c74f605",
@@ -38,9 +38,10 @@
       "1355": "1a4195eebc4ecd9ecd5c46315243a061d6d59f8e",
       "1356": "494c6daa7b6ee3267453cc47c16a5162b5f04462",
       "1357": "453ba882d163bdc9ff2f7fb6aacd894659a0e93f",
-      "1358": "f0ccb531c02670070f07fc1a4e61fd932b4b17b4"
+      "1358": "f0ccb531c02670070f07fc1a4e61fd932b4b17b4",
+      "1383": "b958ce817ac52257ce666b1e34407909476e8c06"
     },
-    "notes": "Static reading only; nothing built; tests, locales, e2e not reviewed. Main covered through 2026-12-31: web Pay, Sweep, Settings, AppShell, Registry, SellerPairing, SellerKeys (most), WalletAttempts, TagArchive, QR and camera import, scanClient, scanStart, scanPrivacy (most), payment/sweep journals and backup, ledger UI, portable reconciliation (most), view history, CSP and build scripts; ux-flow, donation, light-indexer, ops-monitor, CLI, CI, selfhost, i18n; net-transport (most); chain-adapters rpc/logs/scanVerify/payments/verify/quote/adapter; relayer, relayer-guard, scan-source, esplora, merchant-ledger, payment-uri, metadata-hardening, invoice-schema, ux-vault, secret-box, solana scan, sdk merchant (part), deploy.sh; Privacy Pools V1 sessions, deposit/exit/recovery/reconcile/backup, ASP, adapter, web feature. 2027-01-01: non-test source of delta bad4b682..8251266d read in full (fragment and newer-version links, receipts, sanitize, displayText, wallet discovery, Pay revoke and recheck, invoice-schema issue rules, fetchTransport, onion guards, ux-receipts memo rules). PRs 1352-1358: own source read. Also read: Privacy Pools relayer client, http, proof execution and end of adapter, sdk-crypto, validate, exit flow; rest of ux-receipts (verify, canonical, render, secrets, address, digest); rest of selective-disclosure (dleq, encoding, envelope, verify, replay, export guard, three statements). Not covered on main: scripts/privacy-pools; manifest scripts, docs; chain-adapters router, fees, registry, deployments; keyVault/session (most); ux-connect; presets; Tron, most BTC; qr-exchange part; pir; ux-notify; ux-core; verify-pages-site, verify-release, other release scripts; scripts/agent; hosting-kit; integrations; contracts. PRs partly read: 1185, 1188, 1189, 1254, 1125. Not reviewed: 1105, 1121, 1124, 1127, 1130, 1132, 1133, 1137, 1138, 1139, 1148, 1152, 1156, 1159, 1229, 1232, 1233, 1234, 1249, 1252, 1284, 1300, 1304, CI-only and dependency PRs. Skipped by scope: 1294, owner-archived features."
+    "notes": "Static reading only; nothing built; tests, locales, e2e not reviewed. Main covered through 2027-01-01: web Pay, Sweep, Settings, AppShell, Registry, SellerPairing, SellerKeys (most), WalletAttempts, TagArchive, QR and camera import, scanClient, scanStart, scanPrivacy (most), payment/sweep journals and backup, ledger UI, portable reconciliation (most), view history, CSP and build scripts; ux-flow, donation, light-indexer, ops-monitor, CLI, CI, selfhost, i18n; net-transport (most); chain-adapters rpc/logs/scanVerify/payments/verify/quote/adapter; relayer, relayer-guard, scan-source, esplora, merchant-ledger, payment-uri, metadata-hardening, invoice-schema, ux-vault, secret-box, solana scan, sdk merchant (part), deploy.sh; Privacy Pools V1 package and web feature; ux-receipts, selective-disclosure. 2027-01-02: non-test source of delta 8251266d..8adaf129 read (idle lock and plain invoice, Pay, Scan, Settings, Sweep, Privacy Pools vault storage/sender/prover/backup/adapter, reconciliation import, onion checks in scripts); scripts/privacy-pools incl. fork-e2e (support.mjs not, last part of recovery.mjs not); manifest-pins, make-manifest, gen-release-manifest; chain-adapters router, fees, registry, registryEns, registryDelegation, deployments, deploymentsSignature, deploymentsVerify; PR 1383. Not covered on main: chain-adapters permit, sweep, deepscan; docs; keyVault/session (most); ux-connect; ux-presets; Tron, most BTC; qr-exchange part; pir-two-server; ux-notify; ux-core; verify-pages-site, verify-release, other release scripts; scripts/agent; hosting-kit; integrations; contracts. PRs partly read: 1185, 1188, 1189, 1254, 1125. Not reviewed: 1105, 1121, 1124, 1127, 1130, 1132, 1133, 1137, 1138, 1139, 1148, 1152, 1156, 1159, 1229, 1232, 1233, 1234, 1249, 1252, 1284, 1300, 1304, CI-only and dependency PRs. Skipped by scope: 1294, owner-archived features."
   },
   "issues": [
     {
@@ -497,6 +498,45 @@
       "title": "Receipt memo check misses a recovery phrase that starts with a capital letter",
       "description": "detectSecretLikeText looks for a recovery phrase with /^\\s*(?:[a-z]{3,8}\\s+){11,}[a-z]{3,8}\\s*$/, which accepts lower-case letters only. Phone keyboards capitalise the first word, so 'Abandon ability able ...' with 12 words is not detected. createReceipt then does not refuse the memo with SECRET_LIKE_MEMO and analyzeDisclosure gives no memo_secret_like warning. Two other patterns in the same function (key words and seed words) already ignore case.",
       "suggested_fix": "Add the i flag to the phrase pattern, and add tests with a capitalised first word and with an all upper-case phrase."
+    },
+    {
+      "id": "duet-de13417eac",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2027-01-02",
+      "file": "apps/web/src/features/privacypools/DepositSection.tsx",
+      "line": 104,
+      "title": "Privacy Pools deposit: a failed invoice link save is dropped without a message or retry",
+      "description": "sign() now saves the invoice link of a deposit through saveLink(), which ends in .catch(() => undefined). If vault.putCache fails, for example because browser storage is full or was closed, the deposit still ends as done and nothing tells the user that the link was not stored. The `linkPromise ??=` line also keeps the already settled promise, so the second `await saveLink()` after the deposit does not try again. readLinks then finds nothing for that address and the Notes section leaves the invoice out of its list. Before the changes merged on 2027-01-02, a failed save stopped the deposit with an error.",
+      "suggested_fix": "Remember the failure and clear linkPromise so the call after the deposit retries once. If it still fails, keep the deposit result but show a warning that the invoice link was not saved. Add a test with a putCache that rejects once and one that always rejects."
+    },
+    {
+      "id": "duet-61e0661c7b",
+      "type": "incomplete_feature",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2027-01-02",
+      "file": "apps/web/src/features/privacypools/VaultGate.tsx",
+      "line": 90,
+      "title": "Privacy Pools restore reads a backup file of any size, unlike the backup check",
+      "description": "BackupSection.tsx now refuses a file above 16 MiB (MAX_BACKUP_FILE_BYTES) before it calls file.text(). The restore form in VaultGate.tsx, which takes the same kind of file, has no such check and reads the whole file into memory first. The size limit in packages/external-pools-privacypools/src/backup.ts:33 runs only afterwards. A user who picks a wrong, very large file can freeze the tab instead of getting the normal 'This backup file could not be used' message.",
+      "suggested_fix": "Move the size limit and check into one shared helper (or export MAX_FILE from the package) and use it in both BackupSection and VaultGate before file.text(). Add a VaultGate test like the one at PrivacyPoolsView.test.tsx:490."
+    },
+    {
+      "id": "duet-1ccd36e0f4",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2027-01-02",
+      "file": "scripts/testnet/make-manifest.mjs",
+      "line": 124,
+      "title": "make-manifest does not check which chain the policy broadcast file came from",
+      "description": "buildManifest refuses the main broadcast file when its chain differs from the RPC chain, but the file given with --policy-broadcast is read with no such check. The same deployer and nonce give the same contract addresses on two testnets, so a run-latest.json from the wrong chain can pass the code reads. The manifest then records deployTx.policyImplementation and deployTx.policyFactory hashes from the other chain. validateAll checks only their format and verifyManifestOnChain does not look up deploy transactions, so nothing reports it.",
+      "suggested_fix": "Apply the same `pb.chain` comparison as for the main broadcast, through one shared helper that loads and checks a broadcast file. Add a case to make-manifest.test.mjs."
     }
   ]
 }
