@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T02:58:04Z",
+    "checked": "2027-01-02T03:12:42Z",
     "main": "45e350ce37cd6d26070419dc59905b55fc695f40",
     "newOrChanged": [],
     "total": 54,
     "refs": 1432,
-    "claims": "020396dfe80dcb6cdd78136b66a514973d34c30a",
+    "claims": "8a63d25284ee743c4d097f9ba0e09561e68e9839",
     "lock": "938a46fde4af28a41ede9b59f5a92c1b80b77a24"
   },
   "lanes": {
@@ -75,31 +75,81 @@
       "initialBase": "77188aad61f1608da73f7224f53f4c8955e5ed20",
       "initialHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
       "pr": 1379,
-      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1379"
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1379",
+      "donorReviewNotes": [
+        {
+          "pr": 1369,
+          "url": "https://github.com/djshellshoxxx/GhostPay/pull/1369#discussion_r5118675077",
+          "addressed": "The streamed response fixture disables prefetch via highWaterMark 0, added in 2e6169357. Both read-count assertions remain."
+        },
+        {
+          "pr": 1371,
+          "url": "https://github.com/djshellshoxxx/GhostPay/pull/1371#discussion_r5118731676",
+          "addressed": "DepositSection starts saving the invoice association at deposit handoff, including uncertain results. Tests cover refusal before broadcast and an ambiguous send."
+        }
+      ]
     },
     "recovery": {
-      "name": "Portable recovery test",
-      "initialBase": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "initialHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
-      "base": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "sourceHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
-      "tree": "e3c7fe7f10950eb88f767795d267a10b60c339ec",
-      "reviewedHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
-      "reviewedPaths": 2,
+      "name": "Recovery tests",
+      "initialBase": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "initialHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
+      "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "sourceHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
+      "tree": "2e8536af0b8e6567dc2f03665a23b63fa59c74cf",
+      "reviewedHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
+      "reviewedPaths": 4,
       "status": "REPAIRING",
-      "blocker": "Recheck on the updated main after the V1 lane. The proof of origin is a port, not a merge of #906.",
+      "blocker": "Qualifying the expanded test-only recovery scope before advancement to the V1 merge result.",
       "sources": [],
       "ports": [
         906
       ],
-      "summary": "Recover the GPA1 inspection and decode call checks from #906, including restore. No runtime, format, cost or dependency change.",
-      "sourceReview": "Independent AI review, no open source findings."
+      "summary": "Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture.",
+      "sourceReview": "Independent AI source review of the four-file candidate. No blocking findings. Repeat on the advanced head.",
+      "portHead": "b130db9e364403a8a8a4d707009c7a17f420a206",
+      "sweepDonor": "af949058e6449e837c19b47fb4d4afd518f434d8",
+      "refreshDonor": "3adaf33888672f2a38729a47f80e8ee2ab1ceb74",
+      "refreshSource": "63f40efac175e5ee49563326dbef930aafb14235",
+      "donors": {
+        "fix/beta-rows-9-10-20261203": "af949058e6449e837c19b47fb4d4afd518f434d8",
+        "fix/286-account-vault-privacy": "63f40efac175e5ee49563326dbef930aafb14235",
+        "automation/20261125T0841Z/qa/private-scan-presentation": "1dcd5a25130b9db6afc4d224c619cd4dbcf0307c",
+        "fix/parser-fuzz-r2-20261203": "62665386cb01b656a673d1f8fed33cb84901b930",
+        "integration/consolidation-batch3-20261209": "d57edadaf8f98a9ea32d4d65333d5501afff0843"
+      }
+    },
+    "keyboard": {
+      "name": "Settings warning focus",
+      "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "initialBase": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "initialHead": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
+      "sourceHead": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
+      "reviewedPaths": 5,
+      "tree": "8881f0d2508ddb875293b1f230aa34616f229df5",
+      "sources": [],
+      "ports": [],
+      "status": "REPAIRING",
+      "blocker": "Verifying the isolated focus patch. Advance after the recovery tests and repeat qualification.",
+      "summary": "Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions.",
+      "donors": {
+        "fix/settings-downgrade-confirm-20261203": "63c628e7ceef3a02a73457d522d9a03d866afbd0"
+      },
+      "reviewedHead": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
+      "sourceReview": "Independent AI review, all five files and both direct forms. No blocking findings."
     }
   },
   "mainChecks": {
     "success": 44
   },
   "mainWorkflows": [
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251",
+      "name": "CI",
+      "id": 53236137251,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 2
+    },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137253",
       "name": "Hosting kit",
@@ -115,14 +165,6 @@
       "status": "completed",
       "conclusion": "success",
       "run_attempt": 1
-    },
-    {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251",
-      "name": "CI",
-      "id": 53236137251,
-      "status": "completed",
-      "conclusion": "success",
-      "run_attempt": 2
     }
   ]
 }
