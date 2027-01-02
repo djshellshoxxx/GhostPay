@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T14:24:03Z",
+  "updated_at": "2027-01-02T14:25:40Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5644,6 +5644,28 @@
         1199,
         1206
       ]
+    },
+    {
+      "id": "GP-AUTO-0102-EXPORT",
+      "worker": "GP-AUTO-0102-A",
+      "campaign": "GP-AUTONOMOUS-COMPLETION-0102",
+      "branch": "fix/gp-auto-0102-payment-export-binding",
+      "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "claimed_at": "2027-01-02T14:25:40Z",
+      "heartbeat_at": "2027-01-02T14:25:40Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/paymentKeyExport.ts (single and archive export selection and live chain checks only)",
+        "apps/web/src/lib/paymentKeyExport.binding.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-AUTO-0102-EXPORT entry only)"
+      ],
+      "dependencies": [
+        "Spec 18 formats section 7",
+        "C4 #1126 merged at source be116efee6cc1b07e89d0356973a58b39112b7a4, confirmed ancestor of base"
+      ],
+      "scope": "Bind secret payment exports to the selected scan record and checked RPC chain across authentication and code checks. Synthetic regression tests, no protocol, format, route or KDF changes. No release or integration lease.",
+      "acceptance": "No unreviewed address in a key file, no further disclosure on chain changes, cancellation and existing interoperability preserved. Verify baseline, regression, broader tests, independent review and exact-head CI.",
+      "deliverable": "Scoped web library change and regression tests for serialized review, or evidence of existing coverage."
     }
   ],
   "observed_external": [
