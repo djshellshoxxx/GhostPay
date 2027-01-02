@@ -1,13 +1,13 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T03:12:42Z",
-    "main": "45e350ce37cd6d26070419dc59905b55fc695f40",
+    "checked": "2027-01-02T03:18:40Z",
+    "main": "78711f28bfd690dc36f16b86c1e07500aee48686",
     "newOrChanged": [],
-    "total": 54,
-    "refs": 1432,
-    "claims": "8a63d25284ee743c4d097f9ba0e09561e68e9839",
-    "lock": "938a46fde4af28a41ede9b59f5a92c1b80b77a24"
+    "total": 47,
+    "refs": 1431,
+    "claims": "f8c42f87a4ab2ab6ffab4f00efe1d1970ff41f04",
+    "lock": "37b8e131405fbe0cc2b300eed3483d2c5c31c10e"
   },
   "lanes": {
     "standard": {
@@ -59,7 +59,7 @@
       "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "tree": "5f09beaeadbaf80b0edf635072345945f6c3992b",
       "status": "EXTERNALLY BLOCKED",
-      "blocker": "Awaiting fresh V1, browser and general checks on the reviewed PR head.",
+      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
       "sources": [
         1375,
         1374,
@@ -87,19 +87,39 @@
           "url": "https://github.com/djshellshoxxx/GhostPay/pull/1371#discussion_r5118731676",
           "addressed": "DepositSection starts saving the invoice association at deposit handoff, including uncertain results. Tests cover refusal before broadcast and an ambiguous send."
         }
+      ],
+      "checks": {
+        "SUCCESS": 43,
+        "SKIPPED": 3,
+        "NEUTRAL": 1
+      },
+      "syntheticMerge": "a928bc12c5ff2b5ff220cf929b5403b37af76d7d",
+      "main": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "generation": 128,
+      "lockAcquired": "c1db7f1972862c9df37e6fe3df5ad2ce4b4b18f4",
+      "lockReleased": "37b8e131405fbe0cc2b300eed3483d2c5c31c10e",
+      "mergedAt": "2027-01-02T03:17:08Z",
+      "sourcePinsVerified": true,
+      "restored": [
+        "fix/external-pools-and-ppv1-scripts-20270101",
+        "fix/ppv1-chain-tx-warnings-20270101",
+        "fix/ppv1-relayer-reconcile-20270101",
+        "fix/ppv1-adapter-asp-recover-20270101",
+        "fix/ppv1-sender-prover-ui-20270101",
+        "fix/ppv1-hardening-20270101"
       ]
     },
     "recovery": {
       "name": "Recovery tests",
       "initialBase": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "initialHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
-      "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
-      "sourceHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
-      "tree": "2e8536af0b8e6567dc2f03665a23b63fa59c74cf",
+      "base": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "sourceHead": "8976d813bd7579c2abe765cf9004d6f04b111d03",
+      "tree": "dc2b80a19ecff06d489e161850887c8133c2bcf9",
       "reviewedHead": "ac4b3bcb64e5f20dc157f0b95618efc9fb120efc",
       "reviewedPaths": 4,
       "status": "REPAIRING",
-      "blocker": "Qualifying the expanded test-only recovery scope before advancement to the V1 merge result.",
+      "blocker": "Updated to current main. Exact-head qualification and independent review pending.",
       "sources": [],
       "ports": [
         906
@@ -139,31 +159,33 @@
     }
   },
   "mainChecks": {
-    "success": 44
+    "queued": 7,
+    "in_progress": 19,
+    "success": 6
   },
   "mainWorkflows": [
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945482",
       "name": "CI",
-      "id": 53236137251,
-      "status": "completed",
-      "conclusion": "success",
-      "run_attempt": 2
-    },
-    {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137253",
-      "name": "Hosting kit",
-      "id": 53236137253,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53240945482,
+      "status": "queued",
+      "conclusion": null,
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137235",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945509",
       "name": "Privacy Pools V1 qualification",
-      "id": 53236137235,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53240945509,
+      "status": "in_progress",
+      "conclusion": null,
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945486",
+      "name": "Hosting kit",
+      "id": 53240945486,
+      "status": "in_progress",
+      "conclusion": null,
       "run_attempt": 1
     }
   ]
