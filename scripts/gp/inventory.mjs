@@ -52,6 +52,12 @@ export function inventory(p){
     gates:tables[1][3].length,flows:tables[2][3].length,tasks:p.tasks.length}}
 }
 
+export function fileCacheKey(pr,snapshot){
+  const base=snapshot.refs[pr.baseRefName]
+  assert(typeof base==='string' && /^[a-f0-9]{40}$/.test(base),'missing PR base tip, retry sync')
+  return [pr.number,pr.headRefOid,pr.baseRefName,snapshot.main,base].join('-')
+}
+
 // A path match directs review. It does not mean that a PR satisfies a criterion.
 export function reconcile({rows},snapshot,prior,files){
   const branches={}
@@ -63,7 +69,14 @@ export function reconcile({rows},snapshot,prior,files){
   }
   const linked={}
   for(const pr of Object.values(snapshot.prs)){
-    const paths=new Set(files[pr.number]?.paths||[])
+    const paths=new Set()
+    for(const file of files[pr.number]?.paths||[]){
+      paths.add(file)
+      for(let slash=file.indexOf('/');slash!==-1;slash=file.indexOf('/',slash+1)){
+        paths.add(file.slice(0,slash))
+        paths.add(file.slice(0,slash+1))
+      }
+    }
     linked[pr.number]=rows.filter(row=>row.prs?.includes(pr.number) ||
       [...row.paths||[],...row.tests||[]].some(path=>paths.has(path))).map(row=>row.id)
   }

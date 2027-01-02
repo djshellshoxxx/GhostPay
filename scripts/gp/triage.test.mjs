@@ -20,7 +20,7 @@ function fixture(t) {
   const tasks = [{id:'A',paths:['a'],prs:[1],status:'review'}]
   const ctx = {p,s,dir,tasks,fresh:true,flags:{}}
   const run = (name,...args) => commands[name].run({...ctx,args})
-  const files = {1:{key:[1,head,'main',main].join('-'),paths:['a']}}
+  const files = {1:{key:[1,head,'main',main,main].join('-'),paths:['a']}}
   const save = () => writeFileSync(dir+'/review.json',JSON.stringify({main,at:s.at,files}))
   return {ctx,run,pr,files,save}
 }

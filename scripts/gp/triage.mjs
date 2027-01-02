@@ -1,3 +1,4 @@
+import {fileCacheKey} from './inventory.mjs'
 import assert from 'node:assert/strict'
 import {existsSync, readFileSync} from 'node:fs'
 import {classify, conflicts, active} from './core.mjs'
@@ -33,7 +34,7 @@ function queue(ctx) {
     const {status,ci} = classify(pr,p,s.main)
     const hold = p.holds.find(h => h.number === number)
     const record = files[number]
-    const paths = record?.key === [number,head,base,s.main].join('-') ? record.paths : null
+    const paths = record && s.refs[base] && record.key === fileCacheKey(pr,s) ? record.paths : null
     const links = tasks.filter(t => t.prs.includes(number))
     const depends = [...new Set(links.flatMap(t => t.depends || []))]
       .filter(id => !tasks.some(t => t.id === id && t.stage === 'verified'))

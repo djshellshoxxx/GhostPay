@@ -1,6 +1,55 @@
-# GhostPay engineering inventory
+# GhostPay engineering CLI
 
-Run from the root with Node 22+, Git and authenticated gh. No package installation needed. This guide adds to AGENTS.md, SESSION_START and owner directives. Preserve all mandatory checks, #1250, the shared registry and integration lock. No command authorizes merging, signing or deployment.
+Use the CLI to find the next review, generate task prompts, check local changes and monitor a shared checkout. Run from the GhostPay repository root with Node 22+ and Git. An authenticated GitHub CLI is needed for live metadata and registry operations. The toolkit has no third-party runtime packages. Application tests require the project's own build and test dependencies.
+
+## Start in PowerShell
+
+```powershell
+node --version
+git status -sb
+npm run -s gp -- help
+npm run -s gp -- progress recovery
+npm run -s gp -- prompt next
+```
+
+To install the two short command names for the current user or npm prefix, run the following once from a trusted checkout. The install links to that checkout. Keep it on the intended toolkit version.
+
+```powershell
+npm install -g ./scripts/gp --ignore-scripts --offline
+gp.cmd help
+ghostpay-dev help prompt
+```
+
+PowerShell normally resolves gp to Get-ItemProperty. Use gp.cmd or ghostpay-dev there. In Bash and Command Prompt use gp. If global installation is unavailable, replace gp in every example with npm run -s gp -- or node scripts/gp/cli.mjs. Remove the link with npm uninstall -g ghostpay-engineering-cli.
+
+## Choose a workflow
+
+| Goal | Commands | Result |
+|---|---|---|
+| Get oriented without network access | `gp inventory`, `gp gaps recovery`, `gp help test` | Local criteria and guidance |
+| Inspect current work | `gh auth status`, `gp maintain`, `gp catchup`, `gp ci` | Current GitHub cache and check summaries |
+| Pick review work | `gp best-value`, `gp critical-path`, `gp almost-done` | Prioritized leads with evidence limits |
+| Prepare separate work packets | `gp prompt swarm 4 --provider codex --json --export wave.json` | New local file, no provider invocation |
+| Copy one prompt | `gp prompt recovery --copy` | Plain text via clip.exe, pbcopy or wl-copy |
+| Review a PR | `gp merge-preview 1384`, `gp links 1384` | Dependencies and overlaps after maintenance |
+| Run the toolkit tests | `gp test toolkit --execute` | Exit code and per-command results |
+| Use the interactive console | `gp shell`, then `help`, `ask "what blocks beta?"`, `exit` | Keyword routing and command execution without shell expansion |
+
+### Guides
+
+- [Full command reference](GP-Commands.md)
+- [Feature evidence and prioritization](GP-Insights.md)
+- [PR review, branch preservation and CI](GP-Triage.md)
+- [Prompts and optional worker execution](GP-Dispatch.md)
+- [Testing, monitoring and manual costs](GP-Operations.md)
+
+The toolkit never grants scope approval. It cannot certify a release, push a merge or execute arbitrary natural-language instructions. Commands such as merge and cleanup are review plans. Inspect the actual PR, gates and current owners. Continue to follow AGENTS.md and the repository workflow.
+
+## Portable module interface
+
+The nested package under scripts/gp provides the two executable names. runtime.mjs parses arguments and handles output. extensions.mjs registers command descriptors and rejects duplicate names. Each module exports commands keyed by name, with usage, description and a run function accepting a context. A run function can return data or a promise. The CLI provides positional args, flags, the project ledger p, evidence-staged tasks, source rows, the current snapshot s, fresh, the common Git cache dir, head, git and gh clients, and save. Tests can inject these directly. Return serializable values and fail closed when live metadata is required.
+
+The current adapter reads .project/beta.json, .project/history.json, the static tracker, privacy and navigation sources. GitHub claim formats, release policy and check recipes are GhostPay-specific. To port, replace these adapters and fixture tests first. No other repository is configured.
 
 ## First minute
 

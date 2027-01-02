@@ -22,6 +22,11 @@ function usage({args,flags,dir,tasks,cmd}){
     rows.push(entry)
   }
   const report=stats(rows,mode)
+  const settings=dir+'/allowance.json'
+  if(existsSync(settings)){
+    const {limit}=JSON.parse(readFileSync(settings,'utf8'))
+    report.advisoryBalance=limit-stats(rows,'all').credits
+  }
   const count=tasks.filter(t=>t.stage!=='verified').length
   if(cmd==='estimate'||cmd==='simulate'||mode==='remaining'){
     const workers=Number(flags.workers||1),budget=flags.budget===undefined?null:Number(flags.budget)
@@ -36,6 +41,16 @@ function usage({args,flags,dir,tasks,cmd}){
 }
 const spec=(usageText,description)=>({usage:usageText,description,run:usage})
 export const commands={
+  allowance:{usage:'allowance [set CREDITS]',description:'Advisory spending target across all manual records.',run:({args,dir,save,flags})=>{
+    const path=dir+'/allowance.json'
+    if(args.length){
+      const limit=Number(args[1])
+      assert(args.length===2&&args[0]==='set'&&Number.isFinite(limit)&&limit>=0,'allowance set CREDITS')
+      if(!flags['dry-run'])save(path,{limit})
+      return {limit,saved:!flags['dry-run'],enforced:false}
+    }
+    return {limit:existsSync(path)?JSON.parse(readFileSync(path,'utf8')).limit:null,enforced:false}
+  }},
   cost:spec('cost [today|week|workers|waste|remaining|add WORKER CREDITS RESULT]','Record or summarize local credit usage.'),
   roi:spec('roi','Measured manual credits per accepted result.'),
   estimate:spec('estimate TASK-ID','Estimate average credits per task from local usage.'),

@@ -66,3 +66,12 @@ test('claim pattern prefixes and explicit routing',async()=>{
   assert.equal(JSON.parse(run('ask','what is the cost of beta').stdout).route[0],'cost')
   assert.match(run('worker','TASK','login','--model','bad','--execute').stderr,/unsupported execution/)
 })
+test('shell consumes queued commands without dropping the exit line',()=>{
+  const r=spawnSync(process.execPath,['scripts/gp/cli.mjs','shell'],{input:'help test\nexit\n',cwd:root,encoding:'utf8'})
+  assert.equal(r.status,0)
+  assert.match(r.stdout,/toolkit/)
+})
+test('spending target is explicitly advisory',()=>{
+  const result=JSON.parse(run('budget','set','500','--dry-run').stdout)
+  assert.deepEqual(result,{limit:500,saved:false,enforced:false})
+})

@@ -60,13 +60,15 @@ export async function shell(){
   const rl=createInterface({input:process.stdin,output:process.stdout})
   console.log('GhostPay • help for commands, exit to leave. No shell expansion.')
   try{
-    for(;;){
-      const line=await rl.question('gp> ').catch(()=>null)
-      if(line===null||['quit','exit'].includes(line.trim()))break
+    rl.setPrompt('gp> ')
+    if(process.stdin.isTTY)rl.prompt()
+    for await(const line of rl){
+      if(['quit','exit'].includes(line.trim()))break
       const args=line.match(/"[^"]*"|'[^']*'|[^\s"']+/g)?.map(x=>x.replace(/^(["'])(.*)\1$/,'$2'))
-      if(!args?.length||args[0]==='shell')continue
+      if(!args?.length||args[0]==='shell'){if(process.stdin.isTTY)rl.prompt();continue}
       const r=spawnSync(process.execPath,[fileURLToPath(new URL('./cli.mjs',import.meta.url)),...args],{stdio:'inherit'})
       if(r.error)console.error(r.error.message)
+      if(process.stdin.isTTY)rl.prompt()
     }
   }finally{rl.close()}
 }
