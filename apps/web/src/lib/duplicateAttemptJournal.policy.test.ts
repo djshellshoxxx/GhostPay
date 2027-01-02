@@ -687,7 +687,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
   });
 
 
-  it('refuses already-known unsafe explicit-store admission via preflightAttemptAdmission and blocks send/sign in sendViaWallet', async () => {
+  it('refuses unsafe explicit-store admission before sendViaWallet makes any provider request', async () => {
     const digestSize = length([{ ...unknown(200), txDigest: keyOf(9002) }]) - length([unknown(200)]);
     const rows = sizedRecords(cap - admissionSize - digestSize);
     const raw = JSON.stringify(rows);
@@ -709,7 +709,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     })).rejects.toThrow();
     expect(store.raw()).toBe(raw);
     expect(wallet.sent).toBeUndefined();
-    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction' || call.method.startsWith('eth_sign'))).toEqual([]);
+    expect(wallet.calls).toEqual([]);
   });
 
   it.each(['nonce', 'replacement'] as const)('preserves outstanding completion capacity against %s growth', async (mode) => {

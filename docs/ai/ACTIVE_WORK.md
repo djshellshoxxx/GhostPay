@@ -1,3 +1,15 @@
+## GP-0102-INTEROP · 2027-01-02 · shared encrypted vault test
+
+Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`, prior test head `66caafb5330f5af824c50acb2bf9d2124dff09da`. Recover the two-tab seller vault regression from #914. Check that a second tab starts locked and can unlock the same saved vault after the first wipes its in-memory keys. Keep the current backup acknowledgement and all existing tests. No runtime change. Require lean and full Chromium runs, independent review and exact hosted checks. This addition covers `apps/web/e2e/passphrase-vault.spec.ts`.
+
+## GP-0102-INTEROP · 2027-01-02 · additional checks
+
+Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`, prior test head `42181a543cc3c01a362bb7351a089a1828d85c35`. Extend this unsubmitted test-only batch with the full-range payment amount properties from #796 and one fresh-to-resumed payment replay check from #942. No customer code, fee rule, scan behavior, approvals or durable records change. Preserve every existing assertion. Repeat targeted tests and independent review, then hosted qualification on the exact combined head. Additional paths are `apps/web/src/lib/reconciliationVault.replay.fuzz.test.ts`, `packages/chain-adapters/src/fees.test.ts`, `packages/chain-adapters/src/fee-callers.regression.test.ts`.
+
+## GP-0102-INTEROP · 2027-01-02
+
+Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`. Own only the following tests. Check plaintext v1 invoice opening with a required signer pin and no Web Crypto in `packages/invoice-schema/src/errorClasses.test.ts`. Check revoked scan routes before contact and between windows, and cancel one pending request after handshake, in `apps/web/src/lib/scanPrivacy.clients.test.ts`. Check wallet silence for blocked admission and during legacy duplicate migration and reopening in `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts` and `apps/web/src/lib/walletJournal.adversarial.test.ts`. Adapt only the uncovered cases from `f922e3cdf`, `797f75ac8`, `a6244991a` and `4f55f9ba2`. Preserve existing assertions, effective-window policy, capacity rules, disclosure behavior and all production code. Require focused tests, independent review and green hosted CI.
+
 ## GP-0102-KEYBOARD · 2027-01-02
 
 Codex integration on `integration/0102-keyboard` from `45e350ce37cd6d26070419dc59905b55fc695f40`. Port the repeated Save focus behavior from `63c628e7ceef3a02a73457d522d9a03d866afbd0`. Own the pending-warning focus request in each direct form in `apps/web/src/views/Settings.tsx`, the Cancel focus effect in `apps/web/src/components/DowngradeConfirm.tsx` and related focus assertions in `apps/web/src/views/Settings.downgrade.test.tsx` and the two direct form cases in `apps/web/e2e/settings-downgrade-confirm.spec.ts`. Verify both keyboard and pointer submission, unchanged consent and storage, Escape boundaries and focus return. Preserve all save, readback, retry, display and RPC behavior. Require independent review and green hosted CI.
