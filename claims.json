@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:27:58Z",
+  "updated_at": "2027-01-02T12:34:31Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4780,7 +4780,7 @@
       "claimed_at": "2027-01-02T02:23:13Z",
       "heartbeat_at": "2027-01-02T03:59:25Z",
       "status": "integrated",
-      "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture\u2019s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production\u2019s fresh vault handle. Extend only the existing inside-first-write fixture after a local failure at 8976d813b. Replace the renderer spin with a test-only pending IndexedDB read during the crash. Keep the no-vault and subsequent save expectations, profile cleanup and all production code unchanged.",
+      "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture’s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production’s fresh vault handle. Extend only the existing inside-first-write fixture after a local failure at 8976d813b. Replace the renderer spin with a test-only pending IndexedDB read during the crash. Keep the no-vault and subsequent save expectations, profile cleanup and all production code unchanged.",
       "owned_paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts",
         "apps/web/e2e/crash-midwrite.spec.ts",
@@ -4820,7 +4820,7 @@
         "apps/web/src/views/Settings.downgrade.test.tsx",
         "apps/web/e2e/settings-downgrade-confirm.spec.ts"
       ],
-      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms\u2019 pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI. Add only repeated-submit focus assertions to the existing two direct form browser cases. Keep the leave guard and storage checks intact.",
+      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms’ pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI. Add only repeated-submit focus assertions to the existing two direct form browser cases. Keep the leave guard and storage checks intact.",
       "updated_at": "2027-01-02T04:47:27Z",
       "head_sha": "c6e7e0ef54a058dc526b119ebade64e8df99ac36",
       "integration_base_sha": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
@@ -5161,6 +5161,59 @@
         "apps/web/src/views/SettingsDraft.css"
       ],
       "scope": "Local only pending #1384 and #1387. Preserve dirty drafts, history and existing unload protections when dialog operations fail."
+    },
+    {
+      "id": "GP-NIGHT-0102-N2-B",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n2-b",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:34:31Z",
+      "status": "active",
+      "paths": [
+        "packages/sdk/src/events.ts",
+        "packages/sdk/src/events.test.ts"
+      ],
+      "scope": "Keep SDK invoice event subscriptions independent and cleanup idempotent. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-N2-C",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n2-c",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:34:31Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/scannerCore.ts (WireLog row validation only)",
+        "apps/web/src/lib/scannerCore.test.ts (invalid row regression only)"
+      ],
+      "scope": "Skip invalid wire row types without losing valid scan matches. No performance or finality work. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-N2-D",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n2-d",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:34:31Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/MetadataRetentionControls.tsx (focus only)",
+        "apps/web/src/components/MetadataRetentionControls.test.tsx (focus only)",
+        "apps/web/e2e/retention-resume.spec.ts (focus only)"
+      ],
+      "scope": "Restore focus on involuntary manual retention preview dismissal. No changes to spacing or retention policy. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-N2-G",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n2-g",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:34:31Z",
+      "status": "active",
+      "paths": [
+        "packages/payment-uri/src/parse.ts",
+        "packages/payment-uri/src/eip3770.registry.test.ts"
+      ],
+      "scope": "Use one EIP-3770 registry snapshot per payment URI parse. Local only pending #1384 and #1387."
     }
   ],
   "observed_external": [
