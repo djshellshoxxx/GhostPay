@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => { clearSession(); vi.restoreAllMocks(); });
 
-async function lateCheckpoint(value: string) {
+async function lateCheckpoint(value: string, matches: readonly scanClient.ScanMatch[] = []) {
   const records = new Map<string, string>();
   const store: ReconciliationVaultStore = {
     read: (key) => Promise.resolve(records.get(key) ?? null),
@@ -57,7 +57,7 @@ async function lateCheckpoint(value: string) {
   const peer = await lifecycle.openCurrentPrivateScanVault(open.mock.calls[0]![0], store, () => undefined);
   try {
     expect(await peer.load()).toBeUndefined();
-    await peer.save({ cursor, startBlock: 0n, matches: [] });
+    await peer.save({ cursor, startBlock: 0n, matches });
   } finally { peer.lock(); }
   expect(screen.queryByLabelText('Resume from checkpoint')).toBeNull();
   const write = vi.spyOn(store, 'compareAndSwap');
@@ -105,6 +105,28 @@ describe('Scan contact disclosure when a private checkpoint appears after render
   // An empty field is a valid start (the router deployment block), so the page must name the providers for it too.
   it.each(['17', ''])('resumes on the first Start when %j already disclosed both providers', async (value) => {
     const { resume } = await lateCheckpoint(value);
+    await resume();
+  });
+
+  it('pauses for replayDisclosure when a late checkpoint introduces saved matches on a valid start', async () => {
+    const match: scanClient.ScanMatch = {
+      chainId: 84532,
+      stealthAddress: `0x${'78'.repeat(20)}`,
+      announcement: {
+        schemeId: 1n, stealthAddress: `0x${'78'.repeat(20)}`, caller: `0x${'34'.repeat(20)}`,
+        ephemeralPublicKey: '0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+        metadata: '0x01', blockNumber: 20n, blockHash: blockHash(20) as Hex, logIndex: 1,
+        transactionHash: `0x${'bc'.repeat(32)}`, blockTimestamp: '1800000000', id: `${blockHash(20)}:1`,
+      },
+      metadata: undefined, viaRouter: true, tagMatches: true, receipt: 'verified',
+    };
+    const { start, auto, expectNoDispatch, resume } = await lateCheckpoint('', [match]);
+    fireEvent.click(auto);
+    fireEvent.click(start);
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBeNull());
+    expectNoDispatch();
+    expect(auto.checked).toBe(false);
+    expect(screen.getByText(/Resuming rechecks saved payments\./)).toBeTruthy();
     await resume();
   });
 
