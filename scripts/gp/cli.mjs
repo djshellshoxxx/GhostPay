@@ -18,6 +18,9 @@ const parsed=parse(process.argv.slice(2))
 const {args,flags}=parsed
 const [id,worker,branch]=args
 const cmd=parsed.cmd||'brief'
+if(cmd==='swarm'&&/^\d+$/.test(id||'')||cmd==='prompt'&&id==='swarm'&&/^\d+$/.test(worker||'')){
+  assert(flags.parallel===undefined,'choose a swarm size or --parallel, never both')
+}
 if(cmd==='help'||flags.help){
   emit(usage(help,commands,cmd==='help'?id:parsed.cmd),flags)
   process.exit(0)
@@ -28,7 +31,6 @@ const extension=cmd==='budget'&&id==='set'?'allowance':cmd==='dashboard'&&(flags
 if(flags.execute){
   const opts=['execute','json','quiet','offline']
   if(['swarm','worker','unattended','continue'].includes(cmd))opts.push('provider','login','parallel','until-blocked')
-  if(cmd==='qualify')opts.push('offline-recovery','testnet','strict')
   for(const k of Object.keys(flags))assert(opts.includes(k),'unsupported execution option --'+k)
 }
 assert(!flags.execute||['worker','swarm','unattended','continue','test','qualify','coverage','release-check','verify-all','reproduce'].includes(cmd),'execution unavailable for this command')

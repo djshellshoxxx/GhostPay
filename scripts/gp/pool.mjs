@@ -11,17 +11,21 @@ export function leases(c,login){
     return row
   })
   const jobs=[]
+  const assignedPRs=new Set()
   for(const t of c.tasks){
     if(t.status!=='available'||t.session||t.stage==='verified')continue
     if(t.depends?.some(id=>!c.tasks.some(x=>x.id===id&&x.stage==='verified')))continue
-    if(t.prs.some(n=>c.s.prs[n]||c.p.holds.some(h=>h.number===n)))continue
+    if(t.prs.some(n=>assignedPRs.has(n)||c.s.prs[n]||c.p.holds.some(h=>h.number===n)))continue
     const matches=conflicts(t,c.s.claims)
     if(matches.length!==1)continue
     const claim=matches[0]
     if(claim.worker!==login||claim.id!=='gp-'+t.id+'-'+login||claim.status!=='active'||
       claim.task!==t.id||claim.base_sha!==c.s.main||!(Date.parse(claim.expires_at)>Date.now()+300000))continue
     const wt=worktrees.find(w=>w.HEAD===c.s.main&&w.branch==='refs/heads/'+claim.branch)
-    if(wt&&wt.worktree&&!jobs.some(j=>j.cwd===wt.worktree))jobs.push({id:t.id,cwd:wt.worktree})
+    if(wt&&wt.worktree&&!jobs.some(j=>j.cwd===wt.worktree)){
+      jobs.push({id:t.id,cwd:wt.worktree})
+      for(const n of t.prs)assignedPRs.add(n)
+    }
   }
   return jobs
 }
@@ -31,9 +35,11 @@ export async function pool(c){
   assert(c.fresh&&c.head===c.s.main,'sync and start at pinned main')
   assert(!flags.offline&&!flags.budget&&!flags['merge-green']&&!flags['dry-run'],'unsupported execution options')
   assert(/^[\w-]+$/.test(login||'')&&['codex','claude','antigravity'].includes(flags.provider),'supply --login LOGIN --provider NAME')
-  const size=Number(cmd==='swarm'?args[0]||flags.parallel||1:flags.parallel||1)
-  assert(Number.isSafeInteger(size)&&size>=1&&size<=8,'parallel range 1–8')
   assert(!args.length||cmd==='swarm'&&args.length===1,'execute accepts a wave size only')
+  assert(!args.length||flags.parallel===undefined,'choose a swarm size or --parallel, never both')
+  const value=args[0]??flags.parallel??'1'
+  assert(/^[1-8]$/.test(value),'parallel range 1–8')
+  const size=Number(value)
   const queue=leases(c,login)
   assert(queue.length,'No independent, active leases in linked worktrees. Check workers and blocked.')
   const outcomes=[]

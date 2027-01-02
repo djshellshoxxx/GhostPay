@@ -19,7 +19,7 @@ export function parse(argv){
       assert(v&&!v.startsWith('-'),'missing value for '+a)
       flags[k]=v
     }else{
-      assert(['help','offline','json','quiet','verbose','dry-run','copy','execute','live','poll','web','merge-green','until-blocked','economy','all','preserve-unique','strict','testnet','offline-recovery','resume'].includes(k),'unknown option '+a)
+      assert(['help','offline','json','quiet','verbose','dry-run','copy','execute','live','poll','web','merge-green','until-blocked','economy','all','preserve-unique','resume'].includes(k),'unknown option '+a)
       flags[k]=true
     }
   }

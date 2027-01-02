@@ -22,8 +22,9 @@ function view(c){
   if(!fresh)return result
   const prs=Object.values(data.prs)
   const filter=args[0]
-  if(cmd==='watch'&&filter==='workers')return data.claims.map(x=>[x.id,x.status,x.expires_at])
-  if(cmd==='watch'&&filter&&filter!=='ci'){
+  const selectable=cmd==='watch'||cmd==='monitor'
+  if(selectable&&filter==='workers')return data.claims.map(x=>[x.id,x.status,x.expires_at])
+  if(selectable&&filter&&filter!=='ci'){
     assert(/^\d+$/.test(filter),'watch ci, workers or PR number')
     return data.prs[filter]||{message:'PR absent from open snapshot'}
   }
