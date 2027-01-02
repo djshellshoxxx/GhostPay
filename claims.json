@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:05:43Z",
+  "updated_at": "2027-01-02T03:06:49Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4777,18 +4777,21 @@
       "base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "status": "active",
       "claimed_at": "2027-01-02T03:05:43Z",
-      "heartbeat_at": "2027-01-02T03:05:43Z",
+      "heartbeat_at": "2027-01-02T03:06:49Z",
       "paths": [
         "apps/web/src/components/DowngradeConfirm.tsx",
         "apps/web/src/views/Settings.tsx",
-        "apps/web/src/views/Settings.downgrade.test.tsx"
+        "apps/web/src/views/Settings.downgrade.test.tsx",
+        "apps/web/e2e/settings-downgrade-confirm.spec.ts"
       ],
       "owned_paths": [
         "apps/web/src/components/DowngradeConfirm.tsx",
         "apps/web/src/views/Settings.tsx",
-        "apps/web/src/views/Settings.downgrade.test.tsx"
+        "apps/web/src/views/Settings.downgrade.test.tsx",
+        "apps/web/e2e/settings-downgrade-confirm.spec.ts"
       ],
-      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms’ pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI."
+      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms’ pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI. Add only repeated-submit focus assertions to the existing two direct form browser cases. Keep the leave guard and storage checks intact.",
+      "updated_at": "2027-01-02T03:06:49Z"
     }
   ],
   "observed_external": [
