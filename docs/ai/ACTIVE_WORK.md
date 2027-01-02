@@ -9316,3 +9316,15 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.
+
+## GP-0102-AG-RECEIPT-DOCS · Off-curve SIGNER_KEY regression tests and post-merge status reconciliation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/receipt-signer-key-tests-and-doc-reconcile-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `packages/invoice-schema/src/receipts.test.ts` (one regression test only)
+  - `docs/consolidation/session8-20261230/LEDGER.md` (lines 448–449 only)
+  - `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md` (item 18 only)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, `#1390`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `validateReceiptPayload`, `canonicalReceiptPayload`, and `receiptDigest` assert `SignedReceiptError('SIGNER_KEY')` for off-curve and bad-prefix 66-hex keys; `LEDGER.md` marks PR `#1352` items fixed (`7fb74999`); `COMPLETION_REPORT.md` item 18 reflects PR `#1356` (`0287d555`, 3× on empty vault, 6× on non-empty replace).

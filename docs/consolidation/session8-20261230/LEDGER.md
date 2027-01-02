@@ -445,8 +445,8 @@ is the earlier summary.
   `reconciliationVault.deepScan.test.ts:66-70`).
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
   Fixed by #1344 in batch 11.
-- After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds (open in PR #1352, held pending `ts-test-web (2)` log inspection).
-- From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof (open in PR #1352, held pending `ts-test-web (2)` log inspection).
+- After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds (fixed by PR #1352, `7fb74999`).
+- From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof (fixed by PR #1352, `7fb74999`).
 - `pool-relayer` (frozen) follows redirects and `OffchainLookup`.
 - From the batch 8 reviews, none blocking:
   - With a second RPC that fails at random in 20% or more of requests, the comparison withholds more pages than before

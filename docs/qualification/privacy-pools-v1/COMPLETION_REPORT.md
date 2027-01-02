@@ -88,7 +88,7 @@ The change went through AI-assisted adversarial review by separate agents. The f
 15. No real-device testing and no independent audit.
 16. Dropdowns elsewhere in the app may trigger the same WebKit style warning under our CSP that the relayer dropdown did here. Not checked.
 17. The SDK's Node build bundles `ws` 8.17.1, which has several high-rated advisories and is out of reach of the override and `npm audit`. The web app does not contain it and GhostPay opens no WebSocket through the SDK. It goes only when an upstream build bundles `ws` 8.23.4 or later; no `ethers` release pinned that on 2026-12-31 (package DEVIATIONS 40).
-18. Restoring a backup into a browser with no vault derives the vault key six times. Three of them prove the file before anything is written, which only replacing an existing vault needs. How long this takes at the shipped scrypt cost was not measured.
+18. Empty-vault backup restore now derives the vault key three times (fixed by PR #1356, `0287d555`). Replacing an existing non-empty vault still derives it six times so the file is verified before anything is overwritten. How long this takes at the shipped scrypt cost was not measured.
 
 ## Reproducing
 
