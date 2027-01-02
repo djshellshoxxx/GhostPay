@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:24:38Z",
+  "updated_at": "2027-01-02T12:26:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5086,6 +5086,19 @@
         "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
       ],
       "scope": "Distinguish no matching local ledger results from no saved records. Localized search feedback only, no changes to registration, export or recovery. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-QR-713A",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-qr-713a",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:26:12Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/qrClassify.ts",
+        "apps/web/src/lib/qrClassify.test.ts"
+      ],
+      "scope": "Local only pending #1384/#1387. Require local receipt QR fields and quote types to match LocalReceipt before classification. Preserve unsupported versions and unverified status. Only detectPaymentProof and its tests."
     }
   ],
   "observed_external": [
