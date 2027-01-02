@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T02:37:43Z",
+    "checked": "2027-01-02T02:58:04Z",
     "main": "45e350ce37cd6d26070419dc59905b55fc695f40",
     "newOrChanged": [],
-    "total": 53,
-    "refs": 1431,
-    "claims": "3eb83cfdd73a611bbf06dc804499809bd42ba205",
+    "total": 54,
+    "refs": 1432,
+    "claims": "020396dfe80dcb6cdd78136b66a514973d34c30a",
     "lock": "938a46fde4af28a41ede9b59f5a92c1b80b77a24"
   },
   "lanes": {
@@ -16,8 +16,8 @@
       "tree": "de6758b67a728ab40318f65caf535e5d8c86f5e3",
       "pr": 1378,
       "url": "https://github.com/djshellshoxxx/GhostPay/pull/1378",
-      "status": "EXTERNALLY BLOCKED",
-      "blocker": "The merge tree matches. The offline profile check failed on the main push. Integration is paused for evidence and fresh verification.",
+      "status": "MERGED",
+      "blocker": null,
       "sources": [
         1352,
         1376,
@@ -44,14 +44,22 @@
         "fix/core-beta-journal-txguard-ohttp-20270101",
         "fix/checkout-revoke-s3-19-idle-lock-20261231"
       ],
-      "failedPushJob": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251/job/164860496159"
+      "failedPushJob": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251/job/164860496159",
+      "mainChecks": {
+        "SUCCESS": 35
+      },
+      "mainAllCheckRuns": {
+        "SUCCESS": 44
+      },
+      "rerunJob": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251/job/164868373061",
+      "diagnosis": "Intermittent on this exact commit. The failing step exited 1. GitHub denied access to the redirected log and artifact. No precise underlying cause is established. One isolated rerun, unchanged sources and checks."
     },
     "v1": {
       "sourceHead": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
       "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "tree": "5f09beaeadbaf80b0edf635072345945f6c3992b",
-      "status": "REPAIRING",
-      "blocker": "Current-main V1 qualification in progress. Wait for the previous main checks before any further merge.",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Awaiting fresh V1, browser and general checks on the reviewed PR head.",
       "sources": [
         1375,
         1374,
@@ -65,7 +73,9 @@
       "reviewedPaths": 45,
       "sourceReview": "Independent AI review of exact current-main composition. All 44 non-claim paths match the earlier reviewed V1 changes.",
       "initialBase": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "initialHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1"
+      "initialHead": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
+      "pr": 1379,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1379"
     },
     "recovery": {
       "name": "Portable recovery test",
@@ -87,9 +97,7 @@
     }
   },
   "mainChecks": {
-    "success": 26,
-    "in_progress": 6,
-    "failure": 1
+    "success": 44
   },
   "mainWorkflows": [
     {
@@ -101,20 +109,20 @@
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251",
-      "name": "CI",
-      "id": 53236137251,
-      "status": "in_progress",
-      "conclusion": null,
-      "run_attempt": 1
-    },
-    {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137235",
       "name": "Privacy Pools V1 qualification",
       "id": 53236137235,
       "status": "completed",
       "conclusion": "success",
       "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53236137251",
+      "name": "CI",
+      "id": 53236137251,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 2
     }
   ]
 }
