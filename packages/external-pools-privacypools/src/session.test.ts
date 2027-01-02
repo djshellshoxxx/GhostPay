@@ -1,6 +1,6 @@
 /** The facade the web app calls: gated deposits, journalled sends, chain-evidence state (D5, D8, D9, D10, D12). */
 import { D1, D2, MemoryVaultStorage, S1, Vault, type PoolNote, type PreparedTx } from '@ghostpay/external-pools';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { restoreBackup } from './backup.js';
 import { RelayOutcomeUnknownError } from './errors.js';
 import { TOKEN_ASSET } from './harness.testutil.js';
@@ -249,6 +249,26 @@ describe('relayed exit', () => {
 });
 
 describe('a vault locked while something is on its way', () => {
+  it.each(['exit', 'ragequit'] as const)('starts no %s proof after a lock during preflight', async (kind) => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    const crypto = x.r.env.crypto;
+    const digests = crypto.artifactDigests.bind(crypto);
+    crypto.artifactDigests = async (circuits) => {
+      const pins = await digests(circuits);
+      x.r.vault.lock();
+      return pins;
+    };
+    const withdraw = vi.spyOn(crypto, 'proveWithdrawal');
+    const emergency = vi.spyOn(crypto, 'proveRagequit');
+    const pending = kind === 'exit' ? x.s.exit(note.noteId, quote) : x.s.prepareRagequit(note.noteId);
+    await expect(pending).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(withdraw).not.toHaveBeenCalled();
+    expect(emergency).not.toHaveBeenCalled();
+    expect(posts(x.r)).toBe(0);
+  });
+
   it('posts no withdrawal when locked while the proof is made, and reconcile later closes the attempt', async () => {
     const x = await world();
     const note = await deposited(x);

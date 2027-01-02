@@ -17,17 +17,23 @@ export async function quoteExit(ctx: Context, noteId: string, options: ExitOptio
   return ctx.adapter().quoteExit(await requireNote(ctx, noteId), options);
 }
 
+// Check the original vault even if the view has since unlocked a different one.
+function requireUnlocked(ctx: Context): void {
+  if (!ctx.vault.unlocked) fail('VAULT_LOCKED', 'vault is locked');
+}
+
 export function exit(ctx: Context, noteId: string, quote: ExitQuote, assertCurrent?: () => void): Promise<ExitResult> {
   return exclusive(ctx.vault, `note:${noteId}`, async () => {
     const note = await requireNote(ctx, noteId);
     if (note.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
     await requireNoOpen(ctx, noteId, ['exit', 'ragequit']);
     const adapter = ctx.adapter({
+      beforeProof: () => { requireUnlocked(ctx); },
       beforeRelay: async () => {
         // Stored first: an attempt still marked unsent is then known never to have left.
         await markSending(ctx.vault, noteId);
         return () => {
-          if (!ctx.vault.unlocked) fail('VAULT_LOCKED', 'vault is locked');
+          requireUnlocked(ctx);
           assertCurrent?.();
         };
       },
@@ -55,7 +61,7 @@ export function exit(ctx: Context, noteId: string, quote: ExitQuote, assertCurre
 export async function prepareRagequit(ctx: Context, prepared: Prepared, noteId: string): Promise<PreparedTx> {
   const note = await requireNote(ctx, noteId);
   if (isFinished(note.state)) return fail('NOTE_STATE', 'note is already finished');
-  const [tx] = await ctx.adapter().prepareEmergencyExit(note);
+  const [tx] = await ctx.adapter({ beforeProof: () => { requireUnlocked(ctx); } }).prepareEmergencyExit(note);
   if (tx === undefined) return fail('INVALID_INPUT', 'nothing to send');
   const shown = Object.freeze({ ...tx });
   prepared.set(shown, noteId);

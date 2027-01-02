@@ -83,6 +83,8 @@ export interface PrivacyPoolsDeps {
    * synchronous step as the post. If either throws, nothing is sent.
    */
   readonly beforeRelay?: () => Promise<() => void>;
+  /** Synchronous session check after asynchronous reads and immediately before starting a proof. */
+  readonly beforeProof?: () => void;
 }
 
 interface Ctx {
@@ -290,6 +292,10 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     // Re-checked here because this is the last step before signing; the quote may be old.
     const c = await this.resolve(r.chainId, r.asset, { verifyCode: true, requireAlive: true });
     if (r.amount < c.minimumDeposit) return fail('NOT_SUPPORTED', 'amount is below the pool minimum deposit');
+    const fee = feeFloor(r.amount, c.vettingFeeBps);
+    if (c.scope !== k.scope || q.fee.entryFeeBps !== c.vettingFeeBps || q.feeAmount !== fee || q.creditedAmount !== r.amount - fee) {
+      return fail('INVALID_INPUT', 'pool scope or deposit fees changed, review a fresh quote');
+    }
     const used = (await this.read(r.chainId, c.entrypoint, entrypointAbi, 'usedPrecommitments', [k.precommitment])) as boolean;
     if (used) return fail('INVALID_INPUT', 'deposit precommitment has already been used');
     if (r.asset === 'native') {
@@ -550,6 +556,7 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (!inputs.aspLeaves.includes(d.label)) return fail('ASP_UNAVAILABLE', 'this deposit is not in the association set; use the emergency exit (ragequit)');
     const context = this.d.crypto.calculateContext(withdrawal, d.scope);
     assertFieldElement(context, 'context', 'PROOF_INVALID');
+    this.d.beforeProof?.();
     const bundle = await this.d.crypto.proveWithdrawal({
       value: d.value, label: d.label, nullifier: d.nullifier, secret: d.secret, context, withdrawalAmount: d.value,
       stateLeaves: inputs.stateLeaves, aspLeaves: inputs.aspLeaves, newNullifier: d.newNullifier, newSecret: d.newSecret,
@@ -681,6 +688,7 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     const recorded = (await this.read(n.chainId, pool, poolAbi, 'depositors', [d.label])) as Address;
     if (recorded.toLowerCase() !== depositor.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'the pool records another depositor for this note');
     if (await this.isSpent(n.chainId, pool, d.nullifierHash)) return fail('NOTE_STATE', 'the note is already spent');
+    this.d.beforeProof?.();
     const bundle = await this.d.crypto.proveRagequit({ value: d.value, label: d.label, nullifier: d.nullifier, secret: d.secret });
     if (!(await this.d.crypto.verifyRagequit(bundle))) return fail('PROOF_INVALID', 'the ragequit proof did not verify locally');
     const fp = formatProof(bundle, 4);

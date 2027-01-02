@@ -168,6 +168,19 @@ describe('the deployment is checked again just before signing', () => {
     expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('CODE_HASH_MISMATCH');
   });
 
+  it('requires a new review after a fee change and rejects inconsistent deposit quotes', async () => {
+    const r = rig();
+    const q = await r.adapter.quoteEntry(r.req);
+    expect(await code(r.adapter.prepareEntry(r.req, { ...q, creditedAmount: q.creditedAmount + 1n }))).toBe('INVALID_INPUT');
+    expect(await code(r.adapter.prepareEntry(r.req, { ...q, feeAmount: q.feeAmount + 1n }))).toBe('INVALID_INPUT');
+    expect(await code(r.adapter.prepareEntry(r.req, { ...q, adapterData: { ...q.adapterData, scope: '999' } }))).toBe('INVALID_INPUT');
+    r.env.config.vetting += 100n;
+    expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('INVALID_INPUT');
+    const fresh = await r.adapter.quoteEntry(r.req);
+    expect(fresh.creditedAmount).toBeLessThan(q.creditedAmount);
+    await expect(r.adapter.prepareEntry(r.req, fresh)).resolves.toHaveLength(1);
+  });
+
   it('refuses prepareEntry when the pool winds down, raises its minimum, or consumes the precommitment after the quote', async () => {
     const r = rig();
     const q = await r.adapter.quoteEntry(r.req);
