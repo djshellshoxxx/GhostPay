@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T15:01:29Z",
+  "updated_at": "2027-01-02T15:04:07Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5672,6 +5672,19 @@
       "scope": "Bind secret payment exports to the selected scan record and checked RPC chain across authentication and code checks. Synthetic regression tests, no protocol, format, route or KDF changes. No release or integration lease.",
       "acceptance": "No unreviewed address in a key file, no further disclosure on chain changes, cancellation and existing interoperability preserved. Verify baseline, regression, broader tests, independent review and exact-head CI.",
       "deliverable": "Scoped web library change and regression tests for serialized review, or evidence of existing coverage."
+    },
+    {
+      "id": "GP-NIGHT-0102-FOCUS",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-focus",
+      "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "claimed_at": "2027-01-02T15:04:07Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/ReconciliationLedger.tsx (normal unlock and lock focus transfer only)",
+        "apps/web/src/components/ReconciliationLedger.focus.test.tsx (new)"
+      ],
+      "scope": "Keep keyboard focus on the replacement action after normal vault unlock and manual lock. Respect user focus moves, app lock and recovery. No changes to storage, authorization or payment state. Local only, secondary integration held for #1384 and #1387."
     }
   ],
   "observed_external": [
