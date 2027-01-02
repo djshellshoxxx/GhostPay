@@ -1,3 +1,7 @@
+## GP-0102-RECOVERY · 2027-01-02
+
+Codex integration on `integration/0102-recovery` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Owns `packages/ux-vault/src/tag-archive-portable-memory.test.ts` and this claim. Port only the GPA1 inspection and decode call assertions from #906. Use the existing mock and real round trip. Verify no key derivation on inspection, one decode with header parameters and preserved wipe checks. No production, format, parameter, workflow or dependency change. Require independent review and green hosted CI.
+
 ## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
 
 - Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
