@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:06:24Z",
+  "updated_at": "2027-01-02T13:08:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5324,8 +5324,8 @@
       "branch": "integration/0102b-home",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:48:31Z",
-      "heartbeat_at": "2027-01-02T12:48:31Z",
-      "status": "active",
+      "heartbeat_at": "2027-01-02T13:08:25Z",
+      "status": "ready_for_review",
       "integration_sources": [
         1390,
         1391
@@ -5339,7 +5339,12 @@
         "docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md",
         "packages/invoice-schema/src/receipts.test.ts"
       ],
-      "scope": "Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge."
+      "scope": "Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.",
+      "head_sha": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "integration_base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "pr": 1393,
+      "integration_pr": 1393,
+      "updated_at": "2027-01-02T13:08:25Z"
     },
     {
       "id": "GP-0102B-PAY",
