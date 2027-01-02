@@ -273,8 +273,8 @@ export function guardRouterPayment(
   if (tx.value > MAX_BUFFER_WEI_CAP || d.maxBufferWei === undefined || d.maxBufferWei > MAX_BUFFER_WEI_CAP) {
     reasons.push('FEE_PER_GAS_ABOVE_CAP');
   }
-  if (preview.value !== undefined && tx.value !== preview.value) reasons.push('MISMATCH_VALUE');
-  if (preview.maxBufferWei !== undefined && d.maxBufferWei !== preview.maxBufferWei) reasons.push('MISMATCH_VALUE');
+  if (tx.value !== preview.value) reasons.push('MISMATCH_VALUE');
+  if (d.maxBufferWei !== preview.maxBufferWei) reasons.push('MISMATCH_VALUE');
   const FIELD = {
     method: 'MISMATCH_METHOD',
     token: 'MISMATCH_TOKEN',
