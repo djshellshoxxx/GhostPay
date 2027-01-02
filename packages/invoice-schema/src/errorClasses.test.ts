@@ -200,6 +200,8 @@ describe('local cryptography that could not run', () => {
     vi.stubGlobal('crypto', undefined);
     for (const [mode, fragment] of fragments) await unavailable(parseFragment(fragment, withPass(mode)));
     expect((await parseFragment(plain)).verification.signatureValid).toBe(true);
+    const pinned = await parseFragment(plain, { pinnedSigners: [SIGNER], requirePinnedSigner: true });
+    expect(pinned.verification).toEqual({ signatureValid: true, signerPinned: true });
     expect((await failure(parseFragment(unknownAlg))).code).toBe('UNSUPPORTED');
   });
 
