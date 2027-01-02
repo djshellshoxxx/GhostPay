@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T04:28:33Z",
+    "checked": "2027-01-02T04:35:52Z",
     "main": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
     "newOrChanged": [],
     "total": 48,
     "refs": 1432,
-    "claims": "507a6b15484d46747913aae2f2161520f911d50b",
+    "claims": "30c40d70b33f9eeedcd3c878b0fbf89ac225c45e",
     "lock": "ffc5e5caf05507a9bd8ad03701f3410dd98913dc"
   },
   "lanes": {
@@ -190,25 +190,27 @@
       "url": "https://github.com/djshellshoxxx/GhostPay/pull/1381"
     },
     "interop": {
-      "name": "Offline verification, scan and journal tests",
+      "name": "Offline invoices, fees, scan replay and wallet admission",
       "initialBase": "78711f28bfd690dc36f16b86c1e07500aee48686",
       "initialHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
       "base": "78711f28bfd690dc36f16b86c1e07500aee48686",
-      "sourceHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
-      "tree": "6af42ef43ae0b0fb4dc83ccc6aaae913191065a9",
-      "reviewedHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
-      "reviewedPaths": 5,
+      "sourceHead": "66caafb5330f5af824c50acb2bf9d2124dff09da",
+      "tree": "d764e854d042d9b608c6a4742a2201089341a318",
+      "reviewedHead": "66caafb5330f5af824c50acb2bf9d2124dff09da",
+      "reviewedPaths": 8,
       "status": "REPAIRING",
-      "blocker": "Preliminary exact source review complete. Browser qualification, updated base and hosted checks pending.",
+      "blocker": "Expanded local checks and review passed. Reconcile with the verified result of #1381, then repeat qualification before submission.",
       "sources": [],
       "ports": [],
-      "summary": "Check offline signer pins, two scan route changes, per-request cancellation and wallet silence during refused journal admission. No production changes.",
-      "sourceReview": "Independent AI source review found no blocking issues at the tested initial head. A second review is required after reconciliation with main.",
+      "summary": "Check offline signer pins, payment amounts, late payment replay, route changes, request cancellation and wallet silence during refused admission. Seven test files and an additive claim only.",
+      "sourceReview": "Separate independent AI reviews passed on the original four test files and on all seven after the fee and replay additions.",
       "donors": {
         "test/ghostpay-recovery-interoperability-20261120-9a4ab6": "37760c3655c48fa190c0f2324072cb506cf1b88d",
         "qa/private-scan-248-baseline-20261128": "18b367457103fb1731a5b4ef5c51faa37a010e47",
         "ux/nov28-export": "a6244991afd7e8f8310a88901940e0c7d95ed68d",
-        "test/journal-qa-i1-rev-i6-boundaries-20261129": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535"
+        "test/journal-qa-i1-rev-i6-boundaries-20261129": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535",
+        "automation/20261129-fee-boundary/root/gross-for-net": "ce2b3418fb620ff5632adc1391d08073c06af7c0",
+        "review/gp-system-invariants-b2": "afadc3015a7c02a93a8267986f251c014bc9d9e7"
       },
       "selectedTests": {
         "test/ghostpay-recovery-interoperability-20261120-9a4ab6": {
@@ -230,8 +232,25 @@
           "commit": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535",
           "path": "apps/web/src/lib/walletJournal.adversarial.test.ts",
           "contribution": "Require no provider contact during blocked admission, legacy duplicate migration and reopening."
+        },
+        "automation/20261129-fee-boundary/root/gross-for-net": {
+          "commit": "ce2b3418fb620ff5632adc1391d08073c06af7c0",
+          "path": "packages/chain-adapters/src/fees.test.ts",
+          "additionalPath": "packages/chain-adapters/src/fee-callers.regression.test.ts",
+          "contribution": "Test exact minimum gross over 500 net amounts drawn from the full range, plus 300 seeded payment requests against an independent calculation.",
+          "sourcePR": 796
+        },
+        "review/gp-system-invariants-b2": {
+          "commit": "afadc3015a7c02a93a8267986f251c014bc9d9e7",
+          "path": "apps/web/src/test/system-invariants-b/decisions.evidence.test.ts",
+          "targetPath": "apps/web/src/lib/reconciliationVault.replay.fuzz.test.ts",
+          "contribution": "Retain an uncredited late payment across fresh and resumed scans and request its block only on resume.",
+          "sourcePR": 942
         }
-      }
+      },
+      "initialTree": "6af42ef43ae0b0fb4dc83ccc6aaae913191065a9",
+      "expandedHead": "66caafb5330f5af824c50acb2bf9d2124dff09da",
+      "expandedTree": "d764e854d042d9b608c6a4742a2201089341a318"
     }
   },
   "mainChecks": {
