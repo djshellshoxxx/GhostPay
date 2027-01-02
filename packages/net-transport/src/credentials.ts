@@ -1,3 +1,4 @@
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { NetTransportError, requireConfig } from './errors.js';
 
 /** Request purpose labels (spec 4.1). */
@@ -21,12 +22,6 @@ export type RandomBytes = (n: number) => Uint8Array;
 
 /** Default CSPRNG (`crypto.getRandomValues`). */
 export const defaultRandom: RandomBytes = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
-
-function hex(b: Uint8Array): string {
-  let s = '';
-  for (const x of b) s += x.toString(16).padStart(2, '0');
-  return s;
-}
 
 /** Purposes that share one circuit per app session when `per-purpose` (spec 4.1). */
 const SESSION_SCOPED: ReadonlySet<Purpose> = new Set<Purpose>(['scan-bulk', 'health']);
@@ -59,7 +54,7 @@ export class CredentialSource {
   }
 
   private fresh(purpose: Purpose): SocksCredentials {
-    return { username: `gp1-${purpose}-${hex(this.bytes(8))}`, password: hex(this.bytes(16)) };
+    return { username: `gp1-${purpose}-${bytesToHex(this.bytes(8))}`, password: bytesToHex(this.bytes(16)) };
   }
 
   /**
