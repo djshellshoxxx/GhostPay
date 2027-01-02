@@ -1,0 +1,33 @@
+diff --git a/scripts/gp/triage.test.mjs b/scripts/gp/triage.test.mjs
+index 053fdc0b4..674459152 100644
+--- a/scripts/gp/triage.test.mjs
++++ b/scripts/gp/triage.test.mjs
+@@ -7,4 +7,5 @@ import {execFileSync} from 'node:child_process'
+ import {commands} from './triage.mjs'
+ import {fileCacheKey} from './inventory.mjs'
++import {reviewPaths} from './pr-files.mjs'
+
+ function fixture(t) {
+@@ -85,4 +86,22 @@ test('path repetition and preview distinguish overlap from missing evidence',t=>
+ })
+
++test('triage counts renamed files once and checks the old and new paths',t=>{
++  const {ctx,pr,run,files,save} = fixture(t)
++  const s = ctx.s
++  const gh = (...args) => args.includes('--paginate')
++    ? [['new.ts','old.ts'],['same.ts',null]].map(pair=>JSON.stringify(pair)).join('\n')
++    : JSON.stringify({state:'open',head:{sha:pr.headRefOid},base:{ref:'main',sha:s.main},changed_files:2})
++  const actual = reviewPaths(gh,'repos/example',pr,s)
++  assert.equal(actual.changedFiles,2)
++  assert.deepEqual(actual.paths,['new.ts','old.ts','same.ts'])
++  files[1] = {key:fileCacheKey(pr,s),...actual}
++  s.prs[2] = {...pr,number:2}
++  files[2] = {key:fileCacheKey(s.prs[2],s),changedFiles:2,paths:['old.ts','new.ts']}
++  save()
++  assert.deepEqual(run('merge-preview','1').overlap[0].paths.sort(),['new.ts','old.ts'])
++  const {prs,reviewOrder} = run('consolidate','1')
++  assert.deepEqual([prs[0].changedFiles,reviewOrder[0].changedFiles],[2,2])
++})
++
+ test('frozen refs stay protected and duplicate tips remain review evidence',t=>{
+   const {run} = fixture(t)

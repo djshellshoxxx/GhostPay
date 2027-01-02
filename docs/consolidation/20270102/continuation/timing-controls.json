@@ -1,0 +1,163 @@
+{
+  "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+  "reviewedHead": "b2e25a29b385aef72bccd88b89382de542bf5950",
+  "tree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
+  "priorHead": "a0cd8df42c2b4a73768e7a79a3b59cb03ef974a4",
+  "protocol": "Playwright Chromium. Local copies of the test with only import location, instrumentation, observer delay and optional negative control changed. Each used the same 22-file local full build from checkoutCandidate with simulated responses, Settings RPC 2 only. Data show browser dispatch and callback observation in milliseconds between requests. No Tor network connection. No active production effects.",
+  "checkoutCandidate": "606c4b132d3eb5ffce38b4a84c7b614acf1fa69b",
+  "originalRun": {
+    "minimumMs": 30175,
+    "firstGapObservedMs": 30163,
+    "passed": 12,
+    "failed": 1,
+    "browserGapKnown": false,
+    "logSha256": "7ffb046cfd8bdc78fa8c9892c34071965dd27659e29c8ed415c128506c92eb4a"
+  },
+  "observations": [
+    {
+      "specRevision": "606c4b132d3eb5ffce38b4a84c7b614acf1fa69b",
+      "observationLagMs": 0,
+      "shortenedTimer": false,
+      "requestedInOrder": true,
+      "browserGapsMs": [
+        30278.3,
+        551.9,
+        1051.4
+      ],
+      "observerGapsMs": [
+        30275,
+        566,
+        1016
+      ],
+      "result": "passed",
+      "logSha256": "721d558e157045b0cd2eaea5c5a569e876033789dcc3ce4239087b133ba0e0c2"
+    },
+    {
+      "specRevision": "606c4b132d3eb5ffce38b4a84c7b614acf1fa69b",
+      "observationLagMs": 225,
+      "shortenedTimer": false,
+      "requestedInOrder": true,
+      "browserGapsMs": [
+        30256.2,
+        539.6,
+        1040.5
+      ],
+      "observerGapsMs": [
+        30032,
+        548,
+        1022
+      ],
+      "result": "failed",
+      "logSha256": "ef318849bf0f46f9b41209170991beae327bbdd070fe21838069f5176b2fbd81"
+    },
+    {
+      "specRevision": "a0cd8df42c2b4a73768e7a79a3b59cb03ef974a4",
+      "observationLagMs": 225,
+      "shortenedTimer": false,
+      "requestedInOrder": true,
+      "browserGapsMs": [
+        30255.7,
+        560.3,
+        1021.8
+      ],
+      "observerGapsMs": [
+        30035,
+        552,
+        1028
+      ],
+      "result": "passed",
+      "logSha256": "ca7d2f09cab65dad0e87f60bf16d1330e44de6457e7ab99b8d27f969fa9456dc"
+    },
+    {
+      "specRevision": "a0cd8df42c2b4a73768e7a79a3b59cb03ef974a4",
+      "observationLagMs": 0,
+      "shortenedTimer": true,
+      "requestedInOrder": true,
+      "browserGapsMs": [
+        30008.8,
+        517.8,
+        1042.8
+      ],
+      "observerGapsMs": [
+        30005,
+        514,
+        1067
+      ],
+      "result": "failed",
+      "logSha256": "9d768aa4013c5434bc3362c340c014431a0ee0c37a7c4eee3a395f49cd508c9e"
+    },
+    {
+      "specRevision": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "observationLagMs": 225,
+      "shortenedTimer": false,
+      "requestedInOrder": true,
+      "browserGapsMs": [
+        30277.2,
+        625,
+        1038.9
+      ],
+      "observerGapsMs": [
+        30142,
+        530,
+        1160
+      ],
+      "result": "passed",
+      "logSha256": "98ebeb7876f2e54710fee8f47cb42090ebfac72ac45b93463214d5ef7a59d4cf"
+    },
+    {
+      "specRevision": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "observationLagMs": 0,
+      "shortenedTimer": true,
+      "requestedInOrder": true,
+      "browserGapsMs": [
+        30012.1,
+        519.1,
+        1013.5
+      ],
+      "observerGapsMs": [
+        30016,
+        516,
+        1016
+      ],
+      "result": "failed",
+      "logSha256": "ac53b690e6ecd18836c3a983d1583da9a2a5c30dfa703017094e62ff4fdc696c"
+    }
+  ],
+  "discovery": {
+    "lane": "timing",
+    "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+    "start": "7187924738a91c057806797859b7ca4ced53a310",
+    "sources": {},
+    "paths": [
+      "apps/web/e2e/tor-settings.spec.ts"
+    ],
+    "historicalBlobs": [
+      "316abd8d29845c2dd5492726ed5bbfbedb661810",
+      "49e5eb7d1158d914c8338174ef948e756625ca86",
+      "31c3b89f64aeb248697874eef0f3c512c28aa4a3",
+      "91fa5337e4c64840a2cd8153f1348b04f0c44ae2",
+      "712d558893300d7b1d69473d11704276b8d37297",
+      "017d32baea1924fca55ecd91f19a43ca9f276eca"
+    ],
+    "priorClaims": [
+      {
+        "id": "GP-1227-A3",
+        "pr": 1199,
+        "source": "08c9e7c4fcdb230db659d69ce08415c179d5cd61",
+        "merge": "8848e5d2512e5c5038b94fbb199ec7f340a6fee5",
+        "verifiedOn": "854a48c6aaa64f5a532252accbb04260eb69c4df"
+      },
+      {
+        "id": "GP-1227-A-TIMING",
+        "pr": 1206,
+        "source": "79efb2451b1bd867518f4d0bfc041897b2016a66",
+        "merge": "f7bc5a962378b44848bd039c404fa29a7404ca25",
+        "verifiedOn": "854a48c6aaa64f5a532252accbb04260eb69c4df"
+      }
+    ],
+    "heldChanges": [
+      1284,
+      1252
+    ]
+  }
+}

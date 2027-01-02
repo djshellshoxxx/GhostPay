@@ -1,0 +1,24 @@
+diff --git a/scripts/gp/triage.test.mjs b/scripts/gp/triage.test.mjs
+index 5b6d10425..053fdc0b4 100644
+--- a/scripts/gp/triage.test.mjs
++++ b/scripts/gp/triage.test.mjs
+@@ -6,4 +6,5 @@ import {join} from 'node:path'
+ import {execFileSync} from 'node:child_process'
+ import {commands} from './triage.mjs'
++import {fileCacheKey} from './inventory.mjs'
+
+ function fixture(t) {
+@@ -21,5 +22,5 @@ function fixture(t) {
+   const ctx = {p,s,dir,tasks,fresh:true,flags:{}}
+   const run = (name,...args) => commands[name].run({...ctx,args})
+-  const files = {1:{key:[1,head,'main',main,main].join('-'),paths:['a']}}
++  const files = {1:{key:fileCacheKey(pr,s),changedFiles:1,paths:['a']}}
+   const save = () => writeFileSync(dir+'/review.json',JSON.stringify({main,at:s.at,files}))
+   return {ctx,run,pr,files,save}
+@@ -78,5 +79,5 @@ test('path repetition and preview distinguish overlap from missing evidence',t=>
+   save()
+   assert.equal(run('merge-preview','1').overlap[0].paths,null)
+-  files[2] = {key:'2'+files[1].key.slice(1),paths:['a','b']}
++  files[2] = {key:fileCacheKey(ctx.s.prs[2],ctx.s),changedFiles:2,paths:['a','b']}
+   save()
+   assert.deepEqual(run('repetition').paths,[{path:'a',prs:[1,2]}])

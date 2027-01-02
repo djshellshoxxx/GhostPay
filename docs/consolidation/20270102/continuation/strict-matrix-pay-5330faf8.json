@@ -1,0 +1,875 @@
+{
+  "head": "5330faf8ecdf263c479c605c5e27d9a8da61ad24",
+  "strict": true,
+  "network": "Loopback Anvil, disposable local accounts only",
+  "engine": "Chromium",
+  "run": {
+    "startTime": "2027-01-02T13:33:14.628Z",
+    "duration": 1729691.541,
+    "expected": 79,
+    "skipped": 0,
+    "unexpected": 3,
+    "flaky": 0
+  },
+  "checksums": {
+    "report": "ed3b3f475a795ea6eddfcc62819cc7f0450ba1f5b0cd1aadc6bba942611f2ba0",
+    "siteManifest": "d10656dc290571d9b15e0f228430871dd35f095ad362bf6c4257c3e358c208b8"
+  },
+  "failed": {
+    "R4a": [
+      "HD-6"
+    ],
+    "R4b": [
+      "HD-6"
+    ],
+    "R5b": [
+      "HD-6"
+    ]
+  },
+  "observations": "Three open checkout messages retained stale inclusion after reorganization. HD-6 awaits owner action on #1135. The timing-sensitive HD-5 condition remains open.",
+  "build": {
+    "profile": "lean",
+    "release": false,
+    "chainId": 84532,
+    "network": "Anvil on loopback using the testnet chain ID",
+    "verifiedFiles": 19,
+    "workers": 1,
+    "retries": 0
+  },
+  "cases": [
+    {
+      "id": "E1",
+      "title": "a payment mined in the last payable second is on time, and the seller who returns after expiry can link, receipt and sweep it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 35662,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L275"
+    },
+    {
+      "id": "E1b",
+      "title": "a replacement paid on time can be linked by hand although an older invoice for the same amount expired unpaid",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 31642,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L330"
+    },
+    {
+      "id": "E2",
+      "title": "a payment mined exactly at expiry is late: no receipt, no credit before the seller accepts it, exactly one credit after",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 27807,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L369"
+    },
+    {
+      "id": "E3a",
+      "title": "a payment sent in time but mined at expiry reverts: the payer keeps the money, sees that, and pays the replacement once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 41491,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L418"
+    },
+    {
+      "id": "E3b",
+      "title": "money sent after expiry around the app is never on time: a router call waits for a decision, extra ETH adds no credit, a bare transfer is a claim at most, and all of it can be swept",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 44820,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L499"
+    },
+    {
+      "id": "E4",
+      "title": "a seller who was offline until after expiry finds the late payment, can sweep it before deciding, and the decision survives a restore without a second credit or sweep",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 22673,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L563"
+    },
+    {
+      "id": "E4b",
+      "title": "an expired invoice paid twice shows both payments, credits neither as on time, and the seller can accept one of them",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 22481,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L636"
+    },
+    {
+      "id": "E4c",
+      "title": "a late payment for an expired invoice is credited to neither that invoice nor its unpaid replacement until the seller withdraws the replacement and accepts it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 15279,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/expiry.matrix.ts#L673"
+    },
+    {
+      "id": "P1",
+      "title": "a crash before the wallet is asked sends nothing and records nothing; the reopened profile pays exactly once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 26663,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L178"
+    },
+    {
+      "id": "P2a",
+      "title": "a payment approved in the wallet after the tab was killed stays \"unknown\", is never paid twice and is found by the seller",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16491,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L242"
+    },
+    {
+      "id": "P2b",
+      "title": "a wallet request that died with the tab sends nothing; the invoice stays guarded and a new invoice is paid once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 24282,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L274"
+    },
+    {
+      "id": "P3a",
+      "title": "a browser killed while the payment is pending shows it as pending, never as paid, until the chain includes and confirms it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14814,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L323"
+    },
+    {
+      "id": "P3b",
+      "title": "a browser killed after inclusion keeps the hash; the reopened profile re-checks it on the chain and refuses to pay again",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14756,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L361"
+    },
+    {
+      "id": "P4a",
+      "title": "a wallet that broadcasts but answers with an error leaves the payment \"unknown\", not failed and not paid; no retry pays twice",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16312,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L392"
+    },
+    {
+      "id": "P4b",
+      "title": "an RPC lost right after broadcast keeps the hash and claims nothing; once it is back the same payment is confirmed, not repeated",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 25676,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L426"
+    },
+    {
+      "id": "P4c",
+      "title": "a wallet that broadcasts and never answers, or answers with a bad hash, blocks only that invoice; each invoice is paid once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 25660,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L466"
+    },
+    {
+      "id": "P4d",
+      "title": "an RPC that does not know the mined payment yet never reports it as included; it shows as included once the RPC catches up",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 63196,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/payer.matrix.ts#L514"
+    },
+    {
+      "id": "R1",
+      "title": "speed-up mined while the payer browser was dead: the payer finds it by its new hash, the seller is credited once for the replacement",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 20486,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L326"
+    },
+    {
+      "id": "R1b",
+      "title": "speed-up mined while the checkout tab stays open: the tab never calls the lost original included, and the new hash can be linked in that same tab",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 51518,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L378"
+    },
+    {
+      "id": "R2",
+      "title": "cancellation mined while the payer browser was dead: nobody sees a payment, and the same browser then pays a new invoice exactly once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16359,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L405"
+    },
+    {
+      "id": "R3",
+      "title": "an unrelated transfer took the nonce of the payment: only the real replacement can be linked, the invoice stays open and is then paid once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16068,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L456"
+    },
+    {
+      "id": "R3b",
+      "title": "the payment of another invoice took the nonce: only that invoice is credited, the displaced one stays open for both sides",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14042,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L516"
+    },
+    {
+      "id": "R4a",
+      "title": "payment reorged out before it was final: the saved attempt and the seller ledger withdraw it, and a new invoice paid with the freed nonce makes the old payment impossible",
+      "status": "failed",
+      "errors": [
+        "HD-6"
+      ],
+      "knownIssues": [
+        "HD-6"
+      ],
+      "attempts": 1,
+      "durationMs": 21229,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L562"
+    },
+    {
+      "id": "R4b",
+      "title": "final payment, linked and with a signed receipt, reorged out for good: nothing credits it any more, it cannot be swept, and a new payment of the same invoice counts once",
+      "status": "failed",
+      "errors": [
+        "HD-6"
+      ],
+      "knownIssues": [
+        "HD-6"
+      ],
+      "attempts": 1,
+      "durationMs": 21400,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L635"
+    },
+    {
+      "id": "R4c",
+      "title": "payment saved to the ledger without a registered invoice, then reorged out at exactly the final depth: the rescan marks the saved record invalid",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 8328,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L715"
+    },
+    {
+      "id": "R5a",
+      "title": "payment moved to a later block by a reorg before it was final: one payment, confirmations count from the new block, and it is swept once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 21967,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L745"
+    },
+    {
+      "id": "R5b",
+      "title": "final linked payment reorged out, then broadcast again: unknown while it is out, credited once after the new block is final and the seller confirms again",
+      "status": "failed",
+      "errors": [
+        "HD-6"
+      ],
+      "knownIssues": [
+        "HD-6"
+      ],
+      "attempts": 1,
+      "durationMs": 16736,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/reorg.matrix.ts#L805"
+    },
+    {
+      "id": "B1",
+      "title": "the seller browser is gone: keystore and ledger backup in a new profile find the unswept payment, verify it once and sweep it once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16991,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L272"
+    },
+    {
+      "id": "B1b",
+      "title": "only the master backup is left: a new profile loads it with a new invoice signer, finds the real payment and sweeps it once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 15834,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L325"
+    },
+    {
+      "id": "B1c",
+      "title": "a sweep is still pending when the browser dies: the restored profile must not sign a second one, and the first one alone moves the money",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14832,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L355"
+    },
+    {
+      "id": "B1d",
+      "title": "a signed sweep never reached the network before the browser died: the restored profile sweeps once and the old signature is worthless",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 15510,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L400"
+    },
+    {
+      "id": "B2",
+      "title": "the payer browser is gone: the restored attempts file refuses the paid invoice for every wallet account, resolves its outcome, and still lets another invoice be paid",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 22345,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L490"
+    },
+    {
+      "id": "B2b",
+      "title": "the wallet broadcast but never answered: the restored file still blocks the invoice, says the outcome is unknown, and the seller finds the one payment",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 18481,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L540"
+    },
+    {
+      "id": "B3",
+      "title": "one payment's key file works without GhostPay: it opens only that address, another signer empties it, and the app then refuses to sweep it again",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 24768,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L603"
+    },
+    {
+      "id": "W1",
+      "title": "the restored seller profile gets an RPC of another chain: nothing is scanned, the ledger refuses the wrong network, and the right RPC finishes the restore",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 17774,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L684"
+    },
+    {
+      "id": "W1b",
+      "title": "the restored payer profile gets an RPC of another chain: the paid invoice stays \"outcome unknown\" and blocked until the right RPC confirms it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 17284,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L725"
+    },
+    {
+      "id": "W2a",
+      "title": "the RPC serves another chain when a saved scan resumes: nothing is read or changed, and the right RPC continues from the same checkpoint",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 11223,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L805"
+    },
+    {
+      "id": "W2b",
+      "title": "the RPC switches to another chain in the middle of a resumed scan: money and keys survive, the right RPC verifies the saved payment again, and an earlier ledger backup still restores it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 19382,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L834"
+    },
+    {
+      "id": "W2c",
+      "title": "the RPC switches to another chain during the first scan: nothing foreign is shown as a payment, and resuming on the right RPC still finds and sweeps the real one",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 12466,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L869"
+    },
+    {
+      "id": "W3a",
+      "title": "the RPC serves another chain at the balance read or at the review: nothing is signed, and the right RPC sweeps the exact balance once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 11742,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L912"
+    },
+    {
+      "id": "W3b",
+      "title": "the signed sweep is handed to another chain: it cannot be used there, the outcome stays unknown across a restart, and one same-nonce replacement moves the money",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 20111,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L946"
+    },
+    {
+      "id": "W3c",
+      "title": "the status of a mined sweep is asked on another chain: it stays unresolved and blocks a new sweep, then the right RPC reports it included",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14698,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/restore.matrix.ts#L991"
+    },
+    {
+      "id": "C1a",
+      "title": "a truncated browser copy of the payment journal blocks a second payment and is kept; the payer backup recovers the hash in a new profile",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 25334,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L274"
+    },
+    {
+      "id": "C1b",
+      "title": "a truncated database copy of the payment journal blocks a second payment and is kept; the payer backup recovers the hash in a new profile",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 30890,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L274"
+    },
+    {
+      "id": "C1c",
+      "title": "damage to both copies of the payment journal blocks a second payment and is kept; the payer backup recovers the hash in a new profile",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 33221,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L274"
+    },
+    {
+      "id": "C1d",
+      "title": "a lost browser copy of the payment journal is rebuilt from the database copy and still blocks a second payment",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 17538,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L334"
+    },
+    {
+      "id": "C1e",
+      "title": "an outdated browser copy, from before the payment, of the payment journal is rebuilt from the database copy and still blocks a second payment",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 19370,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L334"
+    },
+    {
+      "id": "C2a",
+      "title": "a truncated browser copy of the sweep journal keeps signing off; the reviewed recovery brings the pending sweep back and it settles once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 21152,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L423"
+    },
+    {
+      "id": "C2b",
+      "title": "a truncated database copy of the sweep journal keeps signing off; the reviewed recovery brings the pending sweep back and it settles once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 21920,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L423"
+    },
+    {
+      "id": "C2c",
+      "title": "with both copies of the sweep journal truncated, recovery cannot bring the lock back, and a second sweep is still refused while the first is pending",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 22547,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L443"
+    },
+    {
+      "id": "C3a",
+      "title": "a truncated seller vault is refused and kept; the keystore file finds the payment and sweeps it exactly after the seller deletes that vault",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 25804,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L479"
+    },
+    {
+      "id": "C3b",
+      "title": "an altered seller vault is refused and kept; the keystore file finds the payment and sweeps it exactly after the seller deletes that vault",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 25045,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L479"
+    },
+    {
+      "id": "C3c",
+      "title": "a saved vault record that is not even text turns sweeping off in that profile, and the keystore file sweeps the exact amount in a new one",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 21746,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L545"
+    },
+    {
+      "id": "C4a",
+      "title": "a damaged scan checkpoint stops scanning until the seller clears it; the stored ledger stays byte for byte, and a new scan finds, credits and sweeps the one payment",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 18377,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L635"
+    },
+    {
+      "id": "C4b",
+      "title": "a damaged payment ledger blocks the scan result, is exported unchanged and discarded by the seller, then the payment is found and swept once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 24919,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L678"
+    },
+    {
+      "id": "C5a",
+      "title": "when browser storage is full at Send, the wallet is never asked; after storage works again the same Send pays exactly once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 9043,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L770"
+    },
+    {
+      "id": "C5b",
+      "title": "when the browser refuses its database at Send, the wallet is never asked; after storage works again the same Send pays exactly once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 10140,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L770"
+    },
+    {
+      "id": "C5c",
+      "title": "when browser storage is full as a sweep is signed, nothing leaves the page and the lock stays; the seller re-reads it and signs that same nonce once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 13844,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L797"
+    },
+    {
+      "id": "C5d",
+      "title": "when the browser refuses its database as a sweep is signed, nothing is signed or recorded, and the same sweep works once the database is back",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 15791,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/storage.matrix.ts#L828"
+    },
+    {
+      "id": "S1",
+      "title": "a sweep reviewed but not signed leaves nothing behind after a crash, and one new sweep moves the funds",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14150,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L213"
+    },
+    {
+      "id": "S2",
+      "title": "a signed sweep that never reached the network survives a crash as unknown, and one replacement at the same nonce moves the funds",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 17647,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L255"
+    },
+    {
+      "id": "S3",
+      "title": "sweeps pending when the browser crashes stay locked, and each is mined once and settled by a status check",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 18788,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L309"
+    },
+    {
+      "id": "S3b",
+      "title": "while a sweep is pending, another browser with the same keys refuses to sign a second one",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16610,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L369"
+    },
+    {
+      "id": "S4",
+      "title": "when the RPC runs the sweep but its reply is lost, an error or never comes, the outcome stays unknown until a status check finds it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 23980,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L409"
+    },
+    {
+      "id": "S4b",
+      "title": "a replacement to another wallet is refused while the node holds the first sweep, and the first one settles",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 8894,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L446"
+    },
+    {
+      "id": "S5a",
+      "title": "a pending sweep that drops out of the network is replaced at the same nonce, and only the replacement moves the funds",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 9525,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L490"
+    },
+    {
+      "id": "S5b",
+      "title": "a pending sweep cancelled from another wallet is never shown as included, and after finality one new sweep moves the funds",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16631,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L532"
+    },
+    {
+      "id": "S5c",
+      "title": "when the exported key moves the funds elsewhere, the pending sweep ends as replaced and nothing more is signed",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 10483,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L587"
+    },
+    {
+      "id": "S6a",
+      "title": "a sweep reorged out before its status was checked stays locked as unknown, and settles once when it is mined again",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 12480,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L627"
+    },
+    {
+      "id": "S6b",
+      "title": "a sweep reorged out after it was seen on chain is still on record after a crash, and the returned funds are swept again exactly once",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 14273,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/sweep.matrix.ts#L671"
+    },
+    {
+      "id": "T1a",
+      "title": "two tabs of one payer press Send together: one payment is made and the refused tab can follow it",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 24104,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L210"
+    },
+    {
+      "id": "T1b",
+      "title": "the paying tab is closed while its wallet still asks: the other tab keeps refusing, the late approval is the only payment",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 21088,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L270"
+    },
+    {
+      "id": "T2a",
+      "title": "a second tab of one seller is already signing when the first tab broadcasts its sweep: it stops, and both tabs can confirm the one sweep",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 27893,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L331"
+    },
+    {
+      "id": "T2b",
+      "title": "a second seller profile signs a sweep it reviewed before the first profile swept: nothing is sent",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 17301,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L393"
+    },
+    {
+      "id": "T2c",
+      "title": "two seller profiles both signed nonce 0: only one sweep can land, the other profile ends at \"Replaced on chain\" and can sweep again",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 23612,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L430"
+    },
+    {
+      "id": "T2d",
+      "title": "a second seller profile acts while the first sweep is still pending: no second sweep is broadcast",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 15731,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L506"
+    },
+    {
+      "id": "T2e",
+      "title": "two tabs of one seller hand over their sweeps in the same moment: one sweep is broadcast, and the refused tab points at that one",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [
+        "HD-5"
+      ],
+      "attempts": 1,
+      "durationMs": 27985,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L552"
+    },
+    {
+      "id": "T3a",
+      "title": "one tab sweeps while the other is still scanning: the scan completes and cannot start a second sweep",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 22977,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L612"
+    },
+    {
+      "id": "T3b",
+      "title": "one tab registers invoices while the other saves its scan: every invoice and the payment are kept",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 18158,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L648"
+    },
+    {
+      "id": "T3c",
+      "title": "two tabs scan at the same time: one keeps its result, the other says so and continues from the saved work",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 28280,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L704"
+    },
+    {
+      "id": "T4a",
+      "title": "two payer profiles without a shared backup both pay one invoice: the seller finds both, never as one equal payment, and can sweep both",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 16183,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L744"
+    },
+    {
+      "id": "T4b",
+      "title": "a second payer profile that restored the payer backup first refuses the paid invoice, for any account and after a restart",
+      "status": "passed",
+      "errors": [],
+      "knownIssues": [],
+      "attempts": 1,
+      "durationMs": 20785,
+      "source": "https://github.com/djshellshoxxx/GhostPay/blob/5330faf8ecdf263c479c605c5e27d9a8da61ad24/apps/web/e2e/recovery-matrix/tabs.matrix.ts#L814"
+    }
+  ]
+}

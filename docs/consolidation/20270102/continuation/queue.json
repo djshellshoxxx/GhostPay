@@ -1,49 +1,55 @@
 {
-  "asOf": "2027-01-02T13:43:03Z",
+  "asOf": "2027-01-02T14:24:19Z",
   "initialVerified": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
   "resumedFrom": "713a47beb603a12bf8d5db144301fd0796528328",
-  "main": "713a47beb603a12bf8d5db144301fd0796528328",
+  "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
   "mainJobs": {
     "SUCCESS": 35
   },
   "mainActions": {
     "SUCCESS": 3
   },
-  "registry": "0a1a306c4ea14957987c1175f6f5719b10d5b245",
-  "coordination": "3ab8b3716e41b6fbf601f23339ed22e21c62e025",
+  "registry": "818dcd0f0a563f71607180f213c517ec52e3230a",
+  "coordination": "77faa3780abdb274674fe9039bb2da5711d0d172",
   "lease": {
-    "owner": "GP-0102-MERGE-1382",
-    "generation": 131,
+    "owner": "GP-0102-MERGE-1393",
+    "generation": 133,
     "status": "released",
-    "released_at": "2027-01-02T05:21:50Z",
-    "expires_at": "2027-01-02T05:51:34.652Z"
+    "released_at": "2027-01-02T14:01:16Z",
+    "expires_at": "2027-01-02T14:30:51.488Z"
   },
-  "evidenceParent": "88b894552ba751cbc7a4e2276fc1ac5b5e49c5e3",
-  "open": 57,
+  "evidenceParent": "91f85b56a4f4b5c9768372c499cc9ebc579b2509",
+  "open": 54,
   "prs": 73,
   "openDecisions": {
-    "EXTERNALLY BLOCKED": 1,
-    "REPAIRING": 3,
+    "REPAIRING": 1,
     "ACTIVE": 6,
     "HELD": 41,
     "DEFERRED": 5,
     "DUPLICATE": 1
   },
-  "liveBranches": 1441,
+  "liveBranches": 1440,
+  "branchComparison": {
+    "ancestor": 727,
+    "diverged": 708,
+    "coordination": 1,
+    "ahead": 1,
+    "no common base": 2,
+    "main": 1
+  },
   "liveBranchDecisions": {
-    "MERGED": 720,
+    "MERGED": 722,
     "DEFERRED": 491,
     "HELD": 138,
     "DUPLICATE": 65,
     "PARTIALLY INTEGRATED": 14,
     "ACTIVE": 9,
-    "REPAIRING": 3,
-    "EXTERNALLY BLOCKED": 1
+    "REPAIRING": 1
   },
   "branchRecords": 1447,
   "registeredLocalClaims": {
     "active": 10,
-    "ready_for_review": 21
+    "ready_for_review": 29
   },
   "submitted": {
     "home": {
@@ -75,14 +81,30 @@
       "verified": "2027-01-02T13:08:11Z",
       "pr": 1393,
       "url": "https://github.com/djshellshoxxx/GhostPay/pull/1393",
-      "status": "EXTERNALLY BLOCKED",
-      "blocker": "Waiting for hosted checks on the composed tree and final coordination.",
+      "status": "MERGED",
+      "blocker": "",
       "created": "2027-01-02T13:08:22Z",
       "claims": [
         "GP-0102B-HOME",
         "GP-0102-AG-RELEASE-HASH-ONCE",
         "GP-0102-AG-RECEIPT-DOCS"
-      ]
+      ],
+      "qualifiedAt": "2027-01-02T13:58:55Z",
+      "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "mergedAt": "2027-01-02T14:01:14Z",
+      "syntheticMerge": "38707afaf39acd9944055f82f13791a2890f38c8",
+      "generation": 133,
+      "lockAcquired": "6b8519dbb32707ccf04d9743e2bd0f4e80676b6b",
+      "lockReleased": "77faa3780abdb274674fe9039bb2da5711d0d172",
+      "sourcePinsVerified": true,
+      "restored": [
+        "perf/home-release-hash-once-20270102",
+        "fix/receipt-signer-key-tests-and-doc-reconcile-20270102"
+      ],
+      "mainChecks": {
+        "SUCCESS": 35
+      },
+      "verifiedMainAt": "2027-01-02T14:24:06Z"
     }
   }
 }

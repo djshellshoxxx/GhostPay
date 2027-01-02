@@ -11,7 +11,7 @@
       "apps/web/src/lib/receipts.ts (receiptInvoiceFragment only)",
       "apps/web/src/lib/invoicePasteBoundary.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -25,7 +25,7 @@
       "apps/web/src/components/ReconciliationLedger.tsx (MatchLedgerAction identity label only)",
       "apps/web/src/components/ReconciliationLedger.invoices.test.tsx (payment selection only)"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -41,7 +41,7 @@
       "apps/web/src/views/SellerPairing.tsx (onFile empty selection only)",
       "apps/web/src/views/SellerPairing.test.tsx (cancel only)"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -57,7 +57,7 @@
       "apps/web/src/lib/qrMultipart.ts (display input validation)",
       "apps/web/src/lib/qrMultipart.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -97,7 +97,7 @@
       "packages/sdk/src/builder.ts (encodeCheckoutLink only)",
       "packages/sdk/src/invoiceLinks.test.ts (URL size boundaries)"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -111,7 +111,7 @@
       "apps/web/src/lib/scanSpam.ts (estimateSimilarTransfers only)",
       "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -125,7 +125,7 @@
       "apps/web/src/lib/scanClient.ts (historical replay after provider agreement before onPageMatches only)",
       "apps/web/src/lib/scanClient.historicalMatch.test.ts"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -155,7 +155,7 @@
       "apps/web/locales/{ar,en,es,ja}.json (ledger.noSearchResults only)",
       "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
     ],
-    "heartbeat_at": "2027-01-02T13:35:06Z",
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
@@ -333,7 +333,7 @@
   {
     "id": "GP-0102B-HOME",
     "branch": "integration/0102b-home",
-    "status": "ready_for_review",
+    "status": "integrated",
     "head_sha": "0608556fe937cbe92e83683fb984da2e9ac70942",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.",
@@ -347,9 +347,9 @@
       "packages/invoice-schema/src/receipts.test.ts"
     ],
     "pr": 1393,
-    "heartbeat_at": "2027-01-02T13:08:25Z",
-    "updated_at": "2027-01-02T13:08:25Z",
-    "publishedTip": "0608556fe937cbe92e83683fb984da2e9ac70942"
+    "heartbeat_at": "2027-01-02T14:24:03Z",
+    "updated_at": "2027-01-02T14:24:03Z",
+    "publishedTip": null
   },
   {
     "id": "GP-0102B-PAY",
@@ -363,23 +363,23 @@
       "apps/web/src/views/Pay.privacy.test.tsx",
       "apps/web/src/views/Pay.tsx"
     ],
-    "heartbeat_at": "2027-01-02T13:20:19Z",
-    "updated_at": "2027-01-02T13:20:19Z",
+    "heartbeat_at": "2027-01-02T13:43:20Z",
+    "updated_at": "2027-01-02T13:43:20Z",
     "publishedTip": null
   },
   {
     "id": "GP-0102B-LEDGER",
     "branch": "docs/consolidation-0102",
     "status": "active",
-    "head_sha": "88b894552ba751cbc7a4e2276fc1ac5b5e49c5e3",
+    "head_sha": "91f85b56a4f4b5c9768372c499cc9ebc579b2509",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
     "paths": [
       "docs/consolidation/20270102/continuation/"
     ],
-    "heartbeat_at": "2027-01-02T13:20:19Z",
-    "updated_at": "2027-01-02T13:20:19Z",
-    "publishedTip": "88b894552ba751cbc7a4e2276fc1ac5b5e49c5e3"
+    "heartbeat_at": "2027-01-02T13:43:20Z",
+    "updated_at": "2027-01-02T13:43:20Z",
+    "publishedTip": "91f85b56a4f4b5c9768372c499cc9ebc579b2509"
   },
   {
     "id": "GP-NIGHT-0102-NB-G2",
@@ -458,32 +458,152 @@
       "scripts/testnet/sepolia-provider.test.mjs",
       "apps/web/src/AppShell.settingsSync.test.tsx"
     ],
-    "heartbeat_at": "2027-01-02T13:20:19Z",
-    "updated_at": "2027-01-02T13:20:19Z",
+    "heartbeat_at": "2027-01-02T13:43:20Z",
+    "updated_at": "2027-01-02T13:43:20Z",
     "publishedTip": null
   },
   {
     "id": "GP-NIGHT-0102-OP",
     "branch": "secondary/gp-night-0102-op",
     "status": "active",
+    "head_sha": "9997ab2ef8e55e1b63f82a60c1c569282d1079bf",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Align offline product invoice link verification with Pay and receipts when URL parsing would silently drop controls. Preserve JSON and newer-version diagnostics. No engineering CLI or priority paths. Local only, held until #1384 and #1387 integrate.",
     "paths": [
       "packages/cli/src/commands/invoice.ts (parseInvoiceInput URL normalization guard only)",
       "packages/cli/src/invoice-parity.test.ts (URL control and whitespace boundaries only)"
     ],
+    "heartbeat_at": "2027-01-02T14:09:57Z",
     "publishedTip": null
   },
   {
     "id": "GP-NIGHT-0102-NB-C3",
     "branch": "secondary/gp-night-0102-nb-c3",
-    "status": "active",
+    "status": "ready_for_review",
+    "head_sha": "aa28c2dbe3c0d2e37111bd4df41e9a4c601236a2",
     "base_sha": "1f10193497f49321270850ba3c6dbdbd29f778c6",
     "scope": "Local only pending #1384 and #1387. Stacked on NB-C2. Dismiss a prior local list read error on successful post-save refresh without hiding other action errors. Presentation only, no changes to vault, access, lookup cancellation, scan results, provider or payment logic.",
     "paths": [
       "apps/web/src/views/Scan.tsx (Tags list result and read error presentation only)",
       "apps/web/src/views/LocalClientTags.refresh.test.tsx (new post-save refresh error regressions only)"
     ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-D2",
+    "branch": "secondary/gp-night-0102-nb-d2",
+    "status": "ready_for_review",
+    "head_sha": "8d1d685298e4b5ed79c97d84d6fbaab7bcce7df5",
+    "base_sha": "396485b399943f0821044761e07796873f2ae4e9",
+    "scope": "Local only pending #1384 and #1387. Stacked on NB-C. Mark the fallback language and direction of the existing saved payment replay warning in translated views using existing translator support. No text, locale file, scan logic, RPC, or shared helper changes.",
+    "paths": [
+      "apps/web/src/views/Scan.tsx (replayDisclosure language and direction only)",
+      "apps/web/e2e/scan-replay-language.spec.ts (new local browser fixture only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NOTICE",
+    "branch": "secondary/gp-night-0102-notice",
+    "status": "active",
+    "head_sha": "1d038ca07383be66099c9ca3226744ae269d7ba4",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Describe unverified saved observations without attributing an unobserved cause or claiming new blocks were scanned. Keep current count and checked English fallback. No Scan UI, replayDisclosure, finality or RPC changes. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/locales/{ar,en,es,ja}.json (scan.checkpoint.notRechecked value only)",
+      "apps/web/src/i18n/scanCheckpoint.test.ts (new warning semantics only)"
+    ],
+    "heartbeat_at": "2027-01-02T14:09:57Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N3-B",
+    "branch": "secondary/gp-night-0102-n3-b",
+    "status": "ready_for_review",
+    "head_sha": "dcd383ce9bde2319bcf81de10e3b07f1288fc9a3",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Verify and preserve browser-valid punycode invoice host validation across URL runtimes. Local only pending #1384 and #1387.",
+    "paths": [
+      "packages/payment-uri/src/invoice-link.ts",
+      "packages/payment-uri/src/invoice-link.invalid-host.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N3-D",
+    "branch": "secondary/gp-night-0102-n3-d",
+    "status": "ready_for_review",
+    "head_sha": "ad5bca3571227de76d6198fcf071e4f59651d8f4",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Manage keyboard focus during form validation and busy state only. No backup logic or payment changes. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/SweepAttemptsBackup.tsx (focus only)",
+      "apps/web/src/components/SweepAttemptsBackup.test.tsx (focus only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N3-H",
+    "branch": "secondary/gp-night-0102-n3-h",
+    "status": "ready_for_review",
+    "head_sha": "6496f03d9d48002f0b1362b65fe954cc1567d591",
+    "base_sha": "a60f5502ff22ac93e3c3c62300e836d33fbb9a0e",
+    "scope": "Regression for two React subscribers sharing an SDK handler, and deterministic verdict waits. Tests only on N2-B. Local only pending #1384 and #1387.",
+    "paths": [
+      "packages/sdk/src/react.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-B3",
+    "branch": "secondary/gp-night-0102-nb-b3",
+    "status": "ready_for_review",
+    "head_sha": "ebadd9ac6b47d10071d1d1a3047d1750b51c01a8",
+    "base_sha": "2630a5b3308559c1fadbb7b217d6fa2f79590e94",
+    "scope": "Local only pending #1384 and #1387. Stacked on NB-B2. Match invoice schema text for the 21 remaining BMP format and direction controls always refused by validatePrivatePart. No changes to runtime, issuance policy, signing, URLs or shared modules.",
+    "paths": [
+      "packages/sdk/src/schemas.ts (description and memo forbidden BMP text pattern only)",
+      "packages/sdk/src/schemas.test.ts (BMP controls and adjacent character parity only)",
+      "packages/sdk/schema/invoice.v1.schema.json (generated text patterns only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N4-G",
+    "branch": "secondary/gp-night-0102-n4-g",
+    "status": "ready_for_review",
+    "head_sha": "561be02925c95101f3f1aa0d76cdabc936ae7cc4",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Pass caller chain options to the QR payment request detector once. Excludes receipt detection and tests owned by GP-NIGHT-0102-QR-713A. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/qrClassify.ts (detectPaymentRequest and call site only)",
+      "apps/web/src/lib/qrClassify.test.ts (EVM request option tests only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N4-D",
+    "branch": "secondary/gp-night-0102-n4-d",
+    "status": "ready_for_review",
+    "head_sha": "2355c3738ef96db3943310e90ef5bb34f855d0ee",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Associate local payment request file errors with the picker through Field. No tooltip, file parsing or parent changes. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/PaymentRequestFileInput.tsx (local field errors only)",
+      "apps/web/src/components/PaymentRequestFileInput.test.tsx (local field errors only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-0102B-TIMING",
+    "branch": "integration/0102b-timing",
+    "status": "active",
+    "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+    "scope": "Diagnose a local retry timing failure in the synthetic browser fixture. If confirmed, measure at the correct boundary. Retain every delay and tolerance, endpoint, no-egress and cancellation check. Require both profiles and independent review. No product, provider, Tor routing or authorization edits.",
+    "paths": [
+      "apps/web/e2e/tor-settings.spec.ts"
+    ],
+    "heartbeat_at": "2027-01-02T14:16:29Z",
     "publishedTip": null
   }
 ]

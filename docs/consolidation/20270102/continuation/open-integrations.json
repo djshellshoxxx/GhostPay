@@ -1,0 +1,251 @@
+{
+  "asOf": "2027-01-02T14:24:19Z",
+  "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+  "description": "Open additions since the original snapshot. Git merge-tree against the observed target. For a stacked PR the target can differ from main. No candidate with unresolved conflicts has a mergeable tree recorded here.",
+  "sources": {
+    "1392": {
+      "number": 1392,
+      "head": "e6f22ce84144212a0b1f53a904e22192867abd27",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "713a47beb603a12bf8d5db144301fd0796528328"
+      ],
+      "observedConflicts": [
+        "docs/ai/ACTIVE_WORK.md"
+      ],
+      "targetState": "DIRTY",
+      "ci": {
+        "SUCCESS": 36,
+        "SKIPPED": 3,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-0102-AG-PAY-JOURNAL",
+      "workflow": "REPAIRING",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1392",
+      "sourceClaims": {
+        "intact": true,
+        "addedAbove": 0,
+        "addedBelow": 11
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 5,
+        "addedBelow": 23
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 4,
+      "disjointFilesVerified": true,
+      "action": "Resolved only on the integration branch. Preserve the complete current log between the integration note and the released donor claim. Check the four product paths byte for byte."
+    },
+    "1389": {
+      "number": 1389,
+      "head": "5512e01a37ca1ad34715f95b2200a854ddb3f758",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "713a47beb603a12bf8d5db144301fd0796528328"
+      ],
+      "observedConflicts": [
+        "docs/ai/ACTIVE_WORK.md"
+      ],
+      "targetState": "DIRTY",
+      "ci": {
+        "SUCCESS": 36,
+        "SKIPPED": 4,
+        "FAILURE": 2,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-0102-TOR-PAY-FOLLOWUPS",
+      "workflow": "ACTIVE",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1389",
+      "sourceClaims": {
+        "intact": true,
+        "addedAbove": 11,
+        "addedBelow": 0
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 5,
+        "addedBelow": 23
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 5,
+      "disjointFilesVerified": true,
+      "action": "Keep both sets of additive claims. Insert the source entries adjacent to the current entries on the same side of the original log. Reconfirm the draft and the proposed test correction on the updated head."
+    },
+    "1388": {
+      "number": 1388,
+      "head": "873266471e59221cf524dd2f63980f8fa340f0e9",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "713a47beb603a12bf8d5db144301fd0796528328"
+      ],
+      "observedConflicts": [
+        "docs/ai/ACTIVE_WORK.md"
+      ],
+      "targetState": "DIRTY",
+      "ci": {
+        "SUCCESS": 41,
+        "SKIPPED": 3,
+        "FAILURE": 2,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-0102-DUET-BATCH",
+      "workflow": "ACTIVE",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1388",
+      "sourceClaims": {
+        "intact": true,
+        "addedAbove": 17,
+        "addedBelow": 0
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 5,
+        "addedBelow": 23
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 25,
+      "disjointFilesVerified": true,
+      "action": "Keep both sets of additive claims. Insert the source entries adjacent to the current entries on the same side of the original log. Reconfirm the draft and the proposed test correction on the updated head."
+    },
+    "1387": {
+      "number": 1387,
+      "head": "92f225d437dd9e4ffa967b17c23eae3537ea579a",
+      "target": "engineering/gp-inventory-0102",
+      "targetHead": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "comparisonBases": [
+        "2e18173af3cb593a8c975ad5f0a65895318f0d97"
+      ],
+      "observedConflicts": [],
+      "targetState": "CLEAN",
+      "ci": {
+        "SUCCESS": 30,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-PORTABLE-0102",
+      "workflow": "ACTIVE",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1387",
+      "simulatedTree": "71aab70357a074fa760455f16e4b619c32174e5f",
+      "sourceClaims": {
+        "intact": true,
+        "addedAbove": 3,
+        "addedBelow": 0
+      },
+      "targetClaims": {
+        "intact": false,
+        "inserted": 34,
+        "removed": 0
+      },
+      "otherSharedPaths": [
+        "scripts/gp/cli.mjs"
+      ],
+      "untouchedProductFiles": 22,
+      "action": "Stacked against the inventory branch. Recheck after its parent changes. All secondary work remains assigned to the other coordinator."
+    },
+    "1386": {
+      "number": 1386,
+      "head": "fd5c21a2ddda7c4c75672475261f5bce5a30692c",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "713a47beb603a12bf8d5db144301fd0796528328"
+      ],
+      "observedConflicts": [],
+      "targetState": "CLEAN",
+      "ci": {
+        "SUCCESS": 32,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-P0-RELEASE-0102",
+      "workflow": "ACTIVE",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1386",
+      "simulatedTree": "8d721be33baa9f9442d383067564c462f62b1e94",
+      "sourceClaims": {
+        "intact": false,
+        "inserted": 4,
+        "removed": 0
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 5,
+        "addedBelow": 23
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 1,
+      "disjointFilesVerified": true,
+      "action": "The release session owns the workflow. A clean synthetic merge does not refresh its original CI or transfer responsibility."
+    },
+    "1384": {
+      "number": 1384,
+      "head": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "854a48c6aaa64f5a532252accbb04260eb69c4df"
+      ],
+      "observedConflicts": [],
+      "targetState": "UNSTABLE",
+      "ci": {
+        "SUCCESS": 34,
+        "SKIPPED": 3,
+        "IN_PROGRESS": 2,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-INVENTORY-0102",
+      "workflow": "ACTIVE",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1384",
+      "simulatedTree": "98fcc47d16b09fc693a73697ef5cac09c60e37f4",
+      "sourceClaims": {
+        "intact": false,
+        "inserted": 10,
+        "removed": 472
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 0,
+        "addedBelow": 0
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 31,
+      "disjointFilesVerified": true,
+      "action": "Obtain fresh review and CI on the composed head. No right to integrate is implied by this simulation."
+    },
+    "1383": {
+      "number": 1383,
+      "head": "b958ce817ac52257ce666b1e34407909476e8c06",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "8adaf129f9abd1f226d92150bf1d29f470bdf096"
+      ],
+      "observedConflicts": [
+        "docs/ai/ACTIVE_WORK.md"
+      ],
+      "targetState": "DIRTY",
+      "ci": {
+        "SUCCESS": 39,
+        "SKIPPED": 3,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-0102-PORTABLE-NET-TRANSPORT-HEX",
+      "workflow": "ACTIVE",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1383",
+      "sourceClaims": {
+        "intact": true,
+        "addedAbove": 0,
+        "addedBelow": 11
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 11,
+        "addedBelow": 23
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 3,
+      "disjointFilesVerified": true,
+      "action": "Keep both sets of additive claims. The draft owner should refresh the source and documentation citations, then rerun scope checks."
+    }
+  }
+}

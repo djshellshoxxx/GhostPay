@@ -1,6 +1,6 @@
 # Local test correction for draft #1389
 
-The [web shard](https://github.com/djshellshoxxx/GhostPay/actions/runs/53296528549/job/165057747412) failed the web unit step on [5512e01a37ca1ad34715f95b2200a854ddb3f758](https://github.com/djshellshoxxx/GhostPay/commit/5512e01a37ca1ad34715f95b2200a854ddb3f758). Its annotation reports exit 1. The log redirect was inaccessible. The local failure below is reproducible at that exact source. Additional hosted failures remain possible.
+The [web shard](https://github.com/djshellshoxxx/GhostPay/actions/runs/53296528549/job/165057747412) failed the web unit step on [5512e01a37ca1ad34715f95b2200a854ddb3f758](https://github.com/djshellshoxxx/GhostPay/commit/5512e01a37ca1ad34715f95b2200a854ddb3f758). Its annotation reports exit 1. [Web coverage](https://github.com/djshellshoxxx/GhostPay/actions/runs/53296528549/job/165072151542) was skipped. The [TypeScript aggregate](https://github.com/djshellshoxxx/GhostPay/actions/runs/53296528549/job/165081654241) reported that a required job failed. The log redirect was inaccessible. The local failure below is reproducible at that exact source. Additional hosted failures remain possible.
 
 ## Evidence for GP-0102-TOR-PAY-FOLLOWUPS
 

@@ -1,0 +1,254 @@
+{
+  "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+  "tree": "9ea50d178aa243df1b94f724eb9cc88be9456bdb",
+  "scope": "The test observed fetch options and the entry script digest through remount, retry and full reload. Browser HTTP cache contents and real server revalidation are outside this fixture.",
+  "runner": "Local Chromium with desktop and mobile viewports. Synthetic responses only.",
+  "sourceEvidence": "Checked clean Git head before and after the local build. GP_COMMIT remained unset for test fixtures. External SHA-256 hashes of all served files match the recorded local output. These are local observations, not signed attestations.",
+  "harnessSha256": "e60cfa961fccb43e213398f402107d1b3153172f39be1cc767032040d8b54dda",
+  "observed": [
+    {
+      "site": {
+        "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+        "tree": "9ea50d178aa243df1b94f724eb9cc88be9456bdb",
+        "gitClean": true,
+        "local": true,
+        "profile": "lean",
+        "embeddedCommit": "unknown",
+        "entry": "assets/index-DpcujckH.js",
+        "sha256": "12f946291cc77ca28ff0fe7d5e84851932ad448dcdc1bad41aec8bee0878e0df",
+        "files": {
+          "_headers": "6c55ccbbed020a7e5a38fe56878a55bb3747a2b64bc1caad5ff31831596499ff",
+          "appearance.css": "c8320e29c2ddb1a5972e19e83fed32430e2bac8af03d191c7ddae757c70cc4dc",
+          "assets/ar-ChPkI8me.js": "3f2e0ab0b2c01ec2e7e1af104c9015bc31625b399110508caa42823eeb753966",
+          "assets/es-Cgi8QNcE.js": "8abf3095ee248122c7b5b30d954aa1d9e8dfd12f7dab33938e673cf34e0c815a",
+          "assets/index-DpcujckH.js": "12f946291cc77ca28ff0fe7d5e84851932ad448dcdc1bad41aec8bee0878e0df",
+          "assets/ja-WwWgxWtr.js": "14bdfc8e3d5bf4fe2750a8d5b00a8158f0da1d83dab40dfa854749daa2a1d5a6",
+          "assets/jsqr-1.4.0-BkOb3Hht.js": "c13fae05970b8ced07fac1b6a353154a37956b3d356468b2dd9f67e9df8b7e2f",
+          "assets/pngFrame-DUun75vU.js": "176339ebf8e82b967ae3fbcbdf7f9f775bcfbc49247b11915139848c9b48f35d",
+          "assets/scanner.worker-CY2WwVwO.js": "a46ad17b6a114e1a6a7b6ce2d85b5fdca6bdbf3634f79ffd61e1682deaaabf07",
+          "assets/style-BQXGJ6Lo.css": "f944ed3a77853c6f2e65918372947da5f7bfeb662b5a9be2b561242611a5cf3d",
+          "build-info.json": "1e56a68ce51e4d5bf7590c36782d53da63583dfc820dc331cdc24d0145b506e3",
+          "cdl-mark.svg": "97324a7919b037e20c06b0f982127faafb1366785ecf68f68bd0b61b2fc036aa",
+          "deployments/README.md": "526411b0a41d6acd550e5e256eee66163d5074b32f01145d03cf3acb4e47803d",
+          "favicon.svg": "a4ce933ba39b987c17cd41f4042fc0f486ade2b2509c49eb785aba125962d503",
+          "ghostpay-lean-build.json": "74a66bf3b807373cd6debfdd184cf9d17590785b1a482fb41cd9e18661d3ec06",
+          "help.css": "75cf10513744ea15b5566efd793ca1db281e9f5e05c2f4118a033e9b51ff0b0a",
+          "help.html": "d860df04a410b80dd15a02f780e7edf177b3c4a8c52991892c659a958936858c",
+          "index.html": "761c9615ff415c9e820b2dde3a16776ea9a5badc9a601c8a4cc644f33b26329e",
+          "licenses/jsqr-1.4.0.txt": "8b2f1c4a56d9d35cb7c47a0b590b79f69dce0c14cba6227ac6e8d238614520b0",
+          "privacy.html": "2031a3c86628b5e605e33e247e014356415f7c828252ada6ea672d184293f9ff"
+        },
+        "at": "2027-01-02T13:53:42Z"
+      },
+      "cases": [
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "lean",
+          "retry": false,
+          "mobile": false,
+          "script": "assets/index-DpcujckH.js",
+          "sha256": "12f946291cc77ca28ff0fe7d5e84851932ad448dcdc1bad41aec8bee0878e0df",
+          "loaded": 2,
+          "hashRequests": 2,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        },
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "lean",
+          "retry": true,
+          "mobile": false,
+          "script": "assets/index-DpcujckH.js",
+          "sha256": "12f946291cc77ca28ff0fe7d5e84851932ad448dcdc1bad41aec8bee0878e0df",
+          "loaded": 2,
+          "hashRequests": 3,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        },
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "lean",
+          "retry": false,
+          "mobile": true,
+          "script": "assets/index-DpcujckH.js",
+          "sha256": "12f946291cc77ca28ff0fe7d5e84851932ad448dcdc1bad41aec8bee0878e0df",
+          "loaded": 2,
+          "hashRequests": 2,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        },
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "lean",
+          "retry": true,
+          "mobile": true,
+          "script": "assets/index-DpcujckH.js",
+          "sha256": "12f946291cc77ca28ff0fe7d5e84851932ad448dcdc1bad41aec8bee0878e0df",
+          "loaded": 2,
+          "hashRequests": 3,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        }
+      ]
+    },
+    {
+      "site": {
+        "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+        "tree": "9ea50d178aa243df1b94f724eb9cc88be9456bdb",
+        "gitClean": true,
+        "local": true,
+        "profile": "full",
+        "embeddedCommit": "unknown",
+        "entry": "assets/index-Bwedbs16.js",
+        "sha256": "467fa196b6c22dd1b1aef05f2ad05a349cf21020230248752fd1da6b71dba120",
+        "files": {
+          "_headers": "6c55ccbbed020a7e5a38fe56878a55bb3747a2b64bc1caad5ff31831596499ff",
+          "appearance.css": "c8320e29c2ddb1a5972e19e83fed32430e2bac8af03d191c7ddae757c70cc4dc",
+          "assets/ar-4pB93jj8.js": "90beabcd9b451a468948f04875653c86e10586abd1af08c93622d66307f92d42",
+          "assets/es-CtuF-HlX.js": "1d640ce6b1596bc68a9fc4974ceb10e25b3aa9d15a283edb6ab24b881426ec8f",
+          "assets/index-Bwedbs16.js": "467fa196b6c22dd1b1aef05f2ad05a349cf21020230248752fd1da6b71dba120",
+          "assets/ja-YBk-N83I.js": "773876737b29e115be0d324c590ca40027ebab7a9c9ed7859cd5ae2417bfb834",
+          "assets/jsqr-1.4.0-BkOb3Hht.js": "c13fae05970b8ced07fac1b6a353154a37956b3d356468b2dd9f67e9df8b7e2f",
+          "assets/pngFrame-0xFQeRrM.js": "d7b4284e4258fd9277bcfe7a7f8544574db2dc4d087c5adca05fda487beeb3ca",
+          "assets/scan.worker-Bcw44Ssk.js": "73ebf197b33fd2ed63469751a4bf188ab132059c855748fc1c882e35edaae619",
+          "assets/scanner.worker-CY2WwVwO.js": "a46ad17b6a114e1a6a7b6ce2d85b5fdca6bdbf3634f79ffd61e1682deaaabf07",
+          "assets/style-BhN47BRW.css": "4aaf3d2486d6355a8d131be93bd0173c5741eddb19b6537346b39b8acef94d72",
+          "build-info.json": "1e56a68ce51e4d5bf7590c36782d53da63583dfc820dc331cdc24d0145b506e3",
+          "cdl-mark.svg": "97324a7919b037e20c06b0f982127faafb1366785ecf68f68bd0b61b2fc036aa",
+          "deployments/README.md": "526411b0a41d6acd550e5e256eee66163d5074b32f01145d03cf3acb4e47803d",
+          "favicon.svg": "a4ce933ba39b987c17cd41f4042fc0f486ade2b2509c49eb785aba125962d503",
+          "ghostpay-embed-v1.js": "ad77f44216d452869e856a029d7b17cb31045ba0f28ec4859f5dc400ae3b84cd",
+          "ghostpay-embed-v2.js": "5abb933d9fd733ab84c3cc63dec7614d422889b056d6d9ec08d57cb40290c8db",
+          "help.css": "75cf10513744ea15b5566efd793ca1db281e9f5e05c2f4118a033e9b51ff0b0a",
+          "help.html": "d860df04a410b80dd15a02f780e7edf177b3c4a8c52991892c659a958936858c",
+          "index.html": "f21014a4235dd0b649dd819b415712d3ebf478e10af977c2e93ff425cd2bf1f0",
+          "licenses/jsqr-1.4.0.txt": "8b2f1c4a56d9d35cb7c47a0b590b79f69dce0c14cba6227ac6e8d238614520b0",
+          "privacy.html": "2031a3c86628b5e605e33e247e014356415f7c828252ada6ea672d184293f9ff"
+        },
+        "at": "2027-01-02T13:55:25Z"
+      },
+      "cases": [
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "full",
+          "retry": false,
+          "mobile": false,
+          "script": "assets/index-Bwedbs16.js",
+          "sha256": "467fa196b6c22dd1b1aef05f2ad05a349cf21020230248752fd1da6b71dba120",
+          "loaded": 2,
+          "hashRequests": 2,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        },
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "full",
+          "retry": true,
+          "mobile": false,
+          "script": "assets/index-Bwedbs16.js",
+          "sha256": "467fa196b6c22dd1b1aef05f2ad05a349cf21020230248752fd1da6b71dba120",
+          "loaded": 2,
+          "hashRequests": 3,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        },
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "full",
+          "retry": false,
+          "mobile": true,
+          "script": "assets/index-Bwedbs16.js",
+          "sha256": "467fa196b6c22dd1b1aef05f2ad05a349cf21020230248752fd1da6b71dba120",
+          "loaded": 2,
+          "hashRequests": 2,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        },
+        {
+          "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "options": {
+            "cache": "no-cache",
+            "credentials": "omit",
+            "redirect": "error",
+            "referrerPolicy": "no-referrer",
+            "mode": "same-origin",
+            "method": "GET"
+          },
+          "profile": "full",
+          "retry": true,
+          "mobile": true,
+          "script": "assets/index-Bwedbs16.js",
+          "sha256": "467fa196b6c22dd1b1aef05f2ad05a349cf21020230248752fd1da6b71dba120",
+          "loaded": 2,
+          "hashRequests": 3,
+          "remounts": 3,
+          "unplannedCalls": 0,
+          "errors": 0
+        }
+      ]
+    }
+  ]
+}
