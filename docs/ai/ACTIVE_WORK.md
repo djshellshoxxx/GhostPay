@@ -1,3 +1,9 @@
+## GP-0102-INTEGRATE-CHECKOUT · 2027-01-02
+
+Codex integration on `integration/0102-checkout` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Verify checkout handoff and idle lock cleanup under denied history changes. Only integration deltas for #1352. Preserve donors. Require independent review and green composed CI.
+
+Paths: `apps/web/src/AppShell.idleClock.test.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/components/SessionPresentationBoundary.test.tsx`, `apps/web/src/components/SessionPresentationBoundary.tsx`, `apps/web/src/lib/appLock.ts`, `apps/web/src/lib/useWalletPrivacy.test.tsx`, `apps/web/src/lib/useWalletPrivacy.ts`, `apps/web/src/views/Pay.allowance.test.tsx`, `apps/web/src/views/Pay.test.tsx`, `apps/web/src/views/Pay.tsx`.
+
 ## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
 
 - Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
