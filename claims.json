@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T11:26:02Z",
+  "updated_at": "2027-01-02T12:17:10Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4898,6 +4898,63 @@
         "docs/ai/GP.md (portable command guide only)"
       ],
       "scope": "Portable CLI follow-up on separate branch, additive tooling, tests and GP documentation. No #1384 edits or product changes."
+    },
+    {
+      "id": "GP-NIGHT-0102-B",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-b",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:17:10Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/fragment.ts (paste normalization only)",
+        "apps/web/src/lib/receipts.ts (receiptInvoiceFragment only)",
+        "apps/web/src/lib/invoicePasteBoundary.test.ts"
+      ],
+      "scope": "Refuse silently normalized invoice pastes in Pay and receipt entry while preserving valid links and newer-version diagnostics. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-C",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-c",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:17:10Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/ReconciliationLedger.tsx (MatchLedgerAction identity label only)",
+        "apps/web/src/components/ReconciliationLedger.invoices.test.tsx (payment selection only)"
+      ],
+      "scope": "Identify each verified ledger save action by payment and test correct selection without changing payment finality. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-D",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-d",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:17:10Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/Common.tsx (CopyButton click only)",
+        "apps/web/src/components/Common.test.tsx (retry only)",
+        "apps/web/src/views/SellerPairing.tsx (onFile empty selection only)",
+        "apps/web/src/views/SellerPairing.test.tsx (cancel only)"
+      ],
+      "scope": "Keep pairing input on cancelled file selection. Clear stale copy feedback on retry without moving focus. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-G",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-g",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:17:10Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/invoiceDraft.ts (validDraft item validation only)",
+        "apps/web/src/lib/invoiceDraft.test.ts (sparse item only)",
+        "apps/web/src/lib/qrMultipart.ts (display input validation)",
+        "apps/web/src/lib/qrMultipart.test.ts"
+      ],
+      "scope": "Refuse empty and invalid display QR inputs. Refuse sparse invoice draft items before sealing and verify the draft round trip. Local only, secondary integration held for #1384 and #1387."
     }
   ],
   "observed_external": [
