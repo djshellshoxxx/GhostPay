@@ -1,15 +1,15 @@
 # GhostPay consolidation · January 2, 2027
 
-Updated 2027-01-02T03:35:46Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
+Updated 2027-01-02T03:39:32Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
 
 - Discovery main [`77188aad61f1608da73f7224f53f4c8955e5ed20`](https://github.com/djshellshoxxx/GhostPay/commit/77188aad61f1608da73f7224f53f4c8955e5ed20). The census included 57 open pull requests and 1,430 branch refs.
 - Current main [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686). [Hosted checks](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686/checks) show 35 success.
-- GitHub reports 47 open PRs and 1,431 live branches. The tables preserve the original pins, including closed PRs and any disposable integration refs GitHub removes.
+- GitHub reports 48 open PRs and 1,432 live branches. The tables preserve the original pins, including closed PRs and any disposable integration refs GitHub removes.
 - Original PRs by decision at this checkpoint include 5 deferred, 2 duplicate, 41 held, 9 merged.
 
 ## Serialized queue
 
-Only the coordinator merges through the [integration lock](https://github.com/djshellshoxxx/GhostPay/blob/37b8e131405fbe0cc2b300eed3483d2c5c31c10e/integration-lock.json). The [claim registry](https://github.com/djshellshoxxx/GhostPay/blob/460006b474b1e23d5dba6d49c67aff23b05121c1/claims.json) records ownership. Discovery, source and queue pins are separate. A green donor does not qualify a different composition. Reviews are independent AI source checks. They confer no human approval or external audit.
+Only the coordinator merges through the [integration lock](https://github.com/djshellshoxxx/GhostPay/blob/37b8e131405fbe0cc2b300eed3483d2c5c31c10e/integration-lock.json). The [claim registry](https://github.com/djshellshoxxx/GhostPay/blob/6abcd587cc70c3864ecfe1456ceb964ba0b6d7aa/claims.json) records ownership. Discovery, source and queue pins are separate. A green donor does not qualify a different composition. Reviews are independent AI source checks. They confer no human approval or external audit.
 
 ### 1. EVM testnet, checkout and recovered tests · [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378)
 
@@ -33,12 +33,13 @@ Only the coordinator merges through the [integration lock](https://github.com/dj
 - Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing.
 - GitHub removed 6 indirectly merged donor branches. Each was recreated at its original head and verified remotely.
 
-### 3. Recovery tests · local candidate
+### 3. Recovery tests · [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380)
 
-**REPAIRING**. Corrected first-write fixture passed three consecutive lean Chromium runs. Broader local testing remains in progress before hosted CI.
+**EXTERNALLY BLOCKED**. Waiting for all applicable hosted checks on the independently reviewed commit.
 
 - Isolated port from [#906](https://github.com/djshellshoxxx/GhostPay/pull/906).
-- Base [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686), integration head `1866289a699020ff9b3756f0a6a993947d50ccd2`, tree `30c0ac06eedbffade1c7270055d82d239d2c20e2`.
+- Base [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686), integration head [`1866289a699020ff9b3756f0a6a993947d50ccd2`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2), tree `30c0ac06eedbffade1c7270055d82d239d2c20e2`.
+- Hosted check rollup on the integration head shows 19 in progress, 14 queued, 1 skipped, 3 success.
 - Additional test sources [`af949058e6449e837c19b47fb4d4afd518f434d8`](https://github.com/djshellshoxxx/GhostPay/commit/af949058e6449e837c19b47fb4d4afd518f434d8) and [`3adaf33888672f2a38729a47f80e8ee2ab1ceb74`](https://github.com/djshellshoxxx/GhostPay/commit/3adaf33888672f2a38729a47f80e8ee2ab1ceb74).
 - Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture. Keep the first-write transaction alive with a real IndexedDB read through the crash.
 
@@ -79,6 +80,7 @@ Owners include grouped assignments and branch families. Separate claim reference
 
 | PR | Exact source | Decision | GitHub | Checks at source | Disposition |
 |---|---|---|---|---|---|
+| [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380) | [`1866289a69`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2) | EXTERNALLY BLOCKED | OPEN | 19 in progress, 14 queued, 1 skipped, 3 success | Waiting for all applicable hosted checks on the independently reviewed commit. |
 | [#1379](https://github.com/djshellshoxxx/GhostPay/pull/1379) | [`7c5f48f1af`](https://github.com/djshellshoxxx/GhostPay/commit/7c5f48f1afbfec560e4c94bdbf365801036f5b2a) | MERGED | MERGED | 1 neutral, 3 skipped, 43 success | Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing. |
 | [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378) | [`dafc9345c6`](https://github.com/djshellshoxxx/GhostPay/commit/dafc9345c649e694f829c9d23159b22d7dad35cd) | MERGED | MERGED | 2 neutral, 3 skipped, 43 success | Keep Revoke and idle lock intact, verify journals and sweep state, pause late scan replays, recover four isolated test ports. |
 | [#1377](https://github.com/djshellshoxxx/GhostPay/pull/1377) | [`f78bd9a7a9`](https://github.com/djshellshoxxx/GhostPay/commit/f78bd9a7a98279ffeaa238299b4f44dc9a244b56) | MERGED | MERGED | 2 failure, 1 neutral, 4 skipped, 33 success | Shard 2 expected Finished when the fixture returned no saved observation. Require the unverified replay warning and pause automatic scans for newly saved blocks. |

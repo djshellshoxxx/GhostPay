@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T03:35:46Z",
+    "checked": "2027-01-02T03:39:32Z",
     "main": "78711f28bfd690dc36f16b86c1e07500aee48686",
     "newOrChanged": [],
-    "total": 47,
-    "refs": 1431,
-    "claims": "460006b474b1e23d5dba6d49c67aff23b05121c1",
+    "total": 48,
+    "refs": 1432,
+    "claims": "6abcd587cc70c3864ecfe1456ceb964ba0b6d7aa",
     "lock": "37b8e131405fbe0cc2b300eed3483d2c5c31c10e"
   },
   "lanes": {
@@ -122,8 +122,8 @@
       "tree": "30c0ac06eedbffade1c7270055d82d239d2c20e2",
       "reviewedHead": "1866289a699020ff9b3756f0a6a993947d50ccd2",
       "reviewedPaths": 4,
-      "status": "REPAIRING",
-      "blocker": "Corrected first-write fixture passed three consecutive lean Chromium runs. Broader local testing remains in progress before hosted CI.",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Waiting for all applicable hosted checks on the independently reviewed commit.",
       "sources": [],
       "ports": [
         906
@@ -144,7 +144,9 @@
       "priorHead": "8976d813bd7579c2abe765cf9004d6f04b111d03",
       "priorTree": "dc2b80a19ecff06d489e161850887c8133c2bcf9",
       "fixtureCorrection": "484cbcf94ea9e6a772dd66972da2ed62288b7d26",
-      "priorFailure": "Lean Chromium completed 11 of 12. The original 60-second stall expired before the crash and the first vault write persisted. Replaced the stall with an in-transaction record check and a pending read. No storage implementation, process cleanup or restart assertions changed."
+      "priorFailure": "Lean Chromium completed 11 of 12. The original 60-second stall expired before the crash and the first vault write persisted. Replaced the stall with an in-transaction record check and a pending read. No storage implementation, process cleanup or restart assertions changed.",
+      "pr": 1380,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1380"
     },
     "keyboard": {
       "name": "Settings warning focus",
