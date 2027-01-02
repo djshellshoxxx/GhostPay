@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T01:47:35Z",
+  "updated_at": "2027-01-02T01:56:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4528,6 +4528,20 @@
         "scripts/tests/privacy-pools-deployment.test.mjs"
       ],
       "scope": "Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI."
+    },
+    {
+      "id": "GP-0102-INTEGRATE-TESTS",
+      "worker": "Codex integration",
+      "branch": "integration/0102-tests",
+      "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "owned_paths": [
+        "apps/web/e2e/recovery.spec.ts",
+        "packages/invoice-schema/src/base64url.test.ts",
+        "packages/qr-exchange/src/multipart.test.ts"
+      ],
+      "status": "active",
+      "claimed_at": "2027-01-02T01:56:02Z",
+      "scope": "Port only unique test assertions from #209 and #906. Verify synthetic recovery and encoding round trips with no runtime or workflow changes."
     }
   ],
   "observed_external": [
