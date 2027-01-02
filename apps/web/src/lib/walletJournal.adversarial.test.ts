@@ -919,7 +919,12 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
     expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyBefore);
   });
 
-  it.each(['unknown', 'submitted'] as const)('retains a legacy-only %s duplicate across tab closure via preflightAttemptAdmission', async (status) => {
+  it.each([
+    ['unknown', 'preflightAttemptAdmission'],
+    ['submitted', 'preflightAttemptAdmission'],
+    ['unknown', 'sendViaWallet'],
+    ['submitted', 'sendViaWallet'],
+  ] as const)('retains a legacy-only %s duplicate across tab closure via %s', async (status, route) => {
     vi.stubGlobal('indexedDB', memoryIndexedDb());
     const prior = record(1, { key: keyOf(1), status, ...(status === 'submitted' ? { hash: hashOf(1) } : {}) });
     window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([prior]));
@@ -928,10 +933,24 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
 
     const lockManager = createTestLocks();
     const requestLock = vi.spyOn(lockManager, 'request');
-    const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
-    await expect(preflightAttemptAdmission({
-      key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
-    }, { lockManager })).rejects.toThrow(DUPLICATE_ERROR);
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    const beforeAttemptStart = vi.fn();
+    if (route === 'sendViaWallet') {
+      const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+      const session = await sessionFor(wallet);
+      wallet.calls.length = 0;
+      await expect(sendViaWallet({ ...session, disclosure }, txOf(1), undefined, {
+        ...pay(1), lockManager, beforeAttemptStart,
+      })).rejects.toThrow(DUPLICATE_ERROR);
+      expect(disclosure).not.toHaveBeenCalled();
+      expect(wallet.calls).toEqual([]);
+      expect(beforeAttemptStart).not.toHaveBeenCalled();
+    } else {
+      const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
+      await expect(preflightAttemptAdmission({
+        key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+      }, { lockManager })).rejects.toThrow(DUPLICATE_ERROR);
+    }
     expect(requestLock).toHaveBeenCalledTimes(1);
     expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
 
@@ -943,8 +962,11 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
     const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
     const reopened = await sessionFor(wallet);
     wallet.calls.length = 0;
-    await expect(sendViaWallet(reopened, txOf(2), undefined, pay(1))).rejects.toThrow(DUPLICATE_ERROR);
-    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction' || call.method.startsWith('eth_sign'))).toEqual([]);
+    const retry = route === 'sendViaWallet' ? { ...reopened, disclosure } : reopened;
+    await expect(sendViaWallet(retry, txOf(2), undefined, { ...pay(1), beforeAttemptStart })).rejects.toThrow(DUPLICATE_ERROR);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
+    expect(beforeAttemptStart).not.toHaveBeenCalled();
     expect(await committedRecords()).toEqual([prior]);
   });
 
