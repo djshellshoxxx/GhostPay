@@ -151,6 +151,7 @@ export async function verifyManifestState(
   if (state.status !== 'loaded') return state;
   const announcer = canonicalAnnouncer(state.manifest.chainId);
   if (announcer !== undefined && state.manifest.announcer.toLowerCase() !== announcer.toLowerCase()) return invalid('readback');
+  if (client.chainId !== state.manifest.chainId) return invalid('readback');
   if (secondary.kind === 'unavailable') return invalid('second-rpc-unavailable');
   if (secondary.kind === 'client' && secondary.client.chainId !== client.chainId) return invalid('second-rpc-unavailable');
   let primaryFailed = false;
@@ -173,8 +174,8 @@ export async function verifyManifestState(
     if (secondary.kind === 'client' && e instanceof Error && e.message === 'RPC_FAILURE: providers disagree') return invalid('providers-disagree');
     // Only one provider reported a failed execution: they disagree about the chain, not with the manifest.
     if (secondary.kind === 'client' && primaryReverted !== secondReverted) return invalid('providers-disagree');
-    // Every provider answered: INVALID_MANIFEST (mismatch, no code) or RPC_FAILURE for a malformed or reverted answer.
-    if (e instanceof Error && (e.message.startsWith('INVALID_MANIFEST') || e.message.startsWith('RPC_FAILURE'))) return invalid('readback');
+    // Every provider answered: INVALID_MANIFEST (mismatch, no code), CHAIN_MISMATCH, or RPC_FAILURE for a malformed or reverted answer.
+    if (e instanceof Error && (e.message.startsWith('INVALID_MANIFEST') || e.message.startsWith('CHAIN_MISMATCH') || e.message.startsWith('RPC_FAILURE'))) return invalid('readback');
     return invalid('rpc-unreadable');
   }
 }
