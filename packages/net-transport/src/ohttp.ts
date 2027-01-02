@@ -346,9 +346,12 @@ export async function gatewayDecapsulate(
   };
 }
 
+const normalizeHost = (host: string): string => host.toLowerCase().replace(/\.+$/, '');
+const effectivePort = (u: URL): string => (u.port !== '' ? u.port : u.protocol === 'https:' ? '443' : u.protocol === 'http:' ? '80' : '');
+
 /** Registrable-domain heuristic input: two last labels (NOT a Public Suffix List lookup). */
 function lastTwoLabels(host: string): string {
-  const labels = host.toLowerCase().replace(/\.$/, '').split('.');
+  const labels = normalizeHost(host).split('.');
   return labels.slice(-2).join('.');
 }
 
@@ -371,5 +374,8 @@ export function compareRelayGateway(relayUrl: string, gatewayOrigin: string): { 
   } catch {
     throw new NetTransportError('INVALID_CONFIG', 'relay or gateway URL is not valid');
   }
-  return { sameOrigin: r.origin === g.origin, sameDomainHeuristic: lastTwoLabels(r.hostname) === lastTwoLabels(g.hostname) };
+  const rHost = normalizeHost(r.hostname);
+  const gHost = normalizeHost(g.hostname);
+  const sameOrigin = r.protocol === g.protocol && rHost === gHost && effectivePort(r) === effectivePort(g);
+  return { sameOrigin, sameDomainHeuristic: lastTwoLabels(rHost) === lastTwoLabels(gHost) };
 }

@@ -206,6 +206,8 @@ describe('relay / gateway split checks (NP-H-1, NP-H-3, AT-NP-10)', () => {
     expect(compareRelayGateway('https://relay.example.com/r', 'https://gw.example.com')).toEqual({ sameOrigin: false, sameDomainHeuristic: true });
     expect(compareRelayGateway('https://relay.one.test/r', 'https://gw.two.test')).toEqual({ sameOrigin: false, sameDomainHeuristic: false });
     expect(compareRelayGateway('https://Relay.Example.COM./r', 'https://gw.example.com.')).toMatchObject({ sameDomainHeuristic: true });
+    expect(compareRelayGateway('https://relay.example.com/r', 'https://relay.example.com.')).toEqual({ sameOrigin: true, sameDomainHeuristic: true });
+    expect(compareRelayGateway('https://relay.example.com:443/r', 'https://relay.example.com..')).toEqual({ sameOrigin: true, sameDomainHeuristic: true });
     expect(code(((): unknown => { try { return compareRelayGateway('nope', 'https://a.test'); } catch (e) { return e; } })())).toBe('INVALID_CONFIG');
   });
   const base = (): OhttpConfig => ({

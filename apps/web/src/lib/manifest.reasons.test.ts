@@ -48,6 +48,12 @@ describe('manifest refusal reasons are catalog messages, not English strings', (
     expect(displayMessage(reasonOf(state))).toBe(LEGACY.failedValidation);
   });
 
+  it('reports a client/manifest chain mismatch as readback instead of rpc-unreadable', async () => {
+    const wrongChain = mockRpc(11155111, () => { throw new Error('should not query'); });
+    const state = await verifyManifestState(loadedState, wrongChain);
+    expect(reasonOf(state)).toEqual({ key: 'rpcSetup.manifest.chainMismatch' });
+  });
+
   it('carries a message descriptor for every refusal path', async () => {
     for (const [name, state] of Object.entries(await refusals())) {
       const reason = reasonOf(state);

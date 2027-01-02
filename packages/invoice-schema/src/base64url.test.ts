@@ -13,6 +13,23 @@ describe('base64url', () => {
       { numRuns: 300 },
     );
   });
+  it('accepts exactly canonical base64url when starting from alphabet strings', () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    fc.assert(
+      fc.property(fc.string({ unit: fc.constantFrom(...alphabet), maxLength: 200 }), (text) => {
+        const bytes = Buffer.from(text, 'base64url');
+        if (bytes.toString('base64url') !== text) {
+          expect(() => decodeBase64Url(text)).toThrow(Base64UrlError);
+          return;
+        }
+        const decoded = decodeBase64Url(text);
+        expect(decoded).toEqual(new Uint8Array(bytes));
+        expect(encodeBase64Url(decoded)).toBe(text);
+      }),
+      { seed: 0xb642, numRuns: 800 },
+    );
+  });
+
   it('rejects padding, std alphabet, whitespace, non-ASCII, impossible lengths', () => {
     for (const bad of ['QQ==', 'QQ=', 'a+b/', 'a b', 'ab\n', 'é', 'A', 'AAAAA', '\u0000AAA', 'ab\u{1F600}']) {
       expect(() => decodeBase64Url(bad)).toThrow(Base64UrlError);
