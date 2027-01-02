@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:41:44Z",
+  "updated_at": "2027-01-02T12:43:11Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4962,11 +4962,12 @@
       "branch": "secondary/gp-night-0102-replay-713a",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:18:36Z",
-      "status": "active",
+      "status": "ready_for_review",
       "paths": [
         "apps/web/src/lib/scanPresentation.resume.test.ts"
       ],
-      "scope": "Local only pending #1384 and #1387. Test interrupted and repeated scan presentation with distinct same-address transfers, omission and finality via synthetic providers only"
+      "scope": "Local only pending #1384 and #1387. Test interrupted and repeated scan presentation with distinct same-address transfers, omission and finality via synthetic providers only",
+      "head_sha": "43f7937b0df0bf92fae641f58fde4d39599c36be"
     },
     {
       "id": "GP-NIGHT-0102-PRINT-713A",
@@ -4974,13 +4975,14 @@
       "branch": "secondary/gp-night-0102-print-713a",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:18:36Z",
-      "status": "active",
+      "status": "ready_for_review",
       "paths": [
         "apps/web/src/lib/usePrintTarget.ts",
         "apps/web/src/lib/usePrintTarget.test.tsx",
         "apps/web/e2e/print-mask.spec.ts"
       ],
-      "scope": "Local only pending #1384 and #1387. Revoke stale print selection on masking without dropping live document state. Require red/green portal regression and browser checks. D extension. Verify masking, keyboard focus and fresh bill printing in lean Chromium."
+      "scope": "Local only pending #1384 and #1387. Revoke stale print selection on masking without dropping live document state. Require red/green portal regression and browser checks. D extension. Verify masking, keyboard focus and fresh bill printing in lean Chromium.",
+      "head_sha": "ed1db2654ae32ca1d439e771a97e78386bc0ea07"
     },
     {
       "id": "GP-NIGHT-0102-A",
@@ -5064,13 +5066,14 @@
       "branch": "secondary/gp-night-0102-lang-713a",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:23:25Z",
-      "status": "active",
+      "status": "ready_for_review",
       "paths": [
         "apps/web/src/components/LockNowButton.tsx",
         "apps/web/src/components/LockNowButton.language.test.tsx",
         "apps/web/e2e/lock-language.spec.ts"
       ],
-      "scope": "Presentation only, local pending #1384/#1387. Mark the actual language and direction of the lock button and key-retention explanation, preserving accessible hint and keyboard focus."
+      "scope": "Presentation only, local pending #1384/#1387. Mark the actual language and direction of the lock button and key-retention explanation, preserving accessible hint and keyboard focus.",
+      "head_sha": "916913df9aec12e4e48f2bb4e2aee1f317a24e77"
     },
     {
       "id": "GP-NIGHT-0102-SEARCH",
@@ -5093,12 +5096,13 @@
       "branch": "secondary/gp-night-0102-qr-713a",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:26:12Z",
-      "status": "active",
+      "status": "ready_for_review",
       "paths": [
         "apps/web/src/lib/qrClassify.ts",
         "apps/web/src/lib/qrClassify.test.ts"
       ],
-      "scope": "Local only pending #1384/#1387. Require local receipt QR fields and quote types to match LocalReceipt before classification. Preserve unsupported versions and unverified status. Only detectPaymentProof and its tests."
+      "scope": "Local only pending #1384/#1387. Require local receipt QR fields and quote types to match LocalReceipt before classification. Preserve unsupported versions and unverified status. Only detectPaymentProof and its tests.",
+      "head_sha": "07a8b2f53a9468fcafe44d40b54288ebe2b88ec5"
     },
     {
       "id": "GP-0102-AG-PAY-JOURNAL",
