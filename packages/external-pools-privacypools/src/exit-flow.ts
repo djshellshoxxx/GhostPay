@@ -38,7 +38,7 @@ export function exit(ctx: Context, noteId: string, quote: ExitQuote, assertCurre
       result = await adapter.executeExit(note, quote, ctx.deps.transport);
     } catch (e) {
       // Only an unknown outcome means something may have been sent.
-      if (e instanceof RelayOutcomeUnknownError) await recordTxHash(ctx.vault, noteId, e.txHash);
+      if (e instanceof RelayOutcomeUnknownError) await recordTxHash(ctx.vault, noteId, e.txHash).catch(() => undefined);
       else await settleAttempts(ctx.vault, noteId, 'failed', 'exit');
       throw e;
     }
