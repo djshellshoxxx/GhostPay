@@ -49,3 +49,9 @@ GP-0102B-REV-B6 · `review/0102b-review-b` · Review only `reviews/timing-compos
 GP-0102B-REV-B6a · `review/0102b-review-b` · Extend `reviews/timing-composed.md` to exact candidate `b2e25a29b385aef72bccd88b89382de542bf5950`, tree `d7a85ca77ab6701e80258bd71324526c4801b0a9` on the same base after binding fetch to its receiver for lint.
 
 GP-0102B-REV-C5 · `review/0102b-review-c` · Base `854a48c6aaa64f5a532252accbb04260eb69c4df`. Follow changes since `8adaf129f9abd1f226d92150bf1d29f470bdf096` in invoice creation, manifest and contact test files across active, abandoned and historical heads. Separate newly applicable coverage from covered, active and held cases. Own only `reviews/invoice-delta.md`.
+
+GP-0102B-VERIFY-LINKS · Codex integration on isolated `verification/0102b-links` at `cb209e24c858b53bf5aad2fe89dfa115fe2be711` (main `854a48c6aaa64f5a532252accbb04260eb69c4df`). Verify the #1384 area-link review using synthetic paths and existing metadata. Own only the external evidence in `HANDOFF-1384.md` and `1384-links.test.mjs`. No edits to GP-INVENTORY-0102 code, fixture files or review threads. Compare expected criterion links and reject unrelated paths.
+
+GP-0102B-VERIFY-LINKS · Publish the test fixture under `1384-links.mjs` so that it can be selected explicitly. No test discovery rule in the product is modified.
+
+GP-0102B-REV-B7 · `review/0102b-review-b` · Compare the seven external #1384 test checks, logs and conclusion against the same pinned source and main as GP-0102B-VERIFY-LINKS. Also review the #1387 owner guidance for any inventory-link dependency. Own `reviews/inventory-links.md` only.

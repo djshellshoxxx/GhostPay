@@ -1,6 +1,6 @@
 {
   "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
-  "asOf": "2027-01-02T14:30:20Z",
+  "asOf": "2027-01-02T14:42:33Z",
   "firstSnapshot": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
   "earlierGraph": "https://github.com/djshellshoxxx/GhostPay/tree/a44e803d2b0dab000efc78a2e18bbc99b1f016e5/docs/consolidation/20270102",
   "newFirstParentSequence": [
@@ -33,6 +33,77 @@
   ],
   "scope": "Each edge names Git reachability, shared review paths or source coordination. A shared path alone does not establish a dependency or conflict. PR paths exclude the shared active-work log. The direct comparison uses PR paths at the target for that source. For each open head the second comparison uses the union of changes from every current merge base with main, with renames shown as delete and add. This can include effects of unmerged parent branches and histories reported differently to GitHub. Reachability includes all merge parents. Scope decisions are recorded independently.",
   "nodes": {
+    "1394": {
+      "number": 1394,
+      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "mergeBases": [
+        "854a48c6aaa64f5a532252accbb04260eb69c4df"
+      ],
+      "target": "main",
+      "status": "EXTERNALLY BLOCKED",
+      "currentState": "OPEN",
+      "branch": "integration/0102b-timing",
+      "branchTip": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "qualification": 1394,
+      "result": null,
+      "scope": "Test-only browser timing",
+      "owner": "GP-0102B-TIMING",
+      "review": "Independent AI review in reviews/timing-composed.md. Controls in timing-controls.json.",
+      "recordsToConsult": [
+        1393
+      ],
+      "manifestChanges": [],
+      "packagesWithChangedMetadata": [],
+      "workflowChanges": [],
+      "areas": [
+        "apps/web"
+      ],
+      "paths": [
+        "apps/web/e2e/tor-settings.spec.ts"
+      ],
+      "allMainBases": {
+        "comparisons": [
+          {
+            "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+            "count": 1,
+            "pathDigest": "21b46a98518e9f8269f65a1ea635889c074ae962e8434afc39ad6af168d3321d"
+          }
+        ],
+        "paths": [
+          "apps/web/e2e/tor-settings.spec.ts"
+        ]
+      },
+      "reachablePRHeads": [
+        1073,
+        1352,
+        1369,
+        1371,
+        1372,
+        1373,
+        1374,
+        1375,
+        1376,
+        1377,
+        1378,
+        1379,
+        1380,
+        1381,
+        1382,
+        1385,
+        1390,
+        1391,
+        1393
+      ],
+      "headOnMain": false,
+      "otherChangesSharingPaths": [
+        1252
+      ],
+      "overlappingOpenSources": [
+        1252,
+        1284
+      ]
+    },
     "1393": {
       "number": 1393,
       "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
@@ -4315,7 +4386,8 @@
         1294,
         1388,
         1389,
-        1392
+        1392,
+        1394
       ]
     },
     "1252": {
@@ -6336,7 +6408,8 @@
         1390,
         1391,
         1392,
-        1393
+        1393,
+        1394
       ],
       "overlappingOpenSources": [
         209,
@@ -6382,7 +6455,8 @@
         1387,
         1388,
         1389,
-        1392
+        1392,
+        1394
       ]
     },
     "1249": {
@@ -32061,6 +32135,15 @@
       "bothOpen": false
     },
     {
+      "first": 1252,
+      "second": 1394,
+      "history": "distinct history",
+      "sharedPaths": [
+        "apps/web/e2e/tor-settings.spec.ts"
+      ],
+      "bothOpen": true
+    },
+    {
       "first": 1284,
       "second": 1294,
       "history": "distinct history",
@@ -41233,6 +41316,16 @@
       "sha256": "aad7648ea037c558b36898356c08a15778866b95996c6fa8d38aa189fbbc93c7"
     },
     {
+      "first": 1252,
+      "second": 1394,
+      "count": 1,
+      "inDirectComparison": true,
+      "sample": [
+        "apps/web/e2e/tor-settings.spec.ts"
+      ],
+      "sha256": "21b46a98518e9f8269f65a1ea635889c074ae962e8434afc39ad6af168d3321d"
+    },
+    {
       "first": 1284,
       "second": 1294,
       "count": 17,
@@ -41284,6 +41377,16 @@
         "apps/web/src/views/Pay.tsx"
       ],
       "sha256": "aad7648ea037c558b36898356c08a15778866b95996c6fa8d38aa189fbbc93c7"
+    },
+    {
+      "first": 1284,
+      "second": 1394,
+      "count": 1,
+      "inDirectComparison": false,
+      "sample": [
+        "apps/web/e2e/tor-settings.spec.ts"
+      ],
+      "sha256": "21b46a98518e9f8269f65a1ea635889c074ae962e8434afc39ad6af168d3321d"
     },
     {
       "first": 1294,
@@ -41360,5 +41463,5 @@
     "1369": 1379,
     "1352": 1378
   },
-  "openSharedPathPairs": 410
+  "openSharedPathPairs": 411
 }

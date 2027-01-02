@@ -1,23 +1,23 @@
 # GhostPay integration follow-up · January 2, 2027
 
-GitHub snapshot at 2027-01-02T14:30:20Z. The [first census](../README.md) is unchanged. This branch records evidence only and stays separate from main.
+GitHub snapshot at 2027-01-02T14:42:33Z. The [first census](../README.md) is unchanged. This branch records evidence only and stays separate from main.
 
 Current main [`854a48c6aaa64f5a532252accbb04260eb69c4df`](https://github.com/djshellshoxxx/GhostPay/commit/854a48c6aaa64f5a532252accbb04260eb69c4df) has 35 success across [reported jobs](main-checks.json). The previous consolidation ended at [`8adaf129f9abd1f226d92150bf1d29f470bdf096`](https://github.com/djshellshoxxx/GhostPay/commit/8adaf129f9abd1f226d92150bf1d29f470bdf096). A separate testnet session merged [#1385](https://github.com/djshellshoxxx/GhostPay/pull/1385) at [`713a47beb603a12bf8d5db144301fd0796528328`](https://github.com/djshellshoxxx/GhostPay/commit/713a47beb603a12bf8d5db144301fd0796528328) before this pass. Its disabled review mode grants no release or activation authority.
 
-The [PR ledger](pull-requests.jsonl) covers 73 PRs, including 54 open. The open set has 6 active, 5 deferred, 1 duplicate, 41 held, 1 repairing. The [branch ledger](branches.jsonl) records 1,441 live heads and 7 additional historical tips. The comparison includes the current remote and recorded PR bases. A commit can appear in main through a different PR. Historical checks alone never qualify the current merge.
+The [PR ledger](pull-requests.jsonl) covers 74 PRs, including 55 open. The open set has 6 active, 5 deferred, 1 duplicate, 1 externally blocked, 41 held, 1 repairing. The [branch ledger](branches.jsonl) records 1,442 live heads and 7 additional historical tips. The comparison includes the current remote and recorded PR bases. A commit can appear in main through a different PR. Historical checks alone never qualify the current merge.
 
-The [dependency graph](dependencies.json) records every PR head reachable from each other head, changes to dependency manifests, and 410 open PR pairs with shared paths in their own diffs. The separate comparison against every merge base with main found 652 pairs. Both counts exclude the shared claim log. These intersections include held and stacked work. They do not establish implementation conflicts on their own. Each step in the first-parent chain identifies its base, source, tree, result and any additional PR heads incorporated.
+The [dependency graph](dependencies.json) records every PR head reachable from each other head, changes to dependency manifests, and 411 open PR pairs with shared paths in their own diffs. The separate comparison against every merge base with main found 654 pairs. Both counts exclude the shared claim log. These intersections include held and stacked work. They do not establish implementation conflicts on their own. Each step in the first-parent chain identifies its base, source, tree, result and any additional PR heads incorporated.
 
-[Merge simulations](open-integrations.json) check the 7 newer open heads against their actual targets. The source and target record counts describe the position of the added claims where the original log is intact. A clean simulation is only a file comparison.
+[Merge simulations](open-integrations.json) check the 8 newer open heads against their actual targets. The source and target record counts describe the position of the added claims where the original log is intact. A clean simulation is only a file comparison.
 
 ## Serialized queue
 
-[Assignments](https://github.com/djshellshoxxx/GhostPay/blob/3c80e07879c7202ffd7e99656aad711ccd637ddf/claims.json) · [Shared lock](https://github.com/djshellshoxxx/GhostPay/blob/77faa3780abdb274674fe9039bb2da5711d0d172/integration-lock.json) · [Machine-readable queue](queue.json). At this snapshot generation 133 is released.
+[Assignments](https://github.com/djshellshoxxx/GhostPay/blob/4cc50cdf25e093b923eab1b5d28192bc4d0bbd47/claims.json) · [Shared lock](https://github.com/djshellshoxxx/GhostPay/blob/77faa3780abdb274674fe9039bb2da5711d0d172/integration-lock.json) · [Machine-readable queue](queue.json). At this snapshot generation 133 is released.
 
 | Batch | Submitted head or local candidate | Status |
 |---|---|---|
 | Home and receipts · [#1393](https://github.com/djshellshoxxx/GhostPay/pull/1393) | [`0608556fe937cbe92e83683fb984da2e9ac70942`](https://github.com/djshellshoxxx/GhostPay/commit/0608556fe937cbe92e83683fb984da2e9ac70942) | MERGED at [`854a48c6aaa64f5a532252accbb04260eb69c4df`](https://github.com/djshellshoxxx/GhostPay/commit/854a48c6aaa64f5a532252accbb04260eb69c4df) |
-| RPC retry clock | Local `b2e25a29b385aef72bccd88b89382de542bf5950` | On the current base. Waiting for complete qualification. |
+| RPC retry clock · [#1394](https://github.com/djshellshoxxx/GhostPay/pull/1394) | [`b2e25a29b385aef72bccd88b89382de542bf5950`](https://github.com/djshellshoxxx/GhostPay/commit/b2e25a29b385aef72bccd88b89382de542bf5950) | EXTERNALLY BLOCKED · Waiting for hosted checks on the composed tree and final coordination. |
 | Checkout and journal | Local `606c4b132d3eb5ffce38b4a84c7b614acf1fa69b` | On the current base. Waiting for complete qualification. |
 | Provider regressions | Local `a7e28e4dff51369e152e06883b35cbe5bb2aa3fe` | Local review complete. Refresh on current main and requalify before submission. |
 
@@ -30,6 +30,7 @@ The original donor commits and branch tips are preserved. Every submission requi
 - [Original macOS job](https://github.com/djshellshoxxx/GhostPay/actions/runs/53296675609/job/165052968806) for [#1391](https://github.com/djshellshoxxx/GhostPay/pull/1391) executed no steps. Its annotation records that a hosted runner never took the job. The [single retry](https://github.com/djshellshoxxx/GhostPay/actions/runs/53296675609/job/165063741639) passed on the same SHA.
 - [#1392](https://github.com/djshellshoxxx/GhostPay/pull/1392) preserves the warning after a failed write and drops just the stale settings error after repair. [Payment review](reviews/pay-composed.md) and the 453-test checkout and wallet-attempt run cover these changes. On the initial composition, 13 browser tests passed on each local profile. Eight further desktop and mobile cases verified one warning, no automatic request on repair in a second tab and a chain identity read when the next consent action was exercised.
 - The [branch comparison](reviews/branch-delta.md) found ten synthetic tests outside the testnet glob. Moving the file increased test discovery from 17 to 27, each existing test counted once. Two additional scenarios exercise the provider guard from [#1385](https://github.com/djshellshoxxx/GhostPay/pull/1385). The [test-only review](reviews/provider-composed.md) covers duplicate endpoints after a tab change and with a session-only override. The focused web run passed 151 tests.
+- [Inventory #1384 handoff](HANDOFF-1384.md) reproduces the area-link review on `cb209e24c858`. Eight existing tests passed. Four of seven additional examples failed. All 28 tracker records were absent in both samples. The [independent test review](reviews/inventory-links.md) explains the controls to recheck.
 - [Draft #1387 handoff](HANDOFF-1387.md) covers two failures that occur only with the updated inventory parent. All 56 existing CLI tests passed with the proposed fixture change. A new test demonstrated a remaining file-count discrepancy on renames.
 - [Draft #1388 handoff](HANDOFF-1388.md) contains a one-line test fixture patch. Two worktrees reproduced the missing export. All 19 native tests and all 761 tests in the built script group passed locally with the correction. The draft owner still needs to qualify the next head.
 - [Draft #1389 handoff](HANDOFF-1389.md) contains an independently reviewed, test-only patch. One assertion failed on the submitted head. With rejection, cause and the submitted hash all checked, the two local files passed 17 of 17. The draft remains with its author.
@@ -39,6 +40,7 @@ The original donor commits and branch tips are preserved. Every submission requi
 
 | PR | State | Head | Hosted rollup | Action or remaining blocker |
 |---|---|---|---|---|
+| [#1394](https://github.com/djshellshoxxx/GhostPay/pull/1394) | EXTERNALLY BLOCKED | [`b2e25a29b385`](https://github.com/djshellshoxxx/GhostPay/commit/b2e25a29b385aef72bccd88b89382de542bf5950) | 8 in progress, 1 neutral, 3 skipped, 24 success | Waiting for hosted checks on the composed tree and final coordination. |
 | [#1393](https://github.com/djshellshoxxx/GhostPay/pull/1393) | MERGED | [`0608556fe937`](https://github.com/djshellshoxxx/GhostPay/commit/0608556fe937cbe92e83683fb984da2e9ac70942) | 1 neutral, 3 skipped, 41 success | Two follow-up release-helper regression tests and a scoped correction. |
 | [#1392](https://github.com/djshellshoxxx/GhostPay/pull/1392) | REPAIRING | [`e6f22ce84144`](https://github.com/djshellshoxxx/GhostPay/commit/e6f22ce84144212a0b1f53a904e22192867abd27) | 1 neutral, 3 skipped, 36 success | Qualify browser dispatch timing separately, then refresh against the latest main and verify the composed head. |
 | [#1391](https://github.com/djshellshoxxx/GhostPay/pull/1391) | MERGED | [`25918a960861`](https://github.com/djshellshoxxx/GhostPay/commit/25918a9608615abdf063c3404a4cfcfb51919283) | 1 neutral, 3 skipped, 41 success | A single infrastructure retry of macOS Chrome passed on the unchanged head. Included source unchanged in #1393. |
@@ -48,7 +50,7 @@ The original donor commits and branch tips are preserved. Every submission requi
 | [#1387](https://github.com/djshellshoxxx/GhostPay/pull/1387) | ACTIVE | [`92f225d437dd`](https://github.com/djshellshoxxx/GhostPay/commit/92f225d437dd9e4ffa967b17c23eae3537ea579a) | 1 neutral, 30 success | Draft. Have the portability owner synchronize with the revised parent, correct the count and requalify. |
 | [#1386](https://github.com/djshellshoxxx/GhostPay/pull/1386) | ACTIVE | [`fd5c21a2ddda`](https://github.com/djshellshoxxx/GhostPay/commit/fd5c21a2ddda7c4c75672475261f5bce5a30692c) | 1 neutral, 32 success | Release readiness belongs to its author. No transfer of integration ownership was recorded. |
 | [#1385](https://github.com/djshellshoxxx/GhostPay/pull/1385) | MERGED | [`a760ef9562fd`](https://github.com/djshellshoxxx/GhostPay/commit/a760ef9562fd02ff8bdd89a489af00477d7d93b8) | 1 neutral, 3 skipped, 42 success | Merged by the testnet session before resumption. Follow-up tests recorded separately. No activation, lag or finality change. |
-| [#1384](https://github.com/djshellshoxxx/GhostPay/pull/1384) | ACTIVE | [`cb209e24c858`](https://github.com/djshellshoxxx/GhostPay/commit/cb209e24c858b53bf5aad2fe89dfa115fe2be711) | 2 in progress, 1 neutral, 3 skipped, 34 success | The inventory owner retains integration control. Check the latest hosted tests and source review. Open review threads 1. |
+| [#1384](https://github.com/djshellshoxxx/GhostPay/pull/1384) | ACTIVE | [`cb209e24c858`](https://github.com/djshellshoxxx/GhostPay/commit/cb209e24c858b53bf5aad2fe89dfa115fe2be711) | 1 neutral, 3 skipped, 37 success | The inventory owner retains integration control. Resolve area links and requalify. See HANDOFF-1384.md. Open review threads 1. |
 | [#1383](https://github.com/djshellshoxxx/GhostPay/pull/1383) | ACTIVE | [`b958ce817ac5`](https://github.com/djshellshoxxx/GhostPay/commit/b958ce817ac52257ce666b1e34407909476e8c06) | 1 neutral, 3 skipped, 39 success | Author retains an explicit draft. Clean the extra blank line and refresh the documentation citation on the final base. |
 | [#1249](https://github.com/djshellshoxxx/GhostPay/pull/1249) | HELD | [`87e377a32630`](https://github.com/djshellshoxxx/GhostPay/commit/87e377a32630947ac2d0992c0fa740ecdd8ea879) | 1 neutral, 28 success | No direct merge. The owner of #1384 controls incorporation and the parent review. Open review threads 3. |
 | [#1192](https://github.com/djshellshoxxx/GhostPay/pull/1192) | DEFERRED | [`b0852bbb41d3`](https://github.com/djshellshoxxx/GhostPay/commit/b0852bbb41d393909923aa9a6d115db693179c92) | 1 neutral, 1 success | Keep open. No merge requested. |
@@ -69,11 +71,16 @@ The [six local timing controls](timing-controls.json) use a duplicate of the sec
 
 The [test review](reviews/timing-composed.md) covers both local revisions. The 43 component tests, guard, lint and type check passed on the revised one. A diagnostic preview used port 4194, where the fixture blocked nine payment navigations. A competing preview startup also stopped at the project lock. The six controls ran sequentially on the permitted port. Neither setup failure counts toward qualification.
 
+The unmodified candidate tests on #1394 passed all 13 browser cases in lean and 13 in full. The original checkout suite also passed 13 of 13 when rechecked against the earlier full build at the required loopback origin on port 4173. It used the same 22 files and original test sources. The observed failure and the invalid-port diagnostic remain in the run index.
+
 ### Strict recovery matrix
 
 - [Run on 5330faf8ecdf](strict-matrix-pay-5330faf8.json) had 79/82 passes. Failures were R4a, R4b, R5b.
+- [Run on 606c4b132d3e](strict-matrix-pay-606c4b13.json) had 79/82 passes. Failures were R4a, R4b, R5b.
 
 The [local run index](qualification-next.json) records separate, overlapping tests, diagnostic failures and log digests. The retained hashes identify the observed local outputs. Production secrets, raw traces and local keys are excluded.
+
+[Browser job summaries](hosted-browser.json) include the reported test skips. They are separate from skipped workflows. [Review status](review-status.json) distinguishes the automated review, any GitHub approvals and the independent local reviews.
 
 ## Scope and verification limits
 

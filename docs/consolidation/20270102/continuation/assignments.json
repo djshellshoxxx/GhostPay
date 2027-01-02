@@ -363,23 +363,23 @@
       "apps/web/src/views/Pay.privacy.test.tsx",
       "apps/web/src/views/Pay.tsx"
     ],
-    "heartbeat_at": "2027-01-02T14:28:42Z",
-    "updated_at": "2027-01-02T14:28:42Z",
+    "heartbeat_at": "2027-01-02T14:32:33Z",
+    "updated_at": "2027-01-02T14:32:33Z",
     "publishedTip": null
   },
   {
     "id": "GP-0102B-LEDGER",
     "branch": "docs/consolidation-0102",
     "status": "active",
-    "head_sha": "97fff567e0b27ae25a424d8a2d3c093c194200f5",
+    "head_sha": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
     "paths": [
       "docs/consolidation/20270102/continuation/"
     ],
-    "heartbeat_at": "2027-01-02T14:28:42Z",
-    "updated_at": "2027-01-02T14:28:42Z",
-    "publishedTip": "97fff567e0b27ae25a424d8a2d3c093c194200f5"
+    "heartbeat_at": "2027-01-02T14:32:33Z",
+    "updated_at": "2027-01-02T14:32:33Z",
+    "publishedTip": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c"
   },
   {
     "id": "GP-NIGHT-0102-NB-G2",
@@ -458,8 +458,8 @@
       "scripts/testnet/sepolia-provider.test.mjs",
       "apps/web/src/AppShell.settingsSync.test.tsx"
     ],
-    "heartbeat_at": "2027-01-02T14:28:42Z",
-    "updated_at": "2027-01-02T14:28:42Z",
+    "heartbeat_at": "2027-01-02T14:32:33Z",
+    "updated_at": "2027-01-02T14:32:33Z",
     "publishedTip": null
   },
   {
@@ -597,14 +597,16 @@
   {
     "id": "GP-0102B-TIMING",
     "branch": "integration/0102b-timing",
-    "status": "active",
+    "status": "ready_for_review",
+    "head_sha": "b2e25a29b385aef72bccd88b89382de542bf5950",
     "base_sha": "854a48c6aaa64f5a532252accbb04260eb69c4df",
     "scope": "Diagnose a local retry timing failure in the synthetic browser fixture. If confirmed, measure at the correct boundary. Retain every delay and tolerance, endpoint, no-egress and cancellation check. Require both profiles and independent review. No product, provider, Tor routing or authorization edits.",
     "paths": [
       "apps/web/e2e/tor-settings.spec.ts"
     ],
-    "heartbeat_at": "2027-01-02T14:28:42Z",
-    "updated_at": "2027-01-02T14:28:42Z",
-    "publishedTip": null
+    "pr": 1394,
+    "heartbeat_at": "2027-01-02T14:35:49Z",
+    "updated_at": "2027-01-02T14:35:49Z",
+    "publishedTip": "b2e25a29b385aef72bccd88b89382de542bf5950"
   }
 ]

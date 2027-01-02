@@ -1,8 +1,43 @@
 {
-  "asOf": "2027-01-02T14:30:20Z",
+  "asOf": "2027-01-02T14:42:33Z",
   "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
   "description": "Open additions since the original snapshot. Git merge-tree against the observed target. For a stacked PR the target can differ from main. No candidate with unresolved conflicts has a mergeable tree recorded here.",
   "sources": {
+    "1394": {
+      "number": 1394,
+      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "target": "main",
+      "targetHead": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "comparisonBases": [
+        "854a48c6aaa64f5a532252accbb04260eb69c4df"
+      ],
+      "observedConflicts": [],
+      "targetState": "UNSTABLE",
+      "ci": {
+        "SUCCESS": 24,
+        "SKIPPED": 3,
+        "IN_PROGRESS": 8,
+        "NEUTRAL": 1
+      },
+      "ownership": "GP-0102B-TIMING",
+      "workflow": "EXTERNALLY BLOCKED",
+      "evidence": "https://github.com/djshellshoxxx/GhostPay/pull/1394",
+      "simulatedTree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
+      "sourceClaims": {
+        "intact": true,
+        "addedAbove": 5,
+        "addedBelow": 0
+      },
+      "targetClaims": {
+        "intact": true,
+        "addedAbove": 0,
+        "addedBelow": 0
+      },
+      "otherSharedPaths": [],
+      "untouchedProductFiles": 2,
+      "disjointFilesVerified": true,
+      "action": "Obtain fresh review and CI on the composed head. No right to integrate is implied by this simulation."
+    },
     "1392": {
       "number": 1392,
       "head": "e6f22ce84144212a0b1f53a904e22192867abd27",
@@ -186,11 +221,10 @@
         "854a48c6aaa64f5a532252accbb04260eb69c4df"
       ],
       "observedConflicts": [],
-      "targetState": "UNSTABLE",
+      "targetState": "CLEAN",
       "ci": {
-        "SUCCESS": 34,
+        "SUCCESS": 37,
         "SKIPPED": 3,
-        "IN_PROGRESS": 2,
         "NEUTRAL": 1
       },
       "ownership": "GP-INVENTORY-0102",

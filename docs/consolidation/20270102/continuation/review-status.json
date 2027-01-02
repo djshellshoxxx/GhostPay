@@ -1,0 +1,54 @@
+{
+  "checked": "2027-01-02T14:42:57Z",
+  "explanation": "This records the status comments on the integration PRs. Independent AI reviewers examined the source separately. A bot completion or a missing review decision does not confer human approval. Queue helper prompts do not count as reviews.",
+  "pulls": [
+    {
+      "pr": 1393,
+      "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "otherComments": [],
+      "reviewRequests": 0,
+      "reviews": [],
+      "githubReviewDecision": "none recorded",
+      "reviewNotices": [
+        {
+          "service": "graphify-labs",
+          "source": "https://github.com/djshellshoxxx/GhostPay/pull/1393#issuecomment-8307562670",
+          "state": "not run",
+          "reason": "Workspace review quota exhausted"
+        },
+        {
+          "service": "chatgpt-codex-connector",
+          "source": "https://github.com/djshellshoxxx/GhostPay/pull/1393#issuecomment-8307565134",
+          "exactHead": "0608556fe937cbe92e83683fb984da2e9ac70942",
+          "state": "completed",
+          "anyFindings": false,
+          "unresolved": false
+        }
+      ]
+    },
+    {
+      "pr": 1394,
+      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "otherComments": [],
+      "reviewRequests": 0,
+      "reviews": [],
+      "githubReviewDecision": "none recorded",
+      "reviewNotices": [
+        {
+          "service": "graphify-labs",
+          "source": "https://github.com/djshellshoxxx/GhostPay/pull/1394#issuecomment-8309188439",
+          "state": "not run",
+          "reason": "Workspace review quota exhausted"
+        },
+        {
+          "service": "chatgpt-codex-connector",
+          "source": "https://github.com/djshellshoxxx/GhostPay/pull/1394#issuecomment-8309190578",
+          "exactHead": "b2e25a29b385aef72bccd88b89382de542bf5950",
+          "state": "completed",
+          "anyFindings": false,
+          "unresolved": false
+        }
+      ]
+    }
+  ]
+}

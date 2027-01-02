@@ -13,6 +13,30 @@
       "section": 1
     },
     {
+      "commit": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "tree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
+      "area": "Retry intervals and payment flows · lean",
+      "runner": "Playwright · Chromium",
+      "passed": 13,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "497b8789ca9973703bc7b3ab8510e6ea9d69e645c2f10676c5232486bf4fdec4",
+      "section": 1
+    },
+    {
+      "commit": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "tree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
+      "area": "Retry intervals and payment flows · full",
+      "runner": "Playwright · Chromium",
+      "passed": 13,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "e904742b82ff7362b3ee74e31e442e9bb4631ca96db2e772a8532fad70ab4d8f",
+      "section": 1
+    },
+    {
       "commit": "56b5fe51fa9215099a5b50ac48bd47d22b5470ba",
       "tree": "49d5385d68ead2bf0bef04f2f93445403f5cce7a",
       "area": "Sepolia provider tests outside discovery",
@@ -313,6 +337,18 @@
       "section": 1
     },
     {
+      "commit": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "tree": "98fcc47d16b09fc693a73697ef5cac09c60e37f4",
+      "area": "Inventory owner #1384 · existing tests",
+      "runner": "Node",
+      "passed": 8,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "",
+      "localOutputSha256": "99212103c969bd0ba7835ae6049ffdb456e3bde584ff287490ede07ce0f0a409",
+      "section": 1
+    },
+    {
       "commit": "92f225d437dd9e4ffa967b17c23eae3537ea579a",
       "tree": "744f3d727079ea8b24a38dd1b2fda211d3569ba8",
       "area": "Draft #1387 · triage fixtures on earlier parent",
@@ -383,6 +419,18 @@
       "detail": "",
       "localOutputSha256": "16e6ad56302caa9e4f8bc99733f07111b64f22c8471514dcddaf56e7b3121296",
       "section": 1
+    },
+    {
+      "commit": "606c4b132d3eb5ffce38b4a84c7b614acf1fa69b",
+      "tree": "6af642da5d1c00f295474e2b8e7b41ebe34c2734",
+      "area": "Checkout after #1393 · full, original origin",
+      "runner": "Playwright · Chromium",
+      "passed": 13,
+      "skipped": 0,
+      "failed": 0,
+      "detail": "Same hash-checked bundle and unmodified five source specs, original permitted port, no retries.",
+      "localOutputSha256": "662d7674a772cd6a9a78db9dcb7828f20d347e4cb3f6728a82aeabd5a0556938",
+      "section": 1
     }
   ],
   "observedFailures": [
@@ -434,6 +482,18 @@
       "failed": 1,
       "detail": "The raw exception is wrapped after approval broadcast.",
       "localOutputSha256": "d89858ca3f25aa22c46d06544d5c4e5a68f2e7823fdea457884f564c88b41013",
+      "section": 1
+    },
+    {
+      "commit": "cb209e24c858b53bf5aad2fe89dfa115fe2be711",
+      "tree": "98fcc47d16b09fc693a73697ef5cac09c60e37f4",
+      "area": "Inventory owner #1384 · area link examples",
+      "runner": "Node",
+      "passed": 3,
+      "skipped": 0,
+      "failed": 4,
+      "detail": "Additional external examples on an unchanged checkout. See HANDOFF-1384.md. Criteria missing through both path types.",
+      "localOutputSha256": "59bee4b7e90d7f4b38232fc0ca1b1aeed7b73262e6f1f94260ab8d223fe8459d",
       "section": 1
     },
     {

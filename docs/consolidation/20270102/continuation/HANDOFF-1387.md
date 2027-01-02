@@ -18,3 +18,5 @@ The fixture change was tested at local `2319bc1e578d5889f9c52e3472d016f4d0b711c3
 |---|---|
 | Fixture correction | `c2a9aad642beaab6fd9e23611fe91f5d0ff5e8a42f02f3f779a50a830d060e99` |
 | Failing rename-count test | `64930b8747043da159a9ce4657887ba49323767c8602b1d3a25c86a70b3d615a` |
+
+**Coordination note.** The coordinator recorded the local verification assignment in the [assignment list](reviews/assignments.md) before testing. The local verification branch received its matching active-work entry after the two test patches. The owner branches and the shared product claims were unchanged.

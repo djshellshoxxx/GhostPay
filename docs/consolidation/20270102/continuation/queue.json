@@ -1,5 +1,5 @@
 {
-  "asOf": "2027-01-02T14:30:20Z",
+  "asOf": "2027-01-02T14:42:33Z",
   "initialVerified": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
   "resumedFrom": "713a47beb603a12bf8d5db144301fd0796528328",
   "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
@@ -9,7 +9,7 @@
   "mainActions": {
     "SUCCESS": 3
   },
-  "registry": "3c80e07879c7202ffd7e99656aad711ccd637ddf",
+  "registry": "4cc50cdf25e093b923eab1b5d28192bc4d0bbd47",
   "coordination": "77faa3780abdb274674fe9039bb2da5711d0d172",
   "lease": {
     "owner": "GP-0102-MERGE-1393",
@@ -18,22 +18,23 @@
     "released_at": "2027-01-02T14:01:16Z",
     "expires_at": "2027-01-02T14:30:51.488Z"
   },
-  "evidenceParent": "97fff567e0b27ae25a424d8a2d3c093c194200f5",
-  "open": 54,
-  "prs": 73,
+  "evidenceParent": "aa12d4ec8fb7f454c2dfc5310a9d6e07163f282c",
+  "open": 55,
+  "prs": 74,
   "openDecisions": {
+    "EXTERNALLY BLOCKED": 1,
     "REPAIRING": 1,
     "ACTIVE": 6,
     "HELD": 41,
     "DEFERRED": 5,
     "DUPLICATE": 1
   },
-  "liveBranches": 1441,
+  "liveBranches": 1442,
   "branchComparison": {
     "ancestor": 727,
     "diverged": 708,
     "no common base": 3,
-    "ahead": 2,
+    "ahead": 3,
     "main": 1
   },
   "liveBranchDecisions": {
@@ -43,9 +44,10 @@
     "DUPLICATE": 65,
     "PARTIALLY INTEGRATED": 14,
     "ACTIVE": 10,
-    "REPAIRING": 1
+    "REPAIRING": 1,
+    "EXTERNALLY BLOCKED": 1
   },
-  "branchRecords": 1448,
+  "branchRecords": 1449,
   "registeredLocalClaims": {
     "active": 10,
     "ready_for_review": 29
@@ -104,6 +106,33 @@
         "SUCCESS": 35
       },
       "verifiedMainAt": "2027-01-02T14:24:06Z"
+    },
+    "timing": {
+      "lane": "timing",
+      "base": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "head": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "tree": "d7a85ca77ab6701e80258bd71324526c4801b0a9",
+      "branch": "integration/0102b-timing",
+      "sources": {},
+      "priorReviewedHead": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "initialComposition": "7187924738a91c057806797859b7ca4ced53a310",
+      "paths": [
+        "apps/web/e2e/tor-settings.spec.ts",
+        "docs/ai/ACTIVE_WORK.md"
+      ],
+      "claimLinesAdded": 5,
+      "claimLinesRemoved": 0,
+      "reviewedHead": "b2e25a29b385aef72bccd88b89382de542bf5950",
+      "review": "reviews/timing-composed.md",
+      "verified": "2027-01-02T14:35:36Z",
+      "pr": 1394,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1394",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Waiting for hosted checks on the composed tree and final coordination.",
+      "created": "2027-01-02T14:35:46Z",
+      "claims": [
+        "GP-0102B-TIMING"
+      ]
     }
   }
 }

@@ -1,0 +1,109 @@
+{
+  "source": "Aggregate Playwright counts from GitHub check notices for each profile. These are distinct from workflow-level job outcomes.",
+  "rows": [
+    {
+      "integration": 1385,
+      "lane": "external-1385",
+      "stage": "PR",
+      "commit": "a760ef9562fd02ff8bdd89a489af00477d7d93b8",
+      "job": 165028760741,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53288350196/job/165028760741",
+      "name": "e2e (lean)",
+      "summary": {
+        "skipped": 7,
+        "passed": 330
+      }
+    },
+    {
+      "integration": 1385,
+      "lane": "external-1385",
+      "stage": "PR",
+      "commit": "a760ef9562fd02ff8bdd89a489af00477d7d93b8",
+      "job": 165028760814,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53288350196/job/165028760814",
+      "name": "e2e (full)",
+      "summary": {
+        "skipped": 3,
+        "passed": 344
+      }
+    },
+    {
+      "integration": 1385,
+      "lane": "external-1385",
+      "stage": "main",
+      "commit": "713a47beb603a12bf8d5db144301fd0796528328",
+      "job": 165046096446,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096446",
+      "name": "e2e (lean)",
+      "summary": {
+        "skipped": 7,
+        "passed": 330
+      }
+    },
+    {
+      "integration": 1385,
+      "lane": "external-1385",
+      "stage": "main",
+      "commit": "713a47beb603a12bf8d5db144301fd0796528328",
+      "job": 165046096630,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096630",
+      "name": "e2e (full)",
+      "summary": {
+        "skipped": 3,
+        "passed": 344
+      }
+    },
+    {
+      "integration": 1393,
+      "lane": "home",
+      "stage": "PR",
+      "commit": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "job": 165070897263,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53301719489/job/165070897263",
+      "name": "e2e (lean)",
+      "summary": {
+        "skipped": 7,
+        "passed": 330
+      }
+    },
+    {
+      "integration": 1393,
+      "lane": "home",
+      "stage": "PR",
+      "commit": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "job": 165070897257,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53301719489/job/165070897257",
+      "name": "e2e (full)",
+      "summary": {
+        "skipped": 3,
+        "passed": 344
+      }
+    },
+    {
+      "integration": 1393,
+      "lane": "home",
+      "stage": "main",
+      "commit": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "job": 165086983814,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53307498589/job/165086983814",
+      "name": "e2e (lean)",
+      "summary": {
+        "skipped": 7,
+        "passed": 330
+      }
+    },
+    {
+      "integration": 1393,
+      "lane": "home",
+      "stage": "main",
+      "commit": "854a48c6aaa64f5a532252accbb04260eb69c4df",
+      "job": 165086983792,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53307498589/job/165086983792",
+      "name": "e2e (full)",
+      "summary": {
+        "skipped": 3,
+        "passed": 344
+      }
+    }
+  ]
+}
