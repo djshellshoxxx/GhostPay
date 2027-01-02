@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:02:25Z",
+  "updated_at": "2027-01-02T13:05:14Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5385,6 +5385,33 @@
       "paths": [
         "apps/web/src/components/CameraImporter.tsx (readImage empty selection guard only)",
         "apps/web/src/components/CameraImporter.multipart.test.tsx (empty file selection after refusal only)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-B2",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:05:14Z",
+      "base_sha": "3aa89fac0edb0985ea82fa0f8978889998f8b9a9",
+      "branch": "secondary/gp-night-0102-nb-b2",
+      "scope": "Local only pending #1384 and #1387. Stacked on NB-B. Reject control characters in portable v1 invoice descriptions and memos per validatePrivatePart, preserving LF in memos. No validator or signing changes.",
+      "paths": [
+        "packages/sdk/src/schemas.ts (text control patterns only)",
+        "packages/sdk/src/schemas.test.ts (control parity fixtures only)",
+        "packages/sdk/schema/invoice.v1.schema.json (generated text patterns)"
+      ]
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-G3",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:05:14Z",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "branch": "secondary/gp-night-0102-nb-g3",
+      "scope": "Local only pending #1384 and #1387. Validate all pasted GPQ1 lines before delivering a complete transfer. Preserve the draft on trailing errors and accept identical repeated parts. No readback, camera or invoice parsing changes.",
+      "paths": [
+        "apps/web/src/components/CameraImporter.tsx (feedParts complete batch handling only)",
+        "apps/web/src/components/CameraImporter.multipart.test.tsx (multi-line trailing part cases only)"
       ]
     }
   ],
