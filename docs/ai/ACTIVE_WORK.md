@@ -1,3 +1,6 @@
+## GP-INVENTORY-0102 · Codex · engineering/gp-inventory-0102 · base 8adaf129f9abd1f226d92150bf1d29f470bdf096
+Own .project/, scripts/gp/, package.json gp alias, AGENTS.md brief pointer and docs/ai/GP.md. Acceptance: bounded orientation, delta and evidence reports, serialized claims, tests. No application or release changes.
+
 ## GP-0102-INTEROP · 2027-01-02 · shared encrypted vault test
 
 Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`, prior test head `66caafb5330f5af824c50acb2bf9d2124dff09da`. Recover the two-tab seller vault regression from #914. Check that a second tab starts locked and can unlock the same saved vault after the first wipes its in-memory keys. Keep the current backup acknowledgement and all existing tests. No runtime change. Require lean and full Chromium runs, independent review and exact hosted checks. This addition covers `apps/web/e2e/passphrase-vault.spec.ts`.
