@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:06:49Z",
+  "updated_at": "2027-01-02T03:10:28Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4744,8 +4744,8 @@
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
       "head_sha": "4e36c21bd285c5fbfa26c8aebe966975f2e32b8d",
-      "heartbeat_at": "2027-01-02T03:04:44Z",
-      "updated_at": "2027-01-02T03:04:44Z"
+      "heartbeat_at": "2027-01-02T03:10:28Z",
+      "updated_at": "2027-01-02T03:10:28Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4775,9 +4775,9 @@
       "worker": "Codex integration",
       "branch": "integration/0102-keyboard",
       "base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
-      "status": "active",
+      "status": "ready_for_review",
       "claimed_at": "2027-01-02T03:05:43Z",
-      "heartbeat_at": "2027-01-02T03:06:49Z",
+      "heartbeat_at": "2027-01-02T03:10:28Z",
       "paths": [
         "apps/web/src/components/DowngradeConfirm.tsx",
         "apps/web/src/views/Settings.tsx",
@@ -4791,7 +4791,9 @@
         "apps/web/e2e/settings-downgrade-confirm.spec.ts"
       ],
       "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms’ pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI. Add only repeated-submit focus assertions to the existing two direct form browser cases. Keep the leave guard and storage checks intact.",
-      "updated_at": "2027-01-02T03:06:49Z"
+      "updated_at": "2027-01-02T03:10:28Z",
+      "head_sha": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
+      "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40"
     }
   ],
   "observed_external": [
