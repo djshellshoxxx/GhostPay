@@ -14,6 +14,12 @@ Codex integration on `integration/0102-core` from `77188aad61f1608da73f7224f53f4
 
 Paths: `apps/web/src/lib/backupInventory.sweep.test.ts`, `apps/web/src/lib/backupInventory.ts`, `apps/web/src/lib/manifest.reasons.test.ts`, `apps/web/src/lib/manifest.ts`, `apps/web/src/lib/txGuard.test.ts`, `apps/web/src/lib/txGuard.ts`, `apps/web/src/views/Scan.contactResume.test.tsx`, `apps/web/src/views/Scan.tsx`, `apps/web/src/views/Sweep.recoveryUx.test.tsx`, `apps/web/src/views/Sweep.tsx`, `packages/net-transport/src/ohttp.test.ts`, `packages/net-transport/src/ohttp.ts`.
 
+## GP-0102-INTEGRATE-CHECKOUT · 2027-01-02
+
+Codex integration on `integration/0102-checkout` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Verify checkout handoff and idle lock cleanup under denied history changes. Only integration deltas for #1352. Preserve donors. Require independent review and green composed CI.
+
+Paths: `apps/web/src/AppShell.idleClock.test.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/components/SessionPresentationBoundary.test.tsx`, `apps/web/src/components/SessionPresentationBoundary.tsx`, `apps/web/src/lib/appLock.ts`, `apps/web/src/lib/useWalletPrivacy.test.tsx`, `apps/web/src/lib/useWalletPrivacy.ts`, `apps/web/src/views/Pay.allowance.test.tsx`, `apps/web/src/views/Pay.test.tsx`, `apps/web/src/views/Pay.tsx`.
+
 ## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
 
 - Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
@@ -9238,3 +9244,16 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Addresses Graphify P2 #1 & #2 from PR #1361 (`exit 10` so Node startup/syntax error exit `1` fails closed; accept bracketed IPv4-mapped IPv6 literals like `[::ffff:127.0.0.1]:8545`). No `.sol` changes.
 - Acceptance: `onion-guards` / `testnet-deploy` / `pre-deploy-terminal-escape` green (local 41/41 on pre-rebase commit, 6/6 `onion-guards` after rebase) + hosted CI green including `Contract analysis` before merge.
+
+## GP-1231-AG-CHECKOUT-REVOKE · Checkout buffer-failure Revoke retention, S3-19 exact-allowance Revoke, idle lock on public outcomes · 2026-12-31
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/checkout-revoke-s3-19-idle-lock-20261231` (base `origin/main` `8251266dbf7251e26bdcaec156121003e7afa4e8`)
+- Owned paths:
+  - `apps/web/src/AppShell.tsx` (idle lock fragment/announcement guard when neither seller session nor tag vault is active)
+  - `apps/web/src/lib/useWalletPrivacy.ts` (optional `onIdleLock` callback, no breaking type change)
+  - `apps/web/src/views/Pay.tsx` (`refreshContext` lines 796/810 `keepContext` guard + `ctxRefreshFailed` check on `onSend`; `FinalPreview` line 2470 S3-19 `have > 0n`; `invalidateCheckout` preserving completed/submitted public outcome on idle lock without seller keys)
+  - `apps/web/src/views/Pay.test.tsx`, `apps/web/src/views/Pay.allowance.test.tsx`, `apps/web/src/AppShell.idleClock.test.tsx`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: held PR #1135 (`Pay.tsx` finished-payment-status hunks, `Pay.attemptReorg.test.tsx`, `WalletAttempts.tsx`, `WalletDisclosure.tsx`), `Pay.tsx:2419` reverted-approval text (overlaps #1135 hunk), all workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: failed `Continue` (both RPC error and `checked.status !== 'loaded'`) after an expired buffer quote keeps amounts and `Revoke approval` visible and revocable while forcing read-back if `onSend` ever runs after a failed refresh; a reopened invoice with `allowance === amount due` offers `Revoke approval` (S3-19); idle timeout with no seller session and no unlocked tag vault keeps a completed/submitted public payment hash and proof while still disconnecting the wallet, revoking temporary reveals, clearing private invoices/QR/file previews, and skipping the false `app.idle.tagsLocked` announcement.

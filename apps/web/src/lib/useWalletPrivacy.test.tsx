@@ -3,7 +3,7 @@ import { createClient, findChain, RpcHttpError } from '@ghostpay/chain-adapters'
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { notifyAppLock } from './appLock';
+import { getPendingAppLockReason, notifyAppLock, runWithAppLockReason, subscribeAppLock, type AppLockReason } from './appLock';
 import { clearSession, generateSession, subscribeSessionExpiryCheck, suspendSession } from './session';
 import { scopeWalletRpc, useWalletPrivacy } from './useWalletPrivacy';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
@@ -119,6 +119,81 @@ describe('view wallet privacy authority', () => {
     const scope = hook.result.current.begin(); act(invalidate);
     expect(scope.signal.aborted).toBe(true); expect(() => scope.assertCurrent()).toThrow(); expect(invalidated).toHaveBeenCalledTimes(1);
     expect(invalidated).toHaveBeenCalledWith('context');
+  });
+  it('routes synchronous suspendSession notifications to onIdleLock during an idle app lock, and to onInvalidate on manual lock', () => {
+    const idleInvalidated = vi.fn();
+    const idleLock = vi.fn();
+    const idleHook = renderHook(() => useWalletPrivacy(undefined, idleInvalidated, idleLock));
+    const idleScope = idleHook.result.current.begin();
+    act(() => {
+      runWithAppLockReason('idle', () => {
+        suspendSession();
+        notifyAppLock('idle');
+      });
+    });
+    expect(idleScope.signal.aborted).toBe(true);
+    expect(() => idleScope.assertCurrent()).toThrow();
+    expect(idleLock).toHaveBeenCalledTimes(1);
+    expect(idleInvalidated).not.toHaveBeenCalled();
+    expect(getPendingAppLockReason()).toBeUndefined();
+
+    // A scope opened synchronously before the app-lock broadcast is still revoked, and standalone/consecutive idle locks fire once each.
+    let directReason: AppLockReason | undefined;
+    const directInvalidated = vi.fn();
+    const directLock = vi.fn(() => { directReason = getPendingAppLockReason(); });
+    renderHook(() => useWalletPrivacy(undefined, directInvalidated, directLock));
+    act(() => {
+      notifyAppLock('idle');
+      notifyAppLock('idle');
+    });
+    expect(directReason).toBe('idle');
+    expect(directLock).toHaveBeenCalledTimes(2);
+    expect(directInvalidated).not.toHaveBeenCalled();
+    expect(getPendingAppLockReason()).toBeUndefined();
+
+    // A synchronous session change triggered by another listener during notifyAppLock('idle') must fail closed to onInvalidate.
+    const broadcastInvalidated = vi.fn();
+    const broadcastLock = vi.fn();
+    let cleared = false;
+    const stopMutator = subscribeAppLock(() => {
+      if (!cleared) {
+        cleared = true;
+        clearSession();
+      }
+    });
+    try {
+      renderHook(() => useWalletPrivacy(undefined, broadcastInvalidated, broadcastLock));
+      act(() => {
+        notifyAppLock('idle');
+        notifyAppLock('idle');
+      });
+    } finally {
+      stopMutator();
+    }
+    expect(broadcastInvalidated).toHaveBeenCalledTimes(1);
+    expect(broadcastLock).toHaveBeenCalledTimes(2);
+    expect(getPendingAppLockReason()).toBeUndefined();
+
+    const manualInvalidated = vi.fn();
+    const manualLock = vi.fn();
+    renderHook(() => useWalletPrivacy(undefined, manualInvalidated, manualLock));
+    act(() => {
+      runWithAppLockReason('manual', () => {
+        suspendSession();
+        notifyAppLock('manual');
+      });
+    });
+    expect(manualInvalidated).toHaveBeenCalled();
+    expect(manualLock).not.toHaveBeenCalled();
+    expect(getPendingAppLockReason()).toBeUndefined();
+
+    expect(() => {
+      runWithAppLockReason('unexpected' as unknown as AppLockReason, () => {
+        expect(getPendingAppLockReason()).toBe('manual');
+        throw new Error('boom');
+      });
+    }).toThrow('boom');
+    expect(getPendingAppLockReason()).toBeUndefined();
   });
   it('revokes a request-only wallet as soon as a recheck reports another account', async () => {
     const wallet = session(new MockWallet({ lieAboutAccounts: true }));
