@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:26:12Z",
+  "updated_at": "2027-01-02T12:27:25.544Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4780,7 +4780,7 @@
       "claimed_at": "2027-01-02T02:23:13Z",
       "heartbeat_at": "2027-01-02T03:59:25Z",
       "status": "integrated",
-      "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture’s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production’s fresh vault handle. Extend only the existing inside-first-write fixture after a local failure at 8976d813b. Replace the renderer spin with a test-only pending IndexedDB read during the crash. Keep the no-vault and subsequent save expectations, profile cleanup and all production code unchanged.",
+      "scope": "Recovery test ports only. Keep the GPA1 inspection, early refusal and decoding assertions. Append the held-broadcast USDC browser crash from af949058e to the existing Chromium fixture with its imports and description. Require the original durable unknown lock after restart. Leave all process management, cleanup and #1294 hunks alone. Adapt the delayed focus refresh from 3adaf3388 for manual and idle app lock. Require stale data to stay hidden, newer records to survive and ciphertext to remain intact. No runtime, workflow, dependency or product changes. Also reproduce and remove the same test fixture\u2019s reopen race during an unfinished backup inspection. Keep all revocation assertions and mirror production\u2019s fresh vault handle. Extend only the existing inside-first-write fixture after a local failure at 8976d813b. Replace the renderer spin with a test-only pending IndexedDB read during the crash. Keep the no-vault and subsequent save expectations, profile cleanup and all production code unchanged.",
       "owned_paths": [
         "packages/ux-vault/src/tag-archive-portable-memory.test.ts",
         "apps/web/e2e/crash-midwrite.spec.ts",
@@ -4820,7 +4820,7 @@
         "apps/web/src/views/Settings.downgrade.test.tsx",
         "apps/web/e2e/settings-downgrade-confirm.spec.ts"
       ],
-      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms’ pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI. Add only repeated-submit focus assertions to the existing two direct form browser cases. Keep the leave guard and storage checks intact.",
+      "scope": "Extract only the repeated Save focus behavior from 63c628e7. Own the two direct forms\u2019 pending-confirmation focus requests, dialog focus, and corresponding repeated-submit, Cancel, Escape and return-focus assertions. Preserve the draft revision, listed changes and save behavior. Excludes S1 and S3 storage, refused writes, retry, consent, display text, transport and RPC changes. Require independent review, keyboard and browser verification, and green hosted CI. Add only repeated-submit focus assertions to the existing two direct form browser cases. Keep the leave guard and storage checks intact.",
       "updated_at": "2027-01-02T04:47:27Z",
       "head_sha": "c6e7e0ef54a058dc526b119ebade64e8df99ac36",
       "integration_base_sha": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
@@ -5099,6 +5099,25 @@
         "apps/web/src/lib/qrClassify.test.ts"
       ],
       "scope": "Local only pending #1384/#1387. Require local receipt QR fields and quote types to match LocalReceipt before classification. Preserve unsupported versions and unverified status. Only detectPaymentProof and its tests."
+    },
+    {
+      "id": "GP-0102-AG-PAY-JOURNAL",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/pay-unreadable-privacy-and-journal-resume-20270102",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_sha": "e6f22ce84144212a0b1f53a904e22192867abd27",
+      "pr": 1392,
+      "status": "ready_for_review",
+      "claimed_at": "2027-01-02T12:27:25.544Z",
+      "heartbeat_at": "2027-01-02T12:27:25.544Z",
+      "scope": "duet-646f2b087d (show scanPrivacy.blocked.settingsUnreadable in Pay checkout) and duet-8a8e303e29 (clear stale read-only journalError on complete resume diagnosis in WalletAttempts).",
+      "paths": [
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/views/Pay.privacy.test.tsx",
+        "apps/web/src/components/WalletAttempts.tsx",
+        "apps/web/src/components/WalletAttempts.journalBlocked.test.tsx"
+      ]
     }
   ],
   "observed_external": [
