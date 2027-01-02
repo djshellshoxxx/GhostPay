@@ -1,4 +1,4 @@
-import { CHAINS, createClient, withSignal } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, CHAINS, createClient, withSignal } from '@ghostpay/chain-adapters';
 import { describe, expect, it, vi } from 'vitest';
 import { TOKEN_84532 } from '../test/announcements';
 import { FAKE_ANNOUNCER } from '../test/fakeManifest';
@@ -64,6 +64,37 @@ describe('openScanClients', () => {
 
   const noFallback = (): never => { throw new Error('unexpected Settings RPC fallback'); };
 
+  it('refuses a stale private route before contacting either provider', async () => {
+    const fetchImpl = vi.fn(noFetch);
+    const appRpc = vi.fn(noFallback);
+    await expect(openScanClients({
+      plan: ready({ endpoint: 'https://rpc.example.test/' }), chain, announcer: FAKE_ANNOUNCER,
+      appRpc, fetchImpl, sleep, assertCurrent: () => { throw new UserFacingError(SCAN_ROUTE_CHANGED); },
+    })).rejects.toSatisfy(isScanRouteChanged);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(appRpc).not.toHaveBeenCalled();
+  });
+
+  it('stops before the next log request when the route changes during window jitter', async () => {
+    let current = true;
+    const app = mockRpc(chain.chainId, (method) => {
+      if (method === 'eth_blockNumber') return '0x1000';
+      if (method === 'eth_getLogs') return [];
+      throw new Error('unexpected RPC method');
+    });
+    const clients = await openScanClients({
+      plan: ready({ window: { windowBlocks: 100, jitterMs: [1, 1] } }), chain, announcer: FAKE_ANNOUNCER,
+      appRpc: () => Promise.resolve(app), fetchImpl: noFetch,
+      sleep: () => { current = false; return Promise.resolve(); },
+      assertCurrent: () => { if (!current) throw new UserFacingError(SCAN_ROUTE_CHANGED); },
+    });
+    await expect(clients!.scan.getLogs({
+      address: FAKE_ANNOUNCER, fromBlock: 0n, toBlock: 199n,
+      topics: [ANNOUNCEMENT_TOPIC, `0x${'1'.padStart(64, '0')}`],
+    })).rejects.toSatisfy(isScanRouteChanged);
+    expect(app.calls.filter((call) => call.method === 'eth_getLogs')).toHaveLength(1);
+  });
+
   it('does not send a custom chain handshake when the scan is already cancelled', async () => {
     const ctl = new AbortController();
     ctl.abort();
@@ -98,6 +129,36 @@ describe('openScanClients', () => {
     } finally {
       reply(new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x14a34' })));
       await open.catch(() => undefined);
+    }
+  });
+
+  it('cancels a pending code read on the verified base even when the endpoint ignores abort', async () => {
+    const methods: string[] = [];
+    let inFlight: AbortSignal | null | undefined;
+    let reply!: (response: Response) => void;
+    const held = new Promise<Response>((resolve) => { reply = resolve; });
+    const fetchImpl = (_url: string, init: RequestInit): Promise<Response> => {
+      const { method, id } = JSON.parse(init.body as string) as { method: string; id: number };
+      methods.push(method);
+      if (method === 'eth_chainId') return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id, result: '0x14a34' })));
+      inFlight = init.signal;
+      return held;
+    };
+    const clients = await openScanClients({
+      plan: ready({ endpoint: 'https://rpc.example.test/' }), chain, announcer: FAKE_ANNOUNCER,
+      appRpc: noFallback, fetchImpl, sleep, assertCurrent: () => undefined,
+    });
+    const ctl = new AbortController();
+    const pending = clients!.base.request('eth_getCode', [FAKE_ANNOUNCER, 'latest'], ctl.signal);
+    try {
+      expect(inFlight?.aborted).toBe(false);
+      ctl.abort();
+      expect(inFlight?.aborted).toBe(true);
+      await expect(pending).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(methods).toEqual(['eth_chainId', 'eth_getCode']);
+    } finally {
+      reply(new Response(null, { status: 503 }));
+      await pending.catch(() => undefined);
     }
   });
 
