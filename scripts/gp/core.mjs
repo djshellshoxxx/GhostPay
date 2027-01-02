@@ -7,7 +7,7 @@ export function overlaps(a,b) {
   return !x || !y || (x+'/').startsWith(y+'/') || (y+'/').startsWith(x+'/')
 }
 export function validate(p) {
-  assert(p.version===1 && p.tasks.length && sha(p.baseline))
+  assert(Number.isSafeInteger(p.version) && p.version>=1 && p.tasks.length && sha(p.baseline))
   const ids = new Set()
   for (const t of p.tasks) {
     assert(/^[A-Z0-9-]+$/.test(t.id) && !ids.has(t.id), 'invalid or duplicate ID')

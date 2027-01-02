@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs'
 import {validate,classify,conflicts,delta,stages,active} from './core.mjs'
 const p=JSON.parse(readFileSync(new URL('../../.project/beta.json',import.meta.url)))
 const main='1'.repeat(40),head='2'.repeat(40)
-const pr={number:1249,headRefOid:head,baseRefName:'main',reviewDecision:'APPROVED',mergeStateStatus:'CLEAN',
+const pr={number:209,headRefOid:head,baseRefName:'main',reviewDecision:'APPROVED',mergeStateStatus:'CLEAN',
   mergeable:'MERGEABLE',statusCheckRollup:[{name:'test',status:'COMPLETED',conclusion:'SUCCESS'}]}
-const approved={...p,clearances:[{number:1249,head,main,approval:'fixture',independent:true,requiredChecks:['test']}]}
+const approved={...p,clearances:[{number:209,head,main,approval:'fixture',independent:true,requiredChecks:['test']}]}
 test('ledger',()=>validate(p))
 test('duplicate task',()=>assert.throws(()=>validate({...p,tasks:p.tasks.concat(p.tasks[0])})))
 test('dependency cycle',()=>assert.throws(()=>validate({...p,tasks:[{...p.tasks[0],depends:[p.tasks[0].id]}]})))

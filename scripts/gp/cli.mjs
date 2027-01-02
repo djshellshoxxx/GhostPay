@@ -110,6 +110,17 @@ switch(cmd){
   case 'refresh': case 'sync': case 'status': case 'brief': print(summary);break
   case 'budget':print({briefBytes:Buffer.byteLength(JSON.stringify(summary,null,2)+'\n'),targetBytes:2000,
     instructionsBytes:readFileSync('AGENTS.md').length,unit:'bytes, not billed tokens'});break
+  case 'history': {
+    const history=read('.project/history.json')
+    if(!id) print({pin:history.pin,counts:history.counts,archived:history.archive.sections})
+    else if(['partial','privacy','core'].includes(id)) print(history[id])
+    else {
+      const sections=readFileSync('docs/ai/ACTIVE_WORK.archive-0102.md','utf8').split(/(?=^## )/m)
+      const matches=sections.filter(x=>x.toLowerCase().includes(id.toLowerCase()))
+      print({count:matches.length,headings:matches.slice(0,20).map(x=>x.split('\n')[0])})
+    }
+    break
+  }
   case 'verify':console.log('Valid ledger, '+tasks.length+' records. Evidence requires independent review.');break
   case 'remaining':case 'blocked':case 'decisions':
     print(remaining.filter(t=>cmd==='remaining'||(cmd==='blocked'?t.status!=='available':t.status==='decision')).map(t=>[t.id,t.status,t.stage,t.accept]));break

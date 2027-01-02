@@ -2,11 +2,11 @@
 
 Before changing code, read this file and follow the [workflow](docs/ai/WORKFLOW.md) for required owner sections and relevant [handoff](docs/ai/HANDOFF.md) entries. Start with `node scripts/agent/find.mjs` for task names. Check source, branch heads, open PRs and CI before acting. A dated handoff is evidence for its pin only.
 
-After mandatory scope checks use `npm run -s gp -- brief` and `npm run -s gp -- task ID` ([guide](docs/ai/GP.md)). Reuse fresh evidence, check claims and #1250, and record a compact handoff. Never infer approval from the queue.
+For terminal claims use `npm run -s gp -- history TERM`. After mandatory scope checks use `npm run -s gp -- brief` and `npm run -s gp -- task ID` ([guide](docs/ai/GP.md)). Reuse fresh evidence, check claims and #1250, and record a compact handoff. Never infer approval from the queue.
 
 ## Fast start & navigation (token/context efficiency)
 - **Session start:** Follow [docs/ai/SESSION_START.md](docs/ai/SESSION_START.md) first (`git status -sb`, `git rev-parse HEAD`, `node scripts/agent/nav-index.mjs --freshness`). Read only the top ~60 lines of [docs/ai/HANDOFF.md](docs/ai/HANDOFF.md) unless tracing history.
-- **Do not read `docs/ai/ACTIVE_WORK.md` in full** (~984 KB); query claims via `node scripts/agent/search.mjs --claims <path-or-term>`. Inspect open PRs with metadata-only `gh pr list` before opening individual PR diffs.
+- **Do not read `docs/ai/ACTIVE_WORK.md` in full**; query claims via `node scripts/agent/search.mjs --claims <path-or-term>`. Inspect open PRs with metadata-only `gh pr list` before opening individual PR diffs.
 - **Architecture & workspace maps:** [docs/ai/ARCHITECTURE_MAP.md](docs/ai/ARCHITECTURE_MAP.md) (active subsystems, 72-package lifecycle status, doc authority), [docs/ai/NAV_INDEX.json](docs/ai/NAV_INDEX.json) (`node scripts/agent/nav-index.mjs --list | --query <topic>`), and [.claude/skills/ghostpay-package-map/PACKAGE_MAP.md](.claude/skills/ghostpay-package-map/PACKAGE_MAP.md).
 - **Scoped search:** Root [.rgignore](.rgignore) excludes ~45+ MB of historical dumps (`docs/consolidation/`, `docs/handoffs/`, `docs/remote/`, `docs/future/`, `ACTIVE_WORK.md`), large `test-vectors/*.json`, `apps/web/locales/*.json`, `THIRD_PARTY.md`, `package-lock.json`, and `packages/contracts/lib/` from default `rg`. Use `node scripts/agent/search.mjs [--scope code|core|web|docs|tests] <pattern>`, or pass `--all` / `rg --no-ignore` to include excluded paths.
 - **Targeted checks & handoff:** Run `node scripts/agent/nav-index.mjs --checks-for <file1,file2>` and `node scripts/agent/affected.mjs` before running wider suites; skip workspace builds/tests on docs-only changes. Use [docs/ai/HANDOFF_TEMPLATE.md](docs/ai/HANDOFF_TEMPLATE.md) for concise handoffs.

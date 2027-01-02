@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "repo": "djshellshoxxx/GhostPay",
   "base": "main",
   "scope": "Lean EVM testnet payments and recovery only",
@@ -386,6 +386,57 @@
       "prs": [
         1382
       ]
+    },
+    {
+      "id": "GP-TOR-QUAL",
+      "feature": "tor-compatibility-truthful-network-disclosure",
+      "paths": [
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/components/Disclosure.tsx"
+      ],
+      "priority": "P1",
+      "status": "reconcile",
+      "source": "docs/privacy/core-privacy-retention.json",
+      "accept": "Record Tor Browser results against the specific release candidate and qualify scan, pay, sweep and independent recovery separately before claiming compatibility.",
+      "prs": [
+        1133
+      ]
+    },
+    {
+      "id": "GP-LEAN-LABELS",
+      "feature": "encrypted-backups",
+      "paths": [
+        "apps/web/src/lib/keystore.ts",
+        "apps/web/src/lib/session.ts",
+        "apps/web/src/views/SellerKeys.tsx",
+        "apps/web/src/lib/stealthExport.ts",
+        "apps/web/src/components/StealthExportMaster.tsx",
+        "apps/web/src/components/StealthExportArchive.tsx",
+        "apps/web/src/components/WalletAttemptsBackup.tsx",
+        "apps/web/src/lib/backupInventory.ts",
+        "apps/web/src/components/BackupInventory.tsx"
+      ],
+      "priority": "P1",
+      "status": "reconcile",
+      "source": "docs/privacy/core-privacy-retention.json",
+      "accept": "Keep the lean limit visible in the backup guide and verify it against the lean exclusion check. Any change to that boundary needs a separate review.",
+      "prs": []
+    },
+    {
+      "id": "GP-WORKER-FALLBACK",
+      "feature": "startup",
+      "paths": [
+        "apps/web/src"
+      ],
+      "priority": "P1",
+      "status": "blocked",
+      "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+      "accept": "Check absent IndexedDB and throwing getter, explicit memory-only keys and no silent tag loss. Report worker refusal without browser details.",
+      "prs": [
+        1133
+      ],
+      "session": "SWB-TOR-WEB-20261225"
     }
   ],
   "holds": [
@@ -636,12 +687,6 @@
       "reason": "Q33 covers adding two-tab IndexedDB checks to browser CI. Workflow approval is outstanding."
     },
     {
-      "number": 1249,
-      "head": "87e377a32630947ac2d0992c0fa740ecdd8ea879",
-      "decision": "HELD",
-      "reason": "Q34 covers the agent configuration change. Three unresolved review threads remain."
-    },
-    {
       "number": 1252,
       "head": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
       "decision": "HELD",
@@ -719,8 +764,15 @@
         "apps/web"
       ],
       "sha": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
-      "note": "79/82 at 45e350ce, no qualification. Check HD-6 hold and HD-5.",
+      "note": "79/82 strict at 8adaf129. R4a, R4b and R5b reproduce HD-6. #1135 remains held.",
       "source": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+    }
+  ],
+  "decisions": [
+    {
+      "number": 1249,
+      "decision": "Owner authorized integration on 2027-01-02. Review and CI remain mandatory.",
+      "head": "87e377a32630947ac2d0992c0fa740ecdd8ea879"
     }
   ]
 }
