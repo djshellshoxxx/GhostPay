@@ -1,0 +1,8 @@
+{
+  "name": "ghostpay-engineering-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "gp": "./cli.mjs", "ghostpay-dev": "./cli.mjs" },
+  "engines": { "node": ">=22" }
+}

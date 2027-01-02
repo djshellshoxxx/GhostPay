@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 const sha = x => typeof x === 'string' && /^[a-f0-9]{40}$/.test(x)
 export const active = x => !['released','withdrawn','merged','integrated','superseded'].includes(x.status)
 export function overlaps(a,b) {
-  const clean = x => x.replace(/^\.\//,'').split(/[*?{[]/)[0].replace(/\/$/,'')
+  const clean = x => {
+    const parts=x.replace(/^\.\//,'').replace(/\/$/,'').split('/')
+    const index=parts.findIndex(part=>/[*?{[]/.test(part))
+    return parts.slice(0,index<0?parts.length:index).join('/')
+  }
   const x = clean(a), y = clean(b)
   return !x || !y || (x+'/').startsWith(y+'/') || (y+'/').startsWith(x+'/')
 }
