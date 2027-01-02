@@ -1,5 +1,5 @@
 {
-  "asOf": "2027-01-02T14:24:19Z",
+  "asOf": "2027-01-02T14:30:20Z",
   "main": "854a48c6aaa64f5a532252accbb04260eb69c4df",
   "description": "Open additions since the original snapshot. Git merge-tree against the observed target. For a stacked PR the target can differ from main. No candidate with unresolved conflicts has a mergeable tree recorded here.",
   "sources": {

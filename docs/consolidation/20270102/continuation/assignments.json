@@ -363,23 +363,23 @@
       "apps/web/src/views/Pay.privacy.test.tsx",
       "apps/web/src/views/Pay.tsx"
     ],
-    "heartbeat_at": "2027-01-02T13:43:20Z",
-    "updated_at": "2027-01-02T13:43:20Z",
+    "heartbeat_at": "2027-01-02T14:28:42Z",
+    "updated_at": "2027-01-02T14:28:42Z",
     "publishedTip": null
   },
   {
     "id": "GP-0102B-LEDGER",
     "branch": "docs/consolidation-0102",
     "status": "active",
-    "head_sha": "91f85b56a4f4b5c9768372c499cc9ebc579b2509",
+    "head_sha": "97fff567e0b27ae25a424d8a2d3c093c194200f5",
     "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
     "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
     "paths": [
       "docs/consolidation/20270102/continuation/"
     ],
-    "heartbeat_at": "2027-01-02T13:43:20Z",
-    "updated_at": "2027-01-02T13:43:20Z",
-    "publishedTip": "91f85b56a4f4b5c9768372c499cc9ebc579b2509"
+    "heartbeat_at": "2027-01-02T14:28:42Z",
+    "updated_at": "2027-01-02T14:28:42Z",
+    "publishedTip": "97fff567e0b27ae25a424d8a2d3c093c194200f5"
   },
   {
     "id": "GP-NIGHT-0102-NB-G2",
@@ -458,8 +458,8 @@
       "scripts/testnet/sepolia-provider.test.mjs",
       "apps/web/src/AppShell.settingsSync.test.tsx"
     ],
-    "heartbeat_at": "2027-01-02T13:43:20Z",
-    "updated_at": "2027-01-02T13:43:20Z",
+    "heartbeat_at": "2027-01-02T14:28:42Z",
+    "updated_at": "2027-01-02T14:28:42Z",
     "publishedTip": null
   },
   {
@@ -603,7 +603,8 @@
     "paths": [
       "apps/web/e2e/tor-settings.spec.ts"
     ],
-    "heartbeat_at": "2027-01-02T14:16:29Z",
+    "heartbeat_at": "2027-01-02T14:28:42Z",
+    "updated_at": "2027-01-02T14:28:42Z",
     "publishedTip": null
   }
 ]

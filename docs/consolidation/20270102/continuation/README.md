@@ -1,10 +1,10 @@
 # GhostPay integration follow-up · January 2, 2027
 
-GitHub snapshot at 2027-01-02T14:24:19Z. The [first census](../README.md) is unchanged. This branch records evidence only and stays separate from main.
+GitHub snapshot at 2027-01-02T14:30:20Z. The [first census](../README.md) is unchanged. This branch records evidence only and stays separate from main.
 
 Current main [`854a48c6aaa64f5a532252accbb04260eb69c4df`](https://github.com/djshellshoxxx/GhostPay/commit/854a48c6aaa64f5a532252accbb04260eb69c4df) has 35 success across [reported jobs](main-checks.json). The previous consolidation ended at [`8adaf129f9abd1f226d92150bf1d29f470bdf096`](https://github.com/djshellshoxxx/GhostPay/commit/8adaf129f9abd1f226d92150bf1d29f470bdf096). A separate testnet session merged [#1385](https://github.com/djshellshoxxx/GhostPay/pull/1385) at [`713a47beb603a12bf8d5db144301fd0796528328`](https://github.com/djshellshoxxx/GhostPay/commit/713a47beb603a12bf8d5db144301fd0796528328) before this pass. Its disabled review mode grants no release or activation authority.
 
-The [PR ledger](pull-requests.jsonl) covers 73 PRs, including 54 open. The open set has 6 active, 5 deferred, 1 duplicate, 41 held, 1 repairing. The [branch ledger](branches.jsonl) records 1,440 live heads and 7 additional historical tips. The comparison includes the current remote and recorded PR bases. A commit can appear in main through a different PR. Historical checks alone never qualify the current merge.
+The [PR ledger](pull-requests.jsonl) covers 73 PRs, including 54 open. The open set has 6 active, 5 deferred, 1 duplicate, 41 held, 1 repairing. The [branch ledger](branches.jsonl) records 1,441 live heads and 7 additional historical tips. The comparison includes the current remote and recorded PR bases. A commit can appear in main through a different PR. Historical checks alone never qualify the current merge.
 
 The [dependency graph](dependencies.json) records every PR head reachable from each other head, changes to dependency manifests, and 410 open PR pairs with shared paths in their own diffs. The separate comparison against every merge base with main found 652 pairs. Both counts exclude the shared claim log. These intersections include held and stacked work. They do not establish implementation conflicts on their own. Each step in the first-parent chain identifies its base, source, tree, result and any additional PR heads incorporated.
 
@@ -12,7 +12,7 @@ The [dependency graph](dependencies.json) records every PR head reachable from e
 
 ## Serialized queue
 
-[Assignments](https://github.com/djshellshoxxx/GhostPay/blob/818dcd0f0a563f71607180f213c517ec52e3230a/claims.json) · [Shared lock](https://github.com/djshellshoxxx/GhostPay/blob/77faa3780abdb274674fe9039bb2da5711d0d172/integration-lock.json) · [Machine-readable queue](queue.json). At this snapshot generation 133 is released.
+[Assignments](https://github.com/djshellshoxxx/GhostPay/blob/3c80e07879c7202ffd7e99656aad711ccd637ddf/claims.json) · [Shared lock](https://github.com/djshellshoxxx/GhostPay/blob/77faa3780abdb274674fe9039bb2da5711d0d172/integration-lock.json) · [Machine-readable queue](queue.json). At this snapshot generation 133 is released.
 
 | Batch | Submitted head or local candidate | Status |
 |---|---|---|
@@ -39,10 +39,10 @@ The original donor commits and branch tips are preserved. Every submission requi
 
 | PR | State | Head | Hosted rollup | Action or remaining blocker |
 |---|---|---|---|---|
-| [#1393](https://github.com/djshellshoxxx/GhostPay/pull/1393) | MERGED | [`0608556fe937`](https://github.com/djshellshoxxx/GhostPay/commit/0608556fe937cbe92e83683fb984da2e9ac70942) | 2 in progress, 1 neutral, 10 queued, 1 skipped, 1 success | Two follow-up release-helper regression tests and a scoped correction. |
+| [#1393](https://github.com/djshellshoxxx/GhostPay/pull/1393) | MERGED | [`0608556fe937`](https://github.com/djshellshoxxx/GhostPay/commit/0608556fe937cbe92e83683fb984da2e9ac70942) | 1 neutral, 3 skipped, 41 success | Two follow-up release-helper regression tests and a scoped correction. |
 | [#1392](https://github.com/djshellshoxxx/GhostPay/pull/1392) | REPAIRING | [`e6f22ce84144`](https://github.com/djshellshoxxx/GhostPay/commit/e6f22ce84144212a0b1f53a904e22192867abd27) | 1 neutral, 3 skipped, 36 success | Qualify browser dispatch timing separately, then refresh against the latest main and verify the composed head. |
-| [#1391](https://github.com/djshellshoxxx/GhostPay/pull/1391) | MERGED | [`25918a960861`](https://github.com/djshellshoxxx/GhostPay/commit/25918a9608615abdf063c3404a4cfcfb51919283) | 1 in progress, 1 neutral, 22 queued, 3 skipped, 15 success | A single infrastructure retry of macOS Chrome passed on the unchanged head. Included source unchanged in #1393. |
-| [#1390](https://github.com/djshellshoxxx/GhostPay/pull/1390) | MERGED | [`90c328ca2ee3`](https://github.com/djshellshoxxx/GhostPay/commit/90c328ca2ee37dcc96b887e000ba69bb21ee39e2) | 1 in progress, 1 neutral, 22 queued, 3 skipped, 13 success | Restored validation ahead of warm-cache lookup and added two regression cases in #1393. |
+| [#1391](https://github.com/djshellshoxxx/GhostPay/pull/1391) | MERGED | [`25918a960861`](https://github.com/djshellshoxxx/GhostPay/commit/25918a9608615abdf063c3404a4cfcfb51919283) | 1 neutral, 3 skipped, 41 success | A single infrastructure retry of macOS Chrome passed on the unchanged head. Included source unchanged in #1393. |
+| [#1390](https://github.com/djshellshoxxx/GhostPay/pull/1390) | MERGED | [`90c328ca2ee3`](https://github.com/djshellshoxxx/GhostPay/commit/90c328ca2ee37dcc96b887e000ba69bb21ee39e2) | 1 neutral, 3 skipped, 39 success | Restored validation ahead of warm-cache lookup and added two regression cases in #1393. |
 | [#1389](https://github.com/djshellshoxxx/GhostPay/pull/1389) | ACTIVE | [`5512e01a37ca`](https://github.com/djshellshoxxx/GhostPay/commit/5512e01a37ca1ad34715f95b2200a854ddb3f758) | 2 failure, 1 neutral, 4 skipped, 36 success | Draft owner must review and apply a correction, then submit for full hosted CI. |
 | [#1388](https://github.com/djshellshoxxx/GhostPay/pull/1388) | ACTIVE | [`873266471e59`](https://github.com/djshellshoxxx/GhostPay/commit/873266471e59221cf524dd2f63980f8fa340f0e9) | 2 failure, 1 neutral, 3 skipped, 41 success | Draft owner must assess the patch and qualify the revised head. |
 | [#1387](https://github.com/djshellshoxxx/GhostPay/pull/1387) | ACTIVE | [`92f225d437dd`](https://github.com/djshellshoxxx/GhostPay/commit/92f225d437dd9e4ffa967b17c23eae3537ea579a) | 1 neutral, 30 success | Draft. Have the portability owner synchronize with the revised parent, correct the count and requalify. |
@@ -56,6 +56,10 @@ The original donor commits and branch tips are preserved. Every submission requi
 ## Post-merge verification
 
 [#1393](https://github.com/djshellshoxxx/GhostPay/pull/1393) landed at [`854a48c6aaa64f5a532252accbb04260eb69c4df`](https://github.com/djshellshoxxx/GhostPay/commit/854a48c6aaa64f5a532252accbb04260eb69c4df) under lock generation 133. The first attempt stopped before merging when the assignment registry changed. The second attempt compared the exact GitHub merge tree to the reviewed tree. GitHub retired the two source refs. The coordinator restored both at the original donor SHAs after ancestry verification. The merged PR and both donors have GitHub MERGED status. All 35 jobs across three result workflows passed.
+
+An earlier snapshot at `97fff567e0b2` showed the initial, pending check rollups for #1390, #1391 and #1393. This update uses their final GitHub records. The job names, conclusions and URLs match all the pre-merge gate records. The three sources had 39, 41 and 41 successful jobs respectively, with three expected skips and a neutral automation check each. The merge gate and the 35 jobs on main were unaffected.
+
+The [invoice comparison](reviews/invoice-delta.md) examined 84 source tips after the approved provider changes. The distinct older repeated submit case remains with the named invoice owner.
 
 ### RPC timing and payment follow-up
 
