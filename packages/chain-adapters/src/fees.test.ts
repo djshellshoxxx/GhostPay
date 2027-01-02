@@ -75,6 +75,17 @@ describe('grossForNet', () => {
     expect(grossForNet(maxNet)).toBe(MAX_ROUTER_GROSS);
     expect(() => grossForNet(maxNet + 1n)).toThrow(ChainAdapterError);
   });
+  it('is exact and minimal across the full representable net domain', () => {
+    fc.assert(
+      fc.property(fc.bigInt({ min: 1n, max: routerNet(MAX_ROUTER_GROSS) }), (net) => {
+        const g = grossForNet(net);
+        expect(g).toBeLessThanOrEqual(MAX_ROUTER_GROSS);
+        expect(routerNet(g)).toBe(net);
+        expect(g === 1n || routerNet(g - 1n) < net).toBe(true);
+      }),
+      { numRuns: 500 },
+    );
+  });
   it.each([398n, 399n, 400n, 401n, 797n, 798n, 799n, 800n])('preserves exact net at threshold %s', (net) => {
     const g = grossForNet(net);
     expect(routerNet(g)).toBe(net);

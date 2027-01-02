@@ -1,4 +1,5 @@
 import { parseMetadata } from '@ghostpay/core-crypto';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createEvmAdapter } from './adapter.js';
 import { validateManifest } from './deployments.js';
@@ -87,4 +88,16 @@ describe.each(METHODS)('fee inverse through actual payment adapter: %s', (method
       token, feePolicy, amountPolicy: { mode: 'fixed_token', tokenAmount: amount.toString() },
     }))).toThrow(/INVALID_INPUT/);
   });
+});
+
+it('matches the independent binary-search oracle through the adapter for 300 seeded full-domain nets', async () => {
+  const adapter = await adapterPromise;
+  fc.assert(fc.property(fc.bigInt({ min: 1n, max: MAX_NET }), (net) => {
+    const request = adapter.buildPaymentRequest(invoiceFor(meta, {
+      feePolicy: 'payer_pays', amountPolicy: { mode: 'fixed_token', tokenAmount: net.toString() },
+    }));
+    const gross = firstGross(net);
+    expect(request).toMatchObject({ grossAmount: gross, netAmount: net, feeAmount: gross - net });
+    expect(netOf(gross - 1n)).toBeLessThan(net);
+  }), { numRuns: 300, seed: 7962026 });
 });
