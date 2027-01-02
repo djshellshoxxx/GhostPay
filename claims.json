@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:50:31Z",
+  "updated_at": "2027-01-02T12:52:19Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5226,7 +5226,8 @@
     {
       "id": "GP-NIGHT-0102-NB-B",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "3aa89fac0edb0985ea82fa0f8978889998f8b9a9",
       "claimed_at": "2027-01-02T12:35:20Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-b",
@@ -5240,7 +5241,8 @@
     {
       "id": "GP-NIGHT-0102-NB-D",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "ba59079e717b6f88c933cfa746d1186782a7e30b",
       "claimed_at": "2027-01-02T12:35:20Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-d",
@@ -5253,7 +5255,8 @@
     {
       "id": "GP-NIGHT-0102-NB-C",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "396485b399943f0821044761e07796873f2ae4e9",
       "claimed_at": "2027-01-02T12:36:23Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-c",
@@ -5280,7 +5283,8 @@
     {
       "id": "GP-NIGHT-0102-NB-G",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "20adbcac448ef53047368615c429508daf89d72a",
       "claimed_at": "2027-01-02T12:41:44Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-g",
@@ -5348,7 +5352,8 @@
     {
       "id": "GP-NIGHT-0102-NB-G2",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "d4ee5a492b97e6d8e20785bd1aaa243b5fc6eab9",
       "claimed_at": "2027-01-02T12:50:31Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-nb-g2",
