@@ -15,7 +15,7 @@ import { SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
 import { useViewHistory } from './lib/useViewHistory';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup, resetsClipboardPreference } from './lib/clipboardPrivacy';
-import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, writeSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { hasDuplicateSecondaryRpc, settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, writeSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, useApp, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -580,6 +580,10 @@ export function AppShell(props: AppShellProps): ReactNode {
       if (saveState.indeterminate) return Promise.reject(new UserFacingError({ key: 'settings.saveUnconfirmed' }));
       const chain = services.chains.find((c) => c.chainId === chainId);
       if (url === undefined || chain === undefined) return Promise.resolve(undefined);
+      // A configured duplicate must fail the cross-check before a cache hit can reuse the primary.
+      if (slot === 'rpcUrlsSecondary' && hasDuplicateSecondaryRpc(rpcSettings.current, String(chainId))) {
+        return Promise.reject(new UserFacingError({ key: 'manifest.readback.secondRpc' }));
+      }
       // Same-tab saves of scan preferences do not send a storage event.
       if (!rpcCache.current || !sameRpcSelection(rpcCache.current.selection, selection)) {
         revokeRpcClients();

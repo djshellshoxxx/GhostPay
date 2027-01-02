@@ -1,7 +1,7 @@
 import { validateRpcUrl } from '@ghostpay/chain-adapters';
 import type { MessageDescriptor } from './errors';
 import type { ScanPlan } from './scanPrivacy';
-import type { Settings } from './settings';
+import { sameRpcUrl, type Settings } from './settings';
 
 /** One provider that pressing Start scan would contact, named by role and origin. */
 export interface ScanContact {
@@ -34,7 +34,7 @@ export function scanContacts(
   }
   const primary = plan.endpoint ?? urls.rpcUrls[id];
   const secondary = plan.useSecondary ? urls.rpcUrlsSecondary[id] : undefined;
-  if (primary === undefined) return [];
+  if (primary === undefined || sameRpcUrl(primary, secondary)) return [];
 
   const allowOnionHttp = plan.allowOnionHttp === true;
   const first = rpcOrigin(primary, allowOnionHttp, plan.allowLoopbackHttp);
@@ -43,7 +43,6 @@ export function scanContacts(
     party: { key: plan.allowLoopbackHttp ? 'scanPrivacy.disclosure.proxyParty' : 'scanPrivacy.disclosure.rpcParty' },
     origin: first,
   }];
-  // Start opens both configured roles even if they share an endpoint.
   if (secondary !== undefined) {
     const second = rpcOrigin(secondary, allowOnionHttp, false);
     // Scan opens the primary before rejecting a legacy secondary, but never reaches the indexer then.

@@ -481,14 +481,32 @@ async function runWithAbort<T>(signal: AbortSignal | undefined, fn: () => Promis
   }
 }
 
+// Preserve source identity across adapter signal views and reconciled clients.
+// A negative result alone cannot establish operator independence.
+const rpcSources = new WeakMap<object, readonly object[]>();
+
+function sourcesOf(client: { readonly request: object }): readonly object[] {
+  // Compare function identity only. Never invoke a detached method.
+  return rpcSources.get(client.request) ?? [Object.hasOwn(client, 'request') ? client.request : client];
+}
+
+/** True when both reads would rely on at least one known common client. */
+export function sharesRpcSource(a: RpcClient, b: RpcClient): boolean {
+  const sources = sourcesOf(a);
+  return a === b || sourcesOf(b).some((source) => sources.includes(source));
+}
+
 function wrapPlainClientWithSignals(client: RpcClient, boundSignals: readonly AbortSignal[]): RpcClient {
   const run = <T>(callSignal: AbortSignal | undefined, fn: (combined: AbortSignal | undefined) => Promise<T>): Promise<T> => {
     const { signal, cleanup } = combineSignals([...boundSignals, callSignal]);
     return runWithAbort(signal, () => fn(signal)).finally(cleanup);
   };
+  const scoped: RpcClient['request'] = (method, params, callSignal) =>
+    run(callSignal, (combined) => client.request(method, params, combined));
+  rpcSources.set(scoped, sourcesOf(client));
   return {
     chainId: client.chainId,
-    request: (method, params, callSignal) => run(callSignal, (combined) => client.request(method, params, combined)),
+    request: scoped,
     withSignal: (next) => wrapPlainClientWithSignals(client, [...boundSignals, next]),
     blockNumber: () => run(undefined, () => client.blockNumber()),
     getBlock: (number) => run(undefined, () => client.getBlock(number)),
@@ -673,6 +691,7 @@ function clientFromRequest(
       cleanup();
     }
   };
+  rpcSources.set(scoped, rpcSources.get(request) ?? [request]);
   return {
     chainId,
     request: scoped,
@@ -806,7 +825,7 @@ function parseResponse(text: string, id: number): unknown {
  * @param params Params.
  * @param signal Optional cancellation signal.
  * @returns The agreed result.
- * @throws {ChainAdapterError} `CHAIN_MISMATCH` for different chains, `RPC_FAILURE` on disagreement, `ABORTED` on cancellation.
+ * @throws {ChainAdapterError} `CHAIN_MISMATCH` for different chains, `RPC_FAILURE` on shared sources or disagreement, `ABORTED` on cancellation.
  */
 export async function requestWithFallbackCheck(
   a: RpcClient,
@@ -819,6 +838,7 @@ export async function requestWithFallbackCheck(
   const isAborted = (): boolean => signal?.aborted === true;
   if (isAborted()) return fail('ABORTED', 'request aborted');
   if (SUBMISSION.test(method)) return fail('RPC_FAILURE', 'cannot cross-check a transaction submission');
+  if (sharesRpcSource(a, b)) return fail('RPC_FAILURE', 'independent RPC clients required');
   const ca = signal === undefined ? a : withSignal(a, signal);
   const cb = signal === undefined ? b : withSignal(b, signal);
   const [ra, rb] = await Promise.all([ca.request(method, params, signal), cb.request(method, params, signal)]);
@@ -872,10 +892,11 @@ export interface ReconcileOptions {
  * @param secondary Independent second client on the same chain.
  * @param opts Options.
  * @returns A client with the same interface.
- * @throws {ChainAdapterError} `CHAIN_MISMATCH` when the clients are on different chains.
+ * @throws {ChainAdapterError} `CHAIN_MISMATCH` when the clients are on different chains, `RPC_FAILURE` for shared sources.
  */
 export function createReconciledClient(primary: RpcClient, secondary: RpcClient, opts: ReconcileOptions = {}): RpcClient {
   if (primary.chainId !== secondary.chainId) return fail('CHAIN_MISMATCH', 'clients target different chains');
+  if (sharesRpcSource(primary, secondary)) return fail('RPC_FAILURE', 'independent RPC clients required');
   const methods = new Set(opts.methods ?? DEFAULT_RECONCILED_METHODS);
   const sleep = opts.sleep ?? defaultSleep;
   const delay = opts.retryDelayMs ?? 1000;
@@ -895,5 +916,6 @@ export function createReconciledClient(primary: RpcClient, secondary: RpcClient,
       return requestWithFallbackCheck(p, q, method, params, signal);
     }
   };
+  rpcSources.set(request, [...new Set([...sourcesOf(primary), ...sourcesOf(secondary)])]);
   return clientFromRequest(primary.chainId, request);
 }

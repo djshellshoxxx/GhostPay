@@ -113,6 +113,13 @@ describe('two-provider manifest read-back (L2-I4)', () => {
   const counting = (client: RpcClient, log: string[]): RpcClient => ({ ...client, request: (m, p) => { log.push(m); return client.request(m, p); } });
   const causeOf = (s: Awaited<ReturnType<typeof verifyManifestState>>): string | undefined => (s.status === 'invalid' ? s.cause : s.status);
 
+  it('refuses the same client as its own witness before any readback', async () => {
+    const calls: string[] = [];
+    const client = counting(good(), calls);
+    expect(causeOf(await verifyManifestState(state, client, second(client), noSleep))).toBe('second-rpc-unavailable');
+    expect(calls).toEqual([]);
+  });
+
   it('opens the second RPC: none when unconfigured, client when it opens, unavailable when it cannot be used', async () => {
     expect(await openSecondaryReadback(() => Promise.resolve(undefined))).toEqual({ kind: 'none' });
     const c = good();
