@@ -49,12 +49,14 @@ describe('scanContacts (P14: name each provider Start scan contacts)', () => {
     expect(parties(indexer, urls('https://rpc.example', 'wss://old.example/ws'))).toEqual(['scanPrivacy.disclosure.rpcParty https://rpc.example']);
   });
 
-  it('keeps both reachable roles even when the effective origins coincide', () => {
+  it('checks the effective URLs for duplicates before redacting paths and queries', () => {
     const override: ScanPrivacySettings = { ...DIRECT, transport: 'tor-browser', endpoints: { '84532': 'https://scan.example' } };
-    const roles = ['scanPrivacy.disclosure.rpcParty https://scan.example', 'scanPrivacy.disclosure.secondParty https://scan.example'];
-    expect(parties(DIRECT, urls('https://scan.example', 'https://SCAN.example:443/'))).toEqual(roles);
-    expect(parties(override, urls('https://unused.example', 'https://SCAN.example:443/'))).toEqual(roles);
-    expect(parties(override, urls(undefined, 'https://scan.example/other?secret=hidden'))).toEqual(roles);
+    expect(parties(DIRECT, urls('https://scan.example', 'https://SCAN.example:443/'))).toEqual([]);
+    expect(parties(override, urls('https://unused.example', 'https://SCAN.example:443/'))).toEqual([]);
+    expect(parties(override, urls(undefined, 'https://scan.example/other?secret=hidden'))).toEqual([
+      'scanPrivacy.disclosure.rpcParty https://scan.example',
+      'scanPrivacy.disclosure.secondParty https://scan.example',
+    ]);
   });
 
   it('compares only the saved slots the plan uses and never discloses a replacement before the tab adopts it', () => {

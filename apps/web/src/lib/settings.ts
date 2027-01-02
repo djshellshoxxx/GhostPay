@@ -84,6 +84,35 @@ export function checkRpcUrl(raw: string, opts?: OnionUrlValidationOptions): stri
   }
 }
 
+function canonicalizeRpcUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed === '') return '';
+  try {
+    const parsed = new URL(trimmed);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * True when two configured RPC URLs resolve to the same endpoint after canonicalization (trim, lowercase scheme/host
+ * including `.onion`, default `:443`/`:80` ports, root trailing slash). Returns false for undefined/empty strings and
+ * keeps distinct paths, queries, and non-default ports separate. Never throws on malformed input.
+ */
+export function sameRpcUrl(a: string | undefined, b: string | undefined): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ca = canonicalizeRpcUrl(a);
+  const cb = canonicalizeRpcUrl(b);
+  return ca !== '' && cb !== '' && ca === cb;
+}
+
+/** True when a chain's secondary RPC duplicates its primary RPC after URL canonicalization (C5-NET-1). */
+export function hasDuplicateSecondaryRpc(settings: Settings, chainId: string): boolean {
+  return sameRpcUrl(settings.rpcUrls[chainId], settings.rpcUrlsSecondary[chainId]);
+}
+
 // TM4 (salvaged from PR #222 72c4b533 and PR #249 221cfa0d): credential-looking endpoints and session-only retention.
 const SECRET_QUERY_NAME = /^(?:key|apikey|api[-_]?key|token|access[-_]?token|auth|authorization|secret|password|passwd|jwt|sig|signature|project[-_]?id)$/i;
 const SECRET_PATH_CONTEXT = /^(?:v[0-9]+|key|keys|token|apikey|api[-_]?key|auth|rpc|api)$/i;

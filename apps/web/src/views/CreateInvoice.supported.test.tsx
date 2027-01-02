@@ -20,7 +20,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/');
 });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 function mount(supportedOnly?: boolean) {
   const session = generateWaivedSession();
@@ -50,6 +50,17 @@ async function parsedLink() {
 }
 
 describe('supported invoice creation', () => {
+  it('never mounts the draft or selectors in the isolated review build', () => {
+    vi.stubEnv('MODE', 'sepolia-review');
+    const { changeProfile } = mount(true);
+    for (const supportedOnly of [true, false]) {
+      changeProfile(supportedOnly);
+      expect(screen.getByText(/Payments are disabled on this chain/)).toBeTruthy();
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(document.querySelector('form')).toBeNull();
+    }
+  });
+
   it('creates a signed v1 fixed-token invoice even on the actual feed-enabled chain', async () => {
     expect(isQuoteAvailable(11155111, 'ETH', 'USD')).toBe(true);
     expect(isQuoteAvailable(84532, 'ETH', 'USD')).toBe(true);

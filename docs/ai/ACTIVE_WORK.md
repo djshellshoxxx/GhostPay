@@ -1,3 +1,9 @@
+## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
+
+Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.
+
+Owned paths include packages/chain-adapters/src/rpc{,.test}.ts (paired source identity), scripts/{sepolia-provider.test,testnet/review-sepolia,testnet/review-sepolia.test}.mjs, and web AppShell, settings, scanContacts, Scan, manifest, sepoliaReview, invoiceCreate, CreateInvoice and focused tests. Require duplicate-source refusal before reads and disabled invoice and deployment paths in the isolated sepolia-review mode. Other builds keep their existing payment scope. Require independent review and exact-head CI.
+
 ## GP-P0-RELEASE-0102 - 2027-01-02 - scoped Q8 and Q18 approval
 
 Codex on `gp-p0-release-0102-approved` from `8adaf129f9abd1f226d92150bf1d29f470bdf096` owns only `.github/workflows/release.yml` and this claim. Verify compiler identity, sponsor prerequisites, complete workspace test dispatch, public-key propagation and verify-only timeout. Preserve missing-fixture refusal, all trust gates and deferred scope. No release or deployment. Independent review and exact-head CI required for integration.

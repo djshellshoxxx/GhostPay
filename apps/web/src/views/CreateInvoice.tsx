@@ -19,6 +19,7 @@ import { GENERATED_PASSPHRASE_BITS, GENERATED_PASSPHRASE_WORDS, generatePassphra
 import { registrationFromInvoice } from '../lib/reconciliationMatch';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { checkpointKeyId } from '../lib/scanClient';
+import { inSepoliaReview } from '../lib/sepoliaReview';
 import { useServices } from '../lib/services';
 import { useInvoicePreviewRetention } from '../lib/useInvoicePreviewRetention';
 import { emptyItem, shownTerms, type BufferMode, type DraftForm, type FeePolicy } from '../lib/invoiceDraft';
@@ -54,11 +55,13 @@ function supportsInvoice(invoice: Invoice, supportedOnly: boolean): boolean {
 }
 
 export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnly?: boolean } = {}): ReactNode {
+  const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const presentation = usePresentationGeneration();
   const { session } = useApp();
   const [owner, setOwner] = useState({ session, generation: 0 });
   // Invoice drafts and retention choices belong to one loaded seller and presentation interval.
   if (owner.session !== session) setOwner({ session, generation: owner.generation + 1 });
+  if (inSepoliaReview()) return <Notice kind="warn">{t('pay.error.noManifest')}</Notice>;
   return <InvoiceForm key={`${owner.generation}:${presentation}`} supportedOnly={supportedOnly} />;
 }
 
