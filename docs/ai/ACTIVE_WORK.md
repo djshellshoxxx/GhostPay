@@ -1,3 +1,7 @@
+## GP-0102-RECOVERY · browser recovery checks · 2027-01-02
+
+Codex integration, `integration/0102-recovery` after `45e350ce37cd6d26070419dc59905b55fc695f40`. Extend the GPA1 test claim with two isolated ports. Own only added imports, description and an appended case in `apps/web/e2e/crash-midwrite.spec.ts` and a focus-refresh case in `apps/web/src/components/ReconciliationLedger.revocation.test.tsx`. Preserve the original sweep lock through process death before the first mocked RPC reply. Keep delayed payment rows hidden on manual and idle lock and reject stale state after reopening. Leave process management, cleanup, held #1294 and runtime unchanged. Require independent review and fresh hosted CI.
+
 ## GP-0102-RECOVERY · 2027-01-02
 
 Codex integration on `integration/0102-recovery` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Owns `packages/ux-vault/src/tag-archive-portable-memory.test.ts` and this claim. Port only the GPA1 inspection and decode call assertions from #906. Use the existing mock and real round trip. Verify no key derivation on inspection, one decode with header parameters and preserved wipe checks. No production, format, parameter, workflow or dependency change. Require independent review and green hosted CI.
