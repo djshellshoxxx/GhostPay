@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:54:33Z",
+  "updated_at": "2027-01-02T13:56:53Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5535,7 +5535,8 @@
       "branch": "secondary/gp-night-0102-n3-b",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T13:49:35Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "dcd383ce9bde2319bcf81de10e3b07f1288fc9a3",
       "paths": [
         "packages/payment-uri/src/invoice-link.ts",
         "packages/payment-uri/src/invoice-link.invalid-host.test.ts"
@@ -5548,7 +5549,8 @@
       "branch": "secondary/gp-night-0102-n3-d",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T13:49:35Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "ad5bca3571227de76d6198fcf071e4f59651d8f4",
       "paths": [
         "apps/web/src/components/SweepAttemptsBackup.tsx (focus only)",
         "apps/web/src/components/SweepAttemptsBackup.test.tsx (focus only)"
@@ -5561,7 +5563,8 @@
       "branch": "secondary/gp-night-0102-n3-h",
       "base_sha": "a60f5502ff22ac93e3c3c62300e836d33fbb9a0e",
       "claimed_at": "2027-01-02T13:49:35Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "6496f03d9d48002f0b1362b65fe954cc1567d591",
       "paths": [
         "packages/sdk/src/react.test.ts"
       ],
