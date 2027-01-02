@@ -1,13 +1,13 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T03:45:03Z",
-    "main": "78711f28bfd690dc36f16b86c1e07500aee48686",
+    "checked": "2027-01-02T03:59:45Z",
+    "main": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
     "newOrChanged": [],
-    "total": 48,
-    "refs": 1432,
-    "claims": "a22ccca2aa838b0f4e530f0f397b4233283a2801",
-    "lock": "37b8e131405fbe0cc2b300eed3483d2c5c31c10e"
+    "total": 47,
+    "refs": 1431,
+    "claims": "96e224e9dac2ad931f5ed60096664453f88148eb",
+    "lock": "ffc5e5caf05507a9bd8ad03701f3410dd98913dc"
   },
   "lanes": {
     "standard": {
@@ -123,7 +123,7 @@
       "reviewedHead": "1866289a699020ff9b3756f0a6a993947d50ccd2",
       "reviewedPaths": 4,
       "status": "EXTERNALLY BLOCKED",
-      "blocker": "Waiting for all applicable hosted checks on the independently reviewed commit.",
+      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
       "sources": [],
       "ports": [
         906
@@ -146,20 +146,33 @@
       "fixtureCorrection": "484cbcf94ea9e6a772dd66972da2ed62288b7d26",
       "priorFailure": "Lean Chromium completed 11 of 12. The original 60-second stall expired before the crash and the first vault write persisted. Replaced the stall with an in-transaction record check and a pending read. No storage implementation, process cleanup or restart assertions changed.",
       "pr": 1380,
-      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1380"
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1380",
+      "checks": {
+        "SUCCESS": 39,
+        "SKIPPED": 3,
+        "NEUTRAL": 1
+      },
+      "syntheticMerge": "903a1bbfc45958e72fdcd27425b6d0eb3db4226b",
+      "main": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
+      "generation": 129,
+      "lockAcquired": "649c0ace36d64c5c7759141e1d10b506b2d2390f",
+      "lockReleased": "ffc5e5caf05507a9bd8ad03701f3410dd98913dc",
+      "mergedAt": "2027-01-02T03:59:11Z",
+      "sourcePinsVerified": true,
+      "restored": []
     },
     "keyboard": {
       "name": "Settings warning focus",
-      "base": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "base": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
       "initialBase": "45e350ce37cd6d26070419dc59905b55fc695f40",
       "initialHead": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
-      "sourceHead": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
+      "sourceHead": "c6e7e0ef54a058dc526b119ebade64e8df99ac36",
       "reviewedPaths": 5,
-      "tree": "8881f0d2508ddb875293b1f230aa34616f229df5",
+      "tree": "5b3ed4a6b7e00a7fbf862cb1258a971635cd5d63",
       "sources": [],
       "ports": [],
       "status": "REPAIRING",
-      "blocker": "Verifying the isolated focus patch. Advance after the recovery tests and repeat qualification.",
+      "blocker": "Updated to current main. Exact-head qualification and independent review pending.",
       "summary": "Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions.",
       "donors": {
         "fix/settings-downgrade-confirm-20261203": "63c628e7ceef3a02a73457d522d9a03d866afbd0"
@@ -213,31 +226,33 @@
     }
   },
   "mainChecks": {
-    "success": 35
+    "queued": 11,
+    "in_progress": 19,
+    "success": 2
   },
   "mainWorkflows": [
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945486",
-      "name": "Hosting kit",
-      "id": 53240945486,
-      "status": "completed",
-      "conclusion": "success",
-      "run_attempt": 1
-    },
-    {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945509",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228259",
       "name": "Privacy Pools V1 qualification",
-      "id": 53240945509,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53245228259,
+      "status": "in_progress",
+      "conclusion": null,
       "run_attempt": 1
     },
     {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53240945482",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228273",
+      "name": "Hosting kit",
+      "id": 53245228273,
+      "status": "in_progress",
+      "conclusion": null,
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228250",
       "name": "CI",
-      "id": 53240945482,
-      "status": "completed",
-      "conclusion": "success",
+      "id": 53245228250,
+      "status": "queued",
+      "conclusion": null,
       "run_attempt": 1
     }
   ]
