@@ -24,8 +24,8 @@ export const OFFLINE_BUNDLE_RULES = Object.freeze([
   ['sessionStorage', word('sessionStorage')],
   ['indexedDB', word('indexedDB')],
   ['caches', word('caches')],
-  // document.cookie and document['cookie'], with optional whitespace around the accessor.
-  ['document.cookie', /(?<![\w$])document\s*(?:\.\s*cookie(?![\w$])|\[\s*(['"`])cookie\1\s*\])/],
+  // Match both dot and bracket reads, including ES2022 optional chaining.
+  ['document.cookie', /(?<![\w$])document\s*(?:(?:\.|\?\.)\s*cookie(?![\w$])|(?:\?\.\s*)?\[\s*(['"`])cookie\1\s*\])/],
   // A dynamic import() call. A `.import(` method or a longer identifier ending in `import` is not one.
   ['dynamic import(', /(?<![\w$.])import\s*\(/],
   // Any absolute network URL, case-insensitive and without a boundary so nothing can hide behind a prefix.

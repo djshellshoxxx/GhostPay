@@ -1,3 +1,10 @@
+## GP-0102-AUTO-OFFLINE-GUARD · 2027-01-02
+
+Worker Codex-local-0102 on `fix/gp0102-offline-cookie-guard` from `854a48c6aaa64f5a532252accbb04260eb69c4df`. Campaign GP-AUTONOMOUS-COMPLETION-0102.
+Claimed 2027-01-02T14:08:38Z. Heartbeat 2027-01-02T14:18:45.026Z. Ready for integration review after broader tests and hosted CI.
+Own only `tools/offline-bundle-guard.mjs` and `scripts/tests/offline-bundle-guard.test.mjs`. Both offline builders depend on this check. No changes to reader code, formats or release packaging.
+Optional cookie reads now fail the build check. The regression failed on the base and both focused tests passed after the change. Scoped independent AI review passed. Both reader builds and hosted CI remain separate gates.
+
 ## GP-0102B-HOME · 2027-01-02
 
 Codex integration on `integration/0102b-home` from `713a47beb603a12bf8d5db144301fd0796528328`. Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.
