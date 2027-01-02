@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T05:22:04Z",
+  "updated_at": "2027-01-02T05:52:54Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4762,15 +4762,15 @@
       "worker": "Codex integration",
       "branch": "docs/consolidation-0102",
       "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
-      "status": "active",
+      "status": "released",
       "claimed_at": "2027-01-02T02:12:08Z",
       "paths": [
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "8f410b2af5679f72ce4abc0161846aa92a9b4b96",
-      "heartbeat_at": "2027-01-02T05:22:04Z",
-      "updated_at": "2027-01-02T05:22:04Z"
+      "head_sha": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+      "heartbeat_at": "2027-01-02T05:52:54Z",
+      "updated_at": "2027-01-02T05:52:54Z"
     },
     {
       "id": "GP-0102-RECOVERY",
