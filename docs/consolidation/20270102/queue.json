@@ -1,7 +1,7 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T04:08:02Z",
+    "checked": "2027-01-02T04:22:33Z",
     "main": "c22bde59d0c56bc1afa6332c97068e5f4494f215",
     "newOrChanged": [],
     "total": 47,
@@ -226,22 +226,22 @@
     }
   },
   "mainChecks": {
-    "success": 25,
-    "in_progress": 8
+    "success": 33,
+    "in_progress": 1
   },
   "mainWorkflows": [
-    {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228259",
-      "name": "Privacy Pools V1 qualification",
-      "id": 53245228259,
-      "status": "in_progress",
-      "conclusion": null,
-      "run_attempt": 1
-    },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228273",
       "name": "Hosting kit",
       "id": 53245228273,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53245228259",
+      "name": "Privacy Pools V1 qualification",
+      "id": 53245228259,
       "status": "completed",
       "conclusion": "success",
       "run_attempt": 1
