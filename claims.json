@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T02:32:31Z",
+  "updated_at": "2027-01-02T02:57:49Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4581,7 +4581,7 @@
       ],
       "scope": "Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI.",
       "head_sha": "7c5f48f1afbfec560e4c94bdbf365801036f5b2a",
-      "updated_at": "2027-01-02T02:32:31Z",
+      "updated_at": "2027-01-02T02:57:49Z",
       "paths": [
         "apps/web/src/features/privacypools/BackupSection.tsx",
         "apps/web/src/features/privacypools/DepositSection.tsx",
@@ -4628,8 +4628,10 @@
         "scripts/privacy-pools/verify-sepolia-deployment.mjs",
         "scripts/tests/privacy-pools-deployment.test.mjs"
       ],
-      "heartbeat_at": "2027-01-02T02:32:31Z",
-      "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40"
+      "heartbeat_at": "2027-01-02T02:57:49Z",
+      "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40",
+      "pr": 1379,
+      "integration_pr": 1379
     },
     {
       "id": "GP-0102-INTEGRATE-TESTS",
@@ -4741,9 +4743,9 @@
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "bff3944454d4dd973d696e972402594d5b690501",
-      "heartbeat_at": "2027-01-02T02:32:31Z",
-      "updated_at": "2027-01-02T02:32:31Z"
+      "head_sha": "132b48917526b3241368a07cdd374e87fd8731d7",
+      "heartbeat_at": "2027-01-02T02:57:49Z",
+      "updated_at": "2027-01-02T02:57:49Z"
     },
     {
       "id": "GP-0102-RECOVERY",
