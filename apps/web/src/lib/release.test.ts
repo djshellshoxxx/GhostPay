@@ -204,10 +204,31 @@ describe('release hash is read once per page load', () => {
     expect(JSON.stringify(fetchFn.mock.calls)).not.toContain('SECRET');
   });
 
-  it('hands a malformed base URL to the uncached read, which rejects it', async () => {
+  it('rejects a malformed base URL without fetching', async () => {
     const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
     await expect(computeReleaseHashOnce('./a.js', fetchFn, 'not a url')).rejects.toThrow(/script URL rejected/);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('still checks the document origin after caching an absolute entry URL', async () => {
+    const fetchFn = vi.fn(ok);
+    const script = 'https://app.test/assets/entry.js';
+    await expect(computeReleaseHashOnce(script, fetchFn, 'https://app.test/')).resolves.toMatchObject({ sha256: ABC });
+    await expect(computeReleaseHashOnce(script, fetchFn, 'https://other.test/')).rejects.toThrow(/cross-origin/);
+    await expect(computeReleaseHashOnce(script, fetchFn, 'https://app.test/path/')).resolves.toMatchObject({ sha256: ABC });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not share a pending refusal with a same-origin document', async () => {
+    const fetchFn = vi.fn(ok);
+    const script = 'https://app.test/assets/entry.js';
+    const refused = computeReleaseHashOnce(script, fetchFn, 'https://other.test/');
+    const allowed = computeReleaseHashOnce(script, fetchFn, 'https://app.test/');
+    await Promise.all([
+      expect(refused).rejects.toThrow(/cross-origin/),
+      expect(allowed).resolves.toMatchObject({ sha256: ABC }),
+    ]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('still refuses what the uncached read refuses, every time', async () => {

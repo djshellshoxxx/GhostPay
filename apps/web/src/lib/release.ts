@@ -8,6 +8,24 @@ function cancelBody(body: ReadableStream<Uint8Array> | null | undefined): void {
   try { void body?.cancel().catch(() => undefined); } catch { /* Already locked or closed. */ }
 }
 
+type ReleaseHash = { readonly file: string; readonly sha256: string };
+
+function resolveEntryScript(scriptUrl: string, baseUrl: string): URL {
+  let base: URL;
+  let u: URL;
+  try {
+    base = new URL(baseUrl);
+    u = new URL(scriptUrl, base);
+  } catch {
+    throw new Error('script URL rejected');
+  }
+  if (u.origin !== base.origin) throw new Error('cross-origin script');
+  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username !== '' || u.password !== '' || u.hash !== '') {
+    throw new Error('script URL rejected');
+  }
+  return u;
+}
+
 /**
  * SHA-256 of the entry script this page was loaded with, fetched from the same origin. It lets a user compare the
  * running release with the hashes the maintainers publish (it cannot detect a host that serves different bytes
@@ -23,19 +41,15 @@ export async function computeReleaseHash(
   fetchFn: (url: string, init: RequestInit) => Promise<Response>,
   baseUrl: string,
   opts: { readonly cache?: RequestCache } = {},
-): Promise<{ readonly file: string; readonly sha256: string }> {
-  let base: URL;
-  let u: URL;
-  try {
-    base = new URL(baseUrl);
-    u = new URL(scriptUrl, base);
-  } catch {
-    throw new Error('script URL rejected');
-  }
-  if (u.origin !== base.origin) throw new Error('cross-origin script');
-  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username !== '' || u.password !== '' || u.hash !== '') {
-    throw new Error('script URL rejected');
-  }
+): Promise<ReleaseHash> {
+  return readReleaseHash(resolveEntryScript(scriptUrl, baseUrl), fetchFn, opts.cache ?? 'no-store');
+}
+
+async function readReleaseHash(
+  u: URL,
+  fetchFn: (url: string, init: RequestInit) => Promise<Response>,
+  cache: RequestCache,
+): Promise<ReleaseHash> {
   const controller = new AbortController();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let response: Response | undefined;
@@ -50,7 +64,7 @@ export async function computeReleaseHash(
   }, HASH_TIMEOUT_MS);
   try {
     const pending = fetchFn(u.href, {
-      cache: opts.cache ?? 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+      cache, credentials: 'omit', referrerPolicy: 'no-referrer',
       redirect: 'error', mode: 'same-origin', signal: controller.signal,
     }).then((res) => {
       // A custom fetch may resolve after our deadline; dispose of its body without starting a read.
@@ -58,7 +72,7 @@ export async function computeReleaseHash(
       return res;
     });
     response = await Promise.race([pending, deadline]);
-    if (!response.ok || response.redirected || (response.url !== '' && new URL(response.url).origin !== base.origin)) {
+    if (!response.ok || response.redirected || (response.url !== '' && new URL(response.url).origin !== u.origin)) {
       throw new Error('fetch failed');
     }
     if (Number(response.headers.get('content-length')) > MAX_SCRIPT_BYTES || response.body === null) {
@@ -101,8 +115,6 @@ export async function computeReleaseHash(
   }
 }
 
-type ReleaseHash = { readonly file: string; readonly sha256: string };
-
 // Per page load, per fetch function and cache mode: `computeReleaseHash` reads the whole entry bundle (about 1.5 MiB),
 // and Home asks for it on every mount. The running release cannot change during one page load, so the answer is read
 // once. A failure is never kept: the next mount tries again.
@@ -113,19 +125,16 @@ const readOnce = new WeakMap<object, Map<string, Promise<ReleaseHash>>>();
  * cache mode and URL; callers that arrive while it is fetching share that request. The cache key uses the resolved
  * script URL, so the document's fragment (which may hold an invoice link) is never kept and never splits the cache.
  */
-export function computeReleaseHashOnce(
+export async function computeReleaseHashOnce(
   scriptUrl: string,
   fetchFn: (url: string, init: RequestInit) => Promise<Response>,
   baseUrl: string,
   opts: { readonly cache?: RequestCache } = {},
 ): Promise<ReleaseHash> {
-  let resolved: string;
-  try {
-    resolved = new URL(scriptUrl, new URL(baseUrl)).href;
-  } catch {
-    return computeReleaseHash(scriptUrl, fetchFn, baseUrl, opts);
-  }
-  const key = `${opts.cache ?? 'no-store'}\0${resolved}`;
+  // Check each document before sharing the result, including when the script URL is absolute.
+  const script = resolveEntryScript(scriptUrl, baseUrl);
+  const mode = opts.cache ?? 'no-store';
+  const key = `${mode}\0${script.href}`;
   let known = readOnce.get(fetchFn);
   if (known === undefined) {
     known = new Map();
@@ -133,7 +142,7 @@ export function computeReleaseHashOnce(
   }
   const hit = known.get(key);
   if (hit !== undefined) return hit;
-  const pending = computeReleaseHash(scriptUrl, fetchFn, baseUrl, opts);
+  const pending = readReleaseHash(script, fetchFn, mode);
   const cache = known;
   cache.set(key, pending);
   void pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
