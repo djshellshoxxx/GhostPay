@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T01:56:02Z",
+  "updated_at": "2027-01-02T02:03:13Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4451,7 +4451,9 @@
         "packages/net-transport/src/ohttp.test.ts",
         "packages/net-transport/src/ohttp.ts"
       ],
-      "scope": "Integrate released journal, review, sweep and scan changes. Repair CI with focused synthetic tests. Only integration deltas for #1376, #1377. Preserve donors. Require independent review and green composed CI."
+      "scope": "Integrate released journal, review, sweep and scan changes. Repair CI with focused synthetic tests. Only integration deltas for #1376, #1377. Preserve donors. Require independent review and green composed CI.",
+      "head_sha": "fd98abc67e020ff05354ea2abacf63dff383437d",
+      "updated_at": "2027-01-02T02:03:13Z"
     },
     {
       "id": "GP-0102-INTEGRATE-CHECKOUT",
@@ -4472,7 +4474,9 @@
         "apps/web/src/views/Pay.test.tsx",
         "apps/web/src/views/Pay.tsx"
       ],
-      "scope": "Verify checkout handoff and idle lock cleanup under denied history changes. Only integration deltas for #1352. Preserve donors. Require independent review and green composed CI."
+      "scope": "Verify checkout handoff and idle lock cleanup under denied history changes. Only integration deltas for #1352. Preserve donors. Require independent review and green composed CI.",
+      "head_sha": "44301c82b87fc7c5d061621186b2b40c7a77d3a5",
+      "updated_at": "2027-01-02T02:03:13Z"
     },
     {
       "id": "GP-0102-INTEGRATE-V1",
@@ -4527,7 +4531,9 @@
         "scripts/privacy-pools/verify-sepolia-deployment.mjs",
         "scripts/tests/privacy-pools-deployment.test.mjs"
       ],
-      "scope": "Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI."
+      "scope": "Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI.",
+      "head_sha": "95717d9694945c5b73a930ea69b752f0c38c4bf1",
+      "updated_at": "2027-01-02T02:03:13Z"
     },
     {
       "id": "GP-0102-INTEGRATE-TESTS",
@@ -4541,7 +4547,46 @@
       ],
       "status": "active",
       "claimed_at": "2027-01-02T01:56:02Z",
-      "scope": "Port only unique test assertions from #209 and #906. Verify synthetic recovery and encoding round trips with no runtime or workflow changes."
+      "scope": "Port only unique test assertions from #209 and #906. Verify synthetic recovery and encoding round trips with no runtime or workflow changes.",
+      "head_sha": "d40b02d01ed559f22b73d0e822d4bb29ae88a6e4",
+      "updated_at": "2027-01-02T02:03:13Z"
+    },
+    {
+      "id": "GP-0102-STANDARD",
+      "worker": "Codex integration",
+      "branch": "integration/0102-standard",
+      "base_sha": "77188aad61f1608da73f7224f53f4c8955e5ed20",
+      "claimed_at": "2027-01-02T02:03:13Z",
+      "status": "active",
+      "owned_paths": [
+        "apps/web/e2e/recovery.spec.ts",
+        "apps/web/src/AppShell.idleClock.test.tsx",
+        "apps/web/src/AppShell.tsx",
+        "apps/web/src/components/SessionPresentationBoundary.test.tsx",
+        "apps/web/src/components/SessionPresentationBoundary.tsx",
+        "apps/web/src/lib/appLock.ts",
+        "apps/web/src/lib/backupInventory.sweep.test.ts",
+        "apps/web/src/lib/backupInventory.ts",
+        "apps/web/src/lib/manifest.reasons.test.ts",
+        "apps/web/src/lib/manifest.ts",
+        "apps/web/src/lib/txGuard.test.ts",
+        "apps/web/src/lib/txGuard.ts",
+        "apps/web/src/lib/useWalletPrivacy.test.tsx",
+        "apps/web/src/lib/useWalletPrivacy.ts",
+        "apps/web/src/views/Pay.allowance.test.tsx",
+        "apps/web/src/views/Pay.test.tsx",
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/views/Scan.contactResume.test.tsx",
+        "apps/web/src/views/Scan.tsx",
+        "apps/web/src/views/Sweep.recoveryUx.test.tsx",
+        "apps/web/src/views/Sweep.tsx",
+        "packages/invoice-schema/src/base64url.test.ts",
+        "packages/net-harness/src/harness.test.ts",
+        "packages/net-transport/src/ohttp.test.ts",
+        "packages/net-transport/src/ohttp.ts",
+        "packages/qr-exchange/src/multipart.test.ts"
+      ],
+      "scope": "Compose reviewed core, checkout, test-only ports and isolated loopback harness fixture from 2591a2ee3. Require focused tests, review and hosted CI."
     }
   ],
   "observed_external": [
