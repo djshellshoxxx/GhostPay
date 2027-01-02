@@ -1,11 +1,11 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T05:22:28Z",
+    "checked": "2027-01-02T05:40:46Z",
     "main": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
     "newOrChanged": [],
     "total": 47,
-    "refs": 1431,
+    "refs": 1432,
     "claims": "103b8952a1de70de6d19d8fd3c6ba67078ee7c7b",
     "lock": "3ab8b3716e41b6fbf601f23339ed22e21c62e025"
   },
@@ -218,8 +218,8 @@
       "tree": "eaa7119e0c900a9f6982ca4c90dcff1bba8da34a",
       "reviewedHead": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
       "reviewedPaths": 9,
-      "status": "EXTERNALLY BLOCKED",
-      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
+      "status": "MERGED",
+      "blocker": null,
       "sources": [],
       "ports": [],
       "summary": "Check offline signer pins, payment amounts, late replay, route changes, cancellation, wallet silence during refused admission and two-tab vault recovery. Eight test files and an additive claim only.",
@@ -301,37 +301,42 @@
       "lockReleased": "3ab8b3716e41b6fbf601f23339ed22e21c62e025",
       "mergedAt": "2027-01-02T05:21:48Z",
       "sourcePinsVerified": true,
-      "restored": []
+      "restored": [],
+      "mainChecks": {
+        "SUCCESS": 35
+      },
+      "allCheckRunsAtVerification": {
+        "SUCCESS": 35
+      },
+      "mainChecked": "2027-01-02T05:40:28Z"
     }
   },
   "mainChecks": {
-    "queued": 11,
-    "in_progress": 19,
-    "success": 2
+    "success": 35
   },
   "mainWorkflows": [
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53253590055",
       "name": "Hosting kit",
       "id": 53253590055,
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53253589364",
       "name": "Privacy Pools V1 qualification",
       "id": 53253589364,
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53253589308",
       "name": "CI",
       "id": 53253589308,
-      "status": "queued",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     }
   ]
