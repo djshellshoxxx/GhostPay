@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T03:29:18Z",
+  "updated_at": "2027-01-02T03:37:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4768,9 +4768,9 @@
         "docs/consolidation/20270102/"
       ],
       "scope": "Evidence only. Reconcile source branches, PR gates, reviewed fixes and resulting main under a single serialized queue. Never merge this evidence branch.",
-      "head_sha": "dbc2f380e37ded9c114e8b45a00e155fe4cbfc49",
-      "heartbeat_at": "2027-01-02T03:29:18Z",
-      "updated_at": "2027-01-02T03:29:18Z"
+      "head_sha": "d8d309313d4c36b8b317ccea252ba57a4378268a",
+      "heartbeat_at": "2027-01-02T03:37:58Z",
+      "updated_at": "2027-01-02T03:37:58Z"
     },
     {
       "id": "GP-0102-RECOVERY",
@@ -4819,6 +4819,28 @@
       "updated_at": "2027-01-02T03:10:28Z",
       "head_sha": "ef1b3df597e158b5c33530a372afd63a5c1a4892",
       "integration_base_sha": "45e350ce37cd6d26070419dc59905b55fc695f40"
+    },
+    {
+      "id": "GP-0102-INTEROP",
+      "worker": "Codex integration",
+      "branch": "integration/0102-interop",
+      "base_sha": "78711f28bfd690dc36f16b86c1e07500aee48686",
+      "claimed_at": "2027-01-02T03:37:58Z",
+      "heartbeat_at": "2027-01-02T03:37:58Z",
+      "status": "active",
+      "scope": "Recover isolated V1 invoice, scan route and payment journal test assertions. Only exercise existing behavior. No runtime, rollback, headroom or effective block window changes. Test offline required pins, route revocation, individual request cancellation and no provider contact during unsafe admission. Independent review and exact CI required.",
+      "owned_paths": [
+        "apps/web/src/lib/duplicateAttemptJournal.policy.test.ts",
+        "apps/web/src/lib/scanPrivacy.clients.test.ts",
+        "apps/web/src/lib/walletJournal.adversarial.test.ts",
+        "packages/invoice-schema/src/errorClasses.test.ts"
+      ],
+      "paths": [
+        "apps/web/src/lib/duplicateAttemptJournal.policy.test.ts",
+        "apps/web/src/lib/scanPrivacy.clients.test.ts",
+        "apps/web/src/lib/walletJournal.adversarial.test.ts",
+        "packages/invoice-schema/src/errorClasses.test.ts"
+      ]
     }
   ],
   "observed_external": [
