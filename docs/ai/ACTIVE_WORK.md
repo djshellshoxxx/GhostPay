@@ -1,3 +1,9 @@
+## GP-0102-INTEGRATE-CORE · 2027-01-02
+
+Codex integration on `integration/0102-core` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Integrate released journal, review, sweep and scan changes. Repair CI with focused synthetic tests. Only integration deltas for #1376, #1377. Preserve donors. Require independent review and green composed CI.
+
+Paths: `apps/web/src/lib/backupInventory.sweep.test.ts`, `apps/web/src/lib/backupInventory.ts`, `apps/web/src/lib/manifest.reasons.test.ts`, `apps/web/src/lib/manifest.ts`, `apps/web/src/lib/txGuard.test.ts`, `apps/web/src/lib/txGuard.ts`, `apps/web/src/views/Scan.contactResume.test.tsx`, `apps/web/src/views/Scan.tsx`, `apps/web/src/views/Sweep.recoveryUx.test.tsx`, `apps/web/src/views/Sweep.tsx`, `packages/net-transport/src/ohttp.test.ts`, `packages/net-transport/src/ohttp.ts`.
+
 ## GP-0101-CODEX-REVIEWED · Seller guidance and current-main verification (2027-01-01)
 
 - Worker Codex D on `codex/standard-0101-reviewed` from `5b065853d15d8f58344eb7f6f25382cf13e8b55b`.
