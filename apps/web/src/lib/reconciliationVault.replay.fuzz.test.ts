@@ -366,6 +366,30 @@ describe('reconciliation vault replay rule, seeded model-based stress (LATE-L1)'
     expect(asks).toEqual(mixed ? [320, 320, 320, 320, 320, 320] : []);
   }, 60_000);
 
+  it('keeps a quarantined late payment uncredited across a fresh page and retries its block on resume', async () => {
+    const vault = new ReconciliationVault(new Store(), scope, () => undefined, () => decisionTime);
+    await vault.unlock(key);
+    const invoice = registrationFromInvoice(testInvoice(), 1);
+    await vault.registerInvoice(invoice);
+    const p = payment(1, 300, true, true, invoice.expiresAt);
+    await vault.observeInvoicePayments([p]);
+    expect(await vault.read()).toMatchObject([{ id: p.id, evidenceStatus: 'verified-at-scan' }]);
+    await vault.quarantineInvoicePayments(300n);
+
+    const retries: bigint[] = [];
+    // A fresh scan can start above the payment. The next scan resumes at that page's checkpoint.
+    for (const [from, resumed] of [[400n, false], [451n, true]] as const) {
+      await vault.observeInvoicePayments([], undefined, {
+        from, through: from + 50n, finalizedThrough: from + 45n, resumed,
+        canonicalHash: () => Promise.resolve(p.blockHash), retryFrom: (height) => { retries.push(height); },
+      });
+      expect(retries).toEqual(resumed ? [300n] : []);
+      const records = await vault.read();
+      expect(records).toMatchObject([{ id: p.id, evidenceStatus: 'unverified-at-scan' }]);
+      expect(records[0]).not.toHaveProperty('invoiceDigest');
+    }
+  });
+
   // Reviewer note (unverified): an unlinked `verified-router-scan` candidate that never re-verifies may pin retryFrom
   // forever. CONFIRMED by this characterisation: it pins on every resumed run, at its own block, until the invoice is
   // removed or the block is replaced. Linked records (invoiceDigest set) behaved the same before #742.
