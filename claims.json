@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:43:11Z",
+  "updated_at": "2027-01-02T12:44:56Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5172,7 +5172,8 @@
       "branch": "secondary/gp-night-0102-n2-b",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:34:31Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "a60f5502ff22ac93e3c3c62300e836d33fbb9a0e",
       "paths": [
         "packages/sdk/src/events.ts",
         "packages/sdk/src/events.test.ts"
@@ -5185,7 +5186,8 @@
       "branch": "secondary/gp-night-0102-n2-c",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:34:31Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "4168989be3bc799e3d241a89d533c465c3412c33",
       "paths": [
         "apps/web/src/lib/scannerCore.ts (WireLog row validation only)",
         "apps/web/src/lib/scannerCore.test.ts (invalid row regression only)"
@@ -5198,7 +5200,8 @@
       "branch": "secondary/gp-night-0102-n2-d",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:34:31Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "05fcbe4ffe41ce8fda722f09b3a0597894b620d8",
       "paths": [
         "apps/web/src/components/MetadataRetentionControls.tsx (focus only)",
         "apps/web/src/components/MetadataRetentionControls.test.tsx (focus only)",
@@ -5212,7 +5215,8 @@
       "branch": "secondary/gp-night-0102-n2-g",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T12:34:31Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "e7a7731b82def152113f6eab1e2b74809c9cc87a",
       "paths": [
         "packages/payment-uri/src/parse.ts",
         "packages/payment-uri/src/eip3770.registry.test.ts"
@@ -5262,7 +5266,8 @@
     {
       "id": "GP-NIGHT-0102-N2-A",
       "coordinator": "SECONDARY",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "97d8da222fb9d33f379e7eb3dcb92361909c5154",
       "claimed_at": "2027-01-02T12:40:15Z",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "branch": "secondary/gp-night-0102-n2-a",
