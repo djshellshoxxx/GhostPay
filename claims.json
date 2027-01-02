@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:27:25.544Z",
+  "updated_at": "2027-01-02T12:27:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5118,6 +5118,49 @@
         "apps/web/src/components/WalletAttempts.tsx",
         "apps/web/src/components/WalletAttempts.journalBlocked.test.tsx"
       ]
+    },
+    {
+      "id": "GP-NIGHT-0102-713A-QR",
+      "coordinator": "SECONDARY",
+      "branch": "gp-night-0102/B",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_sha": "8899cd542a5686701a1e1b2be3344ddf5781427e",
+      "claimed_at": "2027-01-02T12:27:58Z",
+      "status": "ready_for_review",
+      "paths": [
+        "packages/qr-exchange/src/camera.ts",
+        "packages/qr-exchange/src/camera.test.ts"
+      ],
+      "scope": "Local only pending #1384 and #1387. Abort stalled scan promptly and release original tracks on errors with deterministic tests."
+    },
+    {
+      "id": "GP-NIGHT-0102-713A-LEGACY",
+      "coordinator": "SECONDARY",
+      "branch": "gp-night-0102/C",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_sha": "6f65e95322cd99e6e1385fc7e0bbdea632caf44b",
+      "claimed_at": "2027-01-02T12:27:58Z",
+      "status": "ready_for_review",
+      "paths": [
+        "apps/web/src/lib/reconciliationLedger.ts",
+        "apps/web/src/lib/reconciliationLedger.deletion.test.ts"
+      ],
+      "scope": "Local only pending #1384 and #1387. Require readback after deleting legacy data before announcing success."
+    },
+    {
+      "id": "GP-NIGHT-0102-713A-DIALOG",
+      "coordinator": "SECONDARY",
+      "branch": "gp-night-0102/D",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_sha": "cb2ae4626cbb4b7452d7c999e9a9234ec71258a5",
+      "claimed_at": "2027-01-02T12:27:58Z",
+      "status": "ready_for_review",
+      "paths": [
+        "apps/web/src/views/SettingsDraft.tsx",
+        "apps/web/src/views/Settings.leaveGuard.test.tsx",
+        "apps/web/src/views/SettingsDraft.css"
+      ],
+      "scope": "Local only pending #1384 and #1387. Preserve dirty drafts, history and existing unload protections when dialog operations fail."
     }
   ],
   "observed_external": [
