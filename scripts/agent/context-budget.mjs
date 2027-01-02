@@ -9,8 +9,9 @@
 //   node scripts/agent/context-budget.mjs --check  # exit 1 if any budget or parity check fails
 //   node scripts/agent/context-budget.mjs --json   # machine-readable report
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../lib/is-main.mjs';
 import { CURRENT_STATE_REL_PATH, MAX_CURRENT_STATE_BYTES, parseRuleFrontmatter } from './current-state.mjs';
 import { LEDGER_REL_PATH, MAX_BYTES as MAX_NK_BYTES } from './negative-knowledge.mjs';
 
@@ -214,6 +215,6 @@ function main() {
   process.exit(args.has('--check') && !report.ok ? 1 : 0);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   main();
 }

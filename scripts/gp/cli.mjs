@@ -1,5 +1,6 @@
 import {inventory,reconcile,fileCacheKey} from './inventory.mjs'
 import {help} from './help.mjs'
+import {reviewPaths} from './pr-files.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -86,13 +87,7 @@ function maintain(){
     const key=fileCacheKey(pr,s)
     const cached=previous.files?.[pr.number]
     if(cached?.key===key){ files[pr.number]=cached; continue }
-    const paths=gh('api','--paginate',prefix+'/pulls/'+pr.number+'/files?per_page=100','--jq','.[].filename | @json')
-    const list=paths?paths.split('\n').map(JSON.parse):[]
-    const check=JSON.parse(gh('api',prefix+'/pulls/'+pr.number))
-    assert(check.state==='open' && check.head.sha===pr.headRefOid && check.base.ref===pr.baseRefName &&
-      check.base.sha===s.refs[pr.baseRefName] &&
-      list.length===check.changed_files,'PR changed or file list incomplete. Retry maintain.')
-    files[pr.number]={key,paths:list}
+    files[pr.number]={key,...reviewPaths(gh,prefix,pr,s)}
   }
   for(const base of new Set([p.base,...prs.map(pr=>pr.baseRefName)])){
     assert(gh('api',prefix+'/commits/'+encodeURIComponent(base),'--jq','.sha')===s.refs[base],
@@ -169,7 +164,8 @@ switch(cmd){
     requireFresh()
     assert(existsSync(dir+'/review.json'),'run maintain first')
     const report=read(dir+'/review.json')
-    assert(report.at===s.at && report.main===s.main,'run maintain first')
+    assert(report.at===s.at && report.main===s.main &&
+      prs.every(pr=>report.files?.[pr.number]?.key===fileCacheKey(pr,s)),'run maintain first')
     if(id)print(report.linked[id]||report.branches[id]||[])
     else print(report.linked)
     break

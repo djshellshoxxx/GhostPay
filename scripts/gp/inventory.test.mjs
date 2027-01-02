@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {reviewPaths} from './pr-files.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
@@ -58,4 +59,24 @@ test('cache invalidates when only a stacked PR base advances',()=>{
   assert.notEqual(fileCacheKey(pr,snapshot),before)
   delete snapshot.refs['stack/parent']
   assert.throws(()=>fileCacheKey(pr,snapshot),/missing PR base/)
+})
+
+test('maintenance counts API entries and links both sides of a rename',()=>{
+  const pr={number:1,headRefOid:'a'.repeat(40),baseRefName:'main'}
+  const main='b'.repeat(40)
+  const snapshot={main,refs:{main},prs:[pr]}
+  const check={state:'open',head:{sha:pr.headRefOid},base:{ref:'main',sha:main},changed_files:2}
+  const gh=(...args)=>{
+    if(!args.includes('--paginate'))return JSON.stringify(check)
+    assert.match(args.at(-1),/previous_filename/)
+    return [['new.ts','old.ts'],['same.ts',null]].map(pair=>JSON.stringify(pair)).join('\n')
+  }
+  const {paths,changedFiles}=reviewPaths(gh,'repos/example',pr,snapshot)
+  assert.equal(changedFiles,2)
+  assert.deepEqual(paths,['new.ts','old.ts','same.ts'])
+  const rows=['old.ts','new.ts','same.ts'].map(id=>({id,paths:[id]}))
+  assert.deepEqual(reconcile({rows},snapshot,[],{1:{paths}}).linked[1],['old.ts','new.ts','same.ts'])
+  assert.notEqual(fileCacheKey(pr,snapshot),[1,pr.headRefOid,'main',main,main].join('-'))
+  check.changed_files=3
+  assert.throws(()=>reviewPaths(gh,'repos/example',pr,snapshot),/incomplete/)
 })

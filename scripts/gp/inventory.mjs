@@ -55,7 +55,7 @@ export function inventory(p){
 export function fileCacheKey(pr,snapshot){
   const base=snapshot.refs[pr.baseRefName]
   assert(typeof base==='string' && /^[a-f0-9]{40}$/.test(base),'missing PR base tip, retry sync')
-  return [pr.number,pr.headRefOid,pr.baseRefName,snapshot.main,base].join('-')
+  return [pr.number,pr.headRefOid,pr.baseRefName,snapshot.main,base,'renames-v2'].join('-')
 }
 
 // A path match directs review. It does not mean that a PR satisfies a criterion.

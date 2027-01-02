@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -141,6 +141,8 @@ test('selective refresh and queries isolate stale and missing references', () =>
   try {
     mkdirSync(join(root, 'scripts/agent'), { recursive: true });
     mkdirSync(join(root, '.ai'));
+    mkdirSync(join(root, 'scripts/lib'));
+    writeFileSync(join(root, 'scripts/lib/is-main.mjs'), readFileSync(join(REPO_ROOT, 'scripts/lib/is-main.mjs')));
     const script = join(root, 'scripts/agent/negative-knowledge.mjs');
     writeFileSync(script, readFileSync(join(REPO_ROOT, 'scripts/agent/negative-knowledge.mjs')));
     const ledger = join(root, LEDGER_REL_PATH);
@@ -167,4 +169,20 @@ test('manifest guidance pins the actual signature verifier call site', () => {
   const row = readFileSync(join(REPO_ROOT,LEDGER_REL_PATH),'utf8').trim().split('\n').map(JSON.parse).find(x=>x.id==='NK-010');
   assert.ok(row.paths.includes('apps/web/src/lib/manifest.ts'));
   assert.match(row.summary,/rejects missing compiled release keys and invalid signatures/);
+});
+
+test('context CLIs run through a symlinked checkout', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp-context-link-'));
+  try {
+    const linked = join(dir, 'checkout');
+    symlinkSync(REPO_ROOT, linked, process.platform === 'win32' ? 'junction' : 'dir');
+    for (const name of ['current-state', 'negative-knowledge', 'context-budget']) {
+      const script = join(linked, 'scripts/agent', name + '.mjs');
+      const output = execFileSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+      assert.match(output, /Usage:/, name);
+      assert.ok(output.includes(name + '.mjs'), name);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
