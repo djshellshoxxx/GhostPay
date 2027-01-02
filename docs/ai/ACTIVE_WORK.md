@@ -10,6 +10,18 @@ Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1
 
 Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`. Own only the following tests. Check plaintext v1 invoice opening with a required signer pin and no Web Crypto in `packages/invoice-schema/src/errorClasses.test.ts`. Check revoked scan routes before contact and between windows, and cancel one pending request after handshake, in `apps/web/src/lib/scanPrivacy.clients.test.ts`. Check wallet silence for blocked admission and during legacy duplicate migration and reopening in `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts` and `apps/web/src/lib/walletJournal.adversarial.test.ts`. Adapt only the uncovered cases from `f922e3cdf`, `797f75ac8`, `a6244991a` and `4f55f9ba2`. Preserve existing assertions, effective-window policy, capacity rules, disclosure behavior and all production code. Require focused tests, independent review and green hosted CI.
 
+## GP-0102-KEYBOARD · 2027-01-02
+
+Codex integration on `integration/0102-keyboard` from `45e350ce37cd6d26070419dc59905b55fc695f40`. Port the repeated Save focus behavior from `63c628e7ceef3a02a73457d522d9a03d866afbd0`. Own the pending-warning focus request in each direct form in `apps/web/src/views/Settings.tsx`, the Cancel focus effect in `apps/web/src/components/DowngradeConfirm.tsx` and related focus assertions in `apps/web/src/views/Settings.downgrade.test.tsx` and the two direct form cases in `apps/web/e2e/settings-downgrade-confirm.spec.ts`. Verify both keyboard and pointer submission, unchanged consent and storage, Escape boundaries and focus return. Preserve all save, readback, retry, display and RPC behavior. Require independent review and green hosted CI.
+
+## GP-0102-RECOVERY · browser recovery checks · 2027-01-02
+
+Codex integration, `integration/0102-recovery` after `78711f28bfd690dc36f16b86c1e07500aee48686`. Extend the GPA1 test claim with two isolated ports. Own only added imports, description, the first-write transaction hold and an appended case in `apps/web/e2e/crash-midwrite.spec.ts` and a focus-refresh case and the existing fixture’s delayed backup-inspection reopen race in `apps/web/src/components/ReconciliationLedger.revocation.test.tsx`. Kill the first vault write after its record is visible inside the transaction and before commit. Require an empty vault and a successful fresh save on restart. Preserve the original sweep lock through process death before the first mocked RPC reply. Keep delayed payment rows hidden on manual and idle lock and reject stale state after reopening. Leave process management, cleanup, held #1294 and runtime unchanged. Require independent review and fresh hosted CI.
+
+## GP-0102-RECOVERY · 2027-01-02
+
+Codex integration on `integration/0102-recovery` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Owns `packages/ux-vault/src/tag-archive-portable-memory.test.ts` and this claim. Port only the GPA1 inspection and decode call assertions from #906. Use the existing mock and real round trip. Verify no key derivation on inspection, one decode with header parameters and preserved wipe checks. No production, format, parameter, workflow or dependency change. Require independent review and green hosted CI.
+
 ## GP-0102-INTEGRATE-V1 · 2027-01-02
 
 Codex integration on `integration/0102-v1` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI.

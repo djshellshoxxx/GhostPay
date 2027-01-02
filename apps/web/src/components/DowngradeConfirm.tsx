@@ -8,10 +8,12 @@ import type { Translator } from '../i18n/translator';
  * what changes. Focus starts on Cancel, so Enter or Space on the default focus keeps the current settings; only an
  * explicit press of the confirm button saves. Both buttons are type="button": submitting the form again never confirms.
  * Focus returns to Cancel whenever the listed changes differ (a re-shown confirmation), so a repeated press or a held
- * Enter on the confirm button never saves a list the user has not seen.
+ * Enter on the confirm button never saves a list the user has not seen. Resubmitting the form brings the same
+ * warning back into view and focuses Cancel without changing what was reviewed.
  */
 export function DowngradeConfirm(props: {
   readonly list: readonly Downgrade[];
+  readonly focusRequest?: number;
   readonly t: Translator['t'];
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -20,7 +22,10 @@ export function DowngradeConfirm(props: {
   const uid = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   // A newly reviewed field may have the same public description, e.g. another private URL for the same chain.
-  useLayoutEffect(() => { cancel.current?.focus(); }, [list]);
+  useLayoutEffect(() => {
+    cancel.current?.focus();
+    cancel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [list, props.focusRequest]);
   return (
     <div role="alertdialog" aria-labelledby={`${uid}-h`} aria-describedby={`${uid}-d ${uid}-changes`} className="panel" data-downgrade-confirm=""
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); props.onCancel(); } }}>
