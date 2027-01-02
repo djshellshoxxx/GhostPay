@@ -1,15 +1,15 @@
 # GhostPay consolidation · January 2, 2027
 
-Updated 2027-01-02T04:47:45Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
+Updated 2027-01-02T05:03:43Z. Evidence only. Keep this branch separate from main. No release or deployment is requested.
 
 - Discovery main [`77188aad61f1608da73f7224f53f4c8955e5ed20`](https://github.com/djshellshoxxx/GhostPay/commit/77188aad61f1608da73f7224f53f4c8955e5ed20). The census included 57 open pull requests and 1,430 branch refs.
-- Current main [`9cc90d2de40796061a87a3ba06d687eb2ed82fae`](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae). [Hosted checks](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae/checks) show 20 in progress, 10 queued, 2 success.
-- GitHub reports 47 open PRs and 1,431 live branches. The tables preserve the original pins, including closed PRs and any disposable integration refs GitHub removes.
+- Current main [`9cc90d2de40796061a87a3ba06d687eb2ed82fae`](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae). [Hosted checks](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae/checks) show 35 success.
+- GitHub reports 48 open PRs and 1,432 live branches. The tables preserve the original pins, including closed PRs and any disposable integration refs GitHub removes.
 - Original PRs by decision at this checkpoint include 5 deferred, 2 duplicate, 41 held, 9 merged.
 
 ## Serialized queue
 
-Only the coordinator merges through the [integration lock](https://github.com/djshellshoxxx/GhostPay/blob/4e97cd5cb447a8bfdfc257c4c78ef6ce58d225d3/integration-lock.json). The [claim registry](https://github.com/djshellshoxxx/GhostPay/blob/21a966b4b4434c3ca17afadfbadae843e1503630/claims.json) records ownership. Discovery, source and queue pins are separate. A green donor does not qualify a different composition. Reviews are independent AI source checks. They confer no human approval or external audit.
+Only the coordinator merges through the [integration lock](https://github.com/djshellshoxxx/GhostPay/blob/4e97cd5cb447a8bfdfc257c4c78ef6ce58d225d3/integration-lock.json). The [claim registry](https://github.com/djshellshoxxx/GhostPay/blob/5a2da688a32777b60da878d15b0b5e0a0a02dd13/claims.json) records ownership. Discovery, source and queue pins are separate. A green donor does not qualify a different composition. Reviews are independent AI source checks. They confer no human approval or external audit.
 
 ### 1. EVM testnet, checkout and recovered tests · [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378)
 
@@ -46,7 +46,7 @@ Only the coordinator merges through the [integration lock](https://github.com/dj
 
 ### 4. Settings warning focus · [#1381](https://github.com/djshellshoxxx/GhostPay/pull/1381)
 
-**EXTERNALLY BLOCKED**. Merged with the reviewed tree. Awaiting the resulting main checks.
+**MERGED**. Result verified on main.
 
 - Isolated port from [`63c628e7ceef3a02a73457d522d9a03d866afbd0`](https://github.com/djshellshoxxx/GhostPay/commit/63c628e7ceef3a02a73457d522d9a03d866afbd0).
 - Base [`c22bde59d0c56bc1afa6332c97068e5f4494f215`](https://github.com/djshellshoxxx/GhostPay/commit/c22bde59d0c56bc1afa6332c97068e5f4494f215), integration head [`c6e7e0ef54a058dc526b119ebade64e8df99ac36`](https://github.com/djshellshoxxx/GhostPay/commit/c6e7e0ef54a058dc526b119ebade64e8df99ac36), tree `5b3ed4a6b7e00a7fbf862cb1258a971635cd5d63`.
@@ -54,12 +54,13 @@ Only the coordinator merges through the [integration lock](https://github.com/dj
 - Resulting main [`9cc90d2de40796061a87a3ba06d687eb2ed82fae`](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae). [Checks](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae/checks).
 - Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions.
 
-### 5. Offline invoices, fees, scan replay, wallet admission and vault recovery · local candidate
+### 5. Offline invoices, fees, scan replay, wallet admission and vault recovery · [#1382](https://github.com/djshellshoxxx/GhostPay/pull/1382)
 
-**REPAIRING**. The original test could confuse a hidden address with an empty tab. Added the empty-session assertions. Review and lean and full browser runs pending.
+**EXTERNALLY BLOCKED**. Waiting for all applicable hosted checks on the independently reviewed commit.
 
 - Isolated port from [`37760c3655c48fa190c0f2324072cb506cf1b88d`](https://github.com/djshellshoxxx/GhostPay/commit/37760c3655c48fa190c0f2324072cb506cf1b88d), [`18b367457103fb1731a5b4ef5c51faa37a010e47`](https://github.com/djshellshoxxx/GhostPay/commit/18b367457103fb1731a5b4ef5c51faa37a010e47), [`a6244991afd7e8f8310a88901940e0c7d95ed68d`](https://github.com/djshellshoxxx/GhostPay/commit/a6244991afd7e8f8310a88901940e0c7d95ed68d), [`4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535`](https://github.com/djshellshoxxx/GhostPay/commit/4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535), [`ce2b3418fb620ff5632adc1391d08073c06af7c0`](https://github.com/djshellshoxxx/GhostPay/commit/ce2b3418fb620ff5632adc1391d08073c06af7c0), [`afadc3015a7c02a93a8267986f251c014bc9d9e7`](https://github.com/djshellshoxxx/GhostPay/commit/afadc3015a7c02a93a8267986f251c014bc9d9e7), [`a364e421cb22eac60d387c87c7edc20a01fac4bf`](https://github.com/djshellshoxxx/GhostPay/commit/a364e421cb22eac60d387c87c7edc20a01fac4bf).
-- Base [`78711f28bfd690dc36f16b86c1e07500aee48686`](https://github.com/djshellshoxxx/GhostPay/commit/78711f28bfd690dc36f16b86c1e07500aee48686), integration head `2b798581699522f897b116e50114ab0c94342975`, tree `06ca11155e749604ec3330636e478d09acd12b01`.
+- Base [`9cc90d2de40796061a87a3ba06d687eb2ed82fae`](https://github.com/djshellshoxxx/GhostPay/commit/9cc90d2de40796061a87a3ba06d687eb2ed82fae), integration head [`3b111a4e3b58df951d0ad91ad64121e487a7771e`](https://github.com/djshellshoxxx/GhostPay/commit/3b111a4e3b58df951d0ad91ad64121e487a7771e), tree `eaa7119e0c900a9f6982ca4c90dcff1bba8da34a`.
+- Hosted check rollup on the integration head shows 20 in progress, 17 queued, 1 skipped, 2 success.
 - Check offline signer pins, payment amounts, late replay, route changes, cancellation, wallet silence during refused admission and two-tab vault recovery. Eight test files and an additive claim only.
 
 ## Post-merge verification
@@ -75,7 +76,7 @@ The [offline profile check](https://github.com/djshellshoxxx/GhostPay/actions/ru
 - Only the fresh salt and IV assertions from [#209](https://github.com/djshellshoxxx/GhostPay/pull/209), canonical Base64url and multipart QR assertions from [#906](https://github.com/djshellshoxxx/GhostPay/pull/906), and the [loopback refusal fixture](https://github.com/djshellshoxxx/GhostPay/commit/2591a2ee3a419b37a3a333140f0e0be88316efa7) enter the standard lane from those stacks. Parent holds stand.
 - A saved record survived the original first-write crash case. The 1.1-minute runtime is consistent with the 60-second stall expiring before the crash. There was no timing trace. The lean run recorded 11 passes and one failure at `8976d813bd7579c2abe765cf9004d6f04b111d03`. The revised test confirms the pending record with IndexedDB and holds that transaction open until the process dies. Three consecutive focused runs passed at `1866289a699020ff9b3756f0a6a993947d50ccd2`. Process cleanup, the empty-vault requirement and the fresh-save check remain intact.
 - Repeating Save on a pending privacy downgrade returns focus to Cancel. The exact Settings head passed 141 unit tests, six Chromium cases on each build and 16 additional local cases across four languages, including simultaneous warnings and simulated touch. The four catalogs retain the existing English Cancel label.
-- Seven test sources cover offline verification of a required signer pin, route revocation, cancellation after handshake, wallet silence during payment admission, full-range fee checks, late payment replay and a two-tab vault unlock after a memory wipe. The eight files change tests only. The historical PRs [#796](https://github.com/djshellshoxxx/GhostPay/pull/796), [#942](https://github.com/djshellshoxxx/GhostPay/pull/942) and [#914](https://github.com/djshellshoxxx/GhostPay/pull/914) stay closed. A separate pass on seven branches confirmed six duplicates and isolated this vault regression.
+- Seven test sources cover offline verification of a required signer pin, route revocation, cancellation after handshake, wallet silence during payment admission, full-range fee checks, late payment replay and a two-tab vault unlock after a memory wipe. The eight files change tests only. The historical PRs [#796](https://github.com/djshellshoxxx/GhostPay/pull/796), [#942](https://github.com/djshellshoxxx/GhostPay/pull/942) and [#914](https://github.com/djshellshoxxx/GhostPay/pull/914) stay closed. A separate pass on seven branches confirmed six duplicates and isolated this vault regression. Of the 713 originally unmerged refs, 166 had more than one best common ancestor with main. Per-base comparisons and an independent review confirmed three additional duplicates. See the linked evidence on the sweep lifecycle, W4 invoices and S6 branch rows.
 - A follow-up review matched six more of 14 previously deferred branch tips by behavior or historical patch. The other eight remain deferred. Another 18 checks matched 11 more historical sources, identified the two test donors above and retained the other five as deferred. The comparison links are recorded with each branch.
 - [#1073](https://github.com/djshellshoxxx/GhostPay/pull/1073) was closed as a duplicate. Its exact head is an ancestor of main and its sole handoff file is byte-identical. The source ref was retained.
 - V1 remains testnet only, disabled by default and excluded from lean. The [V1 decision](https://github.com/djshellshoxxx/GhostPay/blob/77188aad61f1608da73f7224f53f4c8955e5ed20/docs/ai/OWNER_SCOPE_20261230_PPV1.md), [scope constraints](https://github.com/djshellshoxxx/GhostPay/blob/77188aad61f1608da73f7224f53f4c8955e5ed20/AGENTS.md) and [remaining owner decisions](https://github.com/djshellshoxxx/GhostPay/blob/77188aad61f1608da73f7224f53f4c8955e5ed20/docs/consolidation/session8-20261230/DISPOSITIONS.md#owner-questions) govern the queue.
@@ -94,7 +95,8 @@ Owners include grouped assignments and branch families. Separate claim reference
 
 | PR | Exact source | Decision | GitHub | Checks at source | Disposition |
 |---|---|---|---|---|---|
-| [#1381](https://github.com/djshellshoxxx/GhostPay/pull/1381) | [`c6e7e0ef54`](https://github.com/djshellshoxxx/GhostPay/commit/c6e7e0ef54a058dc526b119ebade64e8df99ac36) | EXTERNALLY BLOCKED | MERGED | 1 neutral, 3 skipped, 36 success | Merged with the reviewed tree. Awaiting the resulting main checks. |
+| [#1382](https://github.com/djshellshoxxx/GhostPay/pull/1382) | [`3b111a4e3b`](https://github.com/djshellshoxxx/GhostPay/commit/3b111a4e3b58df951d0ad91ad64121e487a7771e) | EXTERNALLY BLOCKED | OPEN | 20 in progress, 17 queued, 1 skipped, 2 success | Waiting for all applicable hosted checks on the independently reviewed commit. |
+| [#1381](https://github.com/djshellshoxxx/GhostPay/pull/1381) | [`c6e7e0ef54`](https://github.com/djshellshoxxx/GhostPay/commit/c6e7e0ef54a058dc526b119ebade64e8df99ac36) | MERGED | MERGED | 1 neutral, 3 skipped, 36 success | Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions. |
 | [#1380](https://github.com/djshellshoxxx/GhostPay/pull/1380) | [`1866289a69`](https://github.com/djshellshoxxx/GhostPay/commit/1866289a699020ff9b3756f0a6a993947d50ccd2) | MERGED | MERGED | 1 neutral, 3 skipped, 39 success | Recover GPA1 inspection and decode assertions, retain the signed USDC sweep lock across browser death and reject stale focus reads after locking the ledger. Use a fresh vault handle for reopening the fixture. Keep the first-write transaction alive with a real IndexedDB read through the crash. |
 | [#1379](https://github.com/djshellshoxxx/GhostPay/pull/1379) | [`7c5f48f1af`](https://github.com/djshellshoxxx/GhostPay/commit/7c5f48f1afbfec560e4c94bdbf365801036f5b2a) | MERGED | MERGED | 1 neutral, 3 skipped, 43 success | Keep original V1 flows, correct a linting error and reject stale fee, scope or vault state before progressing. |
 | [#1378](https://github.com/djshellshoxxx/GhostPay/pull/1378) | [`dafc9345c6`](https://github.com/djshellshoxxx/GhostPay/commit/dafc9345c649e694f829c9d23159b22d7dad35cd) | MERGED | MERGED | 2 neutral, 3 skipped, 43 success | Keep Revoke and idle lock intact, verify journals and sweep state, pause late scan replays, recover four isolated test ports. |

@@ -1,12 +1,12 @@
 {
   "discovery": "77188aad61f1608da73f7224f53f4c8955e5ed20",
   "snapshot": {
-    "checked": "2027-01-02T04:47:45Z",
+    "checked": "2027-01-02T05:03:43Z",
     "main": "9cc90d2de40796061a87a3ba06d687eb2ed82fae",
     "newOrChanged": [],
-    "total": 47,
-    "refs": 1431,
-    "claims": "21a966b4b4434c3ca17afadfbadae843e1503630",
+    "total": 48,
+    "refs": 1432,
+    "claims": "5a2da688a32777b60da878d15b0b5e0a0a02dd13",
     "lock": "4e97cd5cb447a8bfdfc257c4c78ef6ce58d225d3"
   },
   "lanes": {
@@ -178,8 +178,8 @@
       "tree": "5b3ed4a6b7e00a7fbf862cb1258a971635cd5d63",
       "sources": [],
       "ports": [],
-      "status": "EXTERNALLY BLOCKED",
-      "blocker": "Merged with the reviewed tree. Awaiting the resulting main checks.",
+      "status": "MERGED",
+      "blocker": null,
       "summary": "Restore focus to Cancel on repeated Save while a privacy warning remains open. Preserve reviewed fields and consent. Added keyboard, pointer and real browser assertions.",
       "donors": {
         "fix/settings-downgrade-confirm-20261203": "63c628e7ceef3a02a73457d522d9a03d866afbd0"
@@ -200,23 +200,30 @@
       "lockReleased": "4e97cd5cb447a8bfdfc257c4c78ef6ce58d225d3",
       "mergedAt": "2027-01-02T04:47:16Z",
       "sourcePinsVerified": true,
-      "restored": []
+      "restored": [],
+      "mainChecks": {
+        "SUCCESS": 35
+      },
+      "allCheckRunsAtVerification": {
+        "SUCCESS": 35
+      },
+      "mainChecked": "2027-01-02T05:02:57Z"
     },
     "interop": {
       "name": "Offline invoices, fees, scan replay, wallet admission and vault recovery",
       "initialBase": "78711f28bfd690dc36f16b86c1e07500aee48686",
       "initialHead": "42181a543cc3c01a362bb7351a089a1828d85c35",
-      "base": "78711f28bfd690dc36f16b86c1e07500aee48686",
-      "sourceHead": "2b798581699522f897b116e50114ab0c94342975",
-      "tree": "06ca11155e749604ec3330636e478d09acd12b01",
-      "reviewedHead": "66caafb5330f5af824c50acb2bf9d2124dff09da",
+      "base": "9cc90d2de40796061a87a3ba06d687eb2ed82fae",
+      "sourceHead": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
+      "tree": "eaa7119e0c900a9f6982ca4c90dcff1bba8da34a",
+      "reviewedHead": "3b111a4e3b58df951d0ad91ad64121e487a7771e",
       "reviewedPaths": 9,
-      "status": "REPAIRING",
-      "blocker": "The original test could confuse a hidden address with an empty tab. Added the empty-session assertions. Review and lean and full browser runs pending.",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Waiting for all applicable hosted checks on the independently reviewed commit.",
       "sources": [],
       "ports": [],
       "summary": "Check offline signer pins, payment amounts, late replay, route changes, cancellation, wallet silence during refused admission and two-tab vault recovery. Eight test files and an additive claim only.",
-      "sourceReview": "Independent review requested the empty-session check at 83088a533ecb500341d0228993d7f3443c63cd36. The additional assertions are pending verification.",
+      "sourceReview": "An independent reviewer identified an ambiguous locked-state assertion and verified both added empty-session checks at 2b798581699522f897b116e50114ab0c94342975. All earlier assertions retained. A separate independent review passed on the final commit 3b111a4e3b58df951d0ad91ad64121e487a7771e and tree eaa7119e0c900a9f6982ca4c90dcff1bba8da34a. The eight tests retain their source versions and every previous claim is intact.",
       "donors": {
         "test/ghostpay-recovery-interoperability-20261120-9a4ab6": "37760c3655c48fa190c0f2324072cb506cf1b88d",
         "qa/private-scan-248-baseline-20261128": "18b367457103fb1731a5b4ef5c51faa37a010e47",
@@ -275,37 +282,37 @@
       "supplementHead": "2b798581699522f897b116e50114ab0c94342975",
       "supplementTree": "06ca11155e749604ec3330636e478d09acd12b01",
       "priorSupplement": "83088a533ecb500341d0228993d7f3443c63cd36",
-      "priorSupplementTree": "86b39f38aaccd4a4f17eef8c8fe269fa12eebe43"
+      "priorSupplementTree": "86b39f38aaccd4a4f17eef8c8fe269fa12eebe43",
+      "pr": 1382,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1382"
     }
   },
   "mainChecks": {
-    "queued": 10,
-    "in_progress": 20,
-    "success": 2
+    "success": 35
   },
   "mainWorkflows": [
-    {
-      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131644",
-      "name": "CI",
-      "id": 53250131644,
-      "status": "queued",
-      "conclusion": null,
-      "run_attempt": 1
-    },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131690",
       "name": "Hosting kit",
       "id": 53250131690,
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     },
     {
       "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131718",
       "name": "Privacy Pools V1 qualification",
       "id": 53250131718,
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    },
+    {
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53250131644",
+      "name": "CI",
+      "id": 53250131644,
+      "status": "completed",
+      "conclusion": "success",
       "run_attempt": 1
     }
   ]
