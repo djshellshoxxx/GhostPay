@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { keccak256 } from 'viem';
 import { acknowledgeBackupWaiver, generateKeys, ORIGIN } from './helpers';
+import { DESTINATION, installSweepNetwork, readSweepSnapshot, SWEEP_RPC } from './sweep-network';
+import { reviewSweep } from './sweep-review';
 
-// A crash in the middle of a write (beta tracker row 10). Unlike a reload, both cases SIGKILL the whole browser of a
-// persistent profile and then start a new browser on the same profile. Production code is unchanged; a test-only init
-// script holds the renderer inside the write so the kill lands before the write commits. Crashes during a sweep are
-// covered by recovery-matrix/sweep.matrix.ts.
+// Kill the entire browser and restart the same persistent profile. The vault cases straddle the first write.
+// The signed USDC case holds the first RPC response. The local-node matrix covers later settlement and replacement.
 test.setTimeout(240_000);
 test.skip(({ browserName }) => browserName !== 'chromium', 'The crash and restart use a persistent Chromium profile.');
 const slowExpect = expect.configure({ timeout: 45_000 });
@@ -135,4 +136,54 @@ test('encrypted vault: a crash inside the first vault write leaves no vault, nev
   await saveVault(profile.page);
   await slowExpect(savedMessage(profile.page)).toBeVisible();
   expect(await readVault(profile.page)).not.toBeNull();
+});
+
+test('a browser crash before the first USDC sweep response preserves the original unknown lock', async () => {
+  const { page, context } = profile;
+  const network = await installSweepNetwork(context, page, 'unknown');
+  await page.addInitScript((rpc) => {
+    localStorage.setItem('ghostpay.settings.v1', JSON.stringify({ rpcUrls: { '84532': rpc } }));
+  }, SWEEP_RPC);
+  await page.goto('/');
+  const meta = await generateKeys(page);
+  await saveVault(page);
+  await slowExpect(savedMessage(page)).toBeVisible();
+  const mine = network.setPayment(meta);
+
+  await nav(page).getByRole('button', { name: 'Scan and receive' }).click();
+  await page.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
+  await page.getByLabel('Start block').fill('0');
+  await page.getByRole('button', { name: 'Start scan' }).click();
+  await slowExpect(page.getByText(/Finished\. 1 announcements checked, 1 payments found\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Sweep this payment' }).click();
+  const sweep = page.locator('section[aria-labelledby="sw-h"]');
+  await sweep.getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
+  await expect(sweep.getByText('5 USDC', { exact: true })).toBeVisible();
+  await sweep.getByLabel(/Directly/).check();
+  await sweep.getByLabel('Destination address (your own wallet)').fill(DESTINATION);
+  await sweep.getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
+  const { sign } = await reviewSweep(sweep, { asset: 'USDC', balance: network.state.amount, destination: DESTINATION });
+  expect(await readSweepSnapshot(page)).toEqual([]);
+  await sign.click();
+  // The helper has checked the signed transfer and captured IndexedDB before holding this response.
+  await slowExpect.poll(() => network.state.releaseBroadcast !== undefined).toBe(true);
+  try {
+    await crash(profile);
+  } finally {
+    network.state.releaseBroadcast?.();
+  }
+  expect(network.state.raws.length).toBe(1);
+  const [raw] = network.state.raws;
+  if (raw === undefined) throw new Error('Missing held USDC sweep');
+  const lock = { chainId: 84532, owner: mine.stealthAddress, nonce: 0, expectedHash: keccak256(raw), status: 'unknown-after-handoff' };
+  expect(network.state.handoffSnapshots).toEqual([[lock]]);
+
+  await restart(profile);
+  expect(await readSweepSnapshot(profile.page)).toEqual([lock]);
+  await expect(savedHeading(profile.page)).toBeVisible();
+  await profile.page.getByLabel('Vault passphrase').fill(PASS);
+  await profile.page.getByRole('button', { name: 'Unlock saved vault' }).click();
+  await acknowledgeBackupWaiver(profile.page);
+  await slowExpect(profile.page.getByText(meta, { exact: true })).toBeVisible();
+  expect(await readSweepSnapshot(profile.page)).toEqual([lock]);
 });
