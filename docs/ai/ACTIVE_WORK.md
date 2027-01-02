@@ -9310,3 +9310,14 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: PR `#1369` (`vaultStorage.ts`, `VaultGate.tsx`, `artifacts.ts`, `recovery.ts`), PR `#1352`, PR `#1370`, Codex PR `#1368` and `storage.matrix.ts`, held PR `#1138`, lean beta bundles, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: `receiptFor` requires `'0x0'|'0x1'` status and `CONFIRMATIONS` for reverted receipts and retries transient `eth_blockNumber` errors; `webCrypto` aborts artifact-fetch spawns and terminates running workers on vault lock/unmount (`VAULT_LOCKED`), rotating a fresh `AbortController` per unlock; `DepositSection.sign()` fails cleanly with `planStale` when `payment()` is undefined and defers `linkInvoice` until `ws.session.deposit()` succeeds; `BackupSection.verify()` refuses files > 16 MiB before calling `file.text()`.
+
+## GP-0102-PORTABLE-NET-TRANSPORT-HEX · net-transport SOCKS credential hex uses audited noble helper · 2027-01-02
+
+- Worker: Claude (Duet "Portable modules" task, one small behaviour-preserving step)
+- Branch: `claude/portable-modules-817v4w` (base `origin/main` `8adaf129f9abd1f226d92150bf1d29f470bdf096`)
+- Owned paths:
+  - `packages/net-transport/src/credentials.ts`
+  - `docs/ai/PORTABILITY_LOG.md`, `docs/ai/HANDOFF.md` (additive entries only)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: every file in the 47 open PRs (checked by exact-head diff), stopped/deferred features (F04/F05/F10 and the rest), contracts, workflows, dependencies and lockfile.
+- Acceptance: `CredentialSource` output byte-identical (existing `core.test.ts` deterministic-injection test pins `gp1-sweep-abab…` / `abab…`); `affected.mjs --files packages/net-transport/src/credentials.ts --run --checks typecheck,lint,test` no worse than the baseline on main; draft PR only, no merge.

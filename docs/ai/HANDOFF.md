@@ -1,5 +1,14 @@
 # AI development handoff
 
+## Portable step: net-transport credential hex via noble · 2027-01-02 UTC
+
+- **Branch & commits:** `claude/portable-modules-817v4w` · base `8adaf129f9abd1f226d92150bf1d29f470bdf096` · draft PR (see PORTABILITY_LOG.md)
+- **Scope:** `packages/net-transport/src/credentials.ts` private `hex()` replaced by `bytesToHex` from `@noble/hashes` (already a dependency). No behaviour, dependency, contract or workflow change. No merge; integration lock not taken (no integration).
+- **Checks actually run** (Node 22.24.0): see `docs/ai/PORTABILITY_LOG.md` 2027-01-02 entry; baseline and after identical.
+- **Navigation / index status:** `package-map.mjs --check` current.
+- **Blockers / open risks / overlaps:** none; no open PR touches this file.
+- **Next independent step:** next portability step in a lean-core package, same baseline/after rule.
+
 ## Consolidation Batch 5 (parallel 5-team wave) · 2026-12-22 UTC
 
 - **Branch & base:** `integration/batch-5-20261222` branched from `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`. Enforced `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`: zero new third-party deps, no locale/lockfile churn, zero changes to the ten stopped products or paused/canceled/frozen cryptography, and all donor branch refs preserved intact on `origin`.
