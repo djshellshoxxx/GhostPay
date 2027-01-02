@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:23:29Z",
+  "updated_at": "2027-01-02T13:35:06Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4912,9 +4912,9 @@
         "apps/web/src/lib/invoicePasteBoundary.test.ts"
       ],
       "scope": "Refuse silently normalized invoice pastes in Pay and receipt entry while preserving valid links and newer-version diagnostics. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "3f1106ab22481bb334acddfe4be1aa30f986f7c2",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-C",
@@ -4928,9 +4928,9 @@
         "apps/web/src/components/ReconciliationLedger.invoices.test.tsx (payment selection only)"
       ],
       "scope": "Identify each verified ledger save action by payment and test correct selection without changing payment finality. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "2b63010f26fea26bfcbd2bda48f6c7b1b42e38a2",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-D",
@@ -4946,9 +4946,9 @@
         "apps/web/src/views/SellerPairing.test.tsx (cancel only)"
       ],
       "scope": "Keep pairing input on cancelled file selection. Clear stale copy feedback on retry without moving focus. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "00d1d31d4b0313943de51b0559da788cdca6cb68",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-G",
@@ -4964,9 +4964,9 @@
         "apps/web/src/lib/qrMultipart.test.ts"
       ],
       "scope": "Refuse empty and invalid display QR inputs. Refuse sparse invoice draft items before sealing and verify the draft round trip. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "5501a44363a4f50b73c30383ebfeeabadbb0fc0c",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-REPLAY-713A",
@@ -5008,9 +5008,9 @@
         "packages/sdk/src/invoiceLinks.test.ts (URL size boundaries)"
       ],
       "scope": "Keep generated SDK checkout URLs within parser limits after URL normalization and composition. Test successful boundary round trips and rejected overflows. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "84149437c4ae82e77693d47599ae9838562fd1bd",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-EVM",
@@ -5024,9 +5024,9 @@
         "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
       ],
       "scope": "Exclude malformed indexed address words from the ERC-20 transfer count, preserving existing estimate semantics. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "8b7c8818f27390537da03e9e0b40e7a3e8998e94",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-0102-AG-RELEASE-HASH-ONCE",
@@ -5077,9 +5077,9 @@
         "apps/web/src/lib/scanClient.historicalMatch.test.ts"
       ],
       "scope": "Retain below-cursor historical blocks when a returned ID did not yield a seller match. Verify subsequent healthy resume. Excludes finality tail, provider lag, network, Tor, recovery and scanPresentation tests. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "b22560dd73c4bb9da87d6f241c178695152d3a48",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-LANG-713A",
@@ -5110,9 +5110,9 @@
         "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
       ],
       "scope": "Distinguish no matching local ledger results from no saved records. Localized search feedback only, no changes to registration, export or recovery. Local only, secondary integration held for #1384 and #1387.",
-      "heartbeat_at": "2027-01-02T12:52:55Z",
+      "heartbeat_at": "2027-01-02T13:35:06Z",
       "head_sha": "61f778dfee6c02bbbf9284ceffde9d9dceac5804",
-      "verification": "Local source review and focused regressions passed. Combined bf7562a49 passed typecheck, lint and 45 Chromium cases. Broader coverage failures under investigation. No hosted CI or integration pending #1384 and #1387."
+      "verification": "Eight local branches reviewed at their pins. Combined bf7562a49 passed typecheck, lint and 47 synthetic Chromium cases. Broader tests under investigation. No hosted CI or integration while #1384 or #1387 is pending."
     },
     {
       "id": "GP-NIGHT-0102-QR-713A",
@@ -5472,6 +5472,19 @@
       },
       "updated_at": "2027-01-02T13:20:19Z",
       "local_review_head": "a7e28e4dff51369e152e06883b35cbe5bb2aa3fe"
+    },
+    {
+      "id": "GP-NIGHT-0102-OP",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-op",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T13:35:06Z",
+      "status": "active",
+      "paths": [
+        "packages/cli/src/commands/invoice.ts (parseInvoiceInput URL normalization guard only)",
+        "packages/cli/src/invoice-parity.test.ts (URL control and whitespace boundaries only)"
+      ],
+      "scope": "Align offline product invoice link verification with Pay and receipts when URL parsing would silently drop controls. Preserve JSON and newer-version diagnostics. No engineering CLI or priority paths. Local only, held until #1384 and #1387 integrate."
     }
   ],
   "observed_external": [
