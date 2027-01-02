@@ -1,0 +1,31 @@
+diff --git a/apps/web/src/lib/payExec.recheckApproval.test.ts b/apps/web/src/lib/payExec.recheckApproval.test.ts
+index c6d9a8110..6ee733f9c 100644
+--- a/apps/web/src/lib/payExec.recheckApproval.test.ts
++++ b/apps/web/src/lib/payExec.recheckApproval.test.ts
+@@ -133,9 +133,23 @@ describe('recheckApproval: the recorded approval hash, checked again without sen
+     let stale = false;
+     const sleeps: number[] = [];
+-    const rt: Runtime = { rpc: slowChain(wallet, state), nowSeconds: () => NOW, sleep: (ms) => { sleeps.push(ms); stale = true; return Promise.resolve(); } };
++    const rpc = slowChain(wallet, state);
++    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep: (ms) => { sleeps.push(ms); stale = true; return Promise.resolve(); } };
++    const changed = new Error('checkout changed');
+     const assertCurrent = (): void => {
+-      if (stale) throw new Error('checkout changed');
++      if (stale) throw changed;
+     };
+-    await expect(recheckApproval(session, ctx, plan, HASH, rt, noStatus, assertCurrent)).rejects.toThrow(/checkout changed/);
++    // The approval already has a hash. Preserve the diagnostic internally and the unresolved outcome for the payer.
++    let error: unknown;
++    try {
++      await recheckApproval(session, ctx, plan, HASH, rt, noStatus, assertCurrent);
++    } catch (e) {
++      error = e;
++    }
++    expect(error).toBeInstanceOf(PostBroadcastError);
++    expect(error instanceof PostBroadcastError && error.cause).toBe(changed);
++    expect(error).toMatchObject({ hash: HASH, outcome: { phase: 'verification-incomplete', hash: HASH } });
++    expect(userMessage(error)).not.toContain(changed.message);
++    expect(rpc.calls.filter((call) => call.method === 'eth_call')).toHaveLength(1);
++    expect(sends(wallet)).toBe(1);
+     expect(sleeps).toEqual([1500]);
+   });

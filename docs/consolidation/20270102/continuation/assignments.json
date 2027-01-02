@@ -1,0 +1,458 @@
+[
+  {
+    "id": "GP-NIGHT-0102-B",
+    "branch": "secondary/gp-night-0102-b",
+    "status": "active",
+    "head_sha": "3f1106ab22481bb334acddfe4be1aa30f986f7c2",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Refuse silently normalized invoice pastes in Pay and receipt entry while preserving valid links and newer-version diagnostics. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/fragment.ts (paste normalization only)",
+      "apps/web/src/lib/receipts.ts (receiptInvoiceFragment only)",
+      "apps/web/src/lib/invoicePasteBoundary.test.ts"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-C",
+    "branch": "secondary/gp-night-0102-c",
+    "status": "active",
+    "head_sha": "2b63010f26fea26bfcbd2bda48f6c7b1b42e38a2",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Identify each verified ledger save action by payment and test correct selection without changing payment finality. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/ReconciliationLedger.tsx (MatchLedgerAction identity label only)",
+      "apps/web/src/components/ReconciliationLedger.invoices.test.tsx (payment selection only)"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-D",
+    "branch": "secondary/gp-night-0102-d",
+    "status": "active",
+    "head_sha": "00d1d31d4b0313943de51b0559da788cdca6cb68",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Keep pairing input on cancelled file selection. Clear stale copy feedback on retry without moving focus. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/Common.tsx (CopyButton click only)",
+      "apps/web/src/components/Common.test.tsx (retry only)",
+      "apps/web/src/views/SellerPairing.tsx (onFile empty selection only)",
+      "apps/web/src/views/SellerPairing.test.tsx (cancel only)"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-G",
+    "branch": "secondary/gp-night-0102-g",
+    "status": "active",
+    "head_sha": "5501a44363a4f50b73c30383ebfeeabadbb0fc0c",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Refuse empty and invalid display QR inputs. Refuse sparse invoice draft items before sealing and verify the draft round trip. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/invoiceDraft.ts (validDraft item validation only)",
+      "apps/web/src/lib/invoiceDraft.test.ts (sparse item only)",
+      "apps/web/src/lib/qrMultipart.ts (display input validation)",
+      "apps/web/src/lib/qrMultipart.test.ts"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-REPLAY-713A",
+    "branch": "secondary/gp-night-0102-replay-713a",
+    "status": "ready_for_review",
+    "head_sha": "43f7937b0df0bf92fae641f58fde4d39599c36be",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Test interrupted and repeated scan presentation with distinct same-address transfers, omission and finality via synthetic providers only",
+    "paths": [
+      "apps/web/src/lib/scanPresentation.resume.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-PRINT-713A",
+    "branch": "secondary/gp-night-0102-print-713a",
+    "status": "ready_for_review",
+    "head_sha": "ed1db2654ae32ca1d439e771a97e78386bc0ea07",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Revoke stale print selection on masking without dropping live document state. Require red/green portal regression and browser checks. D extension. Verify masking, keyboard focus and fresh bill printing in lean Chromium.",
+    "paths": [
+      "apps/web/src/lib/usePrintTarget.ts",
+      "apps/web/src/lib/usePrintTarget.test.tsx",
+      "apps/web/e2e/print-mask.spec.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-A",
+    "branch": "secondary/gp-night-0102-a",
+    "status": "active",
+    "head_sha": "84149437c4ae82e77693d47599ae9838562fd1bd",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Keep generated SDK checkout URLs within parser limits after URL normalization and composition. Test successful boundary round trips and rejected overflows. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "packages/sdk/src/builder.ts (encodeCheckoutLink only)",
+      "packages/sdk/src/invoiceLinks.test.ts (URL size boundaries)"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-EVM",
+    "branch": "secondary/gp-night-0102-evm",
+    "status": "active",
+    "head_sha": "8b7c8818f27390537da03e9e0b40e7a3e8998e94",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Exclude malformed indexed address words from the ERC-20 transfer count, preserving existing estimate semantics. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/scanSpam.ts (estimateSimilarTransfers only)",
+      "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-HIST",
+    "branch": "secondary/gp-night-0102-hist",
+    "status": "active",
+    "head_sha": "b22560dd73c4bb9da87d6f241c178695152d3a48",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Retain below-cursor historical blocks when a returned ID did not yield a seller match. Verify subsequent healthy resume. Excludes finality tail, provider lag, network, Tor, recovery and scanPresentation tests. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/scanClient.ts (historical replay after provider agreement before onPageMatches only)",
+      "apps/web/src/lib/scanClient.historicalMatch.test.ts"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-LANG-713A",
+    "branch": "secondary/gp-night-0102-lang-713a",
+    "status": "ready_for_review",
+    "head_sha": "916913df9aec12e4e48f2bb4e2aee1f317a24e77",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Presentation only, local pending #1384/#1387. Mark the actual language and direction of the lock button and key-retention explanation, preserving accessible hint and keyboard focus.",
+    "paths": [
+      "apps/web/src/components/LockNowButton.tsx",
+      "apps/web/src/components/LockNowButton.language.test.tsx",
+      "apps/web/e2e/lock-language.spec.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-SEARCH",
+    "branch": "secondary/gp-night-0102-search",
+    "status": "active",
+    "head_sha": "61f778dfee6c02bbbf9284ceffde9d9dceac5804",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Distinguish no matching local ledger results from no saved records. Localized search feedback only, no changes to registration, export or recovery. Local only, secondary integration held for #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/ReconciliationLedger.tsx (visible.length empty state only)",
+      "apps/web/src/components/ReconciliationLedger.test.tsx (filter empty state only)",
+      "apps/web/locales/{ar,en,es,ja}.json (ledger.noSearchResults only)",
+      "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
+    ],
+    "heartbeat_at": "2027-01-02T12:52:55Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-QR-713A",
+    "branch": "secondary/gp-night-0102-qr-713a",
+    "status": "ready_for_review",
+    "head_sha": "07a8b2f53a9468fcafe44d40b54288ebe2b88ec5",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384/#1387. Require local receipt QR fields and quote types to match LocalReceipt before classification. Preserve unsupported versions and unverified status. Only detectPaymentProof and its tests.",
+    "paths": [
+      "apps/web/src/lib/qrClassify.ts",
+      "apps/web/src/lib/qrClassify.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-713A-QR",
+    "branch": "gp-night-0102/B",
+    "status": "ready_for_review",
+    "head_sha": "8899cd542a5686701a1e1b2be3344ddf5781427e",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Abort stalled scan promptly and release original tracks on errors with deterministic tests.",
+    "paths": [
+      "packages/qr-exchange/src/camera.ts",
+      "packages/qr-exchange/src/camera.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-713A-LEGACY",
+    "branch": "gp-night-0102/C",
+    "status": "ready_for_review",
+    "head_sha": "6f65e95322cd99e6e1385fc7e0bbdea632caf44b",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Require readback after deleting legacy data before announcing success.",
+    "paths": [
+      "apps/web/src/lib/reconciliationLedger.ts",
+      "apps/web/src/lib/reconciliationLedger.deletion.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-713A-DIALOG",
+    "branch": "gp-night-0102/D",
+    "status": "ready_for_review",
+    "head_sha": "cb2ae4626cbb4b7452d7c999e9a9234ec71258a5",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Preserve dirty drafts, history and existing unload protections when dialog operations fail.",
+    "paths": [
+      "apps/web/src/views/SettingsDraft.tsx",
+      "apps/web/src/views/Settings.leaveGuard.test.tsx",
+      "apps/web/src/views/SettingsDraft.css"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N2-B",
+    "branch": "secondary/gp-night-0102-n2-b",
+    "status": "ready_for_review",
+    "head_sha": "a60f5502ff22ac93e3c3c62300e836d33fbb9a0e",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Keep SDK invoice event subscriptions independent and cleanup idempotent. Local only pending #1384 and #1387.",
+    "paths": [
+      "packages/sdk/src/events.ts",
+      "packages/sdk/src/events.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N2-C",
+    "branch": "secondary/gp-night-0102-n2-c",
+    "status": "ready_for_review",
+    "head_sha": "4168989be3bc799e3d241a89d533c465c3412c33",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Skip invalid wire row types without losing valid scan matches. No performance or finality work. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/scannerCore.ts (WireLog row validation only)",
+      "apps/web/src/lib/scannerCore.test.ts (invalid row regression only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N2-D",
+    "branch": "secondary/gp-night-0102-n2-d",
+    "status": "ready_for_review",
+    "head_sha": "05fcbe4ffe41ce8fda722f09b3a0597894b620d8",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Restore focus on involuntary manual retention preview dismissal. No changes to spacing or retention policy. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/src/components/MetadataRetentionControls.tsx (focus only)",
+      "apps/web/src/components/MetadataRetentionControls.test.tsx (focus only)",
+      "apps/web/e2e/retention-resume.spec.ts (focus only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N2-G",
+    "branch": "secondary/gp-night-0102-n2-g",
+    "status": "ready_for_review",
+    "head_sha": "e7a7731b82def152113f6eab1e2b74809c9cc87a",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Use one EIP-3770 registry snapshot per payment URI parse. Local only pending #1384 and #1387.",
+    "paths": [
+      "packages/payment-uri/src/parse.ts",
+      "packages/payment-uri/src/eip3770.registry.test.ts"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-B",
+    "branch": "secondary/gp-night-0102-nb-b",
+    "status": "ready_for_review",
+    "head_sha": "3aa89fac0edb0985ea82fa0f8978889998f8b9a9",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Match SDK invoice schema token and compressed prefix syntax to existing runtime checks.",
+    "paths": [
+      "packages/sdk/src/schemas.ts (invoice address syntax only)",
+      "packages/sdk/src/schemas.test.ts (invoice address cases)",
+      "packages/sdk/schema/invoice.v1.schema.json (generated address syntax)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-D",
+    "branch": "secondary/gp-night-0102-nb-d",
+    "status": "ready_for_review",
+    "head_sha": "ba59079e717b6f88c933cfa746d1186782a7e30b",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Preserve keyboard focus at inline multipart QR boundaries. Excludes full-screen and downloads.",
+    "paths": [
+      "apps/web/src/components/QrFrame.tsx (inline previous/next focus only)",
+      "apps/web/src/components/QrFrame.test.tsx (inline boundary focus only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-C",
+    "branch": "secondary/gp-night-0102-nb-c",
+    "status": "ready_for_review",
+    "head_sha": "396485b399943f0821044761e07796873f2ae4e9",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Keep saved-payment replay disclosure visible during automatic private scan resumption. No scan, route or finality changes.",
+    "paths": [
+      "apps/web/src/views/Scan.tsx (replayDisclosure condition only)",
+      "apps/web/src/views/Scan.privateCheckpoint.test.tsx (automatic disclosure fixture only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-N2-A",
+    "branch": "secondary/gp-night-0102-n2-a",
+    "status": "ready_for_review",
+    "head_sha": "97d8da222fb9d33f379e7eb3dcb92361909c5154",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Keep returned invoice protection labels aligned with the encoding options across asynchronous completion. Local only pending #1384 and #1387.",
+    "paths": [
+      "apps/web/src/lib/invoiceCreate.ts (protection settings and returned flags only)",
+      "apps/web/src/lib/invoiceCreate.test.ts (in-flight form mutation only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-G",
+    "branch": "secondary/gp-night-0102-nb-g",
+    "status": "ready_for_review",
+    "head_sha": "20adbcac448ef53047368615c429508daf89d72a",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Cancel an outstanding manual QR import when Start over clears a partial transfer. Preserve ongoing camera scanning, Tor readback and focus behavior.",
+    "paths": [
+      "apps/web/src/components/CameraImporter.tsx (multipart startOver manual import cancellation only)",
+      "apps/web/src/components/CameraImporter.multipart.test.tsx (late manual import after Start over only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-0102B-HOME",
+    "branch": "integration/0102b-home",
+    "status": "ready_for_review",
+    "head_sha": "0608556fe937cbe92e83683fb984da2e9ac70942",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.",
+    "paths": [
+      "apps/web/src/lib/release.test.ts",
+      "apps/web/src/lib/release.ts",
+      "apps/web/src/views/Home.release.test.tsx",
+      "apps/web/src/views/Home.tsx",
+      "docs/consolidation/session8-20261230/LEDGER.md",
+      "docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md",
+      "packages/invoice-schema/src/receipts.test.ts"
+    ],
+    "pr": 1393,
+    "heartbeat_at": "2027-01-02T13:08:25Z",
+    "updated_at": "2027-01-02T13:08:25Z",
+    "publishedTip": "0608556fe937cbe92e83683fb984da2e9ac70942"
+  },
+  {
+    "id": "GP-0102B-PAY",
+    "branch": "integration/0102b-pay",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Review and integrate released #1392. Checkout unreadable settings and journal resume only. Preserve consent and pending migration or reconciliation errors. Keep Tor handoff, transaction status and other checkout work out. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.",
+    "paths": [
+      "apps/web/src/components/WalletAttempts.journalBlocked.test.tsx",
+      "apps/web/src/components/WalletAttempts.tsx",
+      "apps/web/src/views/Pay.privacy.test.tsx",
+      "apps/web/src/views/Pay.tsx"
+    ],
+    "heartbeat_at": "2027-01-02T12:48:31Z",
+    "publishedTip": null
+  },
+  {
+    "id": "GP-0102B-LEDGER",
+    "branch": "docs/consolidation-0102",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Continue the January 2 inventory and serialized queue. Keep the first census intact. Evidence only. Never merge this branch.",
+    "paths": [
+      "docs/consolidation/20270102/continuation/"
+    ],
+    "heartbeat_at": "2027-01-02T12:48:31Z",
+    "publishedTip": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5"
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-G2",
+    "branch": "secondary/gp-night-0102-nb-g2",
+    "status": "ready_for_review",
+    "head_sha": "d4ee5a492b97e6d8e20785bd1aaa243b5fc6eab9",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Preserve refusal of a looping multipart QR if the manual file chooser reports an empty selection. No changes to readback or camera code.",
+    "paths": [
+      "apps/web/src/components/CameraImporter.tsx (readImage empty selection guard only)",
+      "apps/web/src/components/CameraImporter.multipart.test.tsx (empty file selection after refusal only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-B2",
+    "branch": "secondary/gp-night-0102-nb-b2",
+    "status": "active",
+    "base_sha": "3aa89fac0edb0985ea82fa0f8978889998f8b9a9",
+    "scope": "Local only pending #1384 and #1387. Stacked on NB-B. Reject control characters in portable v1 invoice descriptions and memos per validatePrivatePart, preserving LF in memos. No validator or signing changes.",
+    "paths": [
+      "packages/sdk/src/schemas.ts (text control patterns only)",
+      "packages/sdk/src/schemas.test.ts (control parity fixtures only)",
+      "packages/sdk/schema/invoice.v1.schema.json (generated text patterns)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-G3",
+    "branch": "secondary/gp-night-0102-nb-g3",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Validate all pasted GPQ1 lines before delivering a complete transfer. Preserve the draft on trailing errors and accept identical repeated parts. No readback, camera or invoice parsing changes.",
+    "paths": [
+      "apps/web/src/components/CameraImporter.tsx (feedParts complete batch handling only)",
+      "apps/web/src/components/CameraImporter.multipart.test.tsx (multi-line trailing part cases only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-C2",
+    "branch": "secondary/gp-night-0102-nb-c2",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Refresh the local tags list after the selected chain payment card successfully saves a tag. No change to vault access, obsolete tag lookup, recovery or scan behavior.",
+    "paths": [
+      "apps/web/src/views/Scan.tsx (successful card save triggers local list refresh only)",
+      "apps/web/e2e/flows.spec.ts (Local client tags post-save and lock assertions only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-NIGHT-0102-NB-G4",
+    "branch": "secondary/gp-night-0102-nb-g4",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Local only pending #1384 and #1387. Ignore repeated camera frames of the same refused multipart session before invalidating the host error. Keep invalidation on new attempts. No QR reader, permission or payment changes.",
+    "paths": [
+      "apps/web/src/components/CameraImporter.tsx (refused session guard before camera submit only)",
+      "apps/web/src/components/CameraImporter.multipart.test.tsx (refused session host feedback only)"
+    ],
+    "publishedTip": null
+  },
+  {
+    "id": "GP-0102B-PROVIDER",
+    "branch": "integration/0102b-provider",
+    "status": "active",
+    "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+    "scope": "Move the ten existing synthetic #1385 provider checks under the existing testnet test glob. Preserve assertions. Verify discovery once, both script suites, independent review and hosted CI. Tests only. No workflow, real RPC, release or activation changes. Also recover two duplicate-provider test cases from the named #1385 source at 64f7b6fda143246234bb47338fbf8179a6469b9a. Limit the web change to that coverage on the landed guard. Preserve the separate #1252 conflict work, settings persistence and all held implementation.",
+    "paths": [
+      "scripts/sepolia-provider.test.mjs",
+      "scripts/testnet/sepolia-provider.test.mjs",
+      "apps/web/src/AppShell.settingsSync.test.tsx"
+    ],
+    "heartbeat_at": "2027-01-02T13:14:13Z",
+    "updated_at": "2027-01-02T13:14:13Z",
+    "publishedTip": null
+  }
+]

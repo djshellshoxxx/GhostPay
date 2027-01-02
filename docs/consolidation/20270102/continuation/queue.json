@@ -1,0 +1,88 @@
+{
+  "asOf": "2027-01-02T13:16:05Z",
+  "initialVerified": "8adaf129f9abd1f226d92150bf1d29f470bdf096",
+  "resumedFrom": "713a47beb603a12bf8d5db144301fd0796528328",
+  "main": "713a47beb603a12bf8d5db144301fd0796528328",
+  "mainJobs": {
+    "SUCCESS": 35
+  },
+  "mainActions": {
+    "SUCCESS": 3
+  },
+  "registry": "09a8e6c215f3fd76e364afcbaf2dcc075f9c1ba8",
+  "coordination": "3ab8b3716e41b6fbf601f23339ed22e21c62e025",
+  "lease": {
+    "owner": "GP-0102-MERGE-1382",
+    "generation": 131,
+    "status": "released",
+    "released_at": "2027-01-02T05:21:50Z",
+    "expires_at": "2027-01-02T05:51:34.652Z"
+  },
+  "evidenceParent": "a44e803d2b0dab000efc78a2e18bbc99b1f016e5",
+  "open": 57,
+  "prs": 73,
+  "openDecisions": {
+    "EXTERNALLY BLOCKED": 1,
+    "REPAIRING": 3,
+    "ACTIVE": 6,
+    "HELD": 41,
+    "DEFERRED": 5,
+    "DUPLICATE": 1
+  },
+  "liveBranches": 1441,
+  "liveBranchDecisions": {
+    "MERGED": 720,
+    "DEFERRED": 491,
+    "HELD": 138,
+    "DUPLICATE": 65,
+    "PARTIALLY INTEGRATED": 14,
+    "ACTIVE": 9,
+    "REPAIRING": 3,
+    "EXTERNALLY BLOCKED": 1
+  },
+  "branchRecords": 1447,
+  "registeredLocalClaims": {
+    "active": 12,
+    "ready_for_review": 17
+  },
+  "submitted": {
+    "home": {
+      "lane": "home",
+      "base": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "tree": "9ea50d178aa243df1b94f724eb9cc88be9456bdb",
+      "branch": "integration/0102b-home",
+      "sources": {
+        "1390": "90c328ca2ee37dcc96b887e000ba69bb21ee39e2",
+        "1391": "25918a9608615abdf063c3404a4cfcfb51919283"
+      },
+      "priorReviewedHead": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "initialComposition": "c34b6a87beeb7a133f908fb94fc65c299563ea7f",
+      "paths": [
+        "apps/web/src/lib/release.test.ts",
+        "apps/web/src/lib/release.ts",
+        "apps/web/src/views/Home.release.test.tsx",
+        "apps/web/src/views/Home.tsx",
+        "docs/ai/ACTIVE_WORK.md",
+        "docs/consolidation/session8-20261230/LEDGER.md",
+        "docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md",
+        "packages/invoice-schema/src/receipts.test.ts"
+      ],
+      "claimLinesAdded": 28,
+      "claimLinesRemoved": 0,
+      "reviewedHead": "0608556fe937cbe92e83683fb984da2e9ac70942",
+      "review": "reviews/home-composed.md",
+      "verified": "2027-01-02T13:08:11Z",
+      "pr": 1393,
+      "url": "https://github.com/djshellshoxxx/GhostPay/pull/1393",
+      "status": "EXTERNALLY BLOCKED",
+      "blocker": "Waiting for hosted checks on the composed tree and final coordination.",
+      "created": "2027-01-02T13:08:22Z",
+      "claims": [
+        "GP-0102B-HOME",
+        "GP-0102-AG-RELEASE-HASH-ONCE",
+        "GP-0102-AG-RECEIPT-DOCS"
+      ]
+    }
+  }
+}

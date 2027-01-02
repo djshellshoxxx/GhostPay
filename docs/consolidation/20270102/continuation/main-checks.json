@@ -1,0 +1,389 @@
+{
+  "sha": "713a47beb603a12bf8d5db144301fd0796528328",
+  "checked": "2027-01-02T13:15:53Z",
+  "jobs": [
+    {
+      "id": 165064015373,
+      "name": "typescript",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165064015373",
+      "started_at": "2027-01-02T12:58:18Z",
+      "completed_at": "2027-01-02T12:58:22Z"
+    },
+    {
+      "id": 165057704629,
+      "name": "contracts",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165057704629",
+      "started_at": "2027-01-02T12:43:51Z",
+      "completed_at": "2027-01-02T12:43:54Z"
+    },
+    {
+      "id": 165057053433,
+      "name": "ts-test-web-coverage",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165057053433",
+      "started_at": "2027-01-02T12:40:59Z",
+      "completed_at": "2027-01-02T12:41:32Z"
+    },
+    {
+      "id": 165046096630,
+      "name": "e2e (full)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096630",
+      "started_at": "2027-01-02T12:37:13Z",
+      "completed_at": "2027-01-02T12:48:44Z"
+    },
+    {
+      "id": 165046096583,
+      "name": "ts-test (rest-0)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096583",
+      "started_at": "2027-01-02T12:37:54Z",
+      "completed_at": "2027-01-02T12:48:27Z"
+    },
+    {
+      "id": 165046096556,
+      "name": "contracts-extra (pool-contracts, packages/pool-contracts, true, true)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096556",
+      "started_at": "2027-01-02T12:33:57Z",
+      "completed_at": "2027-01-02T12:35:19Z"
+    },
+    {
+      "id": 165046096551,
+      "name": "ghostid-native (opt-in-full)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096551",
+      "started_at": "2027-01-02T12:20:30Z",
+      "completed_at": "2027-01-02T12:21:56Z"
+    },
+    {
+      "id": 165046096536,
+      "name": "ts-test (core-crypto)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096536",
+      "started_at": "2027-01-02T12:28:23Z",
+      "completed_at": "2027-01-02T12:29:24Z"
+    },
+    {
+      "id": 165046096530,
+      "name": "contracts-slither",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096530",
+      "started_at": "2027-01-02T12:17:59Z",
+      "completed_at": "2027-01-02T12:18:35Z"
+    },
+    {
+      "id": 165046096529,
+      "name": "contracts-test",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096529",
+      "started_at": "2027-01-02T12:30:54Z",
+      "completed_at": "2027-01-02T12:31:38Z"
+    },
+    {
+      "id": 165046096522,
+      "name": "ghostid-native (default-full)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096522",
+      "started_at": "2027-01-02T12:22:28Z",
+      "completed_at": "2027-01-02T12:24:13Z"
+    },
+    {
+      "id": 165046096512,
+      "name": "ts-test (confidential-contracts)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096512",
+      "started_at": "2027-01-02T12:02:22Z",
+      "completed_at": "2027-01-02T12:07:59Z"
+    },
+    {
+      "id": 165046096511,
+      "name": "ts-test (rest-1)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096511",
+      "started_at": "2027-01-02T12:05:48Z",
+      "completed_at": "2027-01-02T12:08:16Z"
+    },
+    {
+      "id": 165046096509,
+      "name": "contracts-extra (payer-hiding-contracts, packages/payer-hiding-contracts, true, false)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096509",
+      "started_at": "2027-01-02T12:16:54Z",
+      "completed_at": "2027-01-02T12:17:54Z"
+    },
+    {
+      "id": 165046096507,
+      "name": "ghostid-native (lean-with-flag)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096507",
+      "started_at": "2027-01-02T12:18:04Z",
+      "completed_at": "2027-01-02T12:19:43Z"
+    },
+    {
+      "id": 165046096499,
+      "name": "lean-candidate",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096499",
+      "started_at": "2027-01-02T12:36:48Z",
+      "completed_at": "2027-01-02T12:43:48Z"
+    },
+    {
+      "id": 165046096496,
+      "name": "ts-test (rest-2)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096496",
+      "started_at": "2027-01-02T12:30:13Z",
+      "completed_at": "2027-01-02T12:54:10Z"
+    },
+    {
+      "id": 165046096494,
+      "name": "ts-check",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096494",
+      "started_at": "2027-01-02T12:25:34Z",
+      "completed_at": "2027-01-02T12:29:16Z"
+    },
+    {
+      "id": 165046096487,
+      "name": "contracts-static",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096487",
+      "started_at": "2027-01-02T12:05:29Z",
+      "completed_at": "2027-01-02T12:05:51Z"
+    },
+    {
+      "id": 165046096482,
+      "name": "contracts-coverage",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096482",
+      "started_at": "2027-01-02T12:03:42Z",
+      "completed_at": "2027-01-02T12:06:05Z"
+    },
+    {
+      "id": 165046096475,
+      "name": "ts-test-web (2)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096475",
+      "started_at": "2027-01-02T12:14:29Z",
+      "completed_at": "2027-01-02T12:33:23Z"
+    },
+    {
+      "id": 165046096470,
+      "name": "ts-test (btc-silent-payments)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096470",
+      "started_at": "2027-01-02T12:01:54Z",
+      "completed_at": "2027-01-02T12:05:19Z"
+    },
+    {
+      "id": 165046096460,
+      "name": "ts-test-web (1)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096460",
+      "started_at": "2027-01-02T12:06:08Z",
+      "completed_at": "2027-01-02T12:18:13Z"
+    },
+    {
+      "id": 165046096459,
+      "name": "ts-test-relayer",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096459",
+      "started_at": "2027-01-02T12:15:34Z",
+      "completed_at": "2027-01-02T12:16:39Z"
+    },
+    {
+      "id": 165046096454,
+      "name": "ts-typecheck",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096454",
+      "started_at": "2027-01-02T12:16:16Z",
+      "completed_at": "2027-01-02T12:19:25Z"
+    },
+    {
+      "id": 165046096446,
+      "name": "e2e (lean)",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096446",
+      "started_at": "2027-01-02T12:05:11Z",
+      "completed_at": "2027-01-02T12:15:44Z"
+    },
+    {
+      "id": 165046096428,
+      "name": "ts-lint",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165046096428",
+      "started_at": "2027-01-02T12:04:09Z",
+      "completed_at": "2027-01-02T12:11:24Z"
+    },
+    {
+      "id": 165045871685,
+      "name": "built bundle in webkit",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418045/job/165045871685",
+      "started_at": "2027-01-02T12:03:19Z",
+      "completed_at": "2027-01-02T12:10:02Z"
+    },
+    {
+      "id": 165045871634,
+      "name": "built bundle in firefox",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418045/job/165045871634",
+      "started_at": "2027-01-02T12:02:24Z",
+      "completed_at": "2027-01-02T12:08:07Z"
+    },
+    {
+      "id": 165045871550,
+      "name": "built bundle in chromium",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418045/job/165045871550",
+      "started_at": "2027-01-02T12:02:22Z",
+      "completed_at": "2027-01-02T12:10:02Z"
+    },
+    {
+      "id": 165045871351,
+      "name": "adapter tests with real circuits and contracts",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418045/job/165045871351",
+      "started_at": "2027-01-02T12:01:26Z",
+      "completed_at": "2027-01-02T12:14:01Z"
+    },
+    {
+      "id": 165045871289,
+      "name": "secrets-and-egress",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165045871289",
+      "started_at": "2027-01-02T12:01:57Z",
+      "completed_at": "2027-01-02T12:02:11Z"
+    },
+    {
+      "id": 165045871125,
+      "name": "changes",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030/job/165045871125",
+      "started_at": "2027-01-02T12:01:47Z",
+      "completed_at": "2027-01-02T12:01:50Z"
+    },
+    {
+      "id": 165045871067,
+      "name": "qualify-ghostpay-web",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418010/job/165045871067",
+      "started_at": "2027-01-02T12:01:18Z",
+      "completed_at": "2027-01-02T12:04:47Z"
+    },
+    {
+      "id": 165045870773,
+      "name": "kit",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418010/job/165045870773",
+      "started_at": "2027-01-02T12:01:17Z",
+      "completed_at": "2027-01-02T12:02:16Z"
+    }
+  ],
+  "statuses": [],
+  "actions": [
+    {
+      "name": "Hosting kit",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_branch": "main",
+      "id": 53294418010,
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418010",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    },
+    {
+      "name": "Privacy Pools V1 qualification",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_branch": "main",
+      "id": 53294418045,
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418045",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    },
+    {
+      "name": "CI",
+      "head_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "head_branch": "main",
+      "id": 53294418030,
+      "html_url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/53294418030",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
+    }
+  ]
+}
