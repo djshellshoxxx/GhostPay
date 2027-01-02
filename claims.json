@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:19:05Z",
+  "updated_at": "2027-01-02T12:21:46.745Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5007,6 +5007,43 @@
         "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
       ],
       "scope": "Exclude malformed indexed address words from the ERC-20 transfer count, preserving existing estimate semantics. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-0102-AG-RELEASE-HASH-ONCE",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "perf/home-release-hash-once-20270102",
+      "base_sha": "713a47be",
+      "head_sha": "90c328ca",
+      "pr": 1390,
+      "status": "ready_for_review",
+      "scope": "Port computeReleaseHashOnce from tor/w4-network-ux (460cb79b), adapted to preserve cache: no-cache revalidation on services.fetchFn without per-effect wrapper.",
+      "paths": [
+        "apps/web/src/lib/release.ts",
+        "apps/web/src/lib/release.test.ts",
+        "apps/web/src/views/Home.tsx",
+        "apps/web/src/views/Home.release.test.tsx"
+      ],
+      "claimed_at": "2027-01-02T12:21:46.745Z",
+      "heartbeat_at": "2027-01-02T12:21:46.745Z"
+    },
+    {
+      "id": "GP-0102-AG-RECEIPT-DOCS",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/receipt-signer-key-tests-and-doc-reconcile-20270102",
+      "base_sha": "713a47be",
+      "head_sha": "25918a96",
+      "pr": 1391,
+      "status": "ready_for_review",
+      "scope": "Add typed SIGNER_KEY regression test for off-curve/bad-prefix 66-hex receipt keys (from parser-fuzz-r2:8fca0c93) and reconcile LEDGER.md:448-449 (#1352) and PPV1 COMPLETION_REPORT.md item 18 (#1356).",
+      "paths": [
+        "packages/invoice-schema/src/receipts.test.ts",
+        "docs/consolidation/session8-20261230/LEDGER.md",
+        "docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md"
+      ],
+      "claimed_at": "2027-01-02T12:21:46.745Z",
+      "heartbeat_at": "2027-01-02T12:21:46.745Z"
     }
   ],
   "observed_external": [
