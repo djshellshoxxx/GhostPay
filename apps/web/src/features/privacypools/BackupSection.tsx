@@ -1,4 +1,5 @@
 /** D5: deposits stay off until a saved backup has been read back and compared with the vault. */
+import { MAX_BACKUP_FILE_BYTES } from '@ghostpay/external-pools-privacypools';
 import { useState, type ReactNode } from 'react';
 import { Field, Notice, downloadText } from '../../components/Common';
 import { UserFacingError } from '../../lib/errors';
@@ -6,9 +7,6 @@ import { TaskError } from './common';
 import { usePoolText, useTask } from './hooks';
 import { backupExportError, backupFileError } from './messages';
 import { useWorkspace } from './workspace';
-
-/** Matches `MAX_FILE` in `@ghostpay/external-pools-privacypools` `backup.ts`. */
-const MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024;
 
 export function BackupSection(): ReactNode {
   const t = usePoolText();

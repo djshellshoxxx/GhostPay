@@ -26,7 +26,8 @@ export function RecoverSection(): ReactNode {
       <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={run}>{t('privacyPools.recover.button')}</button>
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
       {result !== undefined && <p role="status">{t('privacyPools.recover.result', { count: result.notes.length })}</p>}
-      {result?.complete === false && <p role="status">{t('privacyPools.recover.incomplete')}</p>}
+      {result !== undefined && result.unverified > 0 && <p role="status">{t('privacyPools.recover.unverified', { count: result.unverified })}</p>}
+      {result?.complete === false && (result.failures.length > 0 || result.unverified === 0) && <p role="status">{t('privacyPools.recover.incomplete')}</p>}
       <TaskError error={task.error} />
     </section>
   );

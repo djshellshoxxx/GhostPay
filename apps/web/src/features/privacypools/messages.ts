@@ -1,6 +1,6 @@
 /** Adapter and provider errors as catalog messages. Their own text is never shown: it can echo untrusted input. */
 import { ExternalPoolError, type ExternalPoolErrorCode } from '@ghostpay/external-pools';
-import { RelayOutcomeUnknownError, RelayerHttpError, TxNotSentError } from '@ghostpay/external-pools-privacypools';
+import { RelayOutcomeUnknownError, RelayQuoteExpiredError, RelayerBelowMinimumError, RelayerHttpError, TxNotSentError } from '@ghostpay/external-pools-privacypools';
 import type { MessageKey } from '../../i18n/catalog';
 import { UserFacingError, type MessageDescriptor } from '../../lib/errors';
 import { NotSentError } from './sender';
@@ -55,6 +55,8 @@ export function poolMessage(e: unknown): MessageDescriptor {
   if (e instanceof TxNotSentError) return { key: 'privacyPools.error.notSent' };
   if (e instanceof RelayOutcomeUnknownError) return { key: 'privacyPools.error.relayUnknown' };
   if (e instanceof PrivatePathError) return { key: 'privacyPools.error.privatePath' };
+  if (e instanceof RelayerBelowMinimumError) return { key: 'privacyPools.error.relayerMinimum' };
+  if (e instanceof RelayQuoteExpiredError) return { key: 'privacyPools.error.quoteExpired' };
   if (e instanceof RelayerHttpError && e.suggestedMinAmount !== undefined) return { key: 'privacyPools.error.relayerMinimum' };
   if (e instanceof ExternalPoolError) return { key: BY_CODE[e.code] ?? 'privacyPools.error.generic' };
   return { key: 'privacyPools.error.generic' };

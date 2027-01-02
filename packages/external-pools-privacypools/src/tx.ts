@@ -21,7 +21,8 @@ export class TxNotSentError extends Error {
 
 /**
  * Sends one transaction of an attempt that is already journalled under `id`. The attempt is closed only when the
- * transaction certainly did nothing; otherwise it stays open until chain evidence settles it.
+ * transaction certainly did nothing (or when a token approval fails or returns a malformed receipt while the vault is
+ * unlocked); otherwise non-approve transactions stay open until chain evidence settles them.
  */
 export async function sendJournalled(vault: Vault, id: string, kind: AttemptKind, send: TxSender, tx: PreparedTx): Promise<TxReceiptLike> {
   // An approval's hash cannot lead back to the deposit, and it publishes nothing of the note, so it is not kept.
@@ -38,10 +39,16 @@ export async function sendJournalled(vault: Vault, id: string, kind: AttemptKind
       assertUnlocked();
     });
   } catch (e) {
-    if (e instanceof TxNotSentError) await settleAttempts(vault, id, 'failed', kind);
+    // An approval failure or unknown outcome has sent no deposit tx and published nothing of the note; the web sender's
+    // pending-nonce check guards duplicate sends. Only settle while unlocked so we never mask the caught error.
+    // Non-approve transactions (deposit, exit, ragequit) settle 'failed' only on TxNotSentError or revert; unknown outcomes stay open.
+    if (e instanceof TxNotSentError || (tx.kind === 'approve' && vault.unlocked)) {
+      await settleAttempts(vault, id, 'failed', kind);
+    }
     throw e;
   }
   if (receipt === null || typeof receipt !== 'object' || (receipt.status !== 'success' && receipt.status !== 'reverted')) {
+    if (tx.kind === 'approve' && vault.unlocked) await settleAttempts(vault, id, 'failed', kind);
     return fail('RECEIPT_INVALID', 'malformed transaction receipt');
   }
   if (receipt.status === 'reverted') {

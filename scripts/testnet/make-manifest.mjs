@@ -74,13 +74,21 @@ async function rpcClient(rpc) {
   return createPublicClient({ transport: http(rpc, { fetchOptions: { redirect: 'error' } }), ccipRead: false });
 }
 
+export function readBroadcastForChain(filePath, chainId, label) {
+  if (!existsSync(filePath)) throw new Error(`${label} file not found: ${filePath}`);
+  const broadcast = JSON.parse(readFileSync(filePath, 'utf8'));
+  if (broadcast.chain !== undefined && Number(broadcast.chain) !== chainId) {
+    throw new Error(`${label} chain ${broadcast.chain} != rpc chain ${chainId}`);
+  }
+  return broadcast;
+}
+
 export async function buildManifest({ rpc, broadcastPath, policyBroadcastPath, commit }) {
   const pub = await rpcClient(rpc);
   const chainId = await pub.getChainId();
   const bPath = broadcastPath ?? resolve(ROOT, `packages/contracts/broadcast/Deploy.s.sol/${chainId}/run-latest.json`);
-  if (!existsSync(bPath)) throw new Error(`broadcast file not found: ${bPath}`);
-  const b = JSON.parse(readFileSync(bPath, 'utf8'));
-  if (b.chain !== undefined && Number(b.chain) !== chainId) throw new Error(`broadcast chain ${b.chain} != rpc chain ${chainId}`);
+  const b = readBroadcastForChain(bPath, chainId, 'broadcast');
+  const pb = policyBroadcastPath !== undefined ? readBroadcastForChain(policyBroadcastPath, chainId, 'policy broadcast') : undefined;
   const rtx = pickTx(b, 'GhostPayRouter');
   const stx = pickTx(b, 'GhostPaySweepRelayer');
   const router = getAddress(rtx.contractAddress);
@@ -120,8 +128,7 @@ export async function buildManifest({ rpc, broadcastPath, policyBroadcastPath, c
     date: new Date(Number(block.timestamp) * 1000).toISOString(),
   };
 
-  if (policyBroadcastPath !== undefined) {
-    const pb = JSON.parse(readFileSync(policyBroadcastPath, 'utf8'));
+  if (pb !== undefined) {
     const itx = pickTx(pb, 'PolicyAccount');
     const ftx = pickTx(pb, 'PolicyAccountFactory');
     const impl = getAddress(itx.contractAddress);

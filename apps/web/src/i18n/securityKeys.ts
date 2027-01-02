@@ -2721,6 +2721,9 @@ export const SECURITY_KEY_GROUPS = {
     'privacyPools.replace.confirm',
     'privacyPools.replace.button',
     'privacyPools.unavailable.locks',
+    'privacyPools.vault.storageUnavailable',
+    'privacyPools.deposit.linkUnsaved',
+    'privacyPools.recover.unverified',
   ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 

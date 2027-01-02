@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { within } from '@testing-library/react';
+import { PrivacyPoolsSession } from '@ghostpay/external-pools-privacypools';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parseTransaction, type TransactionSerialized } from 'viem';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../../lib/session';
 import { setup } from './view.testutil';
 import {
@@ -51,5 +52,39 @@ describe('return after recovery (the approval list may never approve the deposit
     await user.click(await enabled('Prepare return'));
     await find(/load the seller keys that received the payment and scan on Ethereum Sepolia/);
     expect(s.raws).toHaveLength(1);
+  }, 60_000);
+});
+
+describe('incomplete recovery messaging', () => {
+  it('shows unverified-deposit guidance without generic incomplete text when unverified > 0 and failures is empty', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    const spy = vi.spyOn(PrivacyPoolsSession.prototype, 'recover').mockResolvedValueOnce({ notes: [], unverified: 2, failures: [], complete: false });
+    try {
+      s.view();
+      await createVault(user);
+      await user.click(await enabled('Search for notes'));
+      await find('2 deposits could not be verified. Load the seller keys that received the payment, scan on Ethereum Sepolia, and search again. Deposits stay off until a search completes.');
+      expect(screen.queryByText(/The search did not finish/)).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+
+  it('shows generic incomplete text without unverified guidance when failures is non-empty and unverified is 0', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    const spy = vi.spyOn(PrivacyPoolsSession.prototype, 'recover').mockResolvedValueOnce({ notes: [], unverified: 0, failures: [{ message: 'rpc down' }], complete: false });
+    try {
+      s.view();
+      await createVault(user);
+      await user.click(await enabled('Search for notes'));
+      await find('The search did not finish. Deposits stay off until a search completes.');
+      expect(screen.queryByText(/could not be verified/)).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   }, 60_000);
 });

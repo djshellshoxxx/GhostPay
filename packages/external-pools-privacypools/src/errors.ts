@@ -50,3 +50,22 @@ export class RelayFeeAboveCapError extends ExternalPoolError {
     this.capBps = capBps;
   }
 }
+
+/** The withdrawal amount is below the relayer's minimum. Carries the minimum so the UI can explain it directly. */
+export class RelayerBelowMinimumError extends ExternalPoolError {
+  public readonly minWithdrawAmount: bigint;
+
+  public constructor(minWithdrawAmount: bigint) {
+    super('NOT_SUPPORTED', `amount is below the relayer minimum of ${minWithdrawAmount.toString()}`);
+    this.name = 'RelayerBelowMinimumError';
+    this.minWithdrawAmount = minWithdrawAmount;
+  }
+}
+
+/** A relayer quote expired, or could not be replaced under the same terms before it expired. */
+export class RelayQuoteExpiredError extends ExternalPoolError {
+  public constructor(message: string) {
+    super('RELAYER_REJECTED', message);
+    this.name = 'RelayQuoteExpiredError';
+  }
+}

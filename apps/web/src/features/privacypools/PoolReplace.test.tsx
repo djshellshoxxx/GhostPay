@@ -150,4 +150,48 @@ describe('a browser that already has a pool vault', () => {
       asideSpy.mockRestore();
     }
   });
+
+  it.each([
+    ['existing vault replace mode', true],
+    ['empty storage restore mode', false],
+  ])('rejects an oversized backup file before reading it or calling aside() in %s', async (_mode, hasExisting) => {
+    const user = userEvent.setup();
+    const s = setup();
+    if (hasExisting) await s.storage.set('hdr', 'present');
+    const asideSpy = vi.spyOn(s.runtime, 'aside');
+    const oversized = new File(['{}'], 'oversized.json', { type: 'application/json' });
+    Object.defineProperty(oversized, 'size', { value: 16 * 1024 * 1024 + 1 });
+    const textSpy = vi.spyOn(oversized, 'text');
+    try {
+      s.view();
+      await user.upload(await screen.findByLabelText('Backup file'), oversized);
+      await user.type(screen.getByLabelText('Backup password'), PASS);
+      if (hasExisting) {
+        await user.click(screen.getByRole('checkbox', { name: /Move the current vault aside/ }));
+        await user.click(await enabled('Replace with backup'));
+      } else {
+        await user.click(await enabled('Restore'));
+      }
+      await find('This backup file could not be used. Check the file and its password.');
+      expect(textSpy).not.toHaveBeenCalled();
+      expect(asideSpy).not.toHaveBeenCalled();
+    } finally {
+      asideSpy.mockRestore();
+    }
+  });
+
+  it('shows a retryable storage-unavailable message when opening storage fails on mount', async () => {
+    const user = userEvent.setup();
+    const s = setup();
+    const keysSpy = vi.spyOn(s.storage, 'keys').mockRejectedValueOnce(new Error('storage blocked'));
+    try {
+      s.view();
+      await find('Browser storage could not be opened right now. Nothing was deleted. Check that storage is allowed, then check again.');
+      await user.click(await button('Check again'));
+      expect(await screen.findByRole('button', { name: 'Create pool vault' })).toBeTruthy();
+      expect(keysSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      keysSpy.mockRestore();
+    }
+  });
 });

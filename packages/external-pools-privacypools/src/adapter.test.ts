@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { D1, D2, S1, makeReceipt, makeSeed, makeSigner, recoverNotes, stubTransport, MemoryVaultStorage, Vault, ALLOWED_CHAIN_IDS, type PoolNote } from '@ghostpay/external-pools';
 import { decodeFunctionData, keccak256, type Hex } from 'viem';
 import { PrivacyPoolsAdapter, decodeNoteData, encodeNoteData, formatProof } from './adapter.js';
-import { RelayOutcomeUnknownError } from './errors.js';
+import { RelayOutcomeUnknownError, RelayQuoteExpiredError, RelayerBelowMinimumError } from './errors.js';
 import { entrypointAbi, erc20Abi, poolAbi } from './abi.js';
 import { ENTRYPOINT, FEE_RECEIVER, POOL, TOKEN, relayerHandler, rootOf } from './fakes.testutil.js';
 import { DIGESTS, TOKEN_ASSET, manifestFor, rig } from './harness.testutil.js';
@@ -316,6 +316,82 @@ describe('exit through a relayer (EP-PP-5/6/8)', () => {
     expect((await adapter2.quoteExit(n2, { destination: D1 })).adapterData['relayer']).toBe('http://127.0.0.1:3001');
     const allDown = new PrivacyPoolsAdapter({ manifest: manifestFor({ relayers: ['http://127.0.0.1:3000', 'http://127.0.0.1:3002'] }), chain: two.env.reader(), transport: stubTransport(() => new Response('', { status: 503 })).transport, crypto: two.env.crypto, asp: two.env });
     expect(await code(allDown.quoteExit(n2, { destination: D1 }))).toBe('RELAYER_REJECTED');
+  });
+
+  it('throws typed errors for relayer minimum, expired quote, and failed requote', async () => {
+    const minRig = rig({ relayer: { minWithdraw: '99999999999' } });
+    const minNote = await minRig.enter();
+    const minErr = await minRig.adapter.quoteExit(minNote, { destination: D1 }).then(() => undefined, (e: unknown) => e);
+    expect(minErr).toBeInstanceOf(RelayerBelowMinimumError);
+    expect(minErr).toMatchObject({ code: 'NOT_SUPPORTED', minWithdrawAmount: 99_999_999_999n });
+
+    const expRig = rig({ relayer: { expired: true } });
+    const expNote = await expRig.enter();
+    const expErr = await expRig.adapter.quoteExit(expNote, { destination: D1 }).then(() => undefined, (e: unknown) => e);
+    expect(expErr).toBeInstanceOf(RelayQuoteExpiredError);
+    expect(expErr).toMatchObject({ code: 'RELAYER_REJECTED', message: 'quote already expired' });
+
+    // Clock turning NaN is a clock error, not RelayQuoteExpiredError.
+    let liveClock = 1_700_000_000_000;
+    const nanRig = rig({ deps: { clock: () => liveClock } });
+    const nanNote = await nanRig.enter();
+    liveClock = Number.NaN;
+    const nanErr = await nanRig.adapter.quoteExit(nanNote, { destination: D1 }).then(() => undefined, (e: unknown) => e);
+    expect(nanErr).not.toBeInstanceOf(RelayQuoteExpiredError);
+    expect(nanErr).toMatchObject({ code: 'RELAYER_REJECTED', message: 'clock is invalid' });
+
+    type ExitQ = Awaited<ReturnType<PrivacyPoolsAdapter['quoteExit']>>;
+    const requoteCases: [string, (q: ExitQ, r: ReturnType<typeof rig>) => ReturnType<typeof stubTransport>['transport'], string][] = [
+      [
+        'missing replacement',
+        (_q, r) => {
+          r.setRelayer({ noCommitment: true });
+          return r.transport;
+        },
+        'the quote expired and the relayer offered no new one',
+      ],
+      [
+        'changed terms',
+        // Keep withdrawalData encoded at 50 bps while raising quote feeBPS to 60 so checkCommitment passes and requote rejects the changed terms.
+        (q, r) => stubTransport(() => new Response(JSON.stringify({
+          baseFeeBPS: '60',
+          feeBPS: '60',
+          gasPrice: '1000000000',
+          detail: {},
+          feeCommitment: {
+            expiration: r.clock.now + 60_000,
+            withdrawalData: q.adapterData['withdrawalData'],
+            asset: q.adapterData['asset'],
+            signedRelayerCommitment: q.adapterData['signed'],
+            extraGas: false,
+            amount: q.adapterData['amount'],
+          },
+        }), { status: 200 }), r.clock).transport,
+        'the quote expired and the terms changed; request a new quote',
+      ],
+      [
+        'expiring replacement',
+        (_q, r) => {
+          r.setRelayer({ expired: true });
+          return r.transport;
+        },
+        'the replacement quote is already expiring',
+      ],
+    ];
+    for (const [name, makeTransport, message] of requoteCases) {
+      const r = rig();
+      const note = await r.enter();
+      const q = await r.adapter.quoteExit(note, { destination: D1 });
+      const origProve = r.env.crypto.proveWithdrawal.bind(r.env.crypto);
+      r.env.crypto.proveWithdrawal = (inp) => {
+        // Advance past the 5_000 ms quote margin while proving so executeExit enters requote.
+        r.clock.now += 58_000;
+        return origProve(inp);
+      };
+      const err = await r.adapter.executeExit(note, q, makeTransport(q, r)).then(() => undefined, (e: unknown) => e);
+      expect(err, name).toBeInstanceOf(RelayQuoteExpiredError);
+      expect(err, name).toMatchObject({ code: 'RELAYER_REJECTED', message });
+    }
   });
 });
 

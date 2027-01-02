@@ -1,4 +1,4 @@
-import { ChainAdapterError, RpcFailureError, RpcHttpError, isUnroutableOnionFetch, validateRpcUrl, type RpcTransport } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcFailureError, RpcHttpError, isUnroutableOnionFetch, parseRetryAfter, validateRpcUrl, type RpcTransport } from '@ghostpay/chain-adapters';
 import { NetTransportError } from './errors.js';
 
 /** Minimal fetch shape (global `fetch`, a Nym `mixFetch`, or a test double). */
@@ -14,7 +14,12 @@ export type FetchLike = (
     cache: 'no-store';
     referrerPolicy: 'no-referrer';
   },
-) => Promise<{ ok: boolean; status: number; body: ReadableStream<Uint8Array> | null }>;
+) => Promise<{
+  ok: boolean;
+  status: number;
+  body: ReadableStream<Uint8Array> | null;
+  headers?: { get(name: string): string | null } | undefined;
+}>;
 
 /** Options for {@link createFetchTransport}. */
 export interface FetchTransportOptions {
@@ -38,7 +43,7 @@ export function isI2pHost(host: string): boolean {
 
 /**
  * `RpcTransport` over a fetch implementation, honouring the contract: bounded `timeoutMs`, streamed
- * `maxBytes` cap, non-2xx -> `RpcHttpError`, `redirect: 'error'`, no cookies, no referrer.
+ * `maxBytes` cap, non-2xx -> `RpcHttpError` (with `Retry-After` on 429/503), `redirect: 'error'`, no cookies, no referrer.
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
  * loopback http or canonical v3 `.onion` http only with explicit flags), so it is always http(s).
@@ -124,7 +129,9 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         }
         if (!res.ok) {
           if (res.body !== null) cancelQuietly(res.body);
-          responseError = new RpcHttpError(res.status);
+          const limited = res.status === 429 || res.status === 503;
+          const retryAfterMs = limited ? parseRetryAfter(res.headers?.get('retry-after') ?? null, Date.now()) : undefined;
+          responseError = new RpcHttpError(res.status, retryAfterMs);
           throw responseError;
         }
         if (res.body === null) {
