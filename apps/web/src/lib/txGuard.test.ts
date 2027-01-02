@@ -267,6 +267,11 @@ describe('router payment review before the wallet prompt', () => {
     void omittedValue;
     void omittedMaxBuffer;
     expect(() => guardRouterPayment(oversizedBuilt.tx, previewWithoutBuffer, manifest, NOW)).toThrow(/FEE_PER_GAS_ABOVE_CAP/);
+    const validPreview = built.preview;
+    const { value: v2, maxBufferWei: m2, ...validWithoutBuffer } = validPreview;
+    void v2;
+    void m2;
+    expect(() => guardRouterPayment(built.tx, validWithoutBuffer, manifest, NOW)).toThrow(/MISMATCH_VALUE/);
   });
 });
 

@@ -90,6 +90,10 @@ export async function readSweepJournalState(): Promise<PaymentJournalState> {
     // A stored null is invalid data. Only a missing row is empty.
     if (snapshot === null) return { readable: false, unresolved: false };
     const copies: unknown[] = [snapshot ?? null, storage.getItem(SWEEP_JOURNAL_KEY), legacySweepStorage()?.getItem(SWEEP_JOURNAL_KEY) ?? null];
+    // Re-read IndexedDB after synchronous copies so a lock committed between IDB and mirror publish cannot be missed.
+    const second = await readJournalCopies('sweep-attempts');
+    if (second.snapshot === null) return { readable: false, unresolved: false };
+    copies.push(second.snapshot ?? null);
     let unresolved = false;
     for (const copy of copies) {
       const inspection = inspectSweepJournalText(copy);

@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppContext, type AppState } from '../state';
-import { subscribeAppLock } from '../lib/appLock';
+import { getPendingAppLockReason, subscribeAppLock, type AppLockReason } from '../lib/appLock';
 import { clearFragment, readInvoiceFragment } from '../lib/fragment';
 import { subscribeSession } from '../lib/session';
 
@@ -12,16 +12,24 @@ export function usePresentationGeneration(): number {
 }
 
 /** Revoke shell-owned transient values even while the route that produced them is unmounted. */
-export function SessionPresentationBoundary({ children }: { readonly children: ReactNode }): ReactNode {
+export function SessionPresentationBoundary({
+  children,
+  keepPlainFragmentOnIdle,
+}: {
+  readonly children: ReactNode;
+  readonly keepPlainFragmentOnIdle?: () => boolean;
+}): ReactNode {
   const app = useContext(AppContext);
   const current = useRef(app);
   current.current = app;
+  const keepPlainRef = useRef(keepPlainFragmentOnIdle);
+  keepPlainRef.current = keepPlainFragmentOnIdle;
   const revision = useRef(0);
   const [generation, setGeneration] = useState(0);
   const mounted = useRef(true);
   useLayoutEffect(() => {
     mounted.current = true;
-    const clear = (): void => {
+    const clear = (reason?: AppLockReason): void => {
       const state = current.current;
       if (state === undefined) return;
       ++revision.current;
@@ -29,10 +37,13 @@ export function SessionPresentationBoundary({ children }: { readonly children: R
       state.setMatches([]);
       state.selectForSweep(undefined);
       state.announce('');
-      state.setFragment(undefined);
-      if (readInvoiceFragment(window.location) !== undefined) clearFragment(window.location, window.history);
+      const preserve = reason === 'idle' && keepPlainRef.current?.() === true;
+      if (!preserve) {
+        state.setFragment(undefined);
+        if (readInvoiceFragment(window.location) !== undefined) clearFragment(window.location, window.history);
+      }
     };
-    const stopSession = subscribeSession(clear);
+    const stopSession = subscribeSession(() => { clear(getPendingAppLockReason()); });
     const stopLock = subscribeAppLock(clear);
     return () => { mounted.current = false; stopSession(); stopLock(); };
   }, []);

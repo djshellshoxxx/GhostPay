@@ -7,6 +7,7 @@ import { SensitiveContent } from './components/SensitiveContent';
 import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
+import { classifyQrText } from './lib/qrClassify';
 import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
 import { sameRpcEndpoints, sameRpcSelection, savedRpcSelection, settingsRpcOptions } from './lib/rpcTiming';
@@ -31,7 +32,7 @@ import { Notice } from './components/Common';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrowserChecks } from './components/BrowserChecks';
 import { CopiedBackupNotice } from './components/SecretBackup';
-import { notifyAppLock, onAppLockRequest, type AppLockReason } from './lib/appLock';
+import { notifyAppLock, onAppLockRequest, runWithAppLockReason, type AppLockReason } from './lib/appLock';
 import { FRAME_REFUSAL, embedModeEnabled, frameRefusesView, isFramed } from './lib/frameGuard';
 import { useBrowserOnline } from './lib/browserOnline';
 
@@ -46,6 +47,8 @@ interface IdleLease {
   expired: boolean;
   /** Why this lease's lock ran: inactivity, or a deliberate lock from this or another tab (#286 item 3). */
   reason?: AppLockReason;
+  /** True if an idle lock kept a plain public Pay fragment open; a later manual lock must still revoke it. */
+  preservedPlain?: boolean;
 }
 
 /** A clock observation is one indivisible sample. Unknown/negative clocks never establish a new lease. */
@@ -170,6 +173,15 @@ export function AppShell(props: AppShellProps): ReactNode {
   const session = useSyncExternalStore(subscribeSession, getSessionPublic);
   const suspended = useSyncExternalStore(subscribeSession, isSessionSuspended);
   const view = suspended ? 'seller' : profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
+  const idleFragmentRef = useRef({ view, fragment });
+  useLayoutEffect(() => {
+    idleFragmentRef.current = { view, fragment };
+  }, [view, fragment]);
+  const preservePlainOnIdleRef = useRef(false);
+  const keepPlainFragmentOnIdle = useCallback(
+    (): boolean => preservePlainOnIdleRef.current && !hasSession() && !services.vault.unlocked,
+    [services.vault],
+  );
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -353,24 +365,77 @@ export function AppShell(props: AppShellProps): ReactNode {
         if (stillCurrent()) retainedNotice(reason);
       });
     };
+    // Browser history writes may be refused. Never let URL cleanup interrupt lock or sole-copy handling.
+    const clearLockFragment = (): void => {
+      try { clearFragment(window.location, window.history); } catch { /* The hash may remain in the address bar. */ }
+    };
     // A deliberate lock (this tab's Lock now, or another tab's) takes the same path as inactivity (#286 item 3).
     const lock = (reason: AppLockReason = 'idle'): void => {
-      if (!active || current.expired) return;
+      if (!active) return;
+      if (current.expired) {
+        // An idle lock without seller keys or unlocked tags may leave a plain Pay fragment open; a deliberate lock must still revoke it.
+        if (reason === 'manual' && current.preservedPlain === true) {
+          current.preservedPlain = false;
+          current.reason = 'manual';
+          preservePlainOnIdleRef.current = false;
+          try { services.vault.lock(); } catch { /* Best effort; keep revoking the remaining surfaces. */ }
+          setLockReason('manual');
+          notifyAppLock('manual');
+          setMatches([]);
+          selectForSweep(undefined);
+          setFragment(undefined);
+          if (readInvoiceFragment(window.location) !== undefined) clearLockFragment();
+          if (!hasSession()) setLive({ key: 'app.lock.tagsLocked' });
+        }
+        return;
+      }
       const expected = current;
       current.expired = true;
       current.reason = reason;
+      current.preservedPlain = false;
       cancelTimer();
-      // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
-      suspendSession();
-      services.vault.lock();
-      setLockReason(reason);
-      notifyAppLock(reason);
+      const hadSession = hasSession();
+      const tagsWereUnlocked = services.vault.unlocked;
+      const isPlainInvoice = (value: string | undefined): boolean => {
+        if (value === undefined) return false;
+        const kind = classifyQrText(value);
+        return kind.family === 'invoice-link' && kind.form === 'fragment' && kind.protection === 'plain';
+      };
+      const open = idleFragmentRef.current;
+      const hashFragment = readInvoiceFragment(window.location);
+      const keepPlainInPay = reason === 'idle' && !hadSession && !tagsWereUnlocked && open.view === 'pay' && isPlainInvoice(open.fragment);
+      if (hashFragment !== undefined && !(keepPlainInPay && isPlainInvoice(hashFragment))) {
+        clearLockFragment();
+      }
+      preservePlainOnIdleRef.current = keepPlainInPay;
+      try {
+        // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
+        runWithAppLockReason(reason, () => {
+          suspendSession();
+        });
+        try { services.vault.lock(); } catch { /* Best effort; notifyAppLock must still run. */ }
+        setLockReason(reason);
+        notifyAppLock(reason);
+      } finally {
+        preservePlainOnIdleRef.current = false;
+      }
       setMatches([]);
       selectForSweep(undefined);
-      setFragment(undefined);
+      const stillPreserve = keepPlainInPay && current === expected && !hasSession() && !services.vault.unlocked;
+      if (current === expected) current.preservedPlain = stillPreserve;
+      const postHash = readInvoiceFragment(window.location);
+      if (postHash !== undefined && !(stillPreserve && isPlainInvoice(postHash))) {
+        clearLockFragment();
+      }
+      if (!stillPreserve) setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
-      if (!hasSession()) { setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' }); return; }
+      if (!hasSession()) {
+        if (reason !== 'idle' || tagsWereUnlocked) {
+          setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' });
+        }
+        return;
+      }
       finishLock(expected);
     };
     const schedule = (delay: number): void => {
@@ -608,7 +673,7 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   return (
     <AppContext.Provider value={state}>
-      <SessionPresentationBoundary>
+      <SessionPresentationBoundary keepPlainFragmentOnIdle={keepPlainFragmentOnIdle}>
       <PrivacyProvider enabled={privacyEnabled} scope={privacyScope}>
       <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
       <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>{t('app.shell.skip')}</a>

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import keys from '../../../../test-vectors/seller-keystore-v1.json';
 import en from '../../locales/en.json';
+import * as journalStorage from './attemptJournalStorage';
 import { updateSweepSnapshot } from './attemptJournalStorage';
 import { compareBackupFiles, createFailureMessage, createSavedInventory, readSweepJournalState, type PaymentJournalProbe } from './backupInventory';
 import type { SweepLock } from './sweep';
@@ -26,7 +27,7 @@ const failure = async (action: Promise<unknown>): Promise<unknown> => {
 };
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.stubGlobal('indexedDB', memoryIndexedDb()); });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('pending sweep records and the backup inventory', () => {
   it('reads pending sweeps from the database snapshot, the mirror and the legacy copy without repairing any', async () => {
@@ -42,6 +43,14 @@ describe('pending sweep records and the backup inventory', () => {
     await expect(readSweepJournalState()).resolves.toEqual({ readable: false, unresolved: false });
     expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe('{not json');
     expect(sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(JSON.stringify([pending]));
+  });
+
+  it('catches a sweep lock committed between the mirror read and the second IndexedDB read', async () => {
+    const readSpy = vi.spyOn(journalStorage, 'readJournalCopies')
+      .mockResolvedValueOnce({ snapshot: undefined, dismissed: undefined })
+      .mockResolvedValueOnce({ snapshot: JSON.stringify([pending]), dismissed: undefined });
+    await expect(readSweepJournalState()).resolves.toEqual({ readable: true, unresolved: true });
+    expect(readSpy).toHaveBeenCalledTimes(2);
   });
 
   it('names missing-sweep-journal or an unreadable sweep journal in the check, and passes with the sweep file', async () => {
