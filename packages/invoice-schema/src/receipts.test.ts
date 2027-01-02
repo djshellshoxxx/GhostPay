@@ -51,6 +51,16 @@ describe('shared seller receipt protocol', () => {
     expect(verifyReceipt({ ...SIGNED, stealthAddress: `0x${'C'.repeat(40)}` })).toBe(false);
   });
 
+  it('rejects off-curve and bad-prefix 66-hex signer keys with typed SIGNER_KEY across payload helpers', () => {
+    for (const k of [`02${'f'.repeat(64)}`, `04${'1'.repeat(64)}`, `00${'0'.repeat(64)}`, `05${'1'.repeat(64)}`]) {
+      const bad = { ...PAYLOAD, signerPublicKey: k };
+      for (const fn of [validateReceiptPayload, canonicalReceiptPayload, receiptDigest] as const) {
+        expect(() => fn(bad)).toThrow(SignedReceiptError);
+        expect(() => fn(bad)).toThrow(expect.objectContaining({ code: 'SIGNER_KEY' }));
+      }
+    }
+  });
+
   it.each([undefined, 1, '00', '0'.repeat(128), SIGNATURE.toUpperCase()])('rejects malformed or invalid signature %s', (signature) => {
     expect(verifyReceipt({ ...SIGNED, signature })).toBe(false);
   });

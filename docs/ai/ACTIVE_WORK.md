@@ -9332,3 +9332,15 @@ Acceptance: a scanned, imported or pasted `#gpi=v2.` invoice is refused with the
   - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
 - Deliberately untouched: open PRs `#1383`–`#1389`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
 - Acceptance: `computeReleaseHash` accepts optional `{ cache?: RequestCache }` defaulting to `'no-store'`; `computeReleaseHashOnce` caches per `fetchFn`, cache mode, and fragment-free resolved script URL and evicts rejections; `Home` passes `services.fetchFn` directly with `{ cache: 'no-cache' }` so repeated Home visits do not re-fetch while preserving Firefox revalidation on the first read.
+
+## GP-0102-AG-RECEIPT-DOCS · Off-curve SIGNER_KEY regression tests and post-merge status reconciliation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/receipt-signer-key-tests-and-doc-reconcile-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `packages/invoice-schema/src/receipts.test.ts` (one regression test only)
+  - `docs/consolidation/session8-20261230/LEDGER.md` (lines 448–449 only)
+  - `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md` (item 18 only)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, `#1390`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `validateReceiptPayload`, `canonicalReceiptPayload`, and `receiptDigest` assert `SignedReceiptError('SIGNER_KEY')` for off-curve and bad-prefix 66-hex keys; `LEDGER.md` marks PR `#1352` items fixed (`7fb74999`); `COMPLETION_REPORT.md` item 18 reflects PR `#1356` (`0287d555`, 3× on empty vault, 6× on non-empty replace).
