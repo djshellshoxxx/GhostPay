@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:08:25Z",
+  "updated_at": "2027-01-02T13:11:17Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5444,6 +5444,20 @@
         "apps/web/src/components/CameraImporter.tsx (refused session guard before camera submit only)",
         "apps/web/src/components/CameraImporter.multipart.test.tsx (refused session host feedback only)"
       ]
+    },
+    {
+      "id": "GP-0102B-PROVIDER",
+      "worker": "Codex integration",
+      "branch": "integration/0102b-provider",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T13:11:17Z",
+      "heartbeat_at": "2027-01-02T13:11:17Z",
+      "status": "active",
+      "paths": [
+        "scripts/sepolia-provider.test.mjs",
+        "scripts/testnet/sepolia-provider.test.mjs"
+      ],
+      "scope": "Move the ten existing synthetic #1385 provider checks under the existing testnet test glob. Preserve assertions. Verify discovery once, both script suites, independent review and hosted CI. Tests only. No workflow, real RPC, release or activation changes."
     }
   ],
   "observed_external": [
