@@ -1,3 +1,7 @@
+## GP-0102-INTEROP · 2027-01-02
+
+Codex integration on `integration/0102-interop` from `78711f28bfd690dc36f16b86c1e07500aee48686`. Own only the following tests. Check plaintext v1 invoice opening with a required signer pin and no Web Crypto in `packages/invoice-schema/src/errorClasses.test.ts`. Check revoked scan routes before contact and between windows, and cancel one pending request after handshake, in `apps/web/src/lib/scanPrivacy.clients.test.ts`. Check wallet silence for blocked admission and during legacy duplicate migration and reopening in `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts` and `apps/web/src/lib/walletJournal.adversarial.test.ts`. Adapt only the uncovered cases from `f922e3cdf`, `797f75ac8`, `a6244991a` and `4f55f9ba2`. Preserve existing assertions, effective-window policy, capacity rules, disclosure behavior and all production code. Require focused tests, independent review and green hosted CI.
+
 ## GP-0102-INTEGRATE-V1 · 2027-01-02
 
 Codex integration on `integration/0102-v1` from `77188aad61f1608da73f7224f53f4c8955e5ed20`. Compose testnet-only V1 donors, repair lint and test failures, verify exclusion from lean. Only integration deltas for #1375, #1374, #1372, #1373, #1369, #1371. Preserve donors. Require independent review and green composed CI.
