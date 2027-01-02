@@ -98,7 +98,7 @@ test('a private-path requirement saved in another tab stops an in-flight checkou
   expect(requests).toEqual(['eth_chainId']);
 });
 
-for (const target of [0, 1]) {
+for (const target of [0, 1] as const) {
   test(`Tor Browser scan preference applies to Settings RPC ${target + 1} through exhaustion and cancellation`, async ({ context, page, baseURL }, testInfo) => {
     test.setTimeout(90_000);
     const unexpected: string[] = [];
@@ -141,7 +141,7 @@ for (const target of [0, 1]) {
     expect(trace).toEqual([]);
 
     // Fix the single-word retry jitter sample at 0.5 after key generation. Timers and network waits stay real.
-    const timers = await page.evaluateHandle(() => {
+    const schedule = await page.evaluateHandle((url) => {
       const random = crypto.getRandomValues.bind(crypto);
       crypto.getRandomValues = (array) => {
         if (array instanceof Uint32Array && array.length === 1) {
@@ -151,21 +151,30 @@ for (const target of [0, 1]) {
         return random(array);
       };
       const delays: number[] = [];
+      // Playwright can deliver route callbacks late. Measure dispatch in the browser that runs the retry timers.
+      const starts: number[] = [];
+      window.fetch = new Proxy(window.fetch.bind(window), {
+        apply(fn, receiver, args: Parameters<typeof window.fetch>) {
+          const input = args[0];
+          if ((input instanceof Request ? input.url : String(input)) === url) starts.push(performance.now());
+          return Reflect.apply(fn, receiver, args);
+        },
+      });
       window.setTimeout = new Proxy(window.setTimeout.bind(window), {
         apply(fn, receiver, args: Parameters<typeof window.setTimeout>) {
           if (args[1] !== undefined) delays.push(args[1]);
           return Reflect.apply(fn, receiver, args);
         },
       });
-      return delays;
-    });
+      return { delays, starts };
+    }, endpoints[target]);
     const scan = page.getByRole('button', { name: 'Start scan' });
     await scan.click();
     await expect.poll(() => attempts, { timeout: 48_000 }).toBe(4);
     await expect(scan).toBeEnabled();
     expect(trace.map((r) => r.endpoint)).toEqual(target === 0 ? [0, 0, 0, 0] : [0, 1, 1, 1, 1]);
     await expect(page.getByRole('alert').filter({ hasText: target === 0 ? 'answered with an error (HTTP 503)' : 'the second RPC configured' })).toBeVisible();
-    const requested = await timers.jsonValue();
+    const { delays: requested, starts } = await schedule.jsonValue();
     // Ignore unrelated UI timers, but require the exact retry and timeout schedule in order.
     let next = 0;
     for (const delay of [...(target === 1 ? [30_000] : []), 30_000, 250, 30_000, 500, 30_000, 1000, 30_000]) {
@@ -174,9 +183,10 @@ for (const target of [0, 1]) {
       next = index + 1;
     }
     const reads = trace.filter((r) => r.endpoint === target);
+    expect(starts).toHaveLength(reads.length);
     // First gap includes the 30s timeout. Full jitter then waits floor(0.5 * 500 * 2^attempt).
     for (const [index, delay] of [30_250, 500, 1000].entries()) {
-      const elapsed = reads[index + 1]!.ms - reads[index]!.ms;
+      const elapsed = starts[index + 1]! - starts[index]!;
       expect(elapsed).toBeGreaterThanOrEqual(delay - 75);
       expect(elapsed).toBeLessThan(delay + 2000);
     }

@@ -1,3 +1,8 @@
+## GP-0102B-TIMING · 2027-01-02
+
+Codex integration on `integration/0102b-timing` from `854a48c6aaa64f5a532252accbb04260eb69c4df`. Diagnose a local retry timing failure in the synthetic browser fixture. If confirmed, measure at the correct boundary. Retain every delay and tolerance, endpoint, no-egress and cancellation check. Require both profiles and independent review. No product, provider, Tor routing or authorization edits.
+Own only `apps/web/e2e/tor-settings.spec.ts` and additive claim reconciliation.
+
 ## GP-0102B-HOME · 2027-01-02
 
 Codex integration on `integration/0102b-home` from `713a47beb603a12bf8d5db144301fd0796528328`. Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.
