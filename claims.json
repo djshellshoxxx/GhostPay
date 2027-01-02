@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:23:25Z",
+  "updated_at": "2027-01-02T12:24:38Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5071,6 +5071,21 @@
         "apps/web/e2e/lock-language.spec.ts"
       ],
       "scope": "Presentation only, local pending #1384/#1387. Mark the actual language and direction of the lock button and key-retention explanation, preserving accessible hint and keyboard focus."
+    },
+    {
+      "id": "GP-NIGHT-0102-SEARCH",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-search",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:24:38Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/ReconciliationLedger.tsx (visible.length empty state only)",
+        "apps/web/src/components/ReconciliationLedger.test.tsx (filter empty state only)",
+        "apps/web/locales/{ar,en,es,ja}.json (ledger.noSearchResults only)",
+        "apps/web/src/i18n/securityKeys.ts (ledger.noSearchResults only)"
+      ],
+      "scope": "Distinguish no matching local ledger results from no saved records. Localized search feedback only, no changes to registration, export or recovery. Local only, secondary integration held for #1384 and #1387."
     }
   ],
   "observed_external": [
