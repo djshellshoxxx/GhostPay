@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:48:17Z",
+  "updated_at": "2027-01-02T13:49:35Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5528,6 +5528,44 @@
         "apps/web/src/i18n/scanCheckpoint.test.ts (new warning semantics only)"
       ],
       "scope": "Describe unverified saved observations without attributing an unobserved cause or claiming new blocks were scanned. Keep current count and checked English fallback. No Scan UI, replayDisclosure, finality or RPC changes. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-N3-B",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n3-b",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T13:49:35Z",
+      "status": "active",
+      "paths": [
+        "packages/payment-uri/src/invoice-link.ts",
+        "packages/payment-uri/src/invoice-link.invalid-host.test.ts"
+      ],
+      "scope": "Verify and preserve browser-valid punycode invoice host validation across URL runtimes. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-N3-D",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n3-d",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T13:49:35Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/components/SweepAttemptsBackup.tsx (focus only)",
+        "apps/web/src/components/SweepAttemptsBackup.test.tsx (focus only)"
+      ],
+      "scope": "Manage keyboard focus during form validation and busy state only. No backup logic or payment changes. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-N3-H",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-n3-h",
+      "base_sha": "a60f5502ff22ac93e3c3c62300e836d33fbb9a0e",
+      "claimed_at": "2027-01-02T13:49:35Z",
+      "status": "active",
+      "paths": [
+        "packages/sdk/src/react.test.ts"
+      ],
+      "scope": "Regression for two React subscribers sharing an SDK handler, and deterministic verdict waits. Tests only on N2-B. Local only pending #1384 and #1387."
     }
   ],
   "observed_external": [
