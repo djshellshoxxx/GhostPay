@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:59:21Z",
+  "updated_at": "2027-01-02T14:02:08Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5590,7 +5590,8 @@
       "branch": "secondary/gp-night-0102-n4-g",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T13:57:58Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "561be02925c95101f3f1aa0d76cdabc936ae7cc4",
       "paths": [
         "apps/web/src/lib/qrClassify.ts (detectPaymentRequest and call site only)",
         "apps/web/src/lib/qrClassify.test.ts (EVM request option tests only)"
@@ -5603,7 +5604,8 @@
       "branch": "secondary/gp-night-0102-n4-d",
       "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
       "claimed_at": "2027-01-02T13:57:58Z",
-      "status": "active",
+      "status": "ready_for_review",
+      "head_sha": "2355c3738ef96db3943310e90ef5bb34f855d0ee",
       "paths": [
         "apps/web/src/components/PaymentRequestFileInput.tsx (local field errors only)",
         "apps/web/src/components/PaymentRequestFileInput.test.tsx (local field errors only)"
