@@ -9,6 +9,11 @@ const workflow = readFileSync(
 const mergeAt = workflow.indexOf('gh pr merge');
 const beforeMerge = workflow.slice(0, mergeAt);
 
+test('the paid run starts by manual dispatch only', () => {
+  assert.match(workflow, /^on:\n(?: {2}#.*\n)* {2}workflow_dispatch:\n\n/m);
+  assert.doesNotMatch(workflow, /^\s*(schedule:|- cron:)/m);
+});
+
 test('integrate has a merge command to guard', () => {
   assert.ok(mergeAt > 0);
 });

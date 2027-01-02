@@ -191,6 +191,12 @@ Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d899
 Owned paths: `packages/ux-vault/src/reconciliation-portable.ts` and `packages/ux-vault/src/*reconciliation*.test.ts`; restored-link messages and proposal handling in `apps/web/src/components/ReconciliationLedger.tsx` (ambiguity table, late-decision view, confirmed-invalidation state; not the recheck refusal block, registration form or receipt export), `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`; `docs/user/reconciliation-and-receipts.md`; `apps/web/src/lib/reconciliationVault.ts` and its `.idb.test.ts` (vault-store hunk of PR #1292); new web, CLI and browser tests; `docs/adr/ADR-0026-local-reconciliation-and-receipt-archive.md`; this entry. Not owned: `scanClient.ts`, `Scan.tsx` (GP-1229-S2-SCANID), registration and receipt export UI (LEDGERREG claims).
 Acceptance: a restored invoice link provisionally reserves its invoice without ever counting as payment evidence; only a fresh verified scan or verified save promotes it; a replaced canonical block releases it; partial payments, late decisions, legacy backups, encrypted formats and seller isolation are preserved; regression tests for the defect fail on the base and pass with the change.
 
+## Lane C2: CI throughput, AI workflow schedules (2026-12-30)
+
+Worker: Claude Code. Branch `nodata/gallant-feynman-qiwag9-ai-schedules`. Base: `origin/main` `50d67fb93`. Claim C2 on `automation/ghostpay-work-claims`.
+Owned paths: `.github/workflows/{ghostpay-codex-cloud,ghostpay-parallel-review}.yml`, `scripts/tests/{ghostpay-codex-cloud-workflow,ghostpay-parallel-review-workflow}.test.mjs`, this entry.
+Acceptance: neither workflow has a schedule, both keep manual dispatch, all other jobs, guards and permissions stay as they are.
+
 ## Validate GPA1 tag archive and seller keystore inputs before encryption (2026-12-28)
 
 Worker: Antigravity (`fix/ux-vault-encode-validation-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
