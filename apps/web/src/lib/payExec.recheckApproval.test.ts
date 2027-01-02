@@ -100,6 +100,46 @@ describe('recheckApproval: the recorded approval hash, checked again without sen
     expect(userMessage(error)).toMatch(/did not take effect.*do not send again/);
   });
 
+  it('C5-PAY-1: retries a lagging post-receipt allowance read until the RPC catches up', async () => {
+    const { ctx, session, wallet, plan, state } = await timedOutApproval();
+    state.mined = '0x1';
+    let reads = 0;
+    const sleeps: number[] = [];
+    const rpc = mockRpc(84532, (method, params) => {
+      const s = wallet.sent;
+      if (method === 'eth_chainId') return '0x14a34';
+      if (method === 'eth_call') {
+        reads += 1;
+        const value = reads < 3 ? 0n : plan.need;
+        return `0x${value.toString(16).padStart(64, '0')}`;
+      }
+      if (method === 'eth_getTransactionByHash') {
+        return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+      }
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s, '0x1');
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      throw new Error(`unexpected ${method}`);
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep: (ms) => { sleeps.push(ms); return Promise.resolve(); } };
+    await expect(recheckApproval(session, ctx, plan, HASH, rt, noStatus)).resolves.toEqual({ state: 'confirmed', allowance: plan.need });
+    expect(reads).toBe(3);
+    expect(sleeps).toEqual([1500, 1500]);
+  });
+
+  it('C5-PAY-1: stops retrying allowance reads once assertCurrent fails', async () => {
+    const { ctx, session, wallet, plan, state } = await timedOutApproval();
+    state.mined = '0x1';
+    state.allowance = 0n;
+    let stale = false;
+    const sleeps: number[] = [];
+    const rt: Runtime = { rpc: slowChain(wallet, state), nowSeconds: () => NOW, sleep: (ms) => { sleeps.push(ms); stale = true; return Promise.resolve(); } };
+    const assertCurrent = (): void => {
+      if (stale) throw new Error('checkout changed');
+    };
+    await expect(recheckApproval(session, ctx, plan, HASH, rt, noStatus, assertCurrent)).rejects.toThrow(/checkout changed/);
+    expect(sleeps).toEqual([1500]);
+  });
+
   it('refuses a mined approve whose calldata differs from the reviewed one (a larger grant)', async () => {
     const { ctx, session, plan, rt, state } = await timedOutApproval();
     state.mined = '0x1';
