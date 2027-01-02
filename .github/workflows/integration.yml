@@ -13,32 +13,36 @@ on:
   schedule:
     - cron: "41 4 * * *"
   pull_request:
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
+    # The Docker stack and what only this workflow runs (Bitcoin regtest, Solana validator). A relayer, contract or
+    # chain-adapter change runs the same EVM scripts in beta-acceptance.yml and the relayer e2e in ci.yml, and this
+    # workflow every night.
     paths:
       - ".github/workflows/integration.yml"
-      - ".devcontainer/**"
       - "infra/integration/**"
-      - "scripts/integration/**"
+      - "scripts/integration/run-all.sh"
+      - "scripts/integration/run-in-runner.sh"
+      - "scripts/integration/btc-regtest.e2e.mjs"
+      - "scripts/integration/solana-local.e2e.mjs"
       - "scripts/devnet/**"
-      - "scripts/regtest/**"
       - "packages/btc-silent-payments/**"
       - "packages/solana-stealth/**"
-      - "packages/chain-adapters/**"
-      - "packages/contracts/script/**"
-      - "apps/relayer/**"
+      - "!**/*.test.ts"
+      - "!**/*.md"
 
 permissions:
   contents: read
 
-# One run per ref; a newer push to a PR cancels the superseded run. Scheduled / manual runs are never cancelled.
+# A newer push to a pull request cancels the superseded run. Manual and scheduled runs are never cancelled.
 concurrency:
-  group: integration-${{ github.workflow }}-${{ github.ref }}
-  # Do not cancel a run that is already going: a Docker stack run is slow and every result is useful, and frequent
-  # pushes to the PR branch were cancelling each one before it finished. A newer run waits behind it in the queue.
-  cancel-in-progress: false
+  group: integration-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   integration:
     name: integration (anvil + bitcoind regtest + solana-test-validator)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

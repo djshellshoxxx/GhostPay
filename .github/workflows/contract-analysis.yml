@@ -1,32 +1,39 @@
 name: Contract analysis
 on:
   pull_request:
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/contracts/**'
-      - 'scripts/tests/echidna-runner.test.mjs'
-      - 'scripts/tests/mythril-runner.test.mjs'
-      - 'scripts/tests/contract-analysis-workflow.test.mjs'
-      - 'scripts/tests/mythril-disposition-check.test.mjs'
+      # Not read by the analyzers: deployment scripts, ordinary Foundry tests, documentation and the other checks.
+      - '!packages/contracts/**/*.md'
+      - '!packages/contracts/script/**'
+      - '!packages/contracts/test/**/*.t.sol'
+      - '!packages/contracts/scripts/check-natspec.sh'
+      - '!packages/contracts/scripts/pre-deploy-check.sh'
+      - 'packages/contracts/test/Mythril*.t.sol'
+      - 'packages/contracts/test/PolicyBase.t.sol'
+      - 'packages/contracts/test/SweepBase.t.sol'
       - 'scripts/contract-analysis/**'
       - 'docs/audits/mythril-dispositions.json'
       - '.github/actions/setup-forge/**'
       - '.github/workflows/contract-analysis.yml'
-      - '.github/workflows/nightly.yml'
-      - '.github/workflows/release.yml'
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # Superseded pull request analysis is cancelled. In-progress analysis for a caller (release on a tag, nightly) is
-# never cancelled by a newer run in the same group; a cancelled analyzer fails the calling release.
+# never cancelled or replaced by another run; a cancelled analyzer fails the calling release.
 concurrency:
-  group: contract-analysis-${{ github.event.pull_request.number || github.ref }}
+  group: contract-analysis-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analysis:
     name: ${{ matrix.analyzer }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:

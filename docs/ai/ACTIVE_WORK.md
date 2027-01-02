@@ -201,6 +201,13 @@ Acceptance: `encodeArchive` cannot emit unreadable GPA1 archives (validates `cha
 Worker: Antigravity (`fix/tor-onion-http-indexer-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` and zero overlap with `#1255`–`#1265`).
 Owned paths: `apps/web/src/lib/boundedRequest.ts`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/lib/torCompat.test.ts`, and this additive claim.
 Acceptance: `boundedRequest` accepts `http://` for canonical lowercase v3 `.onion` hosts only when `options.allowOnionHttp === true` (default `false`, clearnet HTTP still rejected outside loopback, invalid/v2 `.onion` rejected); `fetchHttpTransport`, `createIndexerScanClient`, and `openScanClients` thread `plan.allowOnionHttp === true` so Tor Browser / `.onion`-mirror HTTP indexers accepted by `planScan` can actually be queried.
+
+## Lane C2: CI throughput, qualification workflows (2026-12-24)
+
+Worker: Claude Code. Branch `nodata/gallant-feynman-qiwag9`. Base: `origin/main` `7c72d5dab`. Claim C2 on `automation/ghostpay-work-claims`.
+Owned paths: `.github/workflows/{integration,beta-acceptance,mobile-browser-qualification,tor-browser-compatibility,cli-operator,contract-analysis,p13-settlement-browser,p13-tfhe-qualification}.yml`, new `scripts/tests/workflow-model.mjs` and `scripts/tests/ci-qualification-workflows.test.mjs`, the qualification sections of `docs/developer/ci.md`, this entry. The companion branch `nodata/gallant-feynman-qiwag9-ci-gate` (stacked on `claude/release-pubkeys-ci`) owns the `ci.yml`, `nightly.yml` and `hosting-kit.yml` part.
+Acceptance: drafts start none of these jobs; a newer push cancels the superseded pull request run; each path filter covers the dependency closure of what it builds; every test removed as a duplicate still runs in a named job; script tests, action pin check and actionlint pass.
+
 ## Harden release and Pages static-site verifiers (2026-12-29)
 
 Worker: Antigravity (`fix/release-pages-verifiers-1229`). Base: `origin/main` `6deec10b0d89909f70e57fc72a2728a711217a92`.
