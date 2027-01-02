@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T12:18:36Z",
+  "updated_at": "2027-01-02T12:19:05Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -4981,6 +4981,32 @@
         "apps/web/e2e/print-mask.spec.ts"
       ],
       "scope": "Local only pending #1384 and #1387. Revoke stale print selection on masking without dropping live document state. Require red/green portal regression and browser checks. D extension. Verify masking, keyboard focus and fresh bill printing in lean Chromium."
+    },
+    {
+      "id": "GP-NIGHT-0102-A",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-a",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:19:05Z",
+      "status": "active",
+      "paths": [
+        "packages/sdk/src/builder.ts (encodeCheckoutLink only)",
+        "packages/sdk/src/invoiceLinks.test.ts (URL size boundaries)"
+      ],
+      "scope": "Keep generated SDK checkout URLs within parser limits after URL normalization and composition. Test successful boundary round trips and rejected overflows. Local only, secondary integration held for #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-EVM",
+      "coordinator": "SECONDARY",
+      "branch": "secondary/gp-night-0102-evm",
+      "base_sha": "713a47beb603a12bf8d5db144301fd0796528328",
+      "claimed_at": "2027-01-02T12:19:05Z",
+      "status": "active",
+      "paths": [
+        "apps/web/src/lib/scanSpam.ts (estimateSimilarTransfers only)",
+        "apps/web/src/lib/scanSpam.test.ts (estimateSimilarTransfers cases only)"
+      ],
+      "scope": "Exclude malformed indexed address words from the ERC-20 transfer count, preserving existing estimate semantics. Local only, secondary integration held for #1384 and #1387."
     }
   ],
   "observed_external": [
