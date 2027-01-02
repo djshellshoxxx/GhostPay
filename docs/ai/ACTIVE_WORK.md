@@ -1,6 +1,11 @@
 ## GP-INVENTORY-0102 · approved #1249 integration and reconciliation
 Codex on engineering/gp-inventory-0102 from a613acfac458756fb5c385d42868adb7d21cf0d8. Own #1249 donor paths, beta inventory and archived terminal claims. Verify ledger pins, session budgets, archive round trip and targeted regressions. Check [terminal claim archive](ACTIVE_WORK.archive-0102.md) for older references.
 
+## GP-0102B-HOME · 2027-01-02
+
+Codex integration on `integration/0102b-home` from `713a47beb603a12bf8d5db144301fd0796528328`. Review and integrate released #1390, #1391. Home release hash caching and receipt API tests with source status notes. Preserve same-origin checks, retry and revalidation. Integration branch only. No changes to donor branches. Require independent review, local regression tests, current hosted CI and serialized merge.
+Own only `apps/web/src/lib/release.test.ts`, `apps/web/src/lib/release.ts`, `apps/web/src/views/Home.release.test.tsx`, `apps/web/src/views/Home.tsx`, `docs/consolidation/session8-20261230/LEDGER.md`, `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md`, `packages/invoice-schema/src/receipts.test.ts` and additive claim reconciliation.
+
 ## GP-P0-TESTNET-0102 · Sepolia USDC review · 2027-01-02
 
 Codex on gp-p0-testnet-0102-approved from 8adaf129f9abd1f226d92150bf1d29f470bdf096. The owner approved Ethereum Sepolia (11155111) and six-decimal USDC only, disabled until qualified. Narrow provider reuse from #1139 and session1-testnet-1228 only. No lag or finality policy change. No deployment or release approval.
@@ -8854,3 +8859,26 @@ Acceptance: an RPC answering 307 gets no request through to the `Location` URL f
 - Deliberately disjoint from PRs #1346, #1347, and #1342/#1343/#1344/#1345/#1294.
 - Acceptance: `wallet.ts` strips `Default_Ignorable_Code_Point`, `U+2800`, `U+2028/2029`, `Cs`, and noncharacters from untrusted EIP-6963 metadata so duplicate-name warnings catch spoofed names, and checks all 7 lookalike scripts matching `@ghostpay/address-safety`; `qrClassify.ts` rejects `Cf`, `Co`, noncharacters, and `U+2800`.
 
+
+## GP-0102-AG-RELEASE-HASH-ONCE · Port computeReleaseHashOnce adapted for no-cache revalidation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `perf/home-release-hash-once-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `apps/web/src/lib/{release.ts,release.test.ts}`
+  - `apps/web/src/views/{Home.tsx,Home.release.test.tsx}`
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `computeReleaseHash` accepts optional `{ cache?: RequestCache }` defaulting to `'no-store'`; `computeReleaseHashOnce` caches per `fetchFn`, cache mode, and fragment-free resolved script URL and evicts rejections; `Home` passes `services.fetchFn` directly with `{ cache: 'no-cache' }` so repeated Home visits do not re-fetch while preserving Firefox revalidation on the first read.
+
+## GP-0102-AG-RECEIPT-DOCS · Off-curve SIGNER_KEY regression tests and post-merge status reconciliation · 2027-01-02
+
+- Worker: Antigravity (autonomous continuation)
+- Branch: `fix/receipt-signer-key-tests-and-doc-reconcile-20270102` (base `origin/main` `713a47be`)
+- Owned paths:
+  - `packages/invoice-schema/src/receipts.test.ts` (one regression test only)
+  - `docs/consolidation/session8-20261230/LEDGER.md` (lines 448–449 only)
+  - `docs/qualification/privacy-pools-v1/COMPLETION_REPORT.md` (item 18 only)
+  - `docs/ai/ACTIVE_WORK.md` (this additive entry only)
+- Deliberately untouched: open PRs `#1383`–`#1389`, `#1390`, active `GP-NIGHT-0102-{B,C,D,G}` claims, workflows, contracts, and stopped/paused/frozen/canceled scopes.
+- Acceptance: `validateReceiptPayload`, `canonicalReceiptPayload`, and `receiptDigest` assert `SignedReceiptError('SIGNER_KEY')` for off-curve and bad-prefix 66-hex keys; `LEDGER.md` marks PR `#1352` items fixed (`7fb74999`); `COMPLETION_REPORT.md` item 18 reflects PR `#1356` (`0287d555`, 3× on empty vault, 6× on non-empty replace).

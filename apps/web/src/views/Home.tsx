@@ -3,7 +3,7 @@ import { ChainFeeList, useLimits } from '../components/Disclosure';
 import { FeeSummary } from '../components/FeeSummary';
 import { Mono } from '../components/Common';
 import { needsBackupAction, SetupStatus, useSetupState } from '../components/SetupStatus';
-import { computeReleaseHash, entryScriptUrl } from '../lib/release';
+import { computeReleaseHashOnce, entryScriptUrl } from '../lib/release';
 import { useServices } from '../lib/services';
 import { useApp } from '../state';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
@@ -27,10 +27,10 @@ export function Home(): ReactNode {
       setHash('unavailable');
       return;
     }
-    // Ask the host whether the script changed instead of downloading all of it again on each visit to Home. The bytes still
-    // come from an answer to this check, so the hash never describes an older cached file (force-cache did, in Firefox).
-    const revalidated: typeof services.fetchFn = (url, init) => services.fetchFn(url, { ...init, cache: 'no-cache' });
-    computeReleaseHash(src, revalidated, document.baseURI).then(
+    // Fetch once per page load and pass `no-cache` directly so `services.fetchFn` stays the cache key (a per-effect
+    // wrapper would miss the WeakMap). On the first load, `no-cache` still asks the host whether the script changed,
+    // so the hash never describes an older cached file (force-cache did, in Firefox).
+    computeReleaseHashOnce(src, services.fetchFn, document.baseURI, { cache: 'no-cache' }).then(
       (h) => {
         if (live) setHash(h);
       },
