@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2027-01-02T13:49:35Z",
+  "updated_at": "2027-01-02T13:54:33Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -5566,6 +5566,20 @@
         "packages/sdk/src/react.test.ts"
       ],
       "scope": "Regression for two React subscribers sharing an SDK handler, and deterministic verdict waits. Tests only on N2-B. Local only pending #1384 and #1387."
+    },
+    {
+      "id": "GP-NIGHT-0102-NB-B3",
+      "coordinator": "SECONDARY",
+      "status": "active",
+      "claimed_at": "2027-01-02T13:54:33Z",
+      "base_sha": "2630a5b3308559c1fadbb7b217d6fa2f79590e94",
+      "branch": "secondary/gp-night-0102-nb-b3",
+      "scope": "Local only pending #1384 and #1387. Stacked on NB-B2. Match invoice schema text for the 21 remaining BMP format and direction controls always refused by validatePrivatePart. No changes to runtime, issuance policy, signing, URLs or shared modules.",
+      "paths": [
+        "packages/sdk/src/schemas.ts (description and memo forbidden BMP text pattern only)",
+        "packages/sdk/src/schemas.test.ts (BMP controls and adjacent character parity only)",
+        "packages/sdk/schema/invoice.v1.schema.json (generated text patterns only)"
+      ]
     }
   ],
   "observed_external": [
